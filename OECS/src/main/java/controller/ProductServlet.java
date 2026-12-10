@@ -5,7 +5,8 @@ import dao.BrandDAO;
 import dao.CategoryAttributeDAO;
 import dao.CategoryDAO;
 import dao.ProductDAO;
-
+import model.User;
+import jakarta.servlet.http.HttpSession;
 import model.Category;
 import model.CategoryAttribute;
 import model.Product;
@@ -70,10 +71,28 @@ public class ProductServlet extends HttpServlet {
 
         request.setCharacterEncoding("UTF-8");
 
+        User user = getLoggedInUser(request);
+
+        if (user == null
+                || !user.isActive()
+                || !user.isAdminOrStaff()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN
+            );
+
+            return;
+        }
+
         String view = request.getParameter("view");
 
         if (view == null || "list".equals(view)) {
+
             showList(request, response);
+            return;
+        }
+
+        if (!requireAdmin(request, response)) {
             return;
         }
 
@@ -247,6 +266,10 @@ public class ProductServlet extends HttpServlet {
 
         request.setCharacterEncoding("UTF-8");
 
+        if (!requireAdmin(request, response)) {
+            return;
+        }
+
         String action = request.getParameter("action");
 
         try {
@@ -281,10 +304,7 @@ public class ProductServlet extends HttpServlet {
                     ex
             );
 
-            setError(
-                    request,
-                    ex.getMessage()
-            );
+            setError(request, ex.getMessage());
 
             redirectToForm(
                     request,
@@ -1095,6 +1115,43 @@ public class ProductServlet extends HttpServlet {
         response.sendRedirect(
                 request.getContextPath() + LIST_URL
         );
+    }
+
+    private User getLoggedInUser(
+            HttpServletRequest request) {
+
+        HttpSession session = request.getSession(false);
+
+        if (session == null) {
+            return null;
+        }
+
+        Object value = session.getAttribute("loggedInUser");
+
+        return value instanceof User
+                ? (User) value
+                : null;
+    }
+
+    private boolean requireAdmin(
+            HttpServletRequest request,
+            HttpServletResponse response)
+            throws IOException {
+
+        User user = getLoggedInUser(request);
+
+        if (user == null || !user.isActive()
+                || !user.isAdmin()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin được phép quản lý sản phẩm."
+            );
+
+            return false;
+        }
+
+        return true;
     }
 
     private void redirectToForm(

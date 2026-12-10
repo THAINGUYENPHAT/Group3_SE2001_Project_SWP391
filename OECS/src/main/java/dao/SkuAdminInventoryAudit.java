@@ -10,64 +10,141 @@ public final class SkuAdminInventoryAudit {
     private SkuAdminInventoryAudit() {
     }
 
-    public static int lockCurrentStock(Connection conn, int productId, int skuId)
+    // 1. Khóa và lấy tồn kho hiện tại.
+
+    public static int lockCurrentStock(
+            Connection conn,
+            int productId,
+            int skuId)
             throws SQLException {
-        String sql = "SELECT stock_quantity FROM dbo.PRODUCT_SKU WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE product_id = ? AND sku_id = ?";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+
+        if (conn == null || productId <= 0 || skuId <= 0) {
+
+            throw new IllegalArgumentException(
+                    "Thông tin sản phẩm không hợp lệ.");
+        }
+
+        if (conn.getAutoCommit()) {
+
+            throw new SQLException(
+                    "Thao tác kho phải nằm trong Transaction.");
+        }
+
+        String sql =
+                "SELECT v.stock_quantity "
+                + "FROM dbo.PRODUCT_VARIANT v "
+                + "WITH (UPDLOCK, HOLDLOCK) "
+                + "INNER JOIN dbo.PRODUCT_SKU s "
+                + "ON s.variant_id = v.variant_id "
+                + "WHERE v.product_id = ? "
+                + "AND s.sku_id = ?";
+
+        try (PreparedStatement ps =
+                conn.prepareStatement(sql)) {
+
             ps.setInt(1, productId);
             ps.setInt(2, skuId);
+
             try (ResultSet rs = ps.executeQuery()) {
+
                 if (!rs.next()) {
-                    throw new SQLException("SKU không tồn tại hoặc không thuộc sản phẩm.");
+
+                    throw new SQLException(
+                            "SKU không tồn tại hoặc "
+                            + "không thuộc sản phẩm.");
                 }
-                int qty = rs.getInt(1);
-                if (rs.wasNull()) {
-                    throw new SQLException("Tồn kho SKU không được NULL.");
-                }
-                return qty;
+
+                return rs.getInt("stock_quantity");
             }
         }
     }
 
-    public static void recordOpening(Connection conn, int skuId, int quantity)
+    // 2. Tìm Variant từ SKU.
+
+    private static int findVariantId(
+            Connection conn,
+            int skuId)
             throws SQLException {
-        if (quantity < 0) {
-            throw new IllegalArgumentException("Tồn kho khởi tạo không được âm.");
+
+        String sql =
+                "SELECT variant_id "
+                + "FROM dbo.PRODUCT_SKU "
+                + "WHERE sku_id = ?";
+
+        try (PreparedStatement ps =
+                conn.prepareStatement(sql)) {
+
+            ps.setInt(1, skuId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                if (!rs.next()) {
+
+                    throw new SQLException(
+                            "Không tìm thấy SKU.");
+                }
+
+                return rs.getInt("variant_id");
+            }
         }
-        insert(conn, skuId, "OPENING", 0, quantity, "Khởi tạo SKU qua Admin");
     }
 
-    public static void recordAdminCorrection(Connection conn, int skuId,
-            int before, int after) throws SQLException {
+    // 3. Ghi lịch sử khởi tạo tồn kho.
+
+    public static void recordOpening(
+            Connection conn,
+            int skuId,
+            int quantity)
+            throws SQLException {
+
+        if (quantity < 0) {
+
+            throw new IllegalArgumentException(
+                    "Tồn kho khởi tạo không được âm.");
+        }
+
+        int variantId = findVariantId(conn, skuId);
+
+        InventoryMovementHelper.record(
+                conn,
+                variantId,
+                "OPENING",
+                0,
+                quantity,
+                "Khởi tạo tồn kho Variant",
+                null
+        );
+    }
+
+    // 4. Ghi lịch sử điều chỉnh tồn kho.
+
+    public static void recordAdminCorrection(
+            Connection conn,
+            int skuId,
+            int before,
+            int after)
+            throws SQLException {
+
         if (before == after) {
             return;
         }
-        insert(conn, skuId, "SET", before, after, "Điều chỉnh tồn kho từ quản lý SKU");
-    }
 
-    private static void insert(Connection conn, int skuId, String type,
-            int before, int after, String note) throws SQLException {
-        if (conn == null || skuId <= 0 || before < 0 || after < 0) {
-            throw new IllegalArgumentException("Thông tin biến động kho không hợp lệ.");
+        if (before < 0 || after < 0) {
+
+            throw new IllegalArgumentException(
+                    "Tồn kho không hợp lệ.");
         }
-        long delta = (long) after - (long) before;
-        if (delta < Integer.MIN_VALUE || delta > Integer.MAX_VALUE) {
-            throw new IllegalArgumentException("Biến động tồn kho vượt giới hạn SQL.");
-        }
-        String sql = "INSERT INTO dbo.INVENTORY_MOVEMENT "
-                + "(sku_id, movement_type, quantity_delta, quantity_before, "
-                + "quantity_after, note, actor_user_id) VALUES (?, ?, ?, ?, ?, ?, NULL)";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, skuId);
-            ps.setString(2, type);
-            ps.setInt(3, (int) delta);
-            ps.setInt(4, before);
-            ps.setInt(5, after);
-            ps.setNString(6, note);
-            if (ps.executeUpdate() != 1) {
-                throw new SQLException("Không ghi được lịch sử tồn kho SKU.");
-            }
-        }
+
+        int variantId = findVariantId(conn, skuId);
+
+        InventoryMovementHelper.record(
+                conn,
+                variantId,
+                "SET",
+                before,
+                after,
+                "Điều chỉnh tồn kho Variant từ quản lý SKU",
+                null
+        );
     }
 }

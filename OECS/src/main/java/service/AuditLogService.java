@@ -24,7 +24,7 @@ public class AuditLogService {
         String actorIdentifier = null;
 
         if (actor != null) {
-            actorUserId = actor.getUserId();
+            actorUserId = actor.getAccountId();
 
             if (actor.getEmail() != null && !actor.getEmail().isEmpty()) {
                 actorIdentifier = actor.getEmail();

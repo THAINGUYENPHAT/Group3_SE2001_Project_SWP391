@@ -5,22 +5,34 @@ import java.sql.Timestamp;
 public class InventoryMovement {
 
     private final long movementId;
-    private final String skuCode;
+    private final int variantId;
+
     private final String productName;
     private final String movementType;
+
     private final int quantityDelta;
     private final int quantityBefore;
     private final int quantityAfter;
+
     private final String note;
     private final String actorName;
+
     private final Timestamp createdAt;
 
-    public InventoryMovement(long movementId, String skuCode, String productName,
-            String movementType, int quantityDelta,
-            int quantityBefore, int quantityAfter,
-            String note, String actorName, Timestamp createdAt) {
+    public InventoryMovement(
+            long movementId,
+            int variantId,
+            String productName,
+            String movementType,
+            int quantityDelta,
+            int quantityBefore,
+            int quantityAfter,
+            String note,
+            String actorName,
+            Timestamp createdAt) {
+
         this.movementId = movementId;
-        this.skuCode = skuCode;
+        this.variantId = variantId;
         this.productName = productName;
         this.movementType = movementType;
         this.quantityDelta = quantityDelta;
@@ -35,8 +47,8 @@ public class InventoryMovement {
         return movementId;
     }
 
-    public String getSkuCode() {
-        return skuCode;
+    public int getVariantId() {
+        return variantId;
     }
 
     public String getProductName() {

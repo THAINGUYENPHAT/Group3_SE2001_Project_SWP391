@@ -390,6 +390,9 @@
             <form method="post"
                   action="${pageContext.request.contextPath}/return-exchange"
                   id="returnExchangeForm">
+                <input type="hidden"
+                       name="csrfToken"
+                       value="<c:out value='${sessionScope.returnCsrfToken}'/>">
 
                 <input type="hidden"
                        name="orderId"

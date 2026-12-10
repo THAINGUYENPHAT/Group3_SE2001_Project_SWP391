@@ -288,7 +288,7 @@ public class AttributeDAO extends DBContext {
                 + ") "
                 + "AND NOT EXISTS ("
                 + "SELECT 1 "
-                + "FROM SKU_ATTRIBUTE_VALUE sav "
+                + "FROM VARIANT_ATTRIBUTE_VALUE sav "
                 + "WHERE sav.attribute_id = ATTRIBUTE.attribute_id"
                 + ")"
                 + ")";
@@ -349,7 +349,7 @@ public class AttributeDAO extends DBContext {
                 + "WHERE attribute_id = ?"
                 + ") "
                 + "OR EXISTS ("
-                + "SELECT 1 FROM SKU_ATTRIBUTE_VALUE "
+                + "SELECT 1 FROM VARIANT_ATTRIBUTE_VALUE "
                 + "WHERE attribute_id = ?"
                 + ") "
                 + "THEN 1 ELSE 0 END AS is_used";

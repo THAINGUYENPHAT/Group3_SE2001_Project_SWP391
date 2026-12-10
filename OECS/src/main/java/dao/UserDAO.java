@@ -4,13 +4,10 @@ import db.DBContext;
 import model.Role;
 import model.User;
 
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
+import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Level;
@@ -21,83 +18,167 @@ public class UserDAO extends DBContext {
     private static final Logger LOGGER
             = Logger.getLogger(UserDAO.class.getName());
 
+    private static final String ACTIVE
+            = "(a.is_active = 1 "
+            + "AND a.deleted_at IS NULL "
+            + "AND (a.locked_until IS NULL "
+            + "OR a.locked_until <= SYSDATETIME()))";
+
+    private static final String VALID_PROFILE
+            = "((a.account_type = 'CUSTOMER' "
+            + "AND c.customer_id IS NOT NULL) "
+            + "OR (a.account_type = 'EMPLOYEE' "
+            + "AND e.employee_id IS NOT NULL "
+            + "AND r.role_name IN ('ADMIN', 'STAFF')))";
+
+    private static final String SELECT_USER
+            = "SELECT a.account_id, "
+            + "a.username, a.email, a.account_type, "
+            + "a.created_at, c.customer_id, "
+            + "e.employee_id, e.role_id, "
+            + "COALESCE(c.full_name, e.full_name) AS full_name, "
+            + "COALESCE(c.phone, e.phone) AS phone, "
+            + "CASE WHEN a.account_type = 'CUSTOMER' "
+            + "THEN 'CUSTOMER' ELSE r.role_name END AS role_name, "
+            + "CASE WHEN " + ACTIVE
+            + " THEN 1 ELSE 0 END AS is_active, "
+            + "ca.address_line AS default_address "
+            + "FROM dbo.ACCOUNT a "
+            + "LEFT JOIN dbo.CUSTOMER c "
+            + "ON c.account_id = a.account_id "
+            + "AND a.account_type = 'CUSTOMER' "
+            + "LEFT JOIN dbo.EMPLOYEE e "
+            + "ON e.account_id = a.account_id "
+            + "AND a.account_type = 'EMPLOYEE' "
+            + "LEFT JOIN dbo.[ROLE] r "
+            + "ON r.role_id = e.role_id "
+            + "LEFT JOIN dbo.CUSTOMER_ADDRESS ca "
+            + "ON ca.customer_id = c.customer_id "
+            + "AND ca.is_default = 1 "
+            + "AND ca.is_deleted = 0 "
+            + "WHERE " + VALID_PROFILE + " ";
+
+    // =====================================================
+    // 1. MAP RESULTSET TO USER
+    // =====================================================
+    private User mapUser(ResultSet rs) throws SQLException {
+
+        User user = new User();
+
+        user.setAccountId(rs.getInt("account_id"));
+
+        int customerId = rs.getInt("customer_id");
+        user.setCustomerId(rs.wasNull() ? null : customerId);
+
+        int employeeId = rs.getInt("employee_id");
+        user.setEmployeeId(rs.wasNull() ? null : employeeId);
+
+        user.setAccountType(rs.getString("account_type"));
+        user.setUsername(rs.getString("username"));
+        user.setEmail(rs.getString("email"));
+        user.setFullName(rs.getString("full_name"));
+        user.setPhone(rs.getString("phone"));
+        user.setCreatedAt(rs.getTimestamp("created_at"));
+        user.setActive(rs.getBoolean("is_active"));
+        user.setRoleId(rs.getInt("role_id"));
+        user.setRoleName(rs.getString("role_name"));
+        user.setAddress(rs.getString("default_address"));
+
+        return user;
+    }
+
+    private Connection openConnection() throws SQLException {
+
+        Connection conn = getConnection();
+
+        if (conn == null) {
+            throw new SQLException("Database connection unavailable");
+        }
+
+        return conn;
+    }
+
+    // =====================================================
+    // 2. LOGIN
+    // =====================================================
     public User login(String account, String rawPassword) {
 
-        String sql
-                = "SELECT u.user_id, u.username, u.email, "
-                + "u.is_active, u.role_id, r.role_name "
-                + "FROM [USER] u "
-                + "JOIN ROLES r ON u.role_id = r.role_id "
-                + "WHERE (u.username = ? OR u.email = ?) "
-                + "AND u.password_hash = ?";
-
-        try (Connection conn = getConnection();
-                PreparedStatement statement = conn.prepareStatement(sql)) {
-
-            statement.setString(1, account);
-            statement.setString(2, account);
-            statement.setString(3, hashMd5(rawPassword));
-
-            try (ResultSet rs = statement.executeQuery()) {
-                if (rs.next()) {
-                    User user = new User();
-                    user.setUserId(rs.getInt("user_id"));
-                    user.setUsername(rs.getString("username"));
-                    user.setEmail(rs.getString("email"));
-                    user.setActive(rs.getBoolean("is_active"));
-                    user.setRoleId(rs.getInt("role_id"));
-                    user.setRoleName(rs.getString("role_name"));
-                    return user;
-                }
-            }
-
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE, "Lỗi đăng nhập!", ex);
+        if (account == null || rawPassword == null) {
+            return null;
         }
 
-        return null;
-    }
+        String sql = SELECT_USER
+                + "AND (a.username = ? OR a.email = ?) "
+                + "AND a.password_hash = ?";
 
-    public User getProfileById(int userId) {
-        String sql
-                = "SELECT u.user_id, u.username, u.email, u.phone, "
-                + "a.address_line AS default_address "
-                + "FROM [USER] u "
-                + "LEFT JOIN ADDRESSBOOK a "
-                + "ON a.user_id = u.user_id "
-                + "AND a.is_default = 1 AND a.is_deleted = 0 "
-                + "WHERE u.user_id = ?";
+        try (Connection conn = openConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, account.trim());
+            ps.setString(2, account.trim());
+            ps.setString(3, hashMd5(rawPassword));
 
-            ps.setInt(1, userId);
             try (ResultSet rs = ps.executeQuery()) {
+
                 if (rs.next()) {
-                    User profile = new User();
-                    profile.setUserId(rs.getInt("user_id"));
-                    profile.setUsername(rs.getString("username"));
-                    profile.setEmail(rs.getString("email"));
-                    profile.setPhone(rs.getString("phone"));
-                    profile.setAddress(rs.getString("default_address"));
-                    return profile;
+                    return mapUser(rs);
                 }
             }
+
         } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE, "Lỗi tải thông tin Profile!", ex);
+
+            throw new IllegalStateException(
+                    "Không thể truy vấn tài khoản đăng nhập", ex);
         }
 
         return null;
     }
 
+    // =====================================================
+    // 3. GET ACCOUNT BY ID
+    // =====================================================
+    public User getAccountById(int accountId) {
+
+        String sql = SELECT_USER
+                + "AND a.account_id = ?";
+
+        try (Connection conn = openConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, accountId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                if (rs.next()) {
+                    return mapUser(rs);
+                }
+            }
+
+        } catch (SQLException ex) {
+
+            throw new IllegalStateException(
+                    "Không thể truy vấn tài khoản", ex);
+        }
+
+        return null;
+    }
+
+    public User getUserById(int accountId) {
+        return getAccountById(accountId);
+    }
+
+    public User getProfileById(int accountId) {
+        return getAccountById(accountId);
+    }
+
+    // =====================================================
+    // 4. CHECK USER EXIST
+    // =====================================================
     public boolean checkUserExist(String username, String email) {
 
-        String sql
-                = "SELECT user_id "
-                + "FROM [USER] "
+        String sql = "SELECT account_id "
+                + "FROM dbo.ACCOUNT "
                 + "WHERE username = ? OR email = ?";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = openConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setString(1, username);
             ps.setString(2, email);
@@ -107,389 +188,169 @@ public class UserDAO extends DBContext {
             }
 
         } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE,
-                    "Lỗi kiểm tra sự tồn tại của người dùng!", ex);
-        }
 
-        return false;
+            throw new IllegalStateException(
+                    "Không thể kiểm tra tài khoản", ex);
+        }
     }
 
+    // =====================================================
+    // 5. REGISTER CUSTOMER
+    // =====================================================
+    public boolean register(
+            String username,
+            String email,
+            String password,
+            String phone,
+            String fullName) {
+
+        return createAccount(
+                username,
+                email,
+                password,
+                phone,
+                fullName,
+                null
+        );
+    }
+
+    @Deprecated
     public boolean register(
             String username,
             String email,
             String password,
             String phone) {
 
-        String sql
-                = "INSERT INTO [USER] "
-                + "(username, email, password_hash, phone, role_id) "
-                + "SELECT ?, ?, ?, ?, role_id "
-                + "FROM ROLES WHERE role_name = N'CUSTOMER'";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setString(1, username);
-            ps.setString(2, email);
-            ps.setString(3, hashMd5(password));
-            ps.setString(4, phone);
-
-            return ps.executeUpdate() > 0;
-
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE,
-                    "Lỗi đăng ký tài khoản!", ex);
-        }
-
-        return false;
+        throw new IllegalArgumentException(
+                "Đăng ký cần cung cấp fullName");
     }
 
-    public List<User> getAllUsers(
-            String keyword,
-            Integer roleId,
-            String status,
-            String sort) {
+    // =====================================================
+    // 6. CREATE ACCOUNT AND PROFILE
+    // =====================================================
+    private boolean createAccount(
+            String username,
+            String email,
+            String password,
+            String phone,
+            String fullName,
+            Integer roleId) {
 
-        List<User> userList = new ArrayList<>();
-        List<Object> params = new ArrayList<>();
+        if (username == null
+                || email == null
+                || password == null
+                || fullName == null
+                || fullName.trim().isEmpty()
+                || fullName.trim().length() > 100) {
 
-        StringBuilder sql = new StringBuilder();
-
-        sql.append(
-                "SELECT "
-                + "u.user_id, "
-                + "u.username, "
-                + "u.email, "
-                + "u.phone, "
-                + "u.is_active, "
-                + "u.created_at, "
-                + "u.role_id, "
-                + "r.role_name "
-                + "FROM [USER] u "
-                + "JOIN ROLES r ON u.role_id = r.role_id "
-                + "WHERE 1 = 1 "
-        );
-
-        if (keyword != null && !keyword.trim().isEmpty()) {
-
-            sql.append(
-                    "AND ("
-                    + "u.username LIKE ? "
-                    + "OR u.email LIKE ? "
-                    + "OR u.phone LIKE ?"
-                    + ") "
-            );
-
-            String searchKeyword = "%" + keyword.trim() + "%";
-
-            params.add(searchKeyword);
-            params.add(searchKeyword);
-            params.add(searchKeyword);
+            return false;
         }
 
-        if (roleId != null) {
+        String accountSql
+                = "INSERT INTO dbo.ACCOUNT "
+                + "(username, email, password_hash, account_type) "
+                + "VALUES (?, ?, ?, ?)";
 
-            sql.append("AND u.role_id = ? ");
+        String profileSql;
 
-            params.add(roleId);
+        if (roleId == null) {
+
+            profileSql
+                    = "INSERT INTO dbo.CUSTOMER "
+                    + "(account_id, full_name, phone) "
+                    + "VALUES (?, ?, ?)";
+
+        } else {
+
+            profileSql
+                    = "INSERT INTO dbo.EMPLOYEE "
+                    + "(account_id, full_name, phone, role_id) "
+                    + "SELECT ?, ?, ?, role_id "
+                    + "FROM dbo.[ROLE] "
+                    + "WHERE role_id = ? "
+                    + "AND role_name IN ('ADMIN', 'STAFF')";
         }
 
-        if ("active".equalsIgnoreCase(status)) {
+        try (Connection conn = openConnection()) {
 
-            sql.append("AND u.is_active = 1 ");
-
-        } else if ("locked".equalsIgnoreCase(status)) {
-
-            sql.append("AND u.is_active = 0 ");
-        }
-
-        if (sort == null || sort.trim().isEmpty()) {
-            sort = "newest";
-        }
-
-        switch (sort) {
-
-            case "oldest":
-                sql.append("ORDER BY u.created_at ASC ");
-                break;
-
-            case "username_asc":
-                sql.append("ORDER BY u.username ASC ");
-                break;
-
-            case "username_desc":
-                sql.append("ORDER BY u.username DESC ");
-                break;
-
-            case "newest":
-            default:
-                sql.append("ORDER BY u.created_at DESC ");
-                break;
-        }
-
-        try (Connection connection = getConnection(); PreparedStatement statement = connection.prepareStatement(sql.toString())) {
-
-            for (int i = 0; i < params.size(); i++) {
-                statement.setObject(i + 1, params.get(i));
-            }
-
-            try (ResultSet rs = statement.executeQuery()) {
-
-                while (rs.next()) {
-
-                    User user = new User();
-
-                    user.setUserId(rs.getInt("user_id"));
-                    user.setUsername(rs.getString("username"));
-                    user.setEmail(rs.getString("email"));
-                    user.setPhone(rs.getString("phone"));
-                    user.setActive(rs.getBoolean("is_active"));
-                    user.setCreatedAt(rs.getTimestamp("created_at"));
-                    user.setRoleId(rs.getInt("role_id"));
-                    user.setRoleName(rs.getString("role_name"));
-
-                    userList.add(user);
-                }
-            }
-
-        } catch (SQLException e) {
-
-            LOGGER.log(Level.SEVERE, "Lỗi khi lấy danh sách User!", e);
-        }
-
-        return userList;
-    }
-
-    public User getUserById(int userId) {
-
-        String sql
-                = "SELECT u.user_id, u.username, u.email, "
-                + "u.password_hash, u.phone, u.created_at, u.is_active, "
-                + "u.role_id, r.role_name "
-                + "FROM [USER] u "
-                + "JOIN ROLES r ON u.role_id = r.role_id "
-                + "WHERE u.user_id = ?";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, userId);
-
-            try (ResultSet rs = ps.executeQuery()) {
-
-                if (rs.next()) {
-
-                    return new User(
-                            rs.getInt("user_id"),
-                            rs.getString("username"),
-                            rs.getString("email"),
-                            rs.getString("password_hash"),
-                            rs.getString("phone"),
-                            rs.getTimestamp("created_at"),
-                            rs.getInt("role_id"),
-                            rs.getString("role_name"),
-                            rs.getBoolean("is_active")
-                    );
-                }
-            }
-
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE,
-                    "Lỗi lấy user theo ID!", ex);
-        }
-
-        return null;
-    }
-
-    public List<Role> getAllRoles() {
-
-        List<Role> list = new ArrayList<>();
-
-        String sql
-                = "SELECT role_id, role_name "
-                + "FROM ROLES "
-                + "ORDER BY role_id";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
-
-            while (rs.next()) {
-
-                list.add(new Role(
-                        rs.getInt("role_id"),
-                        rs.getString("role_name")
-                ));
-            }
-
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE,
-                    "Lỗi lấy danh sách role!", ex);
-        }
-
-        return list;
-    }
-
-    public boolean createUser(User user, String rawPassword) {
-
-        String sql
-                = "INSERT INTO [USER] "
-                + "(username, email, password_hash, phone, role_id) "
-                + "VALUES (?, ?, ?, ?, ?)";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setString(1, user.getUsername());
-            ps.setString(2, user.getEmail());
-            ps.setString(3, hashMd5(rawPassword));
-            ps.setString(4, user.getPhone());
-            ps.setInt(5, user.getRoleId());
-
-            return ps.executeUpdate() > 0;
-
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE,
-                    "Lỗi tạo user!", ex);
-        }
-
-        return false;
-    }
-
-    public boolean updateProfile(int userId, String email, String phone, String address, String fullName) {
-        String updateProfileSql = "UPDATE [USER] SET email = ?, phone = ? WHERE user_id = ?";
-
-        String updateAddrSql = "UPDATE ADDRESSBOOK SET address_line = ?, phone_number = ? "
-                + "WHERE user_id = ? AND is_default = 1 AND is_deleted = 0";
-        String insertAddrSql = "INSERT INTO ADDRESSBOOK (user_id, recipient_name, phone_number, address_line, is_default) VALUES (?, ?, ?, ?, 1)";
-
-        Connection conn = null;
-        try {
-            conn = getConnection();
             conn.setAutoCommit(false);
 
-            try (PreparedStatement psUser = conn.prepareStatement(updateProfileSql)) {
-                psUser.setString(1, email);
-                psUser.setString(2, phone);
-                psUser.setInt(3, userId);
-                if (psUser.executeUpdate() != 1) {
-                    conn.rollback();
-                    return false;
-                }
-            }
+            try {
 
-            if (address != null && !address.trim().isEmpty()) {
+                int accountId;
 
-                int updatedRows;
+                try (PreparedStatement ps = conn.prepareStatement(
+                        accountSql,
+                        Statement.RETURN_GENERATED_KEYS)) {
 
-                try (PreparedStatement psUpdateAddr
-                        = conn.prepareStatement(updateAddrSql)) {
+                    ps.setString(1, username.trim());
+                    ps.setString(2, email.trim());
+                    ps.setString(3, hashMd5(password));
 
-                    psUpdateAddr.setString(1, address.trim());
-                    psUpdateAddr.setString(2, phone);
-                    psUpdateAddr.setInt(3, userId);
+                    ps.setString(
+                            4,
+                            roleId == null
+                                    ? "CUSTOMER"
+                                    : "EMPLOYEE"
+                    );
 
-                    updatedRows = psUpdateAddr.executeUpdate();
-                }
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException("ACCOUNT insert failed");
+                    }
 
-                if (updatedRows == 0) {
+                    try (ResultSet keys = ps.getGeneratedKeys()) {
 
-                    try (PreparedStatement psInsertAddr
-                            = conn.prepareStatement(insertAddrSql)) {
+                        if (!keys.next()) {
+                            throw new SQLException(
+                                    "No generated account_id");
+                        }
 
-                        psInsertAddr.setInt(1, userId);
-
-                        psInsertAddr.setString(
-                                2,
-                                fullName != null
-                                        ? fullName
-                                        : "Khách hàng"
-                        );
-
-                        psInsertAddr.setString(3, phone);
-                        psInsertAddr.setString(4, address.trim());
-
-                        psInsertAddr.executeUpdate();
+                        accountId = keys.getInt(1);
                     }
                 }
-            }
 
-            conn.commit();
-            return true;
-        } catch (SQLException ex) {
-            if (conn != null) {
-                try {
-                    conn.rollback();
-                } catch (SQLException e) {
-                    e.printStackTrace();
+                try (PreparedStatement ps
+                        = conn.prepareStatement(profileSql)) {
+
+                    ps.setInt(1, accountId);
+                    ps.setNString(2, fullName.trim());
+
+                    ps.setString(
+                            3,
+                            phone == null ? null : phone.trim()
+                    );
+
+                    if (roleId != null) {
+                        ps.setInt(4, roleId);
+                    }
+
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException("Profile insert failed");
+                    }
                 }
+
+                conn.commit();
+
+                return true;
+
+            } catch (SQLException | RuntimeException ex) {
+
+                conn.rollback();
+
+                LOGGER.log(
+                        Level.WARNING,
+                        "Không thể tạo tài khoản và hồ sơ",
+                        ex
+                );
+
+                return false;
             }
-            LOGGER.log(Level.SEVERE, "Lỗi cập nhật profile!", ex);
-        } finally {
-            if (conn != null) {
-                try {
-                    conn.setAutoCommit(true);
-                    conn.close();
-                } catch (SQLException e) {
-                    e.printStackTrace();
-                }
-            }
-        }
-        return false;
-    }
-
-    public boolean changePassword(
-            int userId,
-            String rawOldPassword,
-            String rawNewPassword) {
-
-        String sql
-                = "UPDATE dbo.[USER] "
-                + "SET password_hash = ? "
-                + "WHERE user_id = ? "
-                + "AND password_hash = ?";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-
-            ps.setString(1, hashMd5(rawNewPassword));
-
-           
-            ps.setInt(2, userId);
-
-       
-            ps.setString(3, hashMd5(rawOldPassword));
-
-           
-            return ps.executeUpdate() == 1;
 
         } catch (SQLException ex) {
 
             LOGGER.log(
                     Level.SEVERE,
-                    "Loi doi mat khau nguoi dung!",
-                    ex);
-        }
-
-        return false;
-    }
-
-    public boolean updateUserStatus(
-            int userId,
-            boolean active) {
-
-        String sql
-                = "UPDATE [USER] "
-                + "SET is_active = ? "
-                + "WHERE user_id = ?";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setBoolean(1, active);
-            ps.setInt(2, userId);
-
-            return ps.executeUpdate() > 0;
-
-        } catch (SQLException ex) {
-
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Lỗi cập nhật trạng thái tài khoản!",
+                    "Lỗi transaction tạo tài khoản",
                     ex
             );
         }
@@ -497,67 +358,487 @@ public class UserDAO extends DBContext {
         return false;
     }
 
-    private String hashMd5(String raw) {
+    // =====================================================
+    // 7. GET ALL USERS
+    // =====================================================
+    public List<User> getAllUsers(
+            String keyword,
+            Integer roleId,
+            String status,
+            String sort) {
 
-        if (raw == null) {
-            return "";
+        List<User> result = new ArrayList<>();
+        List<Object> params = new ArrayList<>();
+
+        StringBuilder sql = new StringBuilder(SELECT_USER);
+
+        if (keyword != null && !keyword.trim().isEmpty()) {
+
+            sql.append(
+                    "AND (a.username LIKE ? "
+                    + "OR a.email LIKE ? "
+                    + "OR COALESCE(c.phone, e.phone) LIKE ? "
+                    + "OR COALESCE(c.full_name, e.full_name) LIKE ?) "
+            );
+
+            String key = "%" + keyword.trim() + "%";
+
+            for (int i = 0; i < 4; i++) {
+                params.add(key);
+            }
         }
 
-        try {
+        if (roleId != null) {
 
-            MessageDigest md
-                    = MessageDigest.getInstance("MD5");
+            sql.append("AND e.role_id = ? ");
+            params.add(roleId);
+        }
 
-            byte[] mess = md.digest(raw.getBytes());
+        if ("active".equalsIgnoreCase(status)) {
 
-            StringBuilder sb = new StringBuilder();
+            sql.append("AND ").append(ACTIVE).append(" ");
 
-            for (byte b : mess) {
-                sb.append(String.format("%02x", b));
+        } else if ("locked".equalsIgnoreCase(status)) {
+
+            sql.append("AND NOT ").append(ACTIVE).append(" ");
+        }
+
+        if ("oldest".equals(sort)) {
+
+            sql.append("ORDER BY a.created_at ASC, a.account_id ASC");
+
+        } else if ("username_asc".equals(sort)) {
+
+            sql.append("ORDER BY a.username ASC");
+
+        } else if ("username_desc".equals(sort)) {
+
+            sql.append("ORDER BY a.username DESC");
+
+        } else {
+
+            sql.append("ORDER BY a.created_at DESC, a.account_id DESC");
+        }
+
+        try (Connection conn = openConnection(); PreparedStatement ps
+                = conn.prepareStatement(sql.toString())) {
+
+            for (int i = 0; i < params.size(); i++) {
+
+                ps.setObject(i + 1, params.get(i));
             }
 
-            return sb.toString();
+            try (ResultSet rs = ps.executeQuery()) {
 
-        } catch (NoSuchAlgorithmException ex) {
+                while (rs.next()) {
 
-            LOGGER.log(Level.SEVERE,
-                    "Lỗi thuật toán MD5!", ex);
+                    result.add(mapUser(rs));
+                }
+            }
 
-            return "";
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi danh sách tài khoản",
+                    ex
+            );
         }
+
+        return result;
     }
 
-    public User findByEmail(String email) throws SQLException {
+    // =====================================================
+    // 8. GET ALL ROLES
+    // =====================================================
+    public List<Role> getAllRoles() {
+
+        List<Role> roles = new ArrayList<>();
+
+        String sql = "SELECT role_id, role_name "
+                + "FROM dbo.[ROLE] "
+                + "ORDER BY role_id";
+
+        try (Connection conn = openConnection(); PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+
+            while (rs.next()) {
+
+                roles.add(new Role(
+                        rs.getInt("role_id"),
+                        rs.getString("role_name")
+                ));
+            }
+
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi danh sách role",
+                    ex
+            );
+        }
+
+        return roles;
+    }
+
+    // =====================================================
+    // 9. CREATE EMPLOYEE
+    // =====================================================
+    public boolean createUser(User user, String rawPassword) {
+
+        if (user == null || user.getRoleId() <= 0) {
+            return false;
+        }
+
+        return createAccount(
+                user.getUsername(),
+                user.getEmail(),
+                rawPassword,
+                user.getPhone(),
+                user.getFullName(),
+                user.getRoleId()
+        );
+    }
+
+    // =====================================================
+    // 10. UPDATE PROFILE
+    // =====================================================
+    public boolean updateProfile(
+            int accountId,
+            String email,
+            String phone,
+            String address,
+            String fullName) {
+
+        try (Connection conn = openConnection()) {
+
+            conn.setAutoCommit(false);
+
+            try {
+
+                String type;
+
+                String typeSql
+                        = "SELECT account_type "
+                        + "FROM dbo.ACCOUNT "
+                        + "WHERE account_id = ?";
+
+                try (PreparedStatement ps
+                        = conn.prepareStatement(typeSql)) {
+
+                    ps.setInt(1, accountId);
+
+                    try (ResultSet rs = ps.executeQuery()) {
+
+                        if (!rs.next()) {
+                            throw new SQLException("Account not found");
+                        }
+
+                        type = rs.getString("account_type");
+                    }
+                }
+
+                String accountSql
+                        = "UPDATE dbo.ACCOUNT "
+                        + "SET email = ? "
+                        + "WHERE account_id = ?";
+
+                try (PreparedStatement ps
+                        = conn.prepareStatement(accountSql)) {
+
+                    ps.setString(1, email);
+                    ps.setInt(2, accountId);
+
+                    if (ps.executeUpdate() != 1) {
+
+                        throw new SQLException("Account update failed");
+                    }
+                }
+
+                boolean customer = "CUSTOMER".equals(type);
+
+                if (!customer && !"EMPLOYEE".equals(type)) {
+                    throw new SQLException("Unknown account type");
+                }
+
+                String profileSql;
+
+                if (customer) {
+
+                    profileSql
+                            = "UPDATE dbo.CUSTOMER "
+                            + "SET phone = ? "
+                            + "WHERE account_id = ?";
+
+                } else {
+
+                    profileSql
+                            = "UPDATE dbo.EMPLOYEE "
+                            + "SET phone = ? "
+                            + "WHERE account_id = ?";
+                }
+
+                try (PreparedStatement ps
+                        = conn.prepareStatement(profileSql)) {
+
+                    ps.setString(1, phone);
+                    ps.setInt(2, accountId);
+
+                    if (ps.executeUpdate() != 1) {
+
+                        throw new SQLException("Profile update failed");
+                    }
+                }
+
+                if (customer
+                        && address != null
+                        && !address.trim().isEmpty()) {
+
+                    int customerId;
+                    String actualName;
+
+                    String customerSql
+                            = "SELECT customer_id, full_name "
+                            + "FROM dbo.CUSTOMER "
+                            + "WHERE account_id = ?";
+
+                    try (PreparedStatement ps
+                            = conn.prepareStatement(customerSql)) {
+
+                        ps.setInt(1, accountId);
+
+                        try (ResultSet rs = ps.executeQuery()) {
+
+                            if (!rs.next()) {
+
+                                throw new SQLException(
+                                        "Customer not found");
+                            }
+
+                            customerId = rs.getInt("customer_id");
+                            actualName = rs.getString("full_name");
+                        }
+                    }
+
+                    String updateAddressSql
+                            = "UPDATE dbo.CUSTOMER_ADDRESS "
+                            + "SET address_line = ?, phone_number = ? "
+                            + "WHERE customer_id = ? "
+                            + "AND is_default = 1 "
+                            + "AND is_deleted = 0";
+
+                    int rows;
+
+                    try (PreparedStatement ps
+                            = conn.prepareStatement(updateAddressSql)) {
+
+                        ps.setNString(1, address.trim());
+                        ps.setString(2, phone);
+                        ps.setInt(3, customerId);
+
+                        rows = ps.executeUpdate();
+                    }
+
+                    if (rows == 0) {
+
+                        String insertAddressSql
+                                = "INSERT INTO dbo.CUSTOMER_ADDRESS "
+                                + "(customer_id, recipient_name, "
+                                + "phone_number, address_line, is_default) "
+                                + "VALUES (?, ?, ?, ?, 1)";
+
+                        try (PreparedStatement ps
+                                = conn.prepareStatement(insertAddressSql)) {
+
+                            ps.setInt(1, customerId);
+                            ps.setNString(2, actualName);
+                            ps.setString(3, phone);
+                            ps.setNString(4, address.trim());
+
+                            if (ps.executeUpdate() != 1) {
+
+                                throw new SQLException(
+                                        "Address insert failed");
+                            }
+                        }
+                    }
+                }
+
+                conn.commit();
+
+                return true;
+
+            } catch (SQLException | RuntimeException ex) {
+
+                conn.rollback();
+
+                LOGGER.log(
+                        Level.WARNING,
+                        "Lỗi cập nhật profile",
+                        ex
+                );
+
+                return false;
+            }
+
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi transaction profile",
+                    ex
+            );
+        }
+
+        return false;
+    }
+
+    // =====================================================
+    // 11. CHANGE PASSWORD
+    // =====================================================
+    public boolean changePassword(
+            int accountId,
+            String rawOldPassword,
+            String rawNewPassword) {
+
+        if (rawOldPassword == null
+                || rawNewPassword == null
+                || rawNewPassword.length() < 6
+                || rawNewPassword.length() > 128) {
+
+            return false;
+        }
 
         String sql
-                = "SELECT u.user_id, u.username, u.email, "
-                + "u.password_hash, u.phone, u.created_at, "
-                + "u.is_active, u.role_id, r.role_name "
-                + "FROM [USER] u "
-                + "JOIN ROLES r ON u.role_id = r.role_id "
-                + "WHERE u.email = ?";
+                = "UPDATE dbo.ACCOUNT "
+                + "SET password_hash = ? "
+                + "WHERE account_id = ? "
+                + "AND password_hash = ? "
+                + "AND is_active = 1 "
+                + "AND deleted_at IS NULL";
 
-        try (Connection connection = getConnection(); PreparedStatement ps = connection.prepareStatement(sql)) {
+        try (Connection conn = openConnection()) {
+
+            conn.setAutoCommit(false);
+
+            try {
+
+                try (PreparedStatement ps
+                        = conn.prepareStatement(sql)) {
+
+                    ps.setString(
+                            1,
+                            hashMd5(rawNewPassword)
+                    );
+
+                    ps.setInt(2, accountId);
+
+                    ps.setString(
+                            3,
+                            hashMd5(rawOldPassword)
+                    );
+
+                    if (ps.executeUpdate() != 1) {
+
+                        conn.rollback();
+                        return false;
+                    }
+                }
+
+                String invalidateSql
+                        = "UPDATE dbo.PASSWORD_RESET_TOKEN "
+                        + "SET used_at = SYSDATETIME() "
+                        + "WHERE account_id = ? "
+                        + "AND used_at IS NULL";
+
+                try (PreparedStatement ps
+                        = conn.prepareStatement(invalidateSql)) {
+
+                    ps.setInt(1, accountId);
+                    ps.executeUpdate();
+                }
+
+                conn.commit();
+                return true;
+
+            } catch (SQLException | RuntimeException ex) {
+
+                conn.rollback();
+
+                LOGGER.log(
+                        Level.SEVERE,
+                        "Lỗi đổi mật khẩu",
+                        ex
+                );
+
+                return false;
+            }
+
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi kết nối database",
+                    ex
+            );
+
+            return false;
+        }
+    }
+    // =====================================================
+    // 12. UPDATE ACCOUNT STATUS
+    // =====================================================
+
+    public boolean updateUserStatus(
+            int accountId,
+            boolean active) {
+
+        String sql = "UPDATE dbo.ACCOUNT "
+                + "SET is_active = ?, "
+                + "locked_until = CASE WHEN ? = 1 "
+                + "THEN NULL ELSE locked_until END, "
+                + "failed_login_attempts = CASE WHEN ? = 1 "
+                + "THEN 0 ELSE failed_login_attempts END "
+                + "WHERE account_id = ? "
+                + "AND deleted_at IS NULL";
+
+        try (Connection conn = openConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setBoolean(1, active);
+            ps.setBoolean(2, active);
+            ps.setBoolean(3, active);
+            ps.setInt(4, accountId);
+
+            return ps.executeUpdate() == 1;
+
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi cập nhật trạng thái",
+                    ex
+            );
+        }
+
+        return false;
+    }
+
+    // =====================================================
+    // 13. FIND BY EMAIL
+    // =====================================================
+    public User findByEmail(String email) throws SQLException {
+
+        String sql = SELECT_USER
+                + "AND a.email = ?";
+
+        try (Connection conn = openConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setString(1, email);
 
             try (ResultSet rs = ps.executeQuery()) {
 
                 if (rs.next()) {
-
-                    User user = new User();
-
-                    user.setUserId(rs.getInt("user_id"));
-                    user.setUsername(rs.getString("username"));
-                    user.setEmail(rs.getString("email"));
-                    user.setPasswordHash(rs.getString("password_hash"));
-                    user.setPhone(rs.getString("phone"));
-                    user.setCreatedAt(rs.getTimestamp("created_at"));
-                    user.setRoleId(rs.getInt("role_id"));
-                    user.setRoleName(rs.getString("role_name"));
-                    user.setActive(rs.getBoolean("is_active"));
-
-                    return user;
+                    return mapUser(rs);
                 }
             }
         }
@@ -565,14 +846,73 @@ public class UserDAO extends DBContext {
         return null;
     }
 
+    // =====================================================
+    // 14. RESET PASSWORD
+    // =====================================================
+   // =====================================================
+// 14. RESET PASSWORD
+// =====================================================
+public boolean resetPassword(
+        Connection connection,
+        int accountId,
+        String rawNewPassword)
+        throws SQLException {
 
-    public boolean resetPassword(Connection connection, int userId, String rawNewPassword)
-            throws SQLException {
-        String sql = "UPDATE [USER] SET password_hash = ? WHERE user_id = ?";
-        try (PreparedStatement ps = connection.prepareStatement(sql)) {
-            ps.setString(1, hashMd5(rawNewPassword));
-            ps.setInt(2, userId);
-            return ps.executeUpdate() == 1;
+    if (rawNewPassword == null
+            || rawNewPassword.length() < 6
+            || rawNewPassword.length() > 128) {
+        return false;
+    }
+
+    String sql
+            = "UPDATE dbo.ACCOUNT "
+            + "SET password_hash = ?, "
+            + "failed_login_attempts = 0, "
+            + "locked_until = NULL "
+            + "WHERE account_id = ? "
+            + "AND is_active = 1 "
+            + "AND deleted_at IS NULL";
+
+    try (PreparedStatement ps
+            = connection.prepareStatement(sql)) {
+
+        ps.setString(1, hashMd5(rawNewPassword));
+        ps.setInt(2, accountId);
+
+        return ps.executeUpdate() == 1;
+    }
+}
+
+    // =====================================================
+    // 15. HASH PASSWORD
+    // =====================================================
+    private String hashMd5(String raw) {
+
+        if (raw == null) {
+            throw new IllegalArgumentException("Password is null");
+        }
+
+        try {
+
+            MessageDigest md
+                    = MessageDigest.getInstance("MD5");
+
+            byte[] digest = md.digest(
+                    raw.getBytes(StandardCharsets.UTF_8)
+            );
+
+            StringBuilder result = new StringBuilder();
+
+            for (byte b : digest) {
+
+                result.append(String.format("%02x", b));
+            }
+
+            return result.toString();
+
+        } catch (NoSuchAlgorithmException ex) {
+
+            throw new IllegalStateException(ex);
         }
     }
 }

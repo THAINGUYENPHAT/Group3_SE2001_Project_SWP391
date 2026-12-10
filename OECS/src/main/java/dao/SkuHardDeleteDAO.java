@@ -9,9 +9,21 @@ import java.sql.SQLException;
 
 public class SkuHardDeleteDAO extends DBContext {
 
+    // =========================================
+    // 1. DELETE SKU PERMANENTLY
+    // =========================================
+
     public String deletePermanently(
             int productId,
-            int skuId) throws SQLException {
+            int skuId)
+            throws SQLException {
+
+        if (productId <= 0 || skuId <= 0) {
+
+            throw new IllegalArgumentException(
+                    "Product ID hoặc SKU ID không hợp lệ."
+            );
+        }
 
         try (Connection conn = getConnection()) {
 
@@ -25,15 +37,32 @@ public class SkuHardDeleteDAO extends DBContext {
 
                 String skuCode = null;
 
-                String sqlSku
-                        = "SELECT sku_code "
-                        + "FROM dbo.PRODUCT_SKU "
+                int variantId = 0;
+
+                int stockQuantity = 0;
+
+                int reservedQuantity = 0;
+
+                // =====================================
+                // LOCK SKU AND VARIANT
+                // =====================================
+
+                String sql
+                        = "SELECT "
+                        + "s.sku_code, "
+                        + "s.variant_id, "
+                        + "v.stock_quantity, "
+                        + "v.reserved_quantity "
+                        + "FROM dbo.PRODUCT_SKU s "
                         + "WITH (UPDLOCK, HOLDLOCK) "
-                        + "WHERE sku_id = ? "
-                        + "AND product_id = ?";
+                        + "INNER JOIN dbo.PRODUCT_VARIANT v "
+                        + "WITH (UPDLOCK, HOLDLOCK) "
+                        + "ON s.variant_id = v.variant_id "
+                        + "WHERE s.sku_id = ? "
+                        + "AND v.product_id = ?";
 
                 try (PreparedStatement ps
-                        = conn.prepareStatement(sqlSku)) {
+                        = conn.prepareStatement(sql)) {
 
                     ps.setInt(1, skuId);
                     ps.setInt(2, productId);
@@ -41,32 +70,52 @@ public class SkuHardDeleteDAO extends DBContext {
                     try (ResultSet rs = ps.executeQuery()) {
 
                         if (rs.next()) {
-                            skuCode = rs.getString("sku_code");
+
+                            skuCode
+                                    = rs.getString("sku_code");
+
+                            variantId
+                                    = rs.getInt("variant_id");
+
+                            stockQuantity
+                                    = rs.getInt("stock_quantity");
+
+                            reservedQuantity
+                                    = rs.getInt("reserved_quantity");
                         }
                     }
                 }
 
-                if (skuCode == null) {
+                if (skuCode == null || variantId <= 0) {
+
                     throw new IllegalArgumentException(
                             "Không tìm thấy SKU thuộc sản phẩm này."
                     );
                 }
 
+                // =====================================
+                // CHECK ORDER REFERENCES
+                // =====================================
+
                 if (exists(
                         conn,
-                        "SELECT 1 FROM dbo.ORDER_ITEM "
+                        "SELECT 1 FROM dbo.ORDER_PRODUCT "
                         + "WHERE sku_id = ?",
                         skuId)) {
 
                     throw new IllegalArgumentException(
-                            "Không thể xóa SKU đã phát sinh "
-                            + "đơn hàng. Hãy dùng Ngừng bán."
+                            "Không thể xóa SKU đã phát sinh đơn hàng. "
+                            + "Hãy sử dụng chức năng ngừng bán."
                     );
                 }
 
+                // =====================================
+                // CHECK REVIEW REFERENCES
+                // =====================================
+
                 if (exists(
                         conn,
-                        "SELECT 1 FROM dbo.PRODUCT_REVIEWS "
+                        "SELECT 1 FROM dbo.PRODUCT_REVIEW "
                         + "WHERE sku_id = ?",
                         skuId)) {
 
@@ -75,71 +124,139 @@ public class SkuHardDeleteDAO extends DBContext {
                     );
                 }
 
-                if (exists(
-                        conn,
-                        "SELECT 1 FROM dbo.CART_ITEMS "
-                        + "WHERE sku_id = ?",
-                        skuId)) {
-
-                    throw new IllegalArgumentException(
-                            "SKU đang nằm trong giỏ hàng. "
-                            + "Cần xử lý giỏ hàng trước khi xóa."
-                    );
-                }
+                // =====================================
+                // CHECK RETURN REFERENCES
+                // =====================================
 
                 if (exists(
                         conn,
                         "SELECT 1 "
-                        + "FROM dbo.INVENTORY_MOVEMENT "
-                        + "WHERE sku_id = ? "
-                        + "AND movement_type <> 'OPENING'",
+                        + "FROM dbo.RETURN_REQUEST_PRODUCT "
+                        + "WHERE sku_id = ?",
                         skuId)) {
 
                     throw new IllegalArgumentException(
-                            "SKU đã phát sinh lịch sử "
-                            + "nhập/xuất hoặc thay đổi tồn kho. "
-                            + "Không thể xóa vĩnh viễn."
+                            "Không thể xóa SKU đã phát sinh "
+                            + "yêu cầu trả hàng."
                     );
                 }
 
-                executeDelete(
+                // =====================================
+                // CHECK STOCK
+                // =====================================
+
+                if (reservedQuantity > 0) {
+
+                    throw new IllegalArgumentException(
+                            "Phiên bản đang có hàng giữ chỗ. "
+                            + "Không thể xóa SKU."
+                    );
+                }
+
+                if (stockQuantity > 0) {
+
+                    throw new IllegalArgumentException(
+                            "Phiên bản vẫn còn tồn kho. "
+                            + "Không thể xóa vĩnh viễn SKU."
+                    );
+                }
+
+                // =====================================
+                // COUNT SKU OF VARIANT
+                // =====================================
+
+                int totalSkus = countSkus(
                         conn,
-                        "DELETE FROM dbo.PRODUCT_IMAGES "
-                        + "WHERE product_id = ? "
-                        + "AND sku_id = ?",
-                        productId,
-                        skuId
+                        variantId
                 );
 
-                executeDeleteBySku(
-                        conn,
-                        "DELETE FROM dbo.SKU_ATTRIBUTE_VALUE "
-                        + "WHERE sku_id = ?",
-                        skuId
-                );
+                // Nếu đây là SKU cuối cùng,
+                // kiểm tra giỏ hàng của Variant.
 
-                executeDeleteBySku(
-                        conn,
-                        "DELETE FROM dbo.INVENTORY_MOVEMENT "
+                if (totalSkus == 1
+                        && exists(
+                                conn,
+                                "SELECT 1 FROM dbo.CART_ITEM "
+                                + "WHERE variant_id = ?",
+                                variantId)) {
+
+                    throw new IllegalArgumentException(
+                            "Phiên bản vẫn đang nằm trong "
+                            + "giỏ hàng của khách hàng."
+                    );
+                }
+
+                // =====================================
+                // DELETE PRODUCT_SKU ONLY
+                // =====================================
+
+                String deleteSql
+                        = "DELETE FROM dbo.PRODUCT_SKU "
                         + "WHERE sku_id = ? "
-                        + "AND movement_type = 'OPENING'",
-                        skuId
-                );
+                        + "AND variant_id = ?";
 
-                int deleted = executeDelete(
-                        conn,
-                        "DELETE FROM dbo.PRODUCT_SKU "
-                        + "WHERE product_id = ? "
-                        + "AND sku_id = ?",
-                        productId,
-                        skuId
-                );
+                int deleted;
+
+                try (PreparedStatement ps
+                        = conn.prepareStatement(deleteSql)) {
+
+                    ps.setInt(1, skuId);
+                    ps.setInt(2, variantId);
+
+                    deleted = ps.executeUpdate();
+                }
 
                 if (deleted != 1) {
+
                     throw new SQLException(
-                            "Không thể xóa SKU khỏi PRODUCT_SKU."
+                            "Không thể xóa PRODUCT_SKU."
                     );
                 }
+
+                // =====================================
+                // UPDATE VARIANT STATUS
+                // =====================================
+
+                int activeSkuCount = countActiveSkus(
+                        conn,
+                        variantId
+                );
+
+                // Nếu không còn SKU hoạt động,
+                // Variant phải ngừng kinh doanh.
+
+                if (activeSkuCount == 0) {
+
+                    String updateSql
+                            = "UPDATE dbo.PRODUCT_VARIANT "
+                            + "SET is_active = 0 "
+                            + "WHERE variant_id = ?";
+
+                    try (PreparedStatement ps
+                            = conn.prepareStatement(updateSql)) {
+
+                        ps.setInt(1, variantId);
+
+                        if (ps.executeUpdate() != 1) {
+
+                            throw new SQLException(
+                                    "Không thể ngừng bán Variant."
+                            );
+                        }
+                    }
+                }
+
+                /*
+                 * Không xóa:
+                 *
+                 * PRODUCT_VARIANT
+                 * VARIANT_ATTRIBUTE_VALUE
+                 * PRODUCT_IMAGES
+                 * INVENTORY_MOVEMENT
+                 *
+                 * Đây là dữ liệu thuộc Variant,
+                 * không còn thuộc riêng từng SKU.
+                 */
 
                 conn.commit();
 
@@ -147,7 +264,7 @@ public class SkuHardDeleteDAO extends DBContext {
 
             } catch (SQLException ex) {
 
-                conn.rollback();
+                rollback(conn, ex);
 
                 if (ex.getErrorCode() == 547) {
 
@@ -162,55 +279,107 @@ public class SkuHardDeleteDAO extends DBContext {
 
             } catch (RuntimeException ex) {
 
-                conn.rollback();
+                rollback(conn, ex);
+
                 throw ex;
             }
         }
     }
 
+    // =========================================
+    // 2. CHECK REFERENCES
+    // =========================================
+
     private boolean exists(
             Connection conn,
             String sql,
-            int skuId) throws SQLException {
+            int id)
+            throws SQLException {
 
         try (PreparedStatement ps
                 = conn.prepareStatement(sql)) {
 
-            ps.setInt(1, skuId);
+            ps.setInt(1, id);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 return rs.next();
             }
         }
     }
 
-    private int executeDelete(
+    // =========================================
+    // 3. COUNT ALL SKU
+    // =========================================
+
+    private int countSkus(
+            Connection conn,
+            int variantId)
+            throws SQLException {
+
+        String sql
+                = "SELECT COUNT(*) "
+                + "FROM dbo.PRODUCT_SKU "
+                + "WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE variant_id = ?";
+
+        return count(conn, sql, variantId);
+    }
+
+    // =========================================
+    // 4. COUNT ACTIVE SKU
+    // =========================================
+
+    private int countActiveSkus(
+            Connection conn,
+            int variantId)
+            throws SQLException {
+
+        String sql
+                = "SELECT COUNT(*) "
+                + "FROM dbo.PRODUCT_SKU "
+                + "WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE variant_id = ? "
+                + "AND is_active = 1";
+
+        return count(conn, sql, variantId);
+    }
+
+    private int count(
             Connection conn,
             String sql,
-            int productId,
-            int skuId) throws SQLException {
+            int variantId)
+            throws SQLException {
 
         try (PreparedStatement ps
                 = conn.prepareStatement(sql)) {
 
-            ps.setInt(1, productId);
-            ps.setInt(2, skuId);
+            ps.setInt(1, variantId);
 
-            return ps.executeUpdate();
+            try (ResultSet rs = ps.executeQuery()) {
+
+                rs.next();
+
+                return rs.getInt(1);
+            }
         }
     }
 
-    private int executeDeleteBySku(
+    // =========================================
+    // 5. ROLLBACK
+    // =========================================
+
+    private void rollback(
             Connection conn,
-            String sql,
-            int skuId) throws SQLException {
+            Throwable cause) {
 
-        try (PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try {
 
-            ps.setInt(1, skuId);
+            conn.rollback();
 
-            return ps.executeUpdate();
+        } catch (SQLException ex) {
+
+            cause.addSuppressed(ex);
         }
     }
 }

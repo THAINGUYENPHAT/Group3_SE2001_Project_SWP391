@@ -7,15 +7,22 @@ import java.util.List;
 public class ProductSku {
 
     private int skuId;
+    private int variantId;
     private int productId;
+
     private String skuCode;
 
     private double price;
+    private Double originalPrice;
+
     private int stockQuantity;
+    private int reservedQuantity;
+
     private Timestamp createdAt;
 
-    private Double originalPrice;
     private boolean active = true;
+    private boolean variantActive = true;
+
     private byte[] variantKey;
 
     private List<SkuAttributeValue> attributeValues
@@ -27,7 +34,8 @@ public class ProductSku {
     public ProductSku() {
     }
 
-    public ProductSku(int skuId,
+    public ProductSku(
+            int skuId,
             int productId,
             String skuCode,
             double price,
@@ -40,7 +48,8 @@ public class ProductSku {
         this.stockQuantity = stockQuantity;
     }
 
-    public ProductSku(int skuId,
+    public ProductSku(
+            int skuId,
             int productId,
             String skuCode,
             double price,
@@ -50,8 +59,13 @@ public class ProductSku {
             boolean active,
             byte[] variantKey) {
 
-        this(skuId, productId, skuCode,
-                price, stockQuantity);
+        this(
+                skuId,
+                productId,
+                skuCode,
+                price,
+                stockQuantity
+        );
 
         this.createdAt = createdAt;
         this.originalPrice = originalPrice;
@@ -65,6 +79,14 @@ public class ProductSku {
 
     public void setSkuId(int skuId) {
         this.skuId = skuId;
+    }
+
+    public int getVariantId() {
+        return variantId;
+    }
+
+    public void setVariantId(int variantId) {
+        this.variantId = variantId;
     }
 
     public int getProductId() {
@@ -91,6 +113,14 @@ public class ProductSku {
         this.price = price;
     }
 
+    public Double getOriginalPrice() {
+        return originalPrice;
+    }
+
+    public void setOriginalPrice(Double originalPrice) {
+        this.originalPrice = originalPrice;
+    }
+
     public int getStockQuantity() {
         return stockQuantity;
     }
@@ -99,20 +129,27 @@ public class ProductSku {
         this.stockQuantity = stockQuantity;
     }
 
+    public int getReservedQuantity() {
+        return reservedQuantity;
+    }
+
+    public void setReservedQuantity(int reservedQuantity) {
+        this.reservedQuantity = reservedQuantity;
+    }
+
+    public int getAvailableQuantity() {
+        return Math.max(
+                0,
+                stockQuantity - reservedQuantity
+        );
+    }
+
     public Timestamp getCreatedAt() {
         return createdAt;
     }
 
     public void setCreatedAt(Timestamp createdAt) {
         this.createdAt = createdAt;
-    }
-
-    public Double getOriginalPrice() {
-        return originalPrice;
-    }
-
-    public void setOriginalPrice(Double originalPrice) {
-        this.originalPrice = originalPrice;
     }
 
     public boolean isActive() {
@@ -129,6 +166,21 @@ public class ProductSku {
 
     public void setIsActive(boolean active) {
         this.active = active;
+    }
+
+    public boolean isVariantActive() {
+        return variantActive;
+    }
+
+    public void setVariantActive(boolean variantActive) {
+        this.variantActive = variantActive;
+    }
+
+    public boolean isAvailableForSale() {
+
+        return active
+                && variantActive
+                && getAvailableQuantity() > 0;
     }
 
     public byte[] getVariantKey() {
@@ -155,7 +207,9 @@ public class ProductSku {
         return images;
     }
 
-    public void setImages(List<ProductImage> images) {
+    public void setImages(
+            List<ProductImage> images) {
+
         this.images = images != null
                 ? images
                 : new ArrayList<>();

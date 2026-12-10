@@ -842,34 +842,41 @@ public class SkuBulkServlet extends HttpServlet {
     // 11. KIỂM TRA ĐĂNG NHẬP
     // ========================================
     private boolean requireLogin(
-            HttpServletRequest request,
-            HttpServletResponse response)
-            throws IOException {
+        HttpServletRequest request,
+        HttpServletResponse response)
+        throws IOException {
 
-        HttpSession session
-                = request.getSession(false);
+    HttpSession session
+            = request.getSession(false);
 
-        if (session == null
-                || !(session.getAttribute("loggedInUser") instanceof User)) {
+    if (session == null
+            || !(session.getAttribute("loggedInUser")
+            instanceof User)) {
 
-            response.sendError(
-                    HttpServletResponse.SC_UNAUTHORIZED,
-                    "Bạn cần đăng nhập."
-            );
+        response.sendError(
+                HttpServletResponse.SC_UNAUTHORIZED,
+                "Bạn cần đăng nhập."
+        );
 
-            return false;
-        }
-
-        /*
-         * Bộ lọc phân quyền OECS phải bảo vệ
-         * /sku-bulk theo quyền quản trị.
-         *
-         * Đăng nhập không đồng nghĩa với
-         * được phép tạo SKU.
-         */
-        return true;
+        return false;
     }
 
+    User user = (User) session.getAttribute(
+            "loggedInUser"
+    );
+
+    if (!user.isActive() || !user.isAdmin()) {
+
+        response.sendError(
+                HttpServletResponse.SC_FORBIDDEN,
+                "Chỉ Admin được phép tạo SKU hàng loạt."
+        );
+
+        return false;
+    }
+
+    return true;
+}
     // ========================================
     // 12. PARSE GIÁ VNĐ
     // ========================================

@@ -15,6 +15,21 @@ import java.util.UUID;
 
 public class PaymentDAO {
 
+    private static final boolean PAYMENT_ENABLED = false;
+
+    public static boolean isPaymentEnabled() {
+        return PAYMENT_ENABLED;
+    }
+
+    private static void requirePaymentEnabled() {
+
+        if (!PAYMENT_ENABLED) {
+
+            throw new IllegalStateException(
+                    "Chức năng thanh toán đang được cập nhật."
+            );
+        }
+    }
     private final CheckoutConnectionFactory connections;
 
     public PaymentDAO() {
@@ -74,23 +89,70 @@ public class PaymentDAO {
 
     private LockedOrder lock(
             Connection connection,
-            int orderId
-    ) throws SQLException {
+            int orderId)
+            throws SQLException {
+
+        if (connection.getAutoCommit()) {
+
+            throw new SQLException(
+                    "Xử lý thanh toán phải nằm trong Transaction."
+            );
+        }
+
+        int accountId;
+
+        String ownerSql
+                = "SELECT c.account_id "
+                + "FROM dbo.[ORDER] o "
+                + "INNER JOIN dbo.CUSTOMER c "
+                + "ON o.customer_id = c.customer_id "
+                + "WHERE o.order_id = ?";
+
+        try (PreparedStatement ps
+                = connection.prepareStatement(ownerSql)) {
+
+            ps.setInt(1, orderId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                if (!rs.next()) {
+
+                    throw new IllegalArgumentException(
+                            "Không tìm thấy đơn hàng."
+                    );
+                }
+
+                accountId = rs.getInt("account_id");
+            }
+        }
+
+        // Khóa Customer trước, giống OrderWorkflowDAO.
+        new OrderPolicyDAO().lockCustomer(
+                connection,
+                accountId
+        );
 
         String sql
-                = "SELECT *, "
+                = "SELECT o.*, "
+                + "c.account_id AS owner_account_id, "
                 + "DATEDIFF_BIG(SECOND, SYSUTCDATETIME(), "
-                + "payment_expires_at) AS seconds_left "
-                + "FROM dbo.[ORDER] WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE order_id = ?";
+                + "o.payment_expires_at) AS seconds_left "
+                + "FROM dbo.[ORDER] o WITH (UPDLOCK, HOLDLOCK) "
+                + "INNER JOIN dbo.CUSTOMER c "
+                + "ON o.customer_id = c.customer_id "
+                + "WHERE o.order_id = ? "
+                + "AND c.account_id = ?";
 
         try (PreparedStatement ps
                 = connection.prepareStatement(sql)) {
 
             ps.setInt(1, orderId);
+            ps.setInt(2, accountId);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 if (!rs.next()) {
+
                     throw new IllegalArgumentException(
                             "Không tìm thấy đơn hàng."
                     );
@@ -99,12 +161,25 @@ public class PaymentDAO {
                 LockedOrder order = new LockedOrder();
 
                 order.id = orderId;
-                order.owner = rs.getInt("user_id");
-                order.status = rs.getString("order_status");
-                order.method = rs.getString("payment_method");
-                order.payment = rs.getString("payment_status");
-                order.amount = rs.getBigDecimal("total_amount");
-                order.seconds = rs.getLong("seconds_left");
+
+                order.owner
+                        = rs.getInt("owner_account_id");
+
+                order.status
+                        = rs.getString("order_status");
+
+                order.method
+                        = rs.getString("payment_method");
+
+                order.payment
+                        = rs.getString("payment_status");
+
+                order.amount
+                        = rs.getBigDecimal("total_amount");
+
+                order.seconds
+                        = rs.getLong("seconds_left");
+
                 order.restored
                         = rs.getTimestamp("stock_restored_at") != null;
 
@@ -143,16 +218,33 @@ public class PaymentDAO {
                 orderId, status);
     }
 
-    private void cancellationHistory(Connection connection, LockedOrder order,
-            boolean customerInitiated) throws SQLException {
-        update(connection,
+    private void cancellationHistory(
+            Connection connection,
+            LockedOrder order,
+            boolean customerInitiated)
+            throws SQLException {
+
+        update(
+                connection,
                 "INSERT INTO dbo.ORDER_STATUS_HISTORY "
-                + "(order_id,status,old_status,actor_type,changed_by,reason) "
-                + "VALUES (?,'CANCELLED',?,?,?,?)",
-                order.id, order.status, customerInitiated ? "CUSTOMER" : "SYSTEM",
-                customerInitiated ? order.owner : null,
-                customerInitiated ? "Khách hàng hủy đơn chờ thanh toán"
-                        : "Hết hạn thanh toán online");
+                + "(order_id, status, old_status, actor_type, "
+                + "changed_by_account_id, reason) "
+                + "VALUES (?, ?, ?, ?, ?, ?)",
+                order.id,
+                customerInitiated
+                        ? "CANCELLED"
+                        : "EXPIRED",
+                order.status,
+                customerInitiated
+                        ? "CUSTOMER"
+                        : "SYSTEM",
+                customerInitiated
+                        ? order.owner
+                        : null,
+                customerInitiated
+                        ? "Khách hàng hủy đơn chờ thanh toán"
+                        : "Hết hạn thanh toán online"
+        );
     }
 
     private static void rollback(
@@ -168,63 +260,106 @@ public class PaymentDAO {
 
     private boolean expire(
             Connection connection,
-            LockedOrder order
-    ) throws SQLException {
+            LockedOrder order)
+            throws SQLException {
 
         if (!"PENDING_PAYMENT".equals(order.status)
                 || order.seconds > 0
                 || "PAID".equals(order.payment)) {
+
             return false;
         }
 
-        cancel(connection, order, false);
+        cancel(
+                connection,
+                order,
+                false
+        );
+
         return true;
     }
 
     private void cancel(
             Connection connection,
             LockedOrder order,
-            boolean customerInitiated
-    ) throws SQLException {
+            boolean customerInitiated)
+            throws SQLException {
 
-        // Release stock held at checkout before cancelling a pending-payment order.
-        new OrderInventoryDAO().releaseReservation(connection, order.id);
-        // Customer cancellation is recorded by OrderPolicyDAO afterward.
-        update(
+        if (!"PENDING_PAYMENT".equals(order.status)
+                || "PAID".equals(order.payment)) {
+
+            throw new IllegalArgumentException(
+                    "Đơn hàng không đủ điều kiện hủy."
+            );
+        }
+
+        String nextStatus = customerInitiated
+                ? "CANCELLED"
+                : "EXPIRED";
+
+        // Giải phóng hàng đã giữ chỗ.
+        new OrderInventoryDAO().releaseReservation(
+                connection,
+                order.id
+        );
+
+        int affected = update(
                 connection,
                 "UPDATE dbo.[ORDER] SET "
-                + "order_status = 'CANCELLED', "
-                + "cancellation_source = CASE "
-                + "WHEN ? = 1 THEN NULL ELSE 'SYSTEM' END, "
+                + "order_status = ?, "
+                + "payment_status = ?, "
+                + "payment_expires_at = NULL, "
+                + "cancellation_source = ?, "
                 + "cancelled_at = CASE "
-                + "WHEN ? = 1 THEN NULL ELSE SYSUTCDATETIME() END, "
-                + "payment_status = 'UNPAID', "
-                + "payment_expires_at = NULL "
-                + "WHERE order_id = ?",
-                customerInitiated ? 1 : 0,
+                + "WHEN ? = 1 THEN NULL "
+                + "ELSE SYSUTCDATETIME() END "
+                + "WHERE order_id = ? "
+                + "AND order_status = 'PENDING_PAYMENT' "
+                + "AND payment_status <> 'PAID'",
+                nextStatus,
+                nextStatus,
+                customerInitiated
+                        ? null
+                        : "SYSTEM",
                 customerInitiated ? 1 : 0,
                 order.id
         );
 
+        if (affected != 1) {
+
+            throw new SQLException(
+                    "Trạng thái đơn hàng đã thay đổi."
+            );
+        }
+
+        // Hủy hoặc đánh dấu hết hạn giao dịch đang chờ.
         update(
                 connection,
                 "UPDATE dbo.PAYMENT_TRANSACTION "
-                + "SET status = ? "
-                + "WHERE order_id = ? AND status = 'PENDING'",
-                customerInitiated ? "CANCELLED" : "EXPIRED",
+                + "SET status = ?, "
+                + "completed_at = SYSUTCDATETIME() "
+                + "WHERE order_id = ? "
+                + "AND status = 'PENDING'",
+                nextStatus,
                 order.id
         );
 
-        cancellationHistory(connection, order, customerInitiated);
+        cancellationHistory(
+                connection,
+                order,
+                customerInitiated
+        );
 
-        order.status = "CANCELLED";
+        order.status = nextStatus;
+        order.payment = nextStatus;
+        order.seconds = 0;
     }
 
     public Attempt begin(
             int userId,
             int orderId
     ) throws SQLException {
-
+        requirePaymentEnabled();
         try (Connection connection = open()) {
             connection.setAutoCommit(false);
 
@@ -351,7 +486,7 @@ public class PaymentDAO {
             String ref,
             String url
     ) throws SQLException {
-
+        requirePaymentEnabled();
         try (Connection connection = open()) {
             update(
                     connection,
@@ -370,13 +505,12 @@ public class PaymentDAO {
             int orderId,
             boolean toCod
     ) throws SQLException {
-
+        requirePaymentEnabled();
         try (Connection connection = open()) {
             connection.setAutoCommit(false);
 
             try {
                 OrderPolicyDAO policy = new OrderPolicyDAO();
-                policy.lockCustomer(connection, userId);
                 LockedOrder order = lock(connection, orderId);
 
                 if (order.owner != userId) {
@@ -462,7 +596,12 @@ public class PaymentDAO {
             String code,
             boolean success
     ) throws SQLException {
+        if (!PAYMENT_ENABLED) {
 
+            throw new SQLException(
+                    "Payment migration is not completed."
+            );
+        }
         try (Connection connection = open()) {
             connection.setAutoCommit(false);
 
@@ -577,7 +716,8 @@ public class PaymentDAO {
                 );
 
                 boolean canConfirm
-                        = "PENDING_PAYMENT".equals(order.status)
+                        = "PENDING".equals(transactionStatus)
+                        && "PENDING_PAYMENT".equals(order.status)
                         && !"PAID".equals(order.payment)
                         && !order.restored
                         && method.equals(order.method)
@@ -612,27 +752,17 @@ public class PaymentDAO {
                     );
 
                 } else {
+
                     update(
                             connection,
                             "INSERT INTO dbo.AUDIT_LOG "
                             + "(action, entity_type, entity_id, description) "
-                            + "VALUES ('PAYMENT_REVIEW', 'ORDER', ?, "
-                            + "N'Giao dịch online thành công nhưng đơn không còn "
-                            + "ở trạng thái chờ thanh toán. Cần đối soát thủ công.')",
-                            orderId
+                            + "VALUES ('PAYMENT_REVIEW', "
+                            + "'PAYMENT_TRANSACTION', ?, "
+                            + "N'Giao dịch đã thu tiền nhưng không thể "
+                            + "xác nhận đơn. Cần đối soát và xử lý hoàn tiền.')",
+                            transactionId
                     );
-
-                    if ("CANCELLED".equals(order.status)
-                            || "EXPIRED".equals(order.status)) {
-
-                        update(
-                                connection,
-                                "UPDATE dbo.[ORDER] "
-                                + "SET payment_status = 'PAID' "
-                                + "WHERE order_id = ?",
-                                orderId
-                        );
-                    }
                 }
 
                 connection.commit();
@@ -649,7 +779,9 @@ public class PaymentDAO {
             int userId,
             int orderId
     ) throws SQLException {
-
+        if (!PAYMENT_ENABLED) {
+            return;
+        }
         try (Connection connection = open()) {
             connection.setAutoCommit(false);
 
@@ -673,28 +805,65 @@ public class PaymentDAO {
     }
 
     public void expireBatch() throws SQLException {
+
+        if (!PAYMENT_ENABLED) {
+            return;
+        }
+
         List<int[]> orders = new ArrayList<>();
 
         String sql
-                = "SELECT TOP 200 order_id, user_id "
-                + "FROM dbo.[ORDER] "
-                + "WHERE order_status = 'PENDING_PAYMENT' "
-                + "AND payment_expires_at <= SYSUTCDATETIME() "
-                + "ORDER BY order_id";
+                = "SELECT TOP 200 "
+                + "o.order_id, c.account_id "
+                + "FROM dbo.[ORDER] o "
+                + "INNER JOIN dbo.CUSTOMER c "
+                + "ON o.customer_id = c.customer_id "
+                + "WHERE o.order_status = 'PENDING_PAYMENT' "
+                + "AND o.payment_status <> 'PAID' "
+                + "AND o.payment_expires_at <= SYSUTCDATETIME() "
+                + "ORDER BY o.order_id";
 
-        try (
-                Connection connection = open(); PreparedStatement ps
+        try (Connection connection = open(); PreparedStatement ps
                 = connection.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+
             while (rs.next()) {
+
                 orders.add(new int[]{
                     rs.getInt("order_id"),
-                    rs.getInt("user_id")
+                    rs.getInt("account_id")
                 });
             }
         }
 
+        SQLException firstError = null;
+
         for (int[] order : orders) {
-            expireOrder(order[1], order[0]);
+
+            try {
+
+                expireOrder(
+                        order[1],
+                        order[0]
+                );
+
+            } catch (SQLException | RuntimeException ex) {
+
+                if (firstError == null) {
+
+                    firstError = new SQLException(
+                            "Không thể xử lý một số đơn hết hạn.",
+                            ex
+                    );
+
+                } else {
+
+                    firstError.addSuppressed(ex);
+                }
+            }
+        }
+
+        if (firstError != null) {
+            throw firstError;
         }
     }
 }

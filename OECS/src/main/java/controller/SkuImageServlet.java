@@ -99,6 +99,19 @@ public class SkuImageServlet extends HttpServlet {
 
             return;
         }
+        User user = (User) session.getAttribute(
+                "loggedInUser"
+        );
+
+        if (!user.isActive() || !user.isAdmin()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin được phép quản lý ảnh phiên bản."
+            );
+
+            return;
+        }
 
         Integer productId = parsePositiveInt(
                 request.getParameter("productId")

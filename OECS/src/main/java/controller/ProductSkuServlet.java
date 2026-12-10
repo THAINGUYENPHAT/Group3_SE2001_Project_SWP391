@@ -61,6 +61,18 @@ public class ProductSkuServlet extends HttpServlet {
             HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
+        User user = getLoggedInUser(request);
+
+        if (user == null
+                || !user.isActive()
+                || !user.isAdminOrStaff()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN
+            );
+
+            return;
+        }
 
         Integer productId = parsePositiveInt(
                 request.getParameter("productId")
@@ -183,12 +195,31 @@ public class ProductSkuServlet extends HttpServlet {
 
         request.setCharacterEncoding("UTF-8");
 
+        User user = getLoggedInUser(request);
+
+        if (user == null
+                || !user.isActive()
+                || !user.isAdmin()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin được phép thay đổi SKU."
+            );
+
+            return;
+        }
+
         Integer productId = parsePositiveInt(
                 request.getParameter("productId")
         );
 
         if (productId == null) {
-            setError(request, "Product ID không hợp lệ.");
+
+            setError(
+                    request,
+                    "Product ID không hợp lệ."
+            );
+
             redirectToProductList(request, response);
             return;
         }
@@ -197,7 +228,12 @@ public class ProductSkuServlet extends HttpServlet {
                 = new ProductDAO().getById(productId);
 
         if (product == null) {
-            setError(request, "Không tìm thấy sản phẩm.");
+
+            setError(
+                    request,
+                    "Không tìm thấy sản phẩm."
+            );
+
             redirectToProductList(request, response);
             return;
         }
@@ -209,22 +245,27 @@ public class ProductSkuServlet extends HttpServlet {
             switch (action == null ? "" : action) {
 
                 case "create":
+
                     createSku(request, product);
                     break;
 
                 case "update":
+
                     updateSku(request, product);
                     break;
 
                 case "delete":
+
                     deactivateSku(request, product);
                     break;
 
                 case "hardDelete":
+
                     hardDeleteSku(request, product);
                     break;
 
                 default:
+
                     throw new IllegalArgumentException(
                             "Thao tác SKU không hợp lệ."
                     );
@@ -251,7 +292,8 @@ public class ProductSkuServlet extends HttpServlet {
             setError(
                     request,
                     "Không thể lưu SKU. "
-                    + "Vui lòng kiểm tra dữ liệu hoặc nhật ký hệ thống."
+                    + "Vui lòng kiểm tra dữ liệu "
+                    + "hoặc nhật ký hệ thống."
             );
         }
 
@@ -492,7 +534,6 @@ public class ProductSkuServlet extends HttpServlet {
         if (skuId == null) {
             throw new IllegalArgumentException("SKU ID không hợp lệ.");
         }
-
 
         String deletedCode = new SkuHardDeleteDAO().deletePermanently(
                 product.getProductId(), skuId
@@ -1127,5 +1168,21 @@ public class ProductSkuServlet extends HttpServlet {
                 request.getContextPath()
                 + "/product?view=list"
         );
+    }
+
+    private User getLoggedInUser(
+            HttpServletRequest request) {
+
+        HttpSession session = request.getSession(false);
+
+        if (session == null) {
+            return null;
+        }
+
+        Object value = session.getAttribute("loggedInUser");
+
+        return value instanceof User
+                ? (User) value
+                : null;
     }
 }

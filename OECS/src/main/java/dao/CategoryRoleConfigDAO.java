@@ -19,7 +19,7 @@ public class CategoryRoleConfigDAO extends DBContext {
     public static final class ConfigInput {
 
         public int categoryId;
-        public int attributeId; 
+        public int attributeId;
         public String role;
         public String attributeName;
         public String dataType;
@@ -132,7 +132,6 @@ public class CategoryRoleConfigDAO extends DBContext {
         });
     }
 
-  
     public int save(final ConfigInput input) throws SQLException {
         if (input == null || input.categoryId <= 0 || input.attributeId < 0
                 || !validRole(input.role)) {
@@ -173,7 +172,7 @@ public class CategoryRoleConfigDAO extends DBContext {
                 checkSignature(previous, input.expectedSignature);
             }
             if (previous == null) {
-               
+
                 try (PreparedStatement ps = conn.prepareStatement(
                         "INSERT INTO CATEGORY_ATTRIBUTE "
                         + "(category_id, attribute_id, group_name, attribute_type, "
@@ -189,7 +188,7 @@ public class CategoryRoleConfigDAO extends DBContext {
                     ps.executeUpdate();
                 }
             } else if (!includesRole(previous.type, input.role)) {
-                
+
                 try (PreparedStatement ps = conn.prepareStatement(
                         "UPDATE CATEGORY_ATTRIBUTE SET attribute_type = 'BOTH' "
                         + "WHERE category_id = ? AND attribute_id = ?")) {
@@ -202,7 +201,7 @@ public class CategoryRoleConfigDAO extends DBContext {
                         "Thuộc tính đang dùng chung SKU và thông số. "
                         + "Không thể sửa nhóm/thứ tự/bắt buộc vì đây là cấu hình chung của DB6.");
             } else {
-               
+
                 try (PreparedStatement ps = conn.prepareStatement(
                         "UPDATE CATEGORY_ATTRIBUTE SET group_name=?, is_required=?, "
                         + "is_filterable=?, display_order=? "
@@ -220,7 +219,6 @@ public class CategoryRoleConfigDAO extends DBContext {
         });
     }
 
-   
     public void removeRole(final int categoryId, final int attributeId,
             final String role, final String expectedSignature) throws SQLException {
         if (categoryId <= 0 || attributeId <= 0 || !validRole(role)) {
@@ -260,7 +258,6 @@ public class CategoryRoleConfigDAO extends DBContext {
         });
     }
 
-  
     public void updateDefinition(final int categoryId, final int attributeId,
             final String role, final String name, final String dataType,
             final String unit) throws SQLException {
@@ -324,7 +321,6 @@ public class CategoryRoleConfigDAO extends DBContext {
         });
     }
 
-
     public int hardDeleteAttribute(final int attributeId,
             final String confirmedAttributeName) throws SQLException {
         if (attributeId <= 0 || confirmedAttributeName == null
@@ -359,11 +355,11 @@ public class CategoryRoleConfigDAO extends DBContext {
                         + "PRODUCT_SPECIFICATION. Hãy xử lý dữ liệu sản phẩm trước.");
             }
             if (hasAny(conn,
-                    "SELECT TOP 1 1 FROM SKU_ATTRIBUTE_VALUE WITH (UPDLOCK, HOLDLOCK) "
+                    "SELECT TOP 1 1 FROM VARIANT_ATTRIBUTE_VALUE WITH (UPDLOCK, HOLDLOCK) "
                     + "WHERE attribute_id=?", attributeId)) {
                 throw new IllegalArgumentException(
                         "Không thể xóa cứng: thuộc tính đã có giá trị trong "
-                        + "SKU_ATTRIBUTE_VALUE. Không được xóa thuộc tính SKU đang dùng.");
+                        + "VARIANT_ATTRIBUTE_VALUE. Không được xóa thuộc tính SKU đang dùng.");
             }
 
             int linksRemoved;
@@ -468,26 +464,43 @@ public class CategoryRoleConfigDAO extends DBContext {
         }
     }
 
-    private boolean hasValueForRole(Connection conn, int categoryId, int attrId,
-            String role) throws SQLException {
+    private boolean hasValueForRole(
+            Connection conn,
+            int categoryId,
+            int attrId,
+            String role)
+            throws SQLException {
+
         String sql;
+
         if (VARIANT.equals(role)) {
+
             sql = "SELECT TOP 1 1 FROM PRODUCT p "
-                    + "JOIN PRODUCT_SKU s ON s.product_id=p.product_id "
-                    + "JOIN SKU_ATTRIBUTE_VALUE sav WITH (HOLDLOCK) ON sav.sku_id=s.sku_id "
-                    + "WHERE p.category_id=? AND sav.attribute_id=?";
+                    + "JOIN PRODUCT_VARIANT v "
+                    + "ON v.product_id = p.product_id "
+                    + "JOIN VARIANT_ATTRIBUTE_VALUE sav "
+                    + "WITH (HOLDLOCK) "
+                    + "ON sav.variant_id = v.variant_id "
+                    + "WHERE p.category_id = ? "
+                    + "AND sav.attribute_id = ?";
+
         } else {
+
             sql = "SELECT TOP 1 1 FROM PRODUCT p "
-                    + "JOIN PRODUCT_SPECIFICATION ps WITH (HOLDLOCK) ON ps.product_id=p.product_id "
-                    + "WHERE p.category_id=? AND ps.attribute_id=?";
+                    + "JOIN PRODUCT_SPECIFICATION ps "
+                    + "WITH (HOLDLOCK) "
+                    + "ON ps.product_id = p.product_id "
+                    + "WHERE p.category_id = ? "
+                    + "AND ps.attribute_id = ?";
         }
+
         return exists(conn, sql, categoryId, attrId);
     }
 
     private boolean hasAnyOtherRoleValue(Connection conn, int attrId, String currentRole)
             throws SQLException {
         String table = SPECIFICATION.equals(currentRole)
-                ? "SKU_ATTRIBUTE_VALUE" : "PRODUCT_SPECIFICATION";
+                ? "VARIANT_ATTRIBUTE_VALUE" : "PRODUCT_SPECIFICATION";
         return hasAny(conn, "SELECT TOP 1 1 FROM " + table
                 + " WITH (HOLDLOCK) WHERE attribute_id=?", attrId);
     }
@@ -495,7 +508,7 @@ public class CategoryRoleConfigDAO extends DBContext {
     private boolean hasAnyValue(Connection conn, int attrId) throws SQLException {
         return hasAny(conn, "SELECT TOP 1 1 FROM PRODUCT_SPECIFICATION WITH (HOLDLOCK) "
                 + "WHERE attribute_id=?", attrId)
-                || hasAny(conn, "SELECT TOP 1 1 FROM SKU_ATTRIBUTE_VALUE WITH (HOLDLOCK) "
+                || hasAny(conn, "SELECT TOP 1 1 FROM VARIANT_ATTRIBUTE_VALUE WITH (HOLDLOCK) "
                         + "WHERE attribute_id=?", attrId);
     }
 

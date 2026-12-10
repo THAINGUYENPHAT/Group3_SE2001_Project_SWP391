@@ -36,8 +36,10 @@ import java.util.logging.Logger;
 )
 public class CheckoutServlet extends HttpServlet {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(CheckoutServlet.class.getName());
+    private static final boolean CHECKOUT_MIGRATION_PENDING = true;
+    private static final boolean PLACE_ORDER_ENABLED = false;
+    private static final Logger LOGGER
+            = Logger.getLogger(CheckoutServlet.class.getName());
 
     private final CartDAO cartDAO = new CartDAO();
     private final AddressDAO addressDAO = new AddressDAO();
@@ -98,6 +100,27 @@ public class CheckoutServlet extends HttpServlet {
         User user = getLoggedInUser(request);
 
         if (user == null) {
+            if ("applyVoucher".equals(action)
+                    || "removeVoucher".equals(action)) {
+
+                HttpSession session = request.getSession(false);
+
+                Object expected = session.getAttribute("checkoutToken");
+
+                String submitted
+                        = request.getParameter("checkoutToken");
+
+                if (!(expected instanceof String)
+                        || !expected.equals(submitted)) {
+
+                    response.sendError(
+                            HttpServletResponse.SC_FORBIDDEN,
+                            "Yêu cầu Voucher không hợp lệ."
+                    );
+
+                    return;
+                }
+            }
             if ("selectAddress".equals(action)
                     || "editAddress".equals(action)
                     || "deleteAddress".equals(action)) {
@@ -149,10 +172,10 @@ public class CheckoutServlet extends HttpServlet {
             User user
     ) throws ServletException, IOException {
 
-        int userId = user.getUserId();
-        int cartId = cartDAO.getCartIdByUserId(userId);
+        int userId = user.getAccountId();
+        int customerId = user.getCustomerId();
 
-        if (cartId <= 0) {
+        if (customerId <= 0) {
             response.sendRedirect(
                     request.getContextPath() + "/cart"
             );
@@ -175,7 +198,7 @@ public class CheckoutServlet extends HttpServlet {
         }
 
         List<CartItem> cartItems = cartDAO.getCartItemsByIds(
-                cartId,
+                customerId,
                 selectedIds
         );
 
@@ -198,8 +221,7 @@ public class CheckoutServlet extends HttpServlet {
         }
 
         for (CartItem item : cartItems) {
-            if (item.getStockQuantity() <= 0
-                    || item.getQuantity() > item.getStockQuantity()) {
+            if (!item.isPurchasable()) {
 
                 session.setAttribute(
                         "errorMessage",
@@ -237,8 +259,8 @@ public class CheckoutServlet extends HttpServlet {
             }
         }
 
-        List<Address> addresses =
-                addressDAO.getAddressesByUser(userId);
+        List<Address> addresses
+                = addressDAO.getAddressesByUser(userId);
 
         Address selectedAddress = null;
         Object savedId = session.getAttribute("selectedAddressId");
@@ -270,8 +292,8 @@ public class CheckoutServlet extends HttpServlet {
         BigDecimal shippingFee = OrderService.calculateShippingFee(subtotal);
         BigDecimal discount = BigDecimal.ZERO;
 
-        Voucher appliedVoucher =
-                (Voucher) session.getAttribute("appliedVoucher");
+        Voucher appliedVoucher
+                = (Voucher) session.getAttribute("appliedVoucher");
 
         if (appliedVoucher != null) {
             Voucher valid = voucherDAO.getValidVoucher(
@@ -301,8 +323,8 @@ public class CheckoutServlet extends HttpServlet {
             }
         }
 
-        List<Voucher> availableVouchers =
-                voucherDAO.getAvailableVouchers(subtotal.doubleValue(), userId);
+        List<Voucher> availableVouchers
+                = voucherDAO.getAvailableVouchers(subtotal.doubleValue(), userId);
 
         request.setAttribute("cartItems", cartItems);
         request.setAttribute("addresses", addresses);
@@ -318,11 +340,15 @@ public class CheckoutServlet extends HttpServlet {
                 OrderService.calculateTotalAmount(subtotal, shippingFee, discount)
         );
 
-        try {
-            request.setAttribute("orderingRestriction", orderService.orderingRestriction(userId));
-        } catch (SQLException e) {
-            throw new ServletException("Không kiểm tra được quyền đặt hàng.", e);
-        }
+        request.setAttribute(
+                "orderingRestriction",
+                "Chức năng đặt hàng đang được cập nhật."
+        );
+
+        request.setAttribute(
+                "placeOrderEnabled",
+                PLACE_ORDER_ENABLED
+        );
 
         request.setAttribute(
                 "vnpayAvailable",
@@ -344,8 +370,8 @@ public class CheckoutServlet extends HttpServlet {
         String submittedToken = request.getParameter("addressAddToken");
 
         synchronized (session) {
-            String expectedToken =
-                    (String) session.getAttribute("addressAddToken");
+            String expectedToken
+                    = (String) session.getAttribute("addressAddToken");
 
             if (expectedToken == null
                     || submittedToken == null
@@ -569,8 +595,8 @@ public class CheckoutServlet extends HttpServlet {
                         "application/json;charset=UTF-8"
                 );
 
-                String json =
-                        "{\"success\":true,"
+                String json
+                        = "{\"success\":true,"
                         + "\"address\":{"
                         + "\"addressId\":" + addressId + ","
                         + "\"recipientName\":\""
@@ -664,49 +690,71 @@ public class CheckoutServlet extends HttpServlet {
     private void applyVoucher(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user
-    ) throws IOException {
+            User user)
+            throws IOException {
 
         HttpSession session = request.getSession();
+
         String code = request.getParameter("voucherCode");
 
-        if (code == null || code.trim().isEmpty()) {
+        if (code == null
+                || code.trim().isEmpty()
+                || code.trim().length() > 50) {
+
             session.setAttribute(
                     "checkoutError",
-                    "Vui lòng chọn Voucher."
+                    "Vui lòng chọn Voucher hợp lệ."
             );
 
             redirectToCheckout(request, response);
             return;
         }
 
-        int cartId = cartDAO.getCartIdByUserId(user.getUserId());
+        int customerId = user.getCustomerId();
 
-        if (cartId <= 0) {
+        List<Integer> selectedIds = getSelectedIds(session);
+
+        List<CartItem> items
+                = cartDAO.getCartItemsByIds(
+                        customerId,
+                        selectedIds
+                );
+
+        if (items.isEmpty()
+                || items.size() != selectedIds.size()) {
+
+            session.removeAttribute("appliedVoucher");
+
             session.setAttribute(
-                    "checkoutError",
-                    "Giỏ hàng đang trống."
+                    "errorMessage",
+                    "Giỏ hàng đã thay đổi. "
+                    + "Vui lòng chọn lại sản phẩm."
             );
 
             response.sendRedirect(
                     request.getContextPath() + "/cart"
             );
+
             return;
         }
 
-        List<CartItem> items = getSelectedCartItems(session, cartId);
-        List<Integer> selectedIds = getSelectedIds(session);
+        for (CartItem item : items) {
 
-        if (items.isEmpty() || items.size() != selectedIds.size()) {
-            session.setAttribute(
-                    "checkoutError",
-                    "Không tìm thấy đầy đủ các sản phẩm đang Checkout."
-            );
+            if (!item.isPurchasable()) {
 
-            response.sendRedirect(
-                    request.getContextPath() + "/cart"
-            );
-            return;
+                session.removeAttribute("appliedVoucher");
+
+                session.setAttribute(
+                        "errorMessage",
+                        "Một số sản phẩm không còn đủ tồn kho."
+                );
+
+                response.sendRedirect(
+                        request.getContextPath() + "/cart"
+                );
+
+                return;
+            }
         }
 
         BigDecimal subtotal = calculateSubtotal(items);
@@ -714,24 +762,30 @@ public class CheckoutServlet extends HttpServlet {
         Voucher voucher = voucherDAO.getValidVoucher(
                 code.trim(),
                 subtotal.doubleValue(),
-                user.getUserId()
+                user.getAccountId()
         );
 
         if (voucher == null) {
+
             session.removeAttribute("appliedVoucher");
-            
+
             session.setAttribute(
                     "checkoutError",
-                    "Voucher không hợp lệ, chưa đủ điều kiện "
-                    + "hoặc đã hết lượt."
+                    "Voucher không hợp lệ, "
+                    + "chưa đủ điều kiện hoặc đã hết lượt."
             );
 
         } else {
-            session.setAttribute("appliedVoucher", voucher);
+
+            session.setAttribute(
+                    "appliedVoucher",
+                    voucher
+            );
 
             session.setAttribute(
                     "checkoutMessage",
-                    "Áp dụng Voucher " + voucher.getCode()
+                    "Áp dụng Voucher "
+                    + voucher.getCode()
                     + " thành công."
             );
         }
@@ -755,135 +809,13 @@ public class CheckoutServlet extends HttpServlet {
     private void placeOrder(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user
-    ) throws IOException {
+            User user)
+            throws IOException {
 
-        HttpSession session = request.getSession();
-        String checkoutToken = request.getParameter("checkoutToken");
-
-        try {
-            if (checkoutToken == null
-                    || !checkoutToken.matches("[0-9a-fA-F-]{36}")) {
-
-                throw new IllegalArgumentException(
-                        "Phiên đặt hàng không hợp lệ. "
-                        + "Vui lòng tải lại Checkout."
-                );
-            }
-
-            int orderId;
-
-            synchronized (session) {
-                Integer existingOrderId = orderDAO.findIdByToken(
-                        user.getUserId(),
-                        checkoutToken
-                );
-
-                if (existingOrderId != null) {
-                    orderId = existingOrderId;
-
-                } else {
-                    Object expectedToken =
-                            session.getAttribute("checkoutToken");
-
-                    if (!(expectedToken instanceof String)
-                            || !checkoutToken.equals(expectedToken)) {
-
-                        throw new IllegalArgumentException(
-                                "Phiên đặt hàng đã hết hạn. "
-                                + "Vui lòng tải lại Checkout."
-                        );
-                    }
-
-                    String method = request.getParameter("paymentMethod");
-                    PaymentGateway.requireConfigured(method);
-
-                    int addressId = parsePositiveInt(
-                            request.getParameter("addressId")
-                    );
-
-                    Object selectedAddressId =
-                            session.getAttribute("selectedAddressId");
-
-                    if (addressId <= 0
-                            || !(selectedAddressId instanceof Integer)
-                            || ((Integer) selectedAddressId) != addressId) {
-
-                        throw new IllegalArgumentException(
-                                "Vui lòng chọn và xác nhận "
-                                + "địa chỉ giao hàng."
-                        );
-                    }
-
-                    List<Integer> selectedIds = getSelectedIds(session);
-
-                    if (selectedIds.isEmpty()) {
-                        throw new IllegalArgumentException(
-                                "Không tìm thấy sản phẩm đã chọn."
-                        );
-                    }
-
-                    Voucher voucher =
-                            (Voucher) session.getAttribute("appliedVoucher");
-
-                    String voucherCode = voucher == null
-                            ? null
-                            : voucher.getCode();
-
-                    orderId = orderService.placeOrder(
-                            user.getUserId(),
-                            addressId,
-                            checkoutToken,
-                            voucherCode,
-                            selectedIds,
-                            method
-                    );
-                }
-
-                if (checkoutToken.equals(
-                        session.getAttribute("checkoutToken")
-                )) {
-                    session.removeAttribute("checkoutToken");
-                    session.removeAttribute("appliedVoucher");
-                    session.removeAttribute("checkoutSelectedItemIds");
-                }
-            }
-
-            Order savedOrder = orderDAO.findByIdAndUser(
-                    orderId,
-                    user.getUserId()
-            );
-
-            String nextPage =
-                    savedOrder != null
-                    && "PENDING_PAYMENT".equals(savedOrder.getOrderStatus())
-                            ? "/payment?id="
-                            : "/order-success?id=";
-
-            response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-
-            response.setHeader(
-                    "Location",
-                    response.encodeRedirectURL(
-                            request.getContextPath() + nextPage + orderId
-                    )
-            );
-
-        } catch (IllegalArgumentException e) {
-            session.setAttribute("checkoutError", e.getMessage());
-            redirectToCheckout(request, response);
-
-        } catch (SQLException e) {
-            LOGGER.log(Level.SEVERE, "Lỗi đặt hàng.", e);
-
-            session.setAttribute(
-                    "checkoutError",
-                    "Chưa xác nhận được kết quả đặt hàng. "
-                    + "Vui lòng thử lại."
-            );
-
-            redirectToCheckout(request, response);
-        }
+        response.sendError(
+                HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                "Chức năng đặt hàng đang được cập nhật."
+        );
     }
 
     private List<Integer> getSelectedIds(HttpSession session) {
@@ -945,7 +877,9 @@ public class CheckoutServlet extends HttpServlet {
         return list;
     }
 
-    private BigDecimal calculateSubtotal(List<CartItem> items) {
+    private BigDecimal calculateSubtotal(
+            List<CartItem> items) {
+
         BigDecimal total = BigDecimal.ZERO;
 
         if (items == null) {
@@ -953,7 +887,10 @@ public class CheckoutServlet extends HttpServlet {
         }
 
         for (CartItem item : items) {
-            total = total.add(BigDecimal.valueOf(item.getPrice()).multiply(BigDecimal.valueOf(item.getQuantity())));
+
+            total = total.add(
+                    item.getSubtotal()
+            );
         }
 
         return total;
@@ -993,8 +930,8 @@ public class CheckoutServlet extends HttpServlet {
 
         response.setContentType("application/json;charset=UTF-8");
 
-        String json =
-                "{\"success\":true,"
+        String json
+                = "{\"success\":true,"
                 + "\"selectedAddress\":{"
                 + "\"addressId\":" + addressId + ","
                 + "\"recipientName\":\""
@@ -1078,7 +1015,9 @@ public class CheckoutServlet extends HttpServlet {
         }
     }
 
-    private User getLoggedInUser(HttpServletRequest request) {
+    private User getLoggedInUser(
+            HttpServletRequest request) {
+
         HttpSession session = request.getSession(false);
 
         if (session == null) {
@@ -1087,7 +1026,21 @@ public class CheckoutServlet extends HttpServlet {
 
         Object value = session.getAttribute("loggedInUser");
 
-        return value instanceof User ? (User) value : null;
+        if (!(value instanceof User)) {
+            return null;
+        }
+
+        User user = (User) value;
+
+        if (!user.isActive()
+                || !user.isCustomer()
+                || user.getCustomerId() == null
+                || user.getCustomerId() <= 0) {
+
+            return null;
+        }
+
+        return user;
     }
 
     private void redirectToLogin(

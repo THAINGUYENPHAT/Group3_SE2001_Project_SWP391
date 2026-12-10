@@ -33,6 +33,9 @@ public class AdminOrderServlet extends HttpServlet {
     protected void doGet(HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
+        if (!requireStaff(request, response)) {
+            return;
+        }
         AdminOrderDAO orderDAO = new AdminOrderDAO();
         request.setAttribute("statusLabels", OrderService.statusLabels());
         String path = request.getPathInfo();
@@ -47,14 +50,45 @@ public class AdminOrderServlet extends HttpServlet {
                 );
 
                 Order order = orderDAO.getById(orderId);
-                if (order == null) { response.sendError(404, "Không tìm thấy đơn hàng."); return; }
+                if (order == null) {
+                    response.sendError(404, "Không tìm thấy đơn hàng.");
+                    return;
+                }
                 String status = OrderService.normalizeStatus(order.getOrderStatus());
-                boolean pendingCancel = "PENDING".equals(order.getCancelRequestStatus());
-                request.setAttribute("pendingCancel", pendingCancel);
-                request.setAttribute("canAdvanceOrder",
-                        !pendingCancel && OrderStatusPolicy.nextStatus(status) != null);
-                request.setAttribute("canStaffCancel",
-                        !pendingCancel && OrderWorkflowService.canCancel(status));
+                boolean pendingCancel
+                        = "PENDING".equals(order.getCancelRequestStatus());
+
+                boolean workflowEnabled
+                        = OrderWorkflowService.isWorkflowEnabled();
+
+                request.setAttribute(
+                        "orderWorkflowEnabled",
+                        workflowEnabled
+                );
+
+                request.setAttribute(
+                        "pendingCancel",
+                        workflowEnabled && pendingCancel
+                );
+
+                request.setAttribute(
+                        "canAdvanceOrder",
+                        workflowEnabled
+                        && !pendingCancel
+                        && OrderStatusPolicy.nextStatus(status) != null
+                );
+
+                request.setAttribute(
+                        "canStaffCancel",
+                        workflowEnabled
+                        && !pendingCancel
+                        && OrderWorkflowService.canCancel(status)
+                        && !OrderWorkflowService.isPaidOnline(
+                                order.getPaymentMethod(),
+                                order.getPaymentStatus(),
+                                order.getTotalAmount()
+                        )
+                );
                 boolean closed = "CANCELLED".equals(status) || "EXPIRED".equals(status);
                 if (closed && "PAID".equals(order.getPaymentStatus()) && order.getTotalAmount().signum() > 0) {
                     request.setAttribute("needsManualRefund", true);
@@ -70,11 +104,11 @@ public class AdminOrderServlet extends HttpServlet {
             } catch (NumberFormatException e) {
                 LOGGER.log(Level.WARNING, "Order ID không hợp lệ khi xem chi tiết!", e);
 
-                response.sendError(400,"Mã đơn hàng không hợp lệ.");
+                response.sendError(400, "Mã đơn hàng không hợp lệ.");
             } catch (Exception e) {
                 LOGGER.log(Level.SEVERE, "Lỗi khi tải thông tin chi tiết đơn hàng!", e);
 
-                throw new ServletException("Không tải được chi tiết đơn hàng.",e);
+                throw new ServletException("Không tải được chi tiết đơn hàng.", e);
             }
         } else {
             try {
@@ -86,7 +120,7 @@ public class AdminOrderServlet extends HttpServlet {
             } catch (Exception e) {
                 LOGGER.log(Level.SEVERE, "Lỗi khi lấy danh sách đơn hàng!", e);
 
-                throw new ServletException("Không tải được danh sách đơn hàng.",e);
+                throw new ServletException("Không tải được danh sách đơn hàng.", e);
             }
         }
     }
@@ -95,6 +129,9 @@ public class AdminOrderServlet extends HttpServlet {
     protected void doPost(HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
+        if (!requireStaff(request, response)) {
+            return;
+        }
         request.setCharacterEncoding("UTF-8");
 
         int orderId;
@@ -123,7 +160,7 @@ public class AdminOrderServlet extends HttpServlet {
                 message = cancelOrder(request, staff, orderId, action);
             } else {
                 String nextStatus = orderWorkflow.advanceOrder(
-                        staff.getUserId(), orderId, action, request.getParameter("expectedStatus"));
+                        staff.getAccountId(), orderId, action, request.getParameter("expectedStatus"));
                 message = statusSuccessMessage(nextStatus);
                 auditStaffAction(staff, orderId, "UPDATE_ORDER_STATUS", "Changed order status to " + nextStatus, request);
             }
@@ -169,8 +206,8 @@ public class AdminOrderServlet extends HttpServlet {
             throws SQLException {
         String reason = request.getParameter("reason");
         String result = "cancel".equals(action)
-                ? orderWorkflow.staffCancel(staff.getUserId(), orderId, reason)
-                : orderWorkflow.review(staff.getUserId(), orderId, "approveCancel".equals(action),
+                ? orderWorkflow.staffCancel(staff.getAccountId(), orderId, reason)
+                : orderWorkflow.review(staff.getAccountId(), orderId, "approveCancel".equals(action),
                         reason, request.getParameter("cancelRequestVersion"));
         auditStaffAction(staff, orderId, "CANCEL_ORDER", "Staff cancellation: " + result, request);
 
@@ -182,5 +219,43 @@ public class AdminOrderServlet extends HttpServlet {
             default:
                 return "Đã hủy đơn hàng thành công.";
         }
+    }
+
+    private boolean requireStaff(
+            HttpServletRequest request,
+            HttpServletResponse response)
+            throws IOException {
+
+        HttpSession session = request.getSession(false);
+
+        Object value = session == null
+                ? null
+                : session.getAttribute("loggedInUser");
+
+        if (!(value instanceof User)) {
+
+            response.sendRedirect(
+                    request.getContextPath() + "/login"
+            );
+
+            return false;
+        }
+
+        User user = (User) value;
+
+        if (!user.isActive()
+                || !user.isStaff()
+                || user.getEmployeeId() == null
+                || user.getEmployeeId() <= 0) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Staff được phép xử lý đơn hàng."
+            );
+
+            return false;
+        }
+
+        return true;
     }
 }

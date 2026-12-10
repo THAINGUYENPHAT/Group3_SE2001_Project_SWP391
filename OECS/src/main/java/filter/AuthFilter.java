@@ -24,6 +24,14 @@ import model.User;
 )
 public class AuthFilter implements Filter {
 
+    private static final List<String> PRODUCT_MANAGEMENT_URLS
+        = Arrays.asList(
+                "/product",
+                "/product-sku",
+                "/sku-images",
+                "/sku-bulk",
+                "/inventory"
+        );
     private static final List<String> PUBLIC_URLS = Arrays.asList(
             "",
             "/",
@@ -160,7 +168,21 @@ public class AuthFilter implements Filter {
 
         UserDAO userDAO = new UserDAO();
 
-        User currentUser = userDAO.getUserById(user.getUserId());
+        User currentUser;
+
+        try {
+
+            currentUser = userDAO.getAccountById(
+                    user.getAccountId()
+            );
+
+        } catch (IllegalStateException ex) {
+
+            throw new ServletException(
+                    "Không thể kiểm tra tài khoản",
+                    ex
+            );
+        }
 
         if (currentUser == null || !currentUser.isActive()) {
 
@@ -168,13 +190,17 @@ public class AuthFilter implements Filter {
 
             httpRequest.getSession(true).setAttribute(
                     "errorMessage",
-                    "Tài khoản của bạn đã bị khóa."
+                    "Tài khoản của bạn đã bị khóa hoặc không còn hợp lệ."
             );
 
             httpResponse.sendRedirect(contextPath + "/login");
 
             return;
         }
+
+        user = currentUser;
+
+        session.setAttribute("loggedInUser", currentUser);
 
         if (AUTHENTICATED_URLS.contains(relativePath)) {
             chain.doFilter(request, response);
@@ -205,7 +231,21 @@ public class AuthFilter implements Filter {
             chain.doFilter(request, response);
             return;
         }
+        if (PRODUCT_MANAGEMENT_URLS.contains(relativePath)) {
 
+            if (!user.isAdminOrStaff()) {
+
+                httpResponse.sendError(
+                        HttpServletResponse.SC_FORBIDDEN,
+                        "Bạn không có quyền truy cập chức năng quản lý sản phẩm."
+                );
+
+                return;
+            }
+
+            chain.doFilter(request, response);
+            return;
+        }
         boolean isStaffUrl
                 = STAFF_URLS.contains(relativePath)
                 || relativePath.startsWith("/admin/orders/")

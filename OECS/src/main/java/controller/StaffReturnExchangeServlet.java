@@ -1,4 +1,3 @@
-
 package controller;
 
 import jakarta.servlet.ServletException;
@@ -26,17 +25,16 @@ import service.ReturnExchangeService;
 )
 public class StaffReturnExchangeServlet extends HttpServlet {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(
+    private static final Logger LOGGER
+            = Logger.getLogger(
                     StaffReturnExchangeServlet.class.getName());
 
-    private final ReturnExchangeService returnExchangeService =
-            new ReturnExchangeService();
+    private final ReturnExchangeService returnExchangeService
+            = new ReturnExchangeService();
 
     // =====================================================
     // 1. KIEM TRA QUYEN STAFF
     // =====================================================
-
     private User getLoggedInStaff(
             HttpServletRequest request,
             HttpServletResponse response)
@@ -50,8 +48,8 @@ public class StaffReturnExchangeServlet extends HttpServlet {
             return null;
         }
 
-        Object loggedInUser =
-                session.getAttribute("loggedInUser");
+        Object loggedInUser
+                = session.getAttribute("loggedInUser");
 
         if (!(loggedInUser instanceof User)) {
             response.sendRedirect(
@@ -61,7 +59,10 @@ public class StaffReturnExchangeServlet extends HttpServlet {
 
         User staff = (User) loggedInUser;
 
-        if (!staff.isStaff()) {
+        if (!staff.isActive()
+                || !staff.isStaff()
+                || staff.getEmployeeId() == null
+                || staff.getEmployeeId() <= 0) {
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN,
                     "Bạn không có quyền quản lý trả hàng.");
@@ -74,7 +75,6 @@ public class StaffReturnExchangeServlet extends HttpServlet {
     // =====================================================
     // 2. HIEN THI DANH SACH / CHI TIET RETURN
     // =====================================================
-
     @Override
     protected void doGet(
             HttpServletRequest request,
@@ -88,7 +88,15 @@ public class StaffReturnExchangeServlet extends HttpServlet {
         if (staff == null) {
             return;
         }
+        HttpSession tokenSession = request.getSession();
 
+        if (tokenSession.getAttribute("returnCsrfToken") == null) {
+
+            tokenSession.setAttribute(
+                    "returnCsrfToken",
+                    java.util.UUID.randomUUID().toString()
+            );
+        }
         String contextPath = request.getContextPath();
         String view = request.getParameter("view");
 
@@ -100,8 +108,8 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                 int requestId = parseRequestId(
                         request.getParameter("id"));
 
-                List<Map<String, Object>> requests =
-                        returnExchangeService.getAllRequests();
+                List<Map<String, Object>> requests
+                        = returnExchangeService.getAllRequests();
 
                 Map<String, Object> selectedRequest = null;
 
@@ -178,7 +186,6 @@ public class StaffReturnExchangeServlet extends HttpServlet {
     // =====================================================
     // 3. STAFF DUYET / TU CHOI RETURN
     // =====================================================
-
     @Override
     protected void doPost(
             HttpServletRequest request,
@@ -193,7 +200,21 @@ public class StaffReturnExchangeServlet extends HttpServlet {
         if (staff == null) {
             return;
         }
+        Object expected = request.getSession()
+                .getAttribute("returnCsrfToken");
 
+        String actual = request.getParameter("csrfToken");
+
+        if (!(expected instanceof String)
+                || !expected.equals(actual)) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Phiên làm việc không hợp lệ."
+            );
+
+            return;
+        }
         String contextPath = request.getContextPath();
         String action = request.getParameter("action");
 
@@ -235,8 +256,8 @@ public class StaffReturnExchangeServlet extends HttpServlet {
             return;
         }
 
-        String staffNote =
-                request.getParameter("staffNote");
+        String staffNote
+                = request.getParameter("staffNote");
 
         staffNote = staffNote == null
                 ? ""
@@ -267,10 +288,10 @@ public class StaffReturnExchangeServlet extends HttpServlet {
 
         try {
 
-            boolean updated =
-                    returnExchangeService.reviewRequest(
+            boolean updated
+                    = returnExchangeService.reviewRequest(
                             requestId,
-                            staff.getUserId(),
+                            staff.getAccountId(),
                             newStatus,
                             staffNote
                     );
@@ -286,8 +307,8 @@ public class StaffReturnExchangeServlet extends HttpServlet {
             }
 
             // Giu ma thong bao cu de tuong thich JSP.
-            String message =
-                    "APPROVED".equals(newStatus)
+            String message
+                    = "APPROVED".equals(newStatus)
                     ? "approved"
                     : "rejected";
 
@@ -331,7 +352,6 @@ public class StaffReturnExchangeServlet extends HttpServlet {
     // =====================================================
     // 4. KIEM TRA MA YEU CAU
     // =====================================================
-
     private int parseRequestId(String value) {
 
         if (value == null || value.trim().isEmpty()) {
@@ -352,7 +372,6 @@ public class StaffReturnExchangeServlet extends HttpServlet {
     // =====================================================
     // 5. TAO DUONG DAN CHI TIET RETURN
     // =====================================================
-
     private String detailUrl(
             String contextPath,
             int requestId) {

@@ -418,8 +418,8 @@
                         </tbody></table></div>
             </section>
             <section id="reportInventory" class="panel report-section" role="tabpanel" aria-labelledby="tab-stock">
-                <div class="panel-head"><div><h2>Báo cáo tồn kho hiện tại</h2><div class="muted">Theo từng SKU · Không áp dụng bộ lọc ngày</div></div><span class="status">Số liệu hiện tại</span></div>
-                <div class="table-wrap"><table><thead><tr><th>Mã SKU</th><th>Sản phẩm</th><th class="num">Tồn thực tế</th><th class="num">Giữ chỗ</th><th class="num">Có thể bán</th><th>Tình trạng khả dụng</th></tr></thead><tbody>
+                <div class="panel-head"><div><h2>Báo cáo tồn kho hiện tại</h2><div class="muted">Theo từng Variant · Không áp dụng bộ lọc ngày</div></div><span class="status">Số liệu hiện tại</span></div>
+                <div class="table-wrap"><table><thead><tr><th>Mã Variant</th><th>Sản phẩm</th><th class="num">Tồn thực tế</th><th class="num">Giữ chỗ</th><th class="num">Chưa giữ chỗ</th><th>Tình trạng khả dụng</th></tr></thead><tbody>
                         <c:forEach var="item" items="${inventory}"><tr><td><c:out value="${item[0]}"/></td><td><c:out value="${item[1]}"/></td><td class="num">${item[2]}</td><td class="num">${item[3]}</td><td class="num"><strong>${item[4]}</strong></td><td><span class="status ${item[4] le 0 ? 'bad' : item[4] le 5 ? 'warn' : 'ok'}">${item[4] le 0 ? 'Hết hàng' : item[4] le 5 ? 'Sắp hết' : 'Còn hàng'}</span></td></tr></c:forEach>
                         <c:if test="${empty inventory}"><tr><td colspan="6" class="empty">Không có dữ liệu tồn kho.</td></tr></c:if>
                         </tbody></table></div>

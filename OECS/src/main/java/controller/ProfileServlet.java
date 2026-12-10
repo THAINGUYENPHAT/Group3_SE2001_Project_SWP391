@@ -2,6 +2,7 @@ package controller;
 
 import dao.UserDAO;
 import model.User;
+import service.AuditLogService;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -9,162 +10,342 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+
 import java.io.IOException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import java.util.regex.Pattern;
-import service.AuditLogService;
 
 @WebServlet(name = "ProfileServlet", urlPatterns = {"/profile"})
 public class ProfileServlet extends HttpServlet {
 
-    private static final Logger LOGGER = Logger.getLogger(ProfileServlet.class.getName());
+    private static final Logger LOGGER
+            = Logger.getLogger(ProfileServlet.class.getName());
 
-    private static final String EMAIL_REGEX = "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$";
+    private static final String EMAIL_REGEX
+            = "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$";
 
-    private static final String PHONE_REGEX = "^0[35789]\\d{8}$";
-    
+    private static final String PHONE_REGEX
+            = "^0[35789]\\d{8}$";
+
+    private final UserDAO dao = new UserDAO();
+
     private final AuditLogService auditLogService
-        = new AuditLogService();
+            = new AuditLogService();
 
     @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+    protected void doGet(
+            HttpServletRequest request,
+            HttpServletResponse response)
             throws ServletException, IOException {
 
-        try {
-            HttpSession session = request.getSession(false);
-            User user = (session != null) ? (User) session.getAttribute("loggedInUser") : null;
+        response.setHeader("Cache-Control", "no-store");
 
-            if (user == null) {
-                response.sendRedirect(request.getContextPath() + "/login");
-                return;
-            }
+        User user = getLoggedInUser(request);
 
-            forwardWithProfile(request, response, new UserDAO(), user);
+        if (user == null) {
 
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Lỗi khi hiển thị trang Profile!", e);
-            response.sendRedirect(request.getContextPath() + "/home");
+            response.sendRedirect(
+                    request.getContextPath() + "/login"
+            );
+
+            return;
         }
+
+        forwardWithProfile(request, response, user);
     }
 
     @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+    protected void doPost(
+            HttpServletRequest request,
+            HttpServletResponse response)
             throws ServletException, IOException {
 
         request.setCharacterEncoding("UTF-8");
-        HttpSession session = request.getSession(false);
-        User user = (session != null) ? (User) session.getAttribute("loggedInUser") : null;
+        response.setHeader("Cache-Control", "no-store");
+
+        User user = getLoggedInUser(request);
 
         if (user == null) {
-            response.sendRedirect(request.getContextPath() + "/login");
+
+            response.sendRedirect(
+                    request.getContextPath() + "/login"
+            );
+
             return;
         }
 
         String action = request.getParameter("action");
-        UserDAO dao = new UserDAO();
 
         try {
+
             if ("updateProfile".equals(action)) {
-                
-                String email = request.getParameter("email");
-                String phone = request.getParameter("phone");
-                String address = request.getParameter("address");
 
-                if (email == null || !Pattern.matches(EMAIL_REGEX, email.trim())) {
-                    request.setAttribute("profileError", "Email không đúng định dạng!");
-                    forwardWithProfile(request, response, dao, user);
-                    return;
-                }
-
-                if (phone == null || !Pattern.matches(PHONE_REGEX, phone.trim())) {
-                    request.setAttribute(
-                            "profileError",
-                            "Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 03, 05, 07, 08 hoặc 09!"
-                    );
-                    forwardWithProfile(request, response, dao, user);
-                    return;
-                }
-
-                User currentProfile = dao.getProfileById(user.getUserId());
-                if (currentProfile == null) {
-                    request.setAttribute("profileError", "Không thể tải thông tin tài khoản!");
-                    forwardWithProfile(request, response, dao, user);
-                    return;
-                }
-                if (!email.trim().equalsIgnoreCase(currentProfile.getEmail())) {
-                    if (dao.checkUserExist("", email.trim())) {
-                        request.setAttribute("profileError", "Email này đã được sử dụng!");
-                        forwardWithProfile(request, response, dao, user);
-                        return;
-                    }
-                }
-
-                boolean isUpdated = dao.updateProfile(user.getUserId(), email.trim(), phone.trim(), address, user.getUsername());
-
-                if (isUpdated) {
-                    request.setAttribute("profileSuccess", "Cập nhật thông tin cá nhân thành công!");
-                } else {
-                    request.setAttribute("profileError", "Cập nhật thất bại, vui lòng thử lại!");
-                }
+                updateProfile(request, user);
 
             } else if ("changePassword".equals(action)) {
-               
-                String oldPassword = request.getParameter("oldPassword");
-                String newPassword = request.getParameter("newPassword");
-                String confirmPassword = request.getParameter("confirmPassword");
 
-                if (newPassword == null || confirmPassword == null || !newPassword.equals(confirmPassword)) {
-                    request.setAttribute("pwdError", "Mật khẩu mới và Mật khẩu xác nhận không trùng khớp!");
-                } else if (newPassword.length() < 6) {
-                    request.setAttribute("pwdError", "Mật khẩu mới phải có ít nhất 6 ký tự!");
-                } else {
-                    boolean isPwdChanged = dao.changePassword(user.getUserId(), oldPassword, newPassword);
+                changePassword(request, user);
 
-                    if (isPwdChanged) {
-                        request.setAttribute("pwdSuccess", "Đổi mật khẩu thành công!");
-                        
-                        User loggedInUser
-                            = (User) request.getSession().getAttribute("loggedInUser");
-                        
-                        auditLogService.log(loggedInUser,
-                                "CHANGE_PASSWORD",
-                                "USER",
-                                (long) loggedInUser.getUserId(),
-                                "Changed account password",
-                                request);
-                    } else {
-                        request.setAttribute("pwdError", "Mật khẩu hiện tại không chính xác!");
-                    }
-                }
+            } else {
+
+                request.setAttribute(
+                        "profileError",
+                        "Thao tác không hợp lệ."
+                );
             }
 
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Lỗi khi xử lý thông tin Profile!", e);
-            request.setAttribute("profileError", "Có lỗi hệ thống xảy ra. Vui lòng thử lại sau!");
+        } catch (Exception ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi xử lý Profile",
+                    ex
+            );
+
+            request.setAttribute(
+                    "profileError",
+                    "Có lỗi hệ thống. Vui lòng thử lại."
+            );
         }
 
-        forwardWithProfile(request, response, dao, user);
+        forwardWithProfile(request, response, user);
     }
 
-    private void forwardWithProfile(HttpServletRequest request,
-            HttpServletResponse response, UserDAO dao, User sessionUser)
-            throws ServletException, IOException {
+    private void updateProfile(
+            HttpServletRequest request,
+            User user) {
 
-        User profile = dao.getProfileById(sessionUser.getUserId());
-        if (profile == null) {
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Không thể tải thông tin tài khoản. Vui lòng thử lại sau.");
+        String email = trim(request.getParameter("email"));
+        String phone = trim(request.getParameter("phone"));
+
+        String address = user.isCustomer()
+                ? trim(request.getParameter("address"))
+                : null;
+
+        if (email.length() > 100
+                || !email.matches(EMAIL_REGEX)) {
+
+            request.setAttribute(
+                    "profileError",
+                    "Email không hợp lệ."
+            );
+
             return;
         }
-        sessionUser.setEmail(profile.getEmail());
-        sessionUser.setPhone(profile.getPhone());
-        sessionUser.setAddress(profile.getAddress());
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            session.setAttribute("loggedInUser", sessionUser);
+
+        if (!phone.matches(PHONE_REGEX)) {
+
+            request.setAttribute(
+                    "profileError",
+                    "Số điện thoại phải gồm 10 chữ số "
+                    + "và bắt đầu bằng 03, 05, 07, 08 hoặc 09."
+            );
+
+            return;
         }
-        request.setAttribute("profileUser", profile);
-        request.getRequestDispatcher("/WEB-INF/profile.jsp").forward(request, response);
+
+        int accountId = user.getAccountId();
+
+        User current = dao.getProfileById(accountId);
+
+        if (current == null || !current.isActive()) {
+
+            request.setAttribute(
+                    "profileError",
+                    "Tài khoản không còn hợp lệ."
+            );
+
+            return;
+        }
+
+        if (!email.equalsIgnoreCase(current.getEmail())
+                && dao.checkUserExist("", email)) {
+
+            request.setAttribute(
+                    "profileError",
+                    "Email này đã được sử dụng."
+            );
+
+            return;
+        }
+
+        boolean updated = dao.updateProfile(
+                accountId,
+                email,
+                phone,
+                address,
+                current.getFullName()
+        );
+
+        if (updated) {
+
+            request.setAttribute(
+                    "profileSuccess",
+                    "Cập nhật thông tin cá nhân thành công."
+            );
+
+        } else {
+
+            request.setAttribute(
+                    "profileError",
+                    "Cập nhật thông tin thất bại."
+            );
+        }
+    }
+
+    private void changePassword(
+            HttpServletRequest request,
+            User user) {
+
+        String oldPassword
+                = request.getParameter("oldPassword");
+
+        String newPassword
+                = request.getParameter("newPassword");
+
+        String confirmPassword
+                = request.getParameter("confirmPassword");
+
+        if (oldPassword == null || oldPassword.isEmpty()) {
+
+            request.setAttribute(
+                    "pwdError",
+                    "Vui lòng nhập mật khẩu hiện tại."
+            );
+
+            return;
+        }
+
+        if (newPassword == null
+                || !newPassword.equals(confirmPassword)) {
+
+            request.setAttribute(
+                    "pwdError",
+                    "Mật khẩu xác nhận không trùng khớp."
+            );
+
+            return;
+        }
+
+        if (newPassword.length() < 6
+                || newPassword.length() > 128) {
+
+            request.setAttribute(
+                    "pwdError",
+                    "Mật khẩu mới phải có từ 6 đến 128 ký tự."
+            );
+
+            return;
+        }
+
+        if (oldPassword.equals(newPassword)) {
+
+            request.setAttribute(
+                    "pwdError",
+                    "Mật khẩu mới phải khác mật khẩu hiện tại."
+            );
+
+            return;
+        }
+
+        boolean changed = dao.changePassword(
+                user.getAccountId(),
+                oldPassword,
+                newPassword
+        );
+
+        if (changed) {
+
+            request.setAttribute(
+                    "pwdSuccess",
+                    "Đổi mật khẩu thành công."
+            );
+
+            auditLogService.log(
+                    user,
+                    "CHANGE_PASSWORD",
+                    "ACCOUNT",
+                    (long) user.getAccountId(),
+                    "Changed account password",
+                    request
+            );
+
+        } else {
+
+            request.setAttribute(
+                    "pwdError",
+                    "Mật khẩu hiện tại không chính xác "
+                    + "hoặc không thể cập nhật."
+            );
+        }
+    }
+
+    private void forwardWithProfile(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            User sessionUser)
+            throws ServletException, IOException {
+
+        User profile = dao.getProfileById(
+                sessionUser.getAccountId()
+        );
+
+        if (profile == null || !profile.isActive()) {
+
+            HttpSession session = request.getSession(false);
+
+            if (session != null) {
+                session.invalidate();
+            }
+
+            response.sendRedirect(
+                    request.getContextPath() + "/login"
+            );
+
+            return;
+        }
+
+        HttpSession session = request.getSession(false);
+
+        if (session != null) {
+
+            session.setAttribute(
+                    "loggedInUser",
+                    profile
+            );
+        }
+
+        request.setAttribute(
+                "profileUser",
+                profile
+        );
+
+        request.getRequestDispatcher("/WEB-INF/profile.jsp")
+                .forward(request, response);
+    }
+
+    private User getLoggedInUser(
+            HttpServletRequest request) {
+
+        HttpSession session = request.getSession(false);
+
+        if (session == null) {
+            return null;
+        }
+
+        Object value = session.getAttribute("loggedInUser");
+
+        if (!(value instanceof User)) {
+            return null;
+        }
+
+        User user = (User) value;
+
+        return user.isActive() ? user : null;
+    }
+
+    private String trim(String value) {
+
+        return value == null ? "" : value.trim();
     }
 }

@@ -6,7 +6,13 @@ import java.sql.Timestamp;
 public class Order {
 
     private int orderId;
+
+// Account ID - tương thích với Controller cũ.
     private int userId;
+
+// Customer ID - dùng cho Database mới.
+    private int customerId;
+
     private int addressId;
     private Integer shippingPartnerId;
     private BigDecimal totalAmount;
@@ -25,12 +31,30 @@ public class Order {
     private String cancelRequestVersion;
     private String cancelRequestReason;
     private String cancelReviewNote;
-    public String getCancelRequestStatus() { return cancelRequestStatus; }
-    public void setCancelRequestStatus(String value) { cancelRequestStatus=value; }
-    public String getCancelRequestReason() { return cancelRequestReason; }
-    public void setCancelRequestReason(String value) { cancelRequestReason=value; }
-    public String getCancelReviewNote() { return cancelReviewNote; }
-    public void setCancelReviewNote(String value) { cancelReviewNote=value; }
+
+    public String getCancelRequestStatus() {
+        return cancelRequestStatus;
+    }
+
+    public void setCancelRequestStatus(String value) {
+        cancelRequestStatus = value;
+    }
+
+    public String getCancelRequestReason() {
+        return cancelRequestReason;
+    }
+
+    public void setCancelRequestReason(String value) {
+        cancelRequestReason = value;
+    }
+
+    public String getCancelReviewNote() {
+        return cancelReviewNote;
+    }
+
+    public void setCancelReviewNote(String value) {
+        cancelReviewNote = value;
+    }
 
     public String getCancelRequestVersion() {
         return cancelRequestVersion;
@@ -43,11 +67,11 @@ public class Order {
     public Order() {
     }
 
-    public Order(int orderId, int userId, int addressId, Integer shippingPartnerId, 
-                 BigDecimal totalAmount, BigDecimal shippingFee, BigDecimal discountAmount, 
-                 String orderStatus, String paymentMethod, String paymentStatus, 
-                 String recipientName, String recipientPhone, String shippingAddress, 
-                 Timestamp createdAt, Timestamp paymentExpiresAt) {
+    public Order(int orderId, int userId, int addressId, Integer shippingPartnerId,
+            BigDecimal totalAmount, BigDecimal shippingFee, BigDecimal discountAmount,
+            String orderStatus, String paymentMethod, String paymentStatus,
+            String recipientName, String recipientPhone, String shippingAddress,
+            Timestamp createdAt, Timestamp paymentExpiresAt) {
         this.orderId = orderId;
         this.userId = userId;
         this.addressId = addressId;
@@ -167,6 +191,22 @@ public class Order {
 
     public void setShippingAddress(String shippingAddress) {
         this.shippingAddress = shippingAddress;
+    }
+
+    public int getAccountId() {
+        return userId;
+    }
+
+    public void setAccountId(int accountId) {
+        this.userId = accountId;
+    }
+
+    public int getCustomerId() {
+        return customerId;
+    }
+
+    public void setCustomerId(int customerId) {
+        this.customerId = customerId;
     }
 
     public Timestamp getCreatedAt() {

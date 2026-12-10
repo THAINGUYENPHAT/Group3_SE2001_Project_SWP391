@@ -1,4 +1,3 @@
-
 package dao;
 
 import java.sql.Connection;
@@ -12,48 +11,83 @@ import java.time.format.DateTimeFormatter;
 
 public class OrderPolicyDAO {
 
-    public void lockCustomer(Connection connection, int userId)
+    private int resolveCustomerId(
+            Connection connection,
+            int accountId,
+            boolean lock)
             throws SQLException {
 
-        try (PreparedStatement ps = connection.prepareStatement(
-                "SELECT user_id FROM dbo.[USER] WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE user_id = ?")) {
+        String sql
+                = "SELECT customer_id "
+                + "FROM dbo.CUSTOMER "
+                + (lock ? "WITH (UPDLOCK, HOLDLOCK) " : "")
+                + "WHERE account_id = ?";
 
-            ps.setInt(1, userId);
+        try (PreparedStatement ps =
+                connection.prepareStatement(sql)) {
+
+            ps.setInt(1, accountId);
 
             try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
-                    throw new IllegalArgumentException(
-                            "Không tìm thấy khách hàng."
-                    );
+
+                if (rs.next()) {
+
+                    return rs.getInt("customer_id");
                 }
             }
         }
+
+        throw new IllegalArgumentException(
+                "Không tìm thấy khách hàng."
+        );
     }
 
-    public void requireAllowed(Connection connection, int userId)
+    public void lockCustomer(
+            Connection connection,
+            int accountId)
             throws SQLException {
 
-        String message = restriction(connection, userId);
+        resolveCustomerId(connection, accountId, true);
+    }
+
+    public void requireAllowed(
+            Connection connection,
+            int accountId)
+            throws SQLException {
+
+        String message = restriction(
+                connection,
+                accountId
+        );
 
         if (message != null) {
+
             throw new IllegalArgumentException(message);
         }
     }
 
-    public String restriction(Connection connection, int userId)
+    public String restriction(
+            Connection connection,
+            int accountId)
             throws SQLException {
 
-        String sql =
-                "SELECT violation_count, blocked_until "
+        int customerId = resolveCustomerId(
+                connection,
+                accountId,
+                false
+        );
+
+        String sql
+                = "SELECT violation_count, blocked_until "
                 + "FROM dbo.ORDER_CUSTOMER_POLICY "
-                + "WHERE user_id = ? "
+                + "WHERE customer_id = ? "
                 + "AND (violation_count >= 3 "
                 + "OR blocked_until > SYSUTCDATETIME())";
 
-        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+        try (PreparedStatement ps =
+                connection.prepareStatement(sql)) {
 
-            ps.setInt(1, userId);
+            ps.setInt(1, customerId);
 
             try (ResultSet rs = ps.executeQuery()) {
 
@@ -62,11 +96,13 @@ public class OrderPolicyDAO {
                 }
 
                 if (rs.getInt("violation_count") >= 3) {
+
                     return "Bạn đã bị khóa đặt hàng vĩnh viễn "
                             + "do vi phạm chính sách hủy đơn lần thứ 3.";
                 }
 
-                Timestamp until = rs.getTimestamp("blocked_until");
+                Timestamp until =
+                        rs.getTimestamp("blocked_until");
 
                 String local = until.toLocalDateTime()
                         .atOffset(ZoneOffset.UTC)
@@ -79,94 +115,107 @@ public class OrderPolicyDAO {
                                 )
                         );
 
-                return "Bạn đang bị khóa đặt hàng đến " + local
-                        + " (giờ Việt Nam) do hủy hơn 5 sản phẩm trong 7 ngày.";
+                return "Bạn đang bị khóa đặt hàng đến "
+                        + local
+                        + " (giờ Việt Nam) do hủy hơn "
+                        + "5 sản phẩm trong 7 ngày.";
             }
         }
     }
 
     public void recordCancellation(
             Connection connection,
-            int userId,
-            int orderId
-    ) throws SQLException {
+            int accountId,
+            int orderId)
+            throws SQLException {
 
-        // 1. Mark this order as cancelled by the customer.
-        // Only the first call is allowed to register the cancellation.
-        String markCancellationSql =
-                "UPDATE dbo.[ORDER] "
+        if (connection.getAutoCommit()) {
+
+            throw new SQLException(
+                    "Ghi nhận hủy đơn phải nằm trong Transaction."
+            );
+        }
+
+        int customerId = resolveCustomerId(
+                connection,
+                accountId,
+                true
+        );
+
+        // Chỉ ghi nhận một lần cho mỗi đơn hàng.
+
+        String markSql
+                = "UPDATE dbo.[ORDER] "
                 + "SET cancellation_source = 'CUSTOMER', "
                 + "cancelled_at = SYSUTCDATETIME() "
                 + "WHERE order_id = ? "
-                + "AND user_id = ? "
+                + "AND customer_id = ? "
                 + "AND order_status = 'CANCELLED' "
                 + "AND cancellation_source IS NULL "
                 + "AND cancelled_at IS NULL";
 
-        int affectedRows;
-
         try (PreparedStatement ps =
-                connection.prepareStatement(markCancellationSql)) {
+                connection.prepareStatement(markSql)) {
 
             ps.setInt(1, orderId);
-            ps.setInt(2, userId);
+            ps.setInt(2, customerId);
 
-            affectedRows = ps.executeUpdate();
+            if (ps.executeUpdate() != 1) {
+                return;
+            }
         }
 
-        // Already recorded or invalid order.
-        if (affectedRows == 0) {
-            return;
-        }
+        // Tạo chính sách nếu Customer chưa có.
 
-        // 2. Create customer policy record if it does not exist.
-        String createPolicySql =
-                "IF NOT EXISTS ("
+        String createPolicySql
+                = "IF NOT EXISTS ( "
                 + "SELECT 1 FROM dbo.ORDER_CUSTOMER_POLICY "
-                + "WHERE user_id = ?"
-                + ") "
-                + "INSERT INTO dbo.ORDER_CUSTOMER_POLICY (user_id) "
-                + "VALUES (?)";
+                + "WHERE customer_id = ?) "
+                + "INSERT INTO dbo.ORDER_CUSTOMER_POLICY "
+                + "(customer_id) VALUES (?)";
 
         try (PreparedStatement ps =
                 connection.prepareStatement(createPolicySql)) {
 
-            ps.setInt(1, userId);
-            ps.setInt(2, userId);
+            ps.setInt(1, customerId);
+            ps.setInt(2, customerId);
 
             ps.executeUpdate();
         }
 
-        // 3. Calculate cancelled product quantity directly
-        // from ORDER and ORDER_ITEM within the last 7 days.
-        String updatePolicySql =
-                "UPDATE p "
+        // Tính tổng số sản phẩm đã hủy trong 7 ngày.
+
+        String updatePolicySql
+                = "UPDATE p "
                 + "SET violation_count = violation_count + 1, "
                 + "blocked_until = CASE violation_count "
                 + "WHEN 0 THEN DATEADD(DAY, 3, SYSUTCDATETIME()) "
                 + "WHEN 1 THEN DATEADD(DAY, 7, SYSUTCDATETIME()) "
                 + "ELSE NULL END "
                 + "FROM dbo.ORDER_CUSTOMER_POLICY p "
-                + "WHERE p.user_id = ? "
+                + "WHERE p.customer_id = ? "
                 + "AND p.violation_count < 3 "
                 + "AND (p.blocked_until IS NULL "
                 + "OR p.blocked_until <= SYSUTCDATETIME()) "
-                + "AND ("
+                + "AND ( "
                 + "SELECT COALESCE(SUM(CAST(i.quantity AS BIGINT)), 0) "
                 + "FROM dbo.[ORDER] o "
-                + "JOIN dbo.ORDER_ITEM i "
+                + "INNER JOIN dbo.ORDER_PRODUCT i "
                 + "ON i.order_id = o.order_id "
-                + "WHERE o.user_id = p.user_id "
+                + "WHERE o.customer_id = p.customer_id "
+                + "AND o.order_status = 'CANCELLED' "
                 + "AND o.cancellation_source = 'CUSTOMER' "
-                + "AND o.cancelled_at > DATEADD(DAY, -7, SYSUTCDATETIME()) "
+                + "AND o.cancelled_at > "
+                + "DATEADD(DAY, -7, SYSUTCDATETIME()) "
                 + "AND (p.blocked_until IS NULL "
-                + "OR o.cancelled_at >= p.blocked_until)"
+                + "OR o.cancelled_at >= p.blocked_until) "
                 + ") > 5";
 
         try (PreparedStatement ps =
                 connection.prepareStatement(updatePolicySql)) {
 
-            ps.setInt(1, userId);
+            ps.setInt(1, customerId);
+
             ps.executeUpdate();
         }
     }

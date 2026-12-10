@@ -2,6 +2,7 @@ package controller;
 
 import dao.UserDAO;
 import model.User;
+import service.AuditLogService;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -9,45 +10,59 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+
 import java.io.IOException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import service.AuditLogService;
 
 @WebServlet(name = "LoginServlet", urlPatterns = {"/login"})
 public class LoginServlet extends HttpServlet {
 
-    private static final Logger LOGGER = Logger.getLogger(LoginServlet.class.getName());
-    private final AuditLogService auditLogService = new AuditLogService();
+    private static final Logger LOGGER
+            = Logger.getLogger(LoginServlet.class.getName());
+
+    private final AuditLogService auditLogService
+            = new AuditLogService();
 
     @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+    protected void doGet(
+            HttpServletRequest request,
+            HttpServletResponse response)
             throws ServletException, IOException {
 
-        try {
+        HttpSession session = request.getSession(false);
 
-            HttpSession session = request.getSession(false);
-            if (session != null
-                    && session.getAttribute("loggedInUser") != null) {
+        if (session != null
+                && session.getAttribute("loggedInUser") instanceof User) {
 
-                response.sendRedirect(
-                        request.getContextPath() + "/home"
-                );
+            User user = (User) session.getAttribute("loggedInUser");
 
-                return;
-            }
+            response.sendRedirect(
+                    request.getContextPath() + destination(user)
+            );
 
-            request.getRequestDispatcher("/WEB-INF/login.jsp").forward(request, response);
-
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Lỗi khi tải trang đăng nhập!", e);
-            request.setAttribute("errorMessage", "Có lỗi hệ thống xảy ra. Vui lòng thử lại sau!");
-            request.getRequestDispatcher("/WEB-INF/login.jsp").forward(request, response);
+            return;
         }
+
+        if (session != null
+                && session.getAttribute("errorMessage") != null) {
+
+            request.setAttribute(
+                    "errorMessage",
+                    session.getAttribute("errorMessage")
+            );
+
+            session.removeAttribute("errorMessage");
+        }
+
+        request.getRequestDispatcher("/WEB-INF/login.jsp")
+                .forward(request, response);
     }
 
     @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+    protected void doPost(
+            HttpServletRequest request,
+            HttpServletResponse response)
             throws ServletException, IOException {
 
         request.setCharacterEncoding("UTF-8");
@@ -58,67 +73,110 @@ public class LoginServlet extends HttpServlet {
         if (username == null || username.isBlank()
                 || password == null || password.isEmpty()) {
 
-            request.setAttribute(
-                    "errorMessage",
+            showError(
+                    request,
+                    response,
                     "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu."
             );
 
-            request.getRequestDispatcher("/WEB-INF/login.jsp")
-                    .forward(request, response);
             return;
         }
 
         try {
 
             UserDAO dao = new UserDAO();
+
             User user = dao.login(username, password);
 
             if (user == null) {
 
-                request.setAttribute("errorMessage", "Sai tài khoản hoặc mật khẩu.");
-                request.getRequestDispatcher("/WEB-INF/login.jsp")
-                        .forward(request, response);
+                showError(
+                        request,
+                        response,
+                        "Sai tài khoản hoặc mật khẩu."
+                );
+
                 return;
             }
 
             if (!user.isActive()) {
 
-                request.setAttribute("errorMessage", "Tài khoản đã bị khóa.");
-                request.getRequestDispatcher("/WEB-INF/login.jsp")
-                        .forward(request, response);
+                showError(
+                        request,
+                        response,
+                        "Tài khoản đã bị khóa."
+                );
+
+                return;
+            }
+
+            if (!user.isCustomer() && !user.isAdminOrStaff()) {
+
+                showError(
+                        request,
+                        response,
+                        "Tài khoản không có quyền hợp lệ."
+                );
+
                 return;
             }
 
             HttpSession session = request.getSession();
+
+            request.changeSessionId();
+
             session.setAttribute("loggedInUser", user);
-            auditLogService.log(
+            session.removeAttribute("redirectUrl");
+
+            if (!auditLogService.log(
                     user,
                     "LOGIN_SUCCESS",
-                    "USER",
-                    (long) user.getUserId(),
+                    "ACCOUNT",
+                    (long) user.getAccountId(),
                     "User logged in successfully",
-                    request
-            );
+                    request)) {
 
-            String contextPath = request.getContextPath();
-
-            if ("CUSTOMER".equalsIgnoreCase(user.getRoleName())) {
-
-                response.sendRedirect(contextPath + "/home");
-
-            } else if ("STAFF".equalsIgnoreCase(user.getRoleName())) {
-
-                response.sendRedirect(contextPath + "/staff/dashboard");
-
-            } else if ("ADMIN".equalsIgnoreCase(user.getRoleName())) {
-
-                response.sendRedirect(contextPath + "/admin/dashboard");
+                LOGGER.warning("Không ghi được Audit Log đăng nhập.");
             }
 
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Lỗi trong quá trình xử lý đăng nhập!", e);
-            request.setAttribute("errorMessage", "Hệ thống gặp sự cố trong quá trình đăng nhập!");
-            request.getRequestDispatcher("/WEB-INF/login.jsp").forward(request, response);
+            response.sendRedirect(
+                    request.getContextPath() + destination(user)
+            );
+
+        } catch (RuntimeException ex) {
+
+            LOGGER.log(Level.SEVERE, "Lỗi đăng nhập", ex);
+
+            showError(
+                    request,
+                    response,
+                    "Hệ thống gặp sự cố trong quá trình đăng nhập!"
+            );
         }
+    }
+
+    private String destination(User user) {
+
+        if (user.isAdmin()) {
+            return "/admin/dashboard";
+        }
+
+        if (user.isStaff()) {
+            return "/admin/orders";
+        }
+
+        return "/home";
+    }
+
+    private void showError(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            String message)
+            throws ServletException, IOException {
+
+        request.setAttribute("errorMessage", message);
+
+        request.getRequestDispatcher("/WEB-INF/login.jsp")
+                .forward(request, response);
     }
 }

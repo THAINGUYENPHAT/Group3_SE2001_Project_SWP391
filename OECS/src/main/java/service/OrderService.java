@@ -23,6 +23,7 @@ import java.util.Map;
 
 public class OrderService {
 
+    private static final boolean ORDER_WRITE_ENABLED = false;
     private static final BigDecimal SHIPPING_FEE = new BigDecimal("30000");
     private static final BigDecimal FREE_SHIPPING_THRESHOLD = new BigDecimal("5000000");
 
@@ -165,8 +166,15 @@ public class OrderService {
             String checkoutToken,
             String voucherCode,
             List<Integer> selectedCartItemIds,
-            String paymentMethod
-    ) throws SQLException {
+            String paymentMethod)
+            throws SQLException {
+
+        if (!ORDER_WRITE_ENABLED) {
+
+            throw new IllegalStateException(
+                    "Chức năng đặt hàng đang được cập nhật."
+            );
+        }
 
         PaymentGateway.requireConfigured(paymentMethod);
 
@@ -176,24 +184,27 @@ public class OrderService {
                 || !checkoutToken.matches("[0-9a-fA-F-]{36}")) {
 
             throw new IllegalArgumentException(
-                    "Yêu cầu đặt hàng không hợp lệ. "
-                    + "Vui lòng tải lại Checkout."
+                    "Yêu cầu đặt hàng không hợp lệ."
             );
         }
 
         boolean selectedMode = selectedCartItemIds != null;
+
         List<Integer> selectedIds = new ArrayList<>();
 
         if (selectedMode) {
+
             for (Integer id : selectedCartItemIds) {
-                if (id != null
-                        && id > 0
+
+                if (id != null && id > 0
                         && !selectedIds.contains(id)) {
+
                     selectedIds.add(id);
                 }
             }
 
             if (selectedIds.isEmpty()) {
+
                 throw new IllegalArgumentException(
                         "Vui lòng chọn sản phẩm để đặt hàng."
                 );
@@ -201,6 +212,7 @@ public class OrderService {
         }
 
         try (Connection conn = connections.open()) {
+
             if (conn == null) {
                 throw new SQLException(
                         "Không kết nối được database."
@@ -210,141 +222,236 @@ public class OrderService {
             conn.setAutoCommit(false);
 
             try {
+
+                // =====================================
+                // 1. LOCK CUSTOMER
+                // =====================================
                 policy.lockCustomer(conn, userId);
-                int cartId;
+
+                int customerId;
 
                 String sql
-                        = "SELECT cart_id "
-                        + "FROM dbo.CART WITH (UPDLOCK, HOLDLOCK) "
-                        + "WHERE user_id = ?";
+                        = "SELECT c.customer_id "
+                        + "FROM dbo.CUSTOMER c "
+                        + "INNER JOIN dbo.ACCOUNT a "
+                        + "ON c.account_id = a.account_id "
+                        + "WHERE a.account_id = ? "
+                        + "AND a.account_type = 'CUSTOMER' "
+                        + "AND a.is_active = 1 "
+                        + "AND a.deleted_at IS NULL "
+                        + "AND (a.locked_until IS NULL "
+                        + "OR a.locked_until <= SYSDATETIME())";
 
-                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                try (PreparedStatement ps
+                        = conn.prepareStatement(sql)) {
+
                     ps.setInt(1, userId);
 
                     try (ResultSet rs = ps.executeQuery()) {
+
                         if (!rs.next()) {
+
                             throw new IllegalArgumentException(
-                                    "Giỏ hàng không tồn tại."
+                                    "Tài khoản khách hàng không hợp lệ."
                             );
                         }
 
-                        cartId = rs.getInt("cart_id");
+                        customerId = rs.getInt("customer_id");
                     }
                 }
 
-                Integer existingOrderId = orderDAO.findIdByToken(
-                        conn,
-                        userId,
-                        checkoutToken
-                );
+                // =====================================
+                // 2. CHECK DUPLICATE CHECKOUT TOKEN
+                // =====================================
+                Integer existingOrderId
+                        = orderDAO.findIdByToken(
+                                conn, userId, checkoutToken
+                        );
 
                 if (existingOrderId != null) {
+
                     conn.commit();
                     return existingOrderId;
                 }
 
                 policy.requireAllowed(conn, userId);
 
+                // =====================================
+                // 3. CREATE ORDER MODEL
+                // =====================================
                 Order order = new Order();
-                order.setUserId(userId);
+
+                order.setAccountId(userId);
+                order.setCustomerId(customerId);
                 order.setAddressId(addressId);
 
-                sql
-                        = "SELECT recipient_name, phone_number, address_line "
-                        + "FROM dbo.ADDRESSBOOK WITH (HOLDLOCK) "
+                // =====================================
+                // 4. VALIDATE SHIPPING ADDRESS
+                // =====================================
+                sql = "SELECT recipient_name, phone_number, "
+                        + "address_line "
+                        + "FROM dbo.CUSTOMER_ADDRESS "
+                        + "WITH (HOLDLOCK) "
                         + "WHERE address_id = ? "
-                        + "AND user_id = ? "
+                        + "AND customer_id = ? "
                         + "AND is_deleted = 0";
 
-                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                try (PreparedStatement ps
+                        = conn.prepareStatement(sql)) {
+
                     ps.setInt(1, addressId);
-                    ps.setInt(2, userId);
+                    ps.setInt(2, customerId);
 
                     try (ResultSet rs = ps.executeQuery()) {
+
                         if (!rs.next()) {
+
                             throw new IllegalArgumentException(
-                                    "Địa chỉ không tồn tại hoặc đã bị xóa."
+                                    "Địa chỉ không hợp lệ."
                             );
                         }
 
                         order.setRecipientName(
-                                rs.getString("recipient_name")
-                        );
+                                rs.getString("recipient_name"));
+
                         order.setRecipientPhone(
-                                rs.getString("phone_number")
-                        );
+                                rs.getString("phone_number"));
+
                         order.setShippingAddress(
-                                rs.getString("address_line")
-                        );
+                                rs.getString("address_line"));
                     }
                 }
 
+                // =====================================
+                // 5. LOAD AND LOCK CART ITEMS
+                // =====================================
                 List<CartLine> lines = new ArrayList<>();
+
                 BigDecimal subtotal = BigDecimal.ZERO;
 
                 StringBuilder itemsSql = new StringBuilder(
-                        "SELECT ci.cart_item_id, ci.sku_id, "
-                        + "ci.quantity, s.price, s.stock_quantity, s.reserved_quantity, "
-                        + "s.is_active AS sku_active, p.is_active AS product_active "
-                        + "FROM dbo.CART_ITEMS ci "
+                        "SELECT ci.cart_item_id, ci.variant_id, "
+                        + "ci.quantity, v.price, "
+                        + "v.stock_quantity, v.reserved_quantity, "
+                        + "v.is_active AS variant_active, "
+                        + "p.is_active AS product_active, "
+                        + "c.is_active AS category_active, "
+                        + "b.is_active AS brand_active, "
+                        + "k.sku_id, k.sku_count "
+                        + "FROM dbo.CART_ITEM ci "
                         + "WITH (UPDLOCK, HOLDLOCK) "
-                        + "JOIN dbo.PRODUCT_SKU s "
+                        + "INNER JOIN dbo.PRODUCT_VARIANT v "
                         + "WITH (UPDLOCK, HOLDLOCK) "
-                        + "ON s.sku_id = ci.sku_id "
-                        + "JOIN dbo.PRODUCT p WITH (HOLDLOCK) ON p.product_id = s.product_id "
-                        + "WHERE ci.cart_id = ? "
+                        + "ON v.variant_id = ci.variant_id "
+                        + "INNER JOIN dbo.PRODUCT p "
+                        + "ON p.product_id = v.product_id "
+                        + "INNER JOIN dbo.CATEGORY c "
+                        + "ON c.category_id = p.category_id "
+                        + "INNER JOIN dbo.BRAND b "
+                        + "ON b.brand_id = p.brand_id "
+                        + "OUTER APPLY ( "
+                        + "SELECT MIN(s.sku_id) AS sku_id, "
+                        + "COUNT_BIG(*) AS sku_count "
+                        + "FROM dbo.PRODUCT_SKU s "
+                        + "WITH (UPDLOCK, HOLDLOCK) "
+                        + "WHERE s.variant_id = v.variant_id "
+                        + "AND s.is_active = 1 "
+                        + ") k "
+                        + "WHERE ci.customer_id = ? "
                 );
 
                 if (selectedMode) {
-                    itemsSql.append("AND ci.cart_item_id IN (");
 
-                    for (int i = 0; i < selectedIds.size(); i++) {
-                        if (i > 0) {
-                            itemsSql.append(",");
-                        }
+                    itemsSql.append(
+                            "AND ci.cart_item_id IN ("
+                    );
 
-                        itemsSql.append("?");
-                    }
+                    itemsSql.append(
+                            String.join(
+                                    ",",
+                                    Collections.nCopies(
+                                            selectedIds.size(), "?"))
+                    );
 
                     itemsSql.append(") ");
                 }
 
-                itemsSql.append("ORDER BY ci.cart_item_id");
+                itemsSql.append(
+                        "ORDER BY v.variant_id, ci.cart_item_id"
+                );
+
+                long totalQuantity = 0;
 
                 try (PreparedStatement ps
                         = conn.prepareStatement(itemsSql.toString())) {
 
                     int index = 1;
-                    ps.setInt(index++, cartId);
+
+                    ps.setInt(index++, customerId);
 
                     if (selectedMode) {
+
                         for (Integer id : selectedIds) {
                             ps.setInt(index++, id);
                         }
                     }
 
                     try (ResultSet rs = ps.executeQuery()) {
+
                         while (rs.next()) {
-                            int cartItemId = rs.getInt("cart_item_id");
-                            int skuId = rs.getInt("sku_id");
-                            int quantity = rs.getInt("quantity");
-                            BigDecimal price = rs.getBigDecimal("price");
-                            if (!rs.getBoolean("sku_active") || !rs.getBoolean("product_active")) {
-                                throw new IllegalArgumentException("Sản phẩm SKU " + skuId + " đã ngừng bán.");
-                            }
-                            if (quantity > rs.getInt("stock_quantity") - rs.getInt("reserved_quantity")) {
-                                throw new IllegalArgumentException("Sản phẩm SKU " + skuId + " không đủ tồn kho.");
+
+                            int cartItemId
+                                    = rs.getInt("cart_item_id");
+
+                            int variantId
+                                    = rs.getInt("variant_id");
+
+                            int quantity
+                                    = rs.getInt("quantity");
+
+                            BigDecimal price
+                                    = rs.getBigDecimal("price");
+
+                            int available
+                                    = rs.getInt("stock_quantity")
+                                    - rs.getInt("reserved_quantity");
+
+                            // Kiểm tra trạng thái kinh doanh.
+                            if (!rs.getBoolean("variant_active")
+                                    || !rs.getBoolean("product_active")
+                                    || !rs.getBoolean("category_active")
+                                    || !rs.getBoolean("brand_active")) {
+
+                                throw new IllegalArgumentException(
+                                        "Variant #" + variantId
+                                        + " đã ngừng kinh doanh."
+                                );
                             }
 
+                            // Kiểm tra số lượng và giá.
                             if (quantity <= 0
+                                    || quantity > available
                                     || price == null
                                     || price.signum() < 0) {
 
                                 throw new IllegalArgumentException(
-                                        "Sản phẩm trong giỏ hàng "
-                                        + "không hợp lệ."
+                                        "Variant #" + variantId
+                                        + " không đủ hàng hoặc không hợp lệ."
                                 );
                             }
+
+                            // Chỉ chấp nhận ánh xạ SKU duy nhất.
+                            // Không tự chọn nếu có nhiều SKU.
+                            if (rs.getLong("sku_count") != 1) {
+
+                                throw new IllegalArgumentException(
+                                        "Variant #" + variantId
+                                        + " cần được xác định SKU phù hợp "
+                                        + "trước khi tạo đơn hàng."
+                                );
+                            }
+
+                            int skuId = rs.getInt("sku_id");
 
                             lines.add(new CartLine(
                                     cartItemId,
@@ -355,46 +462,61 @@ public class OrderService {
 
                             subtotal = subtotal.add(
                                     price.multiply(
-                                            BigDecimal.valueOf(quantity)
-                                    )
+                                            BigDecimal.valueOf(quantity))
                             );
+
+                            totalQuantity += quantity;
                         }
                     }
                 }
 
                 if (lines.isEmpty()) {
+
                     throw new IllegalArgumentException(
-                            selectedMode
-                                    ? "Không tìm thấy sản phẩm đã chọn."
-                                    : "Giỏ hàng đang trống."
+                            "Không tìm thấy sản phẩm để đặt hàng."
                     );
                 }
 
-                if (selectedMode && lines.size() != selectedIds.size()) {
+                if (selectedMode
+                        && lines.size() != selectedIds.size()) {
+
                     throw new IllegalArgumentException(
-                            "Một số sản phẩm đã chọn "
-                            + "không còn trong giỏ hàng."
+                            "Giỏ hàng đã thay đổi. "
+                            + "Vui lòng chọn lại sản phẩm."
                     );
                 }
 
-                long totalQuantity = 0;
-                for (CartLine line : lines) {
-                    totalQuantity += line.quantity;
-                }
+                // Giữ Business Rule của code cũ.
                 if (totalQuantity > 5) {
-                    throw new IllegalArgumentException("Mỗi đơn được mua tối đa 5 sản phẩm tính theo tổng số lượng.");
+
+                    throw new IllegalArgumentException(
+                            "Mỗi đơn được mua tối đa 5 sản phẩm."
+                    );
                 }
 
-                VoucherResult voucher = lockAndCalculateVoucher(
-                        conn,
-                        userId,
-                        voucherCode,
-                        subtotal
-                );
+                // =====================================
+                // 6. VALIDATE VOUCHER
+                // =====================================
+                VoucherResult voucher
+                        = lockAndCalculateVoucher(
+                                conn,
+                                customerId,
+                                voucherCode,
+                                subtotal
+                        );
 
-                BigDecimal shippingFee = calculateShippingFee(subtotal);
+                // =====================================
+                // 7. CALCULATE TOTAL AMOUNT
+                // =====================================
+                BigDecimal shippingFee
+                        = calculateShippingFee(subtotal);
 
-                BigDecimal totalAmount = calculateTotalAmount(subtotal, shippingFee, voucher.discount);
+                BigDecimal totalAmount
+                        = calculateTotalAmount(
+                                subtotal,
+                                shippingFee,
+                                voucher.discount
+                        );
 
                 order.setShippingFee(shippingFee);
                 order.setDiscountAmount(voucher.discount);
@@ -413,25 +535,29 @@ public class OrderService {
 
                 order.setPaymentStatus(
                         totalAmount.signum() == 0
-                        ? "PAID"
-                        : "UNPAID"
+                        ? "PAID" : "UNPAID"
                 );
 
+                // =====================================
+                // 8. INSERT ORDER
+                // =====================================
                 int orderId = orderDAO.insert(
-                        conn,
-                        order,
-                        checkoutToken
+                        conn, order, checkoutToken
                 );
 
                 if (orderId <= 0) {
+
                     throw new SQLException(
                             "Không thể tạo đơn hàng."
                     );
                 }
 
+                // =====================================
+                // 9. SET PAYMENT EXPIRATION
+                // =====================================
                 if (pendingPayment) {
-                    sql
-                            = "UPDATE dbo.[ORDER] "
+
+                    sql = "UPDATE dbo.[ORDER] "
                             + "SET payment_expires_at = "
                             + "DATEADD(MINUTE, 15, SYSUTCDATETIME()) "
                             + "WHERE order_id = ?";
@@ -442,6 +568,7 @@ public class OrderService {
                         ps.setInt(1, orderId);
 
                         if (ps.executeUpdate() != 1) {
+
                             throw new SQLException(
                                     "Không lưu được hạn thanh toán."
                             );
@@ -449,7 +576,11 @@ public class OrderService {
                     }
                 }
 
+                // =====================================
+                // 10. INSERT ORDER PRODUCT
+                // =====================================
                 for (CartLine line : lines) {
+
                     orderDAO.insertItem(
                             conn,
                             orderId,
@@ -459,79 +590,108 @@ public class OrderService {
                     );
                 }
 
-                // Keep the stock until confirmation, cancellation or timeout.
-                // ORDER_ITEM has been persisted and checkout still holds SKU row locks.
-                new dao.OrderInventoryDAO().reserve(conn, orderId);
+                // =====================================
+                // 11. RESERVE INVENTORY
+                // =====================================
+                new dao.OrderInventoryDAO().reserve(
+                        conn, orderId
+                );
 
+                // =====================================
+                // 12. INSERT ORDER HISTORY
+                // =====================================
                 orderDAO.addHistory(
                         conn,
                         orderId,
-                        order.getOrderStatus()
+                        order.getOrderStatus(),
+                        userId
                 );
 
+                // =====================================
+                // 13. INSERT VOUCHER USAGE
+                // =====================================
                 if (voucher.id != null) {
-                    sql
-                            = "INSERT INTO dbo.VOUCHER_USAGES "
-                            + "(voucher_id, order_id, user_id) "
-                            + "VALUES (?, ?, ?)";
+
+                    sql = "INSERT INTO dbo.VOUCHER_USAGE "
+                            + "(voucher_id, order_id) "
+                            + "VALUES (?, ?)";
 
                     try (PreparedStatement ps
                             = conn.prepareStatement(sql)) {
 
                         ps.setInt(1, voucher.id);
                         ps.setInt(2, orderId);
-                        ps.setInt(3, userId);
 
                         if (ps.executeUpdate() != 1) {
+
                             throw new SQLException(
-                                    "Không lưu được lượt sử dụng voucher."
+                                    "Không lưu được lượt sử dụng Voucher."
                             );
                         }
                     }
                 }
 
-                sql
-                        = "DELETE FROM dbo.CART_ITEMS "
-                        + "WHERE cart_id = ? AND cart_item_id = ?";
+                // =====================================
+                // 14. REMOVE PURCHASED CART ITEMS
+                // =====================================
+                sql = "DELETE FROM dbo.CART_ITEM "
+                        + "WHERE customer_id = ? "
+                        + "AND cart_item_id = ?";
 
-                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                try (PreparedStatement ps
+                        = conn.prepareStatement(sql)) {
+
                     for (CartLine line : lines) {
-                        ps.setInt(1, cartId);
+
+                        ps.setInt(1, customerId);
                         ps.setInt(2, line.cartItemId);
 
                         if (ps.executeUpdate() != 1) {
+
                             throw new SQLException(
-                                    "Không xóa được sản phẩm "
-                                    + "đã đặt khỏi giỏ hàng."
+                                    "Không thể xóa sản phẩm đã đặt "
+                                    + "khỏi giỏ hàng."
                             );
                         }
                     }
                 }
 
+                // =====================================
+                // 15. COMMIT TRANSACTION
+                // =====================================
                 conn.commit();
+
                 return orderId;
 
-            } catch (SQLException | RuntimeException e) {
+            } catch (SQLException | RuntimeException ex) {
+
                 try {
+
                     conn.rollback();
+
                 } catch (SQLException rollbackError) {
-                    e.addSuppressed(rollbackError);
+
+                    ex.addSuppressed(rollbackError);
                 }
 
-                throw e;
+                throw ex;
             }
         }
     }
 
     private VoucherResult lockAndCalculateVoucher(
             Connection conn,
-            int userId,
+            int customerId,
             String voucherCode,
-            BigDecimal subtotal
-    ) throws SQLException {
+            BigDecimal subtotal)
+            throws SQLException {
 
-        if (voucherCode == null || voucherCode.trim().isEmpty()) {
-            return new VoucherResult(null, BigDecimal.ZERO);
+        if (voucherCode == null
+                || voucherCode.trim().isEmpty()) {
+
+            return new VoucherResult(
+                    null, BigDecimal.ZERO
+            );
         }
 
         String sql
@@ -539,88 +699,116 @@ public class OrderService {
                 + "max_discount, usage_limit, per_user_limit "
                 + "FROM dbo.VOUCHER WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE UPPER(code) = UPPER(?) "
-                + "AND GETDATE() BETWEEN valid_from AND valid_to "
+                + "AND SYSDATETIME() BETWEEN valid_from AND valid_to "
                 + "AND min_order_value <= ?";
 
         int voucherId;
+
         String discountType;
+
         BigDecimal discountValue;
         BigDecimal maxDiscount;
+
         Integer usageLimit;
         Integer perUserLimit;
 
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps
+                = conn.prepareStatement(sql)) {
+
             ps.setString(1, voucherCode.trim());
             ps.setBigDecimal(2, subtotal);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 if (!rs.next()) {
+
                     throw new IllegalArgumentException(
-                            "Voucher hết hạn hoặc đơn hàng "
-                            + "chưa đủ điều kiện áp dụng."
+                            "Voucher hết hạn hoặc chưa đủ điều kiện."
                     );
                 }
 
                 voucherId = rs.getInt("voucher_id");
+
                 discountType = rs.getString("discount_type");
+
                 discountValue = rs.getBigDecimal("discount_value");
+
                 maxDiscount = rs.getBigDecimal("max_discount");
 
-                Object usageValue = rs.getObject("usage_limit");
+                int limit = rs.getInt("usage_limit");
 
-                usageLimit = usageValue == null
-                        ? null
-                        : ((Number) usageValue).intValue();
+                usageLimit = rs.wasNull() ? null : limit;
 
-                Object perUserValue = rs.getObject("per_user_limit");
+                int perUser = rs.getInt("per_user_limit");
 
-                perUserLimit = perUserValue == null
-                        ? null
-                        : ((Number) perUserValue).intValue();
+                perUserLimit = rs.wasNull() ? null : perUser;
             }
         }
 
-        if (discountValue == null || discountValue.signum() <= 0) {
+        if (discountValue == null
+                || discountValue.signum() <= 0) {
+
             throw new IllegalArgumentException(
-                    "Voucher có giá trị giảm không hợp lệ."
+                    "Giá trị giảm giá không hợp lệ."
             );
         }
 
-        sql
-                = "SELECT COUNT_BIG(*) AS total_used, "
-                + "COALESCE(SUM(CASE WHEN vu.user_id = ? "
-                + "THEN CAST(1 AS bigint) ELSE 0 END), 0) AS user_used "
-                + "FROM dbo.VOUCHER_USAGES vu "
-                + "JOIN dbo.[ORDER] o ON o.order_id=vu.order_id "
+        // Đếm lượt sử dụng thông qua ORDER.customer_id.
+        sql = "SELECT COUNT_BIG(*) AS total_used, "
+                + "COALESCE(SUM( "
+                + "CASE WHEN o.customer_id = ? "
+                + "THEN CAST(1 AS BIGINT) "
+                + "ELSE CAST(0 AS BIGINT) END "
+                + "), 0) AS user_used "
+                + "FROM dbo.VOUCHER_USAGE vu "
+                + "INNER JOIN dbo.[ORDER] o "
+                + "ON o.order_id = vu.order_id "
                 + "WHERE vu.voucher_id = ? "
-                + "AND o.order_status NOT IN ('CANCELLED','EXPIRED')";
+                + "AND o.order_status NOT IN "
+                + "('CANCELLED', 'EXPIRED')";
 
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, userId);
+        try (PreparedStatement ps
+                = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, customerId);
             ps.setInt(2, voucherId);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 rs.next();
 
                 long totalUsed = rs.getLong("total_used");
                 long userUsed = rs.getLong("user_used");
 
-                if (usageLimit != null && totalUsed >= usageLimit) {
+                if (usageLimit != null
+                        && totalUsed >= usageLimit) {
+
                     throw new IllegalArgumentException(
                             "Voucher đã hết lượt sử dụng."
                     );
                 }
 
-                if (perUserLimit != null && userUsed >= perUserLimit) {
+                if (perUserLimit != null
+                        && userUsed >= perUserLimit) {
+
                     throw new IllegalArgumentException(
-                            "Bạn đã dùng hết lượt của voucher này."
+                            "Bạn đã sử dụng hết lượt Voucher này."
                     );
                 }
             }
         }
 
-        return new VoucherResult(voucherId, calculateVoucherDiscount(
-                subtotal, discountType, discountValue, maxDiscount));
+        BigDecimal discount
+                = calculateVoucherDiscount(
+                        subtotal,
+                        discountType,
+                        discountValue,
+                        maxDiscount
+                );
+
+        return new VoucherResult(
+                voucherId, discount
+        );
     }
 
     public static BigDecimal calculateVoucherDiscount(BigDecimal subtotal, String discountType,

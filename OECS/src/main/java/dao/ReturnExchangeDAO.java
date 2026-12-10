@@ -3,22 +3,43 @@ package dao;
 import db.CheckoutConnectionFactory;
 import db.DBContext;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
-
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.sql.*;
+import java.util.*;
 
 public class ReturnExchangeDAO {
 
     private final CheckoutConnectionFactory connections;
+
+    private static final String ELIGIBLE_ORDER
+            = "SELECT o.customer_id "
+            + "FROM dbo.[ORDER] o "
+            + "JOIN dbo.CUSTOMER c "
+            + "ON c.customer_id = o.customer_id "
+            + "JOIN dbo.ACCOUNT a "
+            + "ON a.account_id = c.account_id "
+            + "WHERE o.order_id = ? "
+            + "AND c.account_id = ? "
+            + "AND a.is_active = 1 "
+            + "AND a.deleted_at IS NULL "
+            + "AND (a.locked_until IS NULL "
+            + "OR a.locked_until <= SYSDATETIME()) "
+            + "AND o.order_status = 'COMPLETED' "
+            + "AND o.delivered_at BETWEEN "
+            + "DATEADD(DAY, -7, SYSDATETIME()) "
+            + "AND SYSDATETIME() "
+            + "AND EXISTS ( "
+            + "SELECT 1 FROM dbo.ORDER_PRODUCT op "
+            + "WHERE op.order_id = o.order_id) "
+            + "AND NOT EXISTS ( "
+            + "SELECT 1 FROM dbo.RETURN_REQUEST r "
+            + "WHERE r.order_id = o.order_id "
+            + "AND r.request_status IN "
+            + "('PENDING', 'APPROVED')) "
+            + "AND ( "
+            + "SELECT COUNT(*) "
+            + "FROM dbo.RETURN_REQUEST r "
+            + "WHERE r.order_id = o.order_id "
+            + "AND r.request_status = 'REJECTED') < 2";
 
     public ReturnExchangeDAO() {
         this(() -> new DBContext().getConnection());
@@ -26,13 +47,17 @@ public class ReturnExchangeDAO {
 
     public ReturnExchangeDAO(
             CheckoutConnectionFactory connections) {
-        this.connections = connections;
+
+        this.connections = Objects.requireNonNull(
+                connections);
     }
 
-    private Connection getConnection() throws SQLException {
+    private Connection getConnection()
+            throws SQLException {
+
         Connection conn = connections.open();
 
-        if (conn == null) {
+        if (conn == null || conn.isClosed()) {
             throw new SQLException(
                     "Không kết nối được database.");
         }
@@ -45,143 +70,106 @@ public class ReturnExchangeDAO {
     // =====================================================
     public boolean canRequest(
             int orderId,
-            int userId) throws SQLException {
+            int accountId)
+            throws SQLException {
 
-        String sql
-                = "SELECT 1 "
-                + "FROM dbo.[ORDER] o "
-                + "WHERE o.order_id = ? "
-                + "AND o.user_id = ? "
-                + "AND o.order_status = 'COMPLETED' "
-                + "AND o.delivered_at IS NOT NULL "
-                + "AND o.delivered_at >= "
-                + "DATEADD(DAY, -7, SYSDATETIME()) "
-                + "AND o.delivered_at <= SYSDATETIME() "
-                + "AND NOT EXISTS ( "
-                + "    SELECT 1 FROM dbo.RETURN_REQUEST r "
-                + "    WHERE r.order_id = o.order_id "
-                + "    AND r.user_id = o.user_id "
-                + "    AND r.request_status = 'PENDING' "
-                + ") "
-                + "AND EXISTS ( "
-                + "    SELECT 1 FROM dbo.ORDER_ITEM oi "
-                + "    WHERE oi.order_id = o.order_id "
-                + "    AND NOT EXISTS ( "
-                + "        SELECT 1 "
-                + "        FROM dbo.RETURN_REQUEST_ITEM ri "
-                + "        INNER JOIN dbo.RETURN_REQUEST rr "
-                + "            ON rr.request_id = ri.request_id "
-                + "        WHERE ri.order_item_id = oi.order_item_id "
-                + "        AND rr.order_id = o.order_id "
-                + "        AND rr.request_status = 'APPROVED' "
-                + "    ) "
-                + ") "
-                + "AND ( "
-                + "    SELECT COUNT(*) "
-                + "    FROM dbo.RETURN_REQUEST r "
-                + "    WHERE r.order_id = o.order_id "
-                + "    AND r.user_id = o.user_id "
-                + "    AND r.request_status = 'REJECTED' "
-                + ") < 2";
+        if (orderId <= 0 || accountId <= 0) {
+            return false;
+        }
 
-        try (Connection conn = getConnection(); PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection()) {
 
-            ps.setInt(1, orderId);
-            ps.setInt(2, userId);
+            return eligibleCustomer(
+                    conn, orderId, accountId) != null;
+        }
+    }
 
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next();
-            }
+    private Integer eligibleCustomer(
+            Connection conn,
+            int orderId,
+            int accountId)
+            throws SQLException {
+
+        try (PreparedStatement ps = prepare(
+                conn, ELIGIBLE_ORDER,
+                orderId, accountId); ResultSet rs = ps.executeQuery()) {
+
+            return rs.next()
+                    ? rs.getInt("customer_id")
+                    : null;
         }
     }
 
     // =====================================================
-    // 2. LẤY SẢN PHẨM TRONG ĐƠN HÀNG
+    // 2. LẤY SẢN PHẨM TRONG ĐƠN
     // =====================================================
     public List<Map<String, Object>> getOrderItems(
             int orderId,
-            int userId) throws SQLException {
+            int accountId)
+            throws SQLException {
 
         List<Map<String, Object>> items
                 = new ArrayList<>();
 
         String sql
-                = "SELECT "
-                + "oi.order_item_id, "
-                + "oi.sku_id, "
-                + "oi.quantity, "
-                + "oi.price, "
-                + "s.sku_code, "
-                + "s.product_id, "
-                + "p.product_name, "
-                + "CASE WHEN EXISTS ( "
-                + "    SELECT 1 "
-                + "    FROM dbo.RETURN_REQUEST_ITEM ri "
-                + "    INNER JOIN dbo.RETURN_REQUEST rr "
-                + "        ON rr.request_id = ri.request_id "
-                + "    WHERE ri.order_item_id = oi.order_item_id "
-                + "    AND rr.order_id = oi.order_id "
-                + "    AND rr.request_status = 'APPROVED' "
-                + ") THEN 1 ELSE 0 END AS is_returned "
-                + "FROM dbo.ORDER_ITEM oi "
+                = "SELECT op.order_product_id, "
+                + "op.sku_id, op.quantity, op.price, "
+                + "s.variant_id, v.product_id, "
+                + "COALESCE(op.sku_code_snapshot, "
+                + "s.sku_code) AS sku_code, "
+                + "COALESCE(op.product_name_snapshot, "
+                + "p.product_name) AS product_name "
+                + "FROM dbo.ORDER_PRODUCT op "
                 + "JOIN dbo.[ORDER] o "
-                + "ON o.order_id = oi.order_id "
+                + "ON o.order_id = op.order_id "
+                + "JOIN dbo.CUSTOMER c "
+                + "ON c.customer_id = o.customer_id "
                 + "JOIN dbo.PRODUCT_SKU s "
-                + "ON s.sku_id = oi.sku_id "
+                + "ON s.sku_id = op.sku_id "
+                + "JOIN dbo.PRODUCT_VARIANT v "
+                + "ON v.variant_id = s.variant_id "
                 + "JOIN dbo.PRODUCT p "
-                + "ON p.product_id = s.product_id "
+                + "ON p.product_id = v.product_id "
                 + "WHERE o.order_id = ? "
-                + "AND o.user_id = ? "
-                + "ORDER BY oi.order_item_id";
+                + "AND c.account_id = ? "
+                + "ORDER BY op.order_product_id";
 
-        try (Connection conn = getConnection(); PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection(); PreparedStatement ps = prepare(
+                conn, sql, orderId, accountId); ResultSet rs = ps.executeQuery()) {
 
-            ps.setInt(1, orderId);
-            ps.setInt(2, userId);
+            while (rs.next()) {
 
-            try (ResultSet rs = ps.executeQuery()) {
+                Map<String, Object> item
+                        = new LinkedHashMap<>();
 
-                while (rs.next()) {
+                item.put("orderItemId",
+                        rs.getInt("order_product_id"));
 
-                    Map<String, Object> item
-                            = new LinkedHashMap<>();
+                item.put("orderProductId",
+                        rs.getInt("order_product_id"));
 
-                    item.put(
-                            "orderItemId",
-                            rs.getInt("order_item_id"));
+                item.put("skuId",
+                        rs.getInt("sku_id"));
 
-                    item.put(
-                            "skuId",
-                            rs.getInt("sku_id"));
+                item.put("variantId",
+                        rs.getInt("variant_id"));
 
-                    item.put(
-                            "quantity",
-                            rs.getInt("quantity"));
+                item.put("quantity",
+                        rs.getInt("quantity"));
 
-                    item.put(
-                            "price",
-                            rs.getBigDecimal("price"));
+                item.put("price",
+                        rs.getBigDecimal("price"));
 
-                    item.put(
-                            "skuCode",
-                            rs.getString("sku_code"));
+                item.put("skuCode",
+                        rs.getString("sku_code"));
 
-                    item.put(
-                            "productId",
-                            rs.getInt("product_id"));
+                item.put("productId",
+                        rs.getInt("product_id"));
 
-                    item.put(
-                            "productName",
-                            rs.getString("product_name"));
+                item.put("productName",
+                        rs.getString("product_name"));
 
-                    item.put(
-                            "isReturned",
-                            rs.getBoolean("is_returned"));
-
-                    items.add(item);
-                }
+                items.add(item);
             }
         }
 
@@ -193,87 +181,35 @@ public class ReturnExchangeDAO {
     // =====================================================
     public int createRequest(
             int orderId,
-            int userId,
+            int accountId,
             String requestType,
             String reason,
             List<Map<String, Integer>> items)
             throws SQLException {
 
-        // Giữ tham số requestType để tương thích Service.
-        // Hệ thống chỉ chấp nhận RETURN.
+        if (orderId <= 0 || accountId <= 0) {
+            throw new IllegalArgumentException(
+                    "Đơn hàng hoặc tài khoản không hợp lệ.");
+        }
+
         if (!"RETURN".equals(requestType)) {
             throw new IllegalArgumentException(
                     "Hệ thống chỉ hỗ trợ trả hàng.");
         }
 
-        if (reason == null || reason.trim().isEmpty()) {
+        if (reason == null
+                || reason.trim().isEmpty()
+                || reason.trim().length() > 1000) {
+
             throw new IllegalArgumentException(
-                    "Vui lòng nhập lý do trả hàng.");
+                    "Lý do trả hàng phải từ 1 đến 1000 ký tự.");
         }
 
-        if (reason.trim().length() > 1000) {
+        if (items == null || items.isEmpty()) {
+
             throw new IllegalArgumentException(
-                    "Lý do trả hàng không được vượt quá "
-                    + "1000 ký tự.");
+                    "Vui lòng chọn sản phẩm muốn trả.");
         }
-
-        if (items == null || items.size() != 1) {
-            throw new IllegalArgumentException(
-                    "Mỗi yêu cầu trả hàng chỉ được chọn một sản phẩm.");
-        }
-
-        String orderSql
-                = "SELECT order_id "
-                + "FROM dbo.[ORDER] WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE order_id = ? "
-                + "AND user_id = ? "
-                + "AND order_status = 'COMPLETED' "
-                + "AND delivered_at IS NOT NULL "
-                + "AND delivered_at >= "
-                + "DATEADD(DAY, -7, SYSDATETIME()) "
-                + "AND delivered_at <= SYSDATETIME()";
-
-        String requestLimitSql
-                = "SELECT "
-                + "COUNT(CASE "
-                + "WHEN request_status = 'REJECTED' "
-                + "THEN 1 END) AS rejected_count, "
-                + "COUNT(CASE "
-                + "WHEN request_status = 'PENDING' "
-                + "THEN 1 END) AS blocked_count "
-                + "FROM dbo.RETURN_REQUEST "
-                + "WHERE order_id = ? "
-                + "AND user_id = ?";
-
-        String itemSql
-                = "SELECT quantity "
-                + "FROM dbo.ORDER_ITEM "
-                + "WHERE order_item_id = ? "
-                + "AND order_id = ?";
-
-        String usedSql
-                = "SELECT COUNT(*) "
-                + "FROM dbo.RETURN_REQUEST_ITEM ri "
-                + "INNER JOIN dbo.RETURN_REQUEST r "
-                + "ON r.request_id = ri.request_id "
-                + "WHERE ri.order_item_id = ? "
-                + "AND r.request_status "
-                + "IN ('PENDING', 'APPROVED')";
-
-        String insertRequestSql
-                = "INSERT INTO dbo.RETURN_REQUEST "
-                + "(order_id, user_id, reason, request_status) "
-                + "VALUES (?, ?, ?, 'PENDING')";
-
-        String insertItemSql
-                = "INSERT INTO dbo.RETURN_REQUEST_ITEM "
-                + "(request_id, order_item_id, quantity) "
-                + "VALUES (?, ?, ?)";
-
-        String historySql
-                = "INSERT INTO dbo.RETURN_REQUEST_HISTORY "
-                + "(request_id, status, updated_by, note) "
-                + "VALUES (?, 'PENDING', ?, ?)";
 
         try (Connection conn = getConnection()) {
 
@@ -281,206 +217,158 @@ public class ReturnExchangeDAO {
 
             try {
 
-                // Kiểm tra đơn hàng và khóa đơn hàng.
-                try (PreparedStatement ps
-                        = conn.prepareStatement(orderSql)) {
+                // Khóa đơn hàng để tránh tạo hai yêu cầu
+                // cùng lúc cho một đơn.
+                String lockSql
+                        = "SELECT o.order_id "
+                        + "FROM dbo.[ORDER] o "
+                        + "WITH (UPDLOCK, HOLDLOCK) "
+                        + "JOIN dbo.CUSTOMER c "
+                        + "ON o.customer_id = c.customer_id "
+                        + "WHERE o.order_id = ? "
+                        + "AND c.account_id = ?";
 
-                    ps.setInt(1, orderId);
-                    ps.setInt(2, userId);
+                try (PreparedStatement ps = prepare(
+                        conn, lockSql, orderId, accountId); ResultSet rs = ps.executeQuery()) {
 
-                    try (ResultSet rs = ps.executeQuery()) {
-
-                        if (!rs.next()) {
-                            throw new SQLException(
-                                    "Đơn hàng không hợp lệ "
-                                    + "hoặc đã quá hạn 7 ngày.");
-                        }
+                    if (!rs.next()) {
+                        throw new IllegalArgumentException(
+                                "Không tìm thấy đơn hàng.");
                     }
                 }
 
-                // Kiểm tra yêu cầu Return trước đó.
-                try (PreparedStatement ps
-                        = conn.prepareStatement(requestLimitSql)) {
+                // Kiểm tra lại điều kiện trong Transaction.
+                Integer customerId = eligibleCustomer(
+                        conn, orderId, accountId);
 
-                    ps.setInt(1, orderId);
-                    ps.setInt(2, userId);
+                if (customerId == null) {
 
-                    try (ResultSet rs = ps.executeQuery()) {
-
-                        if (rs.next()) {
-
-                            int rejectedCount
-                                    = rs.getInt("rejected_count");
-
-                            int blockedCount
-                                    = rs.getInt("blocked_count");
-
-                            if (rejectedCount >= 2) {
-                                throw new SQLException(
-                                        "Đơn hàng đã bị từ chối "
-                                        + "trả hàng 2 lần.");
-                            }
-
-                            if (blockedCount > 0) {
-                                throw new SQLException(
-                                        "Đơn hàng đang có yêu cầu "
-                                        + "trả hàng chờ xử lý.");
-                            }
-                        }
-                    }
+                    throw new IllegalArgumentException(
+                            "Đơn hàng không đủ điều kiện trả hàng.");
                 }
 
-                // Tạo yêu cầu trả hàng.
-                int requestId;
+                Set<Integer> selectedIds = new HashSet<>();
 
-                try (PreparedStatement ps
-                        = conn.prepareStatement(
-                                insertRequestSql,
-                                Statement.RETURN_GENERATED_KEYS)) {
+                List<int[]> validatedItems
+                        = new ArrayList<>();
 
-                    ps.setInt(1, orderId);
-                    ps.setInt(2, userId);
-                    ps.setString(3, reason.trim());
+                String itemSql
+                        = "SELECT sku_id, quantity "
+                        + "FROM dbo.ORDER_PRODUCT "
+                        + "WITH (HOLDLOCK) "
+                        + "WHERE order_product_id = ? "
+                        + "AND order_id = ?";
 
-                    ps.executeUpdate();
-
-                    try (ResultSet rs = ps.getGeneratedKeys()) {
-
-                        if (!rs.next()) {
-                            throw new SQLException(
-                                    "Không tạo được yêu cầu trả hàng.");
-                        }
-
-                        requestId = rs.getInt(1);
-                    }
-                }
-
-                // Tránh gửi trùng một orderItemId
-                // trong cùng một yêu cầu.
-                Set<Integer> selectedItemIds
-                        = new HashSet<>();
-
-                // Lưu danh sách sản phẩm muốn trả.
                 for (Map<String, Integer> item : items) {
 
-                    if (item == null
-                            || item.get("orderItemId") == null
-                            || item.get("quantity") == null) {
+                    if (item == null) {
+
+                        throw new IllegalArgumentException(
+                                "Sản phẩm không hợp lệ.");
+                    }
+
+                    Integer orderItemId
+                            = item.get("orderItemId");
+
+                    Integer quantity
+                            = item.get("quantity");
+
+                    if (orderItemId == null
+                            || quantity == null
+                            || orderItemId <= 0
+                            || quantity <= 0) {
 
                         throw new IllegalArgumentException(
                                 "Thông tin sản phẩm không hợp lệ.");
                     }
 
-                    int orderItemId
-                            = item.get("orderItemId");
+                    if (!selectedIds.add(orderItemId)) {
 
-                    int quantity
-                            = item.get("quantity");
-
-                    if (quantity <= 0) {
                         throw new IllegalArgumentException(
-                                "Số lượng trả phải lớn hơn 0.");
+                                "Sản phẩm bị chọn trùng.");
                     }
 
-                    if (!selectedItemIds.add(orderItemId)) {
-                        throw new IllegalArgumentException(
-                                "Sản phẩm bị chọn trùng "
-                                + "trong yêu cầu trả hàng.");
-                    }
-
+                    int skuId;
                     int orderedQuantity;
 
-                    // Kiểm tra sản phẩm thuộc đơn hàng.
-                    try (PreparedStatement ps
-                            = conn.prepareStatement(itemSql)) {
+                    try (PreparedStatement ps = prepare(
+                            conn, itemSql,
+                            orderItemId, orderId); ResultSet rs = ps.executeQuery()) {
 
-                        ps.setInt(1, orderItemId);
-                        ps.setInt(2, orderId);
+                        if (!rs.next()) {
 
-                        try (ResultSet rs = ps.executeQuery()) {
-
-                            if (!rs.next()) {
-                                throw new SQLException(
-                                        "Sản phẩm không thuộc đơn hàng.");
-                            }
-
-                            orderedQuantity
-                                    = rs.getInt("quantity");
+                            throw new IllegalArgumentException(
+                                    "Sản phẩm không thuộc đơn hàng.");
                         }
+
+                        skuId = rs.getInt("sku_id");
+
+                        orderedQuantity
+                                = rs.getInt("quantity");
                     }
 
-                    if (quantity != orderedQuantity) {
+                    if (quantity > orderedQuantity) {
+
                         throw new IllegalArgumentException(
-                                "Phải trả toàn bộ số lượng "
-                                + "của sản phẩm đã chọn.");
+                                "Số lượng trả vượt số lượng đã mua.");
                     }
 
-                    // Không cho trả lại sản phẩm đang chờ
-// hoặc đã được duyệt trả hàng.
-                    try (PreparedStatement ps
-                            = conn.prepareStatement(usedSql)) {
-
-                        ps.setInt(1, orderItemId);
-
-                        try (ResultSet rs = ps.executeQuery()) {
-
-                            if (rs.next()) {
-
-                                int usedCount = rs.getInt(1);
-
-                                if (usedCount > 0) {
-
-                                    throw new SQLException(
-                                            "Sản phẩm này đang có yêu cầu "
-                                            + "trả hàng hoặc đã được trả.");
-                                }
-                            }
-                        }
-                    }
-
-                    // Lưu chi tiết yêu cầu Return.
-                    try (PreparedStatement ps
-                            = conn.prepareStatement(insertItemSql)) {
-
-                        ps.setInt(1, requestId);
-                        ps.setInt(2, orderItemId);
-                        ps.setInt(3, quantity);
-
-                        ps.executeUpdate();
-                    }
+                    validatedItems.add(new int[]{
+                        skuId, quantity
+                    });
                 }
 
-                // Ghi lịch sử tạo yêu cầu.
-                try (PreparedStatement ps
-                        = conn.prepareStatement(historySql)) {
+                // INSERT RETURN_REQUEST.
+                int requestId = insertAndGetId(
+                        conn,
+                        "INSERT INTO dbo.RETURN_REQUEST "
+                        + "(order_id, customer_id, reason, "
+                        + "request_status) "
+                        + "VALUES (?, ?, ?, 'PENDING')",
+                        orderId,
+                        customerId,
+                        reason.trim()
+                );
 
-                    ps.setInt(1, requestId);
-                    ps.setInt(2, userId);
-                    ps.setString(
-                            3,
-                            "Khách hàng gửi yêu cầu trả hàng.");
+                // INSERT từng sản phẩm trả hàng.
+                for (int[] item : validatedItems) {
 
-                    ps.executeUpdate();
+                    int requestProductId = insertAndGetId(
+                            conn,
+                            "INSERT INTO "
+                            + "dbo.RETURN_REQUEST_PRODUCT "
+                            + "(request_id, sku_id, quantity) "
+                            + "VALUES (?, ?, ?)",
+                            requestId,
+                            item[0],
+                            item[1]
+                    );
+
+                    // Customer không có employee_id,
+                    // nên người cập nhật lịch sử là NULL.
+                    insertHistory(
+                            conn,
+                            requestProductId,
+                            "PENDING",
+                            null,
+                            "Khách hàng gửi yêu cầu trả hàng."
+                    );
                 }
 
                 conn.commit();
+
                 return requestId;
 
             } catch (SQLException | RuntimeException ex) {
 
-                try {
-                    conn.rollback();
-                } catch (SQLException rollbackEx) {
-                    ex.addSuppressed(rollbackEx);
-                }
-
+                rollback(conn, ex);
                 throw ex;
             }
         }
     }
 
     // =====================================================
-    // 4. STAFF XEM DANH SÁCH YÊU CẦU RETURN
+    // 4. STAFF XEM DANH SÁCH YÊU CẦU
     // =====================================================
     public List<Map<String, Object>> getAllRequests()
             throws SQLException {
@@ -489,89 +377,56 @@ public class ReturnExchangeDAO {
                 = new ArrayList<>();
 
         String sql
-                = "SELECT "
-                + "r.request_id, "
-                + "r.order_id, "
-                + "r.user_id, "
-                + "u.username, "
+                = "SELECT r.*, c.account_id AS user_id, "
+                + "a.username, c.full_name, "
                 + "COALESCE(NULLIF(o.recipient_phone, ''), "
-                + "u.phone) AS phone, "
-                + "o.recipient_name, "
-                + "o.shipping_address, "
-                + "r.reason, "
-                + "r.request_status, "
-                + "r.created_at, "
-                + "r.reviewed_at, "
-                + "r.staff_note "
+                + "c.phone) AS phone, "
+                + "o.recipient_name, o.shipping_address, "
+                + "e.full_name AS reviewer_name "
                 + "FROM dbo.RETURN_REQUEST r "
-                + "JOIN dbo.[USER] u "
-                + "ON u.user_id = r.user_id "
+                + "JOIN dbo.CUSTOMER c "
+                + "ON c.customer_id = r.customer_id "
+                + "JOIN dbo.ACCOUNT a "
+                + "ON a.account_id = c.account_id "
                 + "JOIN dbo.[ORDER] o "
                 + "ON o.order_id = r.order_id "
+                + "LEFT JOIN dbo.EMPLOYEE e "
+                + "ON r.reviewed_by_employee_id = e.employee_id "
                 + "ORDER BY "
                 + "CASE WHEN r.request_status = 'PENDING' "
                 + "THEN 0 ELSE 1 END, "
-                + "r.created_at DESC";
+                + "r.created_at DESC, r.request_id DESC";
 
         try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
 
             while (rs.next()) {
 
-                Map<String, Object> item
-                        = new LinkedHashMap<>();
+                Map<String, Object> item = mapRequest(rs);
 
-                item.put(
-                        "requestId",
-                        rs.getInt("request_id"));
+                item.put("orderId", rs.getInt("order_id"));
+                item.put("userId", rs.getInt("user_id"));
 
-                item.put(
-                        "orderId",
-                        rs.getInt("order_id"));
+                item.put("customerId",
+                        rs.getInt("customer_id"));
 
-                item.put(
-                        "userId",
-                        rs.getInt("user_id"));
-
-                item.put(
-                        "username",
+                item.put("username",
                         rs.getString("username"));
 
-                item.put(
-                        "phone",
+                item.put("fullName",
+                        rs.getString("full_name"));
+
+                item.put("phone",
                         rs.getString("phone"));
 
-                item.put(
-                        "recipientName",
+                item.put("recipientName",
                         rs.getString("recipient_name"));
 
-                item.put(
-                        "shippingAddress",
+                item.put("shippingAddress",
                         rs.getString("shipping_address"));
 
-                // Tương thích các JSP cũ.
-                // Không cần cột request_type trong DB.
-                item.put("requestType", "RETURN");
-
-                item.put(
-                        "reason",
-                        rs.getString("reason"));
-
-                item.put(
-                        "requestStatus",
-                        rs.getString("request_status"));
-
-                item.put(
-                        "createdAt",
-                        rs.getTimestamp("created_at"));
-
-                item.put(
-                        "reviewedAt",
-                        rs.getTimestamp("reviewed_at"));
-
-                item.put(
-                        "staffNote",
-                        rs.getString("staff_note"));
+                item.put("reviewerName",
+                        rs.getString("reviewer_name"));
 
                 requests.add(item);
             }
@@ -581,70 +436,95 @@ public class ReturnExchangeDAO {
     }
 
     // =====================================================
-    // 5. STAFF XEM CHI TIẾT SẢN PHẨM TRẢ
+    // 5. XEM CHI TIẾT SẢN PHẨM TRẢ HÀNG
     // =====================================================
     public List<Map<String, Object>> getRequestItems(
-            int requestId) throws SQLException {
+            int requestId)
+            throws SQLException {
 
         List<Map<String, Object>> items
                 = new ArrayList<>();
 
         String sql
-                = "SELECT "
-                + "ri.request_item_id, "
-                + "ri.order_item_id, "
-                + "ri.quantity, "
-                + "oi.price, "
-                + "p.product_name, "
-                + "s.sku_code AS original_sku_code "
-                + "FROM dbo.RETURN_REQUEST_ITEM ri "
-                + "JOIN dbo.ORDER_ITEM oi "
-                + "ON oi.order_item_id = ri.order_item_id "
+                = "SELECT rp.request_product_id, "
+                + "op.order_product_id, rp.sku_id, "
+                + "rp.quantity, op.price, "
+                + "s.variant_id, "
+                + "COALESCE(op.product_name_snapshot, "
+                + "p.product_name) AS product_name, "
+                + "COALESCE(op.sku_code_snapshot, "
+                + "s.sku_code) AS original_sku_code, "
+                + "COALESCE(h.status, "
+                + "r.request_status) AS item_status, "
+                + "h.note AS latest_note, "
+                + "h.updated_at "
+                + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
+                + "JOIN dbo.RETURN_REQUEST r "
+                + "ON r.request_id = rp.request_id "
+                + "JOIN dbo.ORDER_PRODUCT op "
+                + "ON op.order_id = r.order_id "
+                + "AND op.sku_id = rp.sku_id "
                 + "JOIN dbo.PRODUCT_SKU s "
-                + "ON s.sku_id = oi.sku_id "
+                + "ON s.sku_id = rp.sku_id "
+                + "JOIN dbo.PRODUCT_VARIANT v "
+                + "ON v.variant_id = s.variant_id "
                 + "JOIN dbo.PRODUCT p "
-                + "ON p.product_id = s.product_id "
-                + "WHERE ri.request_id = ? "
-                + "ORDER BY ri.request_item_id";
+                + "ON p.product_id = v.product_id "
+                + "OUTER APPLY ( "
+                + "SELECT TOP 1 status, note, updated_at "
+                + "FROM dbo.RETURN_REQUEST_HISTORY "
+                + "WHERE request_product_id = "
+                + "rp.request_product_id "
+                + "ORDER BY updated_at DESC, history_id DESC "
+                + ") h "
+                + "WHERE rp.request_id = ? "
+                + "ORDER BY rp.request_product_id";
 
-        try (Connection conn = getConnection(); PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection(); PreparedStatement ps = prepare(
+                conn, sql, requestId); ResultSet rs = ps.executeQuery()) {
 
-            ps.setInt(1, requestId);
+            while (rs.next()) {
 
-            try (ResultSet rs = ps.executeQuery()) {
+                Map<String, Object> item
+                        = new LinkedHashMap<>();
 
-                while (rs.next()) {
+                item.put("requestItemId",
+                        rs.getInt("request_product_id"));
 
-                    Map<String, Object> item
-                            = new LinkedHashMap<>();
+                item.put("requestProductId",
+                        rs.getInt("request_product_id"));
 
-                    item.put(
-                            "requestItemId",
-                            rs.getInt("request_item_id"));
+                item.put("orderItemId",
+                        rs.getInt("order_product_id"));
 
-                    item.put(
-                            "orderItemId",
-                            rs.getInt("order_item_id"));
+                item.put("skuId",
+                        rs.getInt("sku_id"));
 
-                    item.put(
-                            "quantity",
-                            rs.getInt("quantity"));
+                item.put("variantId",
+                        rs.getInt("variant_id"));
 
-                    item.put(
-                            "price",
-                            rs.getBigDecimal("price"));
+                item.put("quantity",
+                        rs.getInt("quantity"));
 
-                    item.put(
-                            "productName",
-                            rs.getString("product_name"));
+                item.put("price",
+                        rs.getBigDecimal("price"));
 
-                    item.put(
-                            "originalSkuCode",
-                            rs.getString("original_sku_code"));
+                item.put("productName",
+                        rs.getString("product_name"));
 
-                    items.add(item);
-                }
+                item.put("originalSkuCode",
+                        rs.getString("original_sku_code"));
+
+                item.put("itemStatus",
+                        rs.getString("item_status"));
+
+                item.put("latestNote",
+                        rs.getString("latest_note"));
+
+                item.put("updatedAt",
+                        rs.getTimestamp("updated_at"));
+
+                items.add(item);
             }
         }
 
@@ -652,437 +532,417 @@ public class ReturnExchangeDAO {
     }
 
     // =====================================================
-    // 6. STAFF DUYỆT / TỪ CHỐI YÊU CẦU RETURN
+    // 6. STAFF DUYỆT / TỪ CHỐI
     // =====================================================
     public boolean reviewRequest(
             int requestId,
-            int staffId,
+            int staffAccountId,
             String newStatus,
-            String staffNote) throws SQLException {
+            String staffNote)
+            throws SQLException {
 
-        if (requestId <= 0 || staffId <= 0) {
+        if (requestId <= 0 || staffAccountId <= 0) {
+
             throw new IllegalArgumentException(
-                    "Mã yêu cầu hoặc nhân viên không hợp lệ.");
+                    "Thông tin yêu cầu không hợp lệ.");
         }
 
         if (!"APPROVED".equals(newStatus)
                 && !"REJECTED".equals(newStatus)) {
+
             throw new IllegalArgumentException(
                     "Trạng thái xử lý không hợp lệ.");
         }
 
-        if ("REJECTED".equals(newStatus)
-                && (staffNote == null
-                || staffNote.trim().isEmpty())) {
+        String note = staffNote == null
+                ? "" : staffNote.trim();
+
+        if (note.length() > 1000
+                || ("REJECTED".equals(newStatus)
+                && note.isEmpty())) {
 
             throw new IllegalArgumentException(
-                    "Vui lòng nhập lý do từ chối.");
+                    "Ghi chú hoặc lý do từ chối không hợp lệ.");
         }
-
-        String normalizedNote
-                = staffNote == null ? null : staffNote.trim();
 
         try (Connection conn = getConnection()) {
 
             conn.setAutoCommit(false);
 
             try {
+
+                int employeeId = requireStaff(
+                        conn, staffAccountId);
+
                 int customerId;
                 int orderId;
 
                 String lockSql
-                        = "SELECT user_id, order_id, request_status "
+                        = "SELECT customer_id, order_id, "
+                        + "request_status "
                         + "FROM dbo.RETURN_REQUEST "
                         + "WITH (UPDLOCK, HOLDLOCK) "
                         + "WHERE request_id = ?";
 
-                try (PreparedStatement ps
-                        = conn.prepareStatement(lockSql)) {
+                try (PreparedStatement ps = prepare(
+                        conn, lockSql, requestId); ResultSet rs = ps.executeQuery()) {
 
-                    ps.setInt(1, requestId);
+                    if (!rs.next()
+                            || !"PENDING".equals(
+                                    rs.getString("request_status"))) {
 
-                    try (ResultSet rs = ps.executeQuery()) {
-
-                        if (!rs.next()) {
-                            conn.rollback();
-                            return false;
-                        }
-
-                        String currentStatus
-                                = rs.getString("request_status");
-
-                        if (!"PENDING".equals(currentStatus)) {
-                            conn.rollback();
-                            return false;
-                        }
-
-                        customerId = rs.getInt("user_id");
-                        orderId = rs.getInt("order_id");
+                        conn.rollback();
+                        return false;
                     }
+
+                    customerId = rs.getInt("customer_id");
+                    orderId = rs.getInt("order_id");
                 }
 
-                // Duyệt hoặc từ chối yêu cầu.
+                // Chỉ cập nhật yêu cầu đang PENDING.
                 String updateSql
-                        = "UPDATE dbo.RETURN_REQUEST SET "
-                        + "request_status = ?, "
-                        + "reviewed_by = ?, "
+                        = "UPDATE dbo.RETURN_REQUEST "
+                        + "SET request_status = ?, "
+                        + "reviewed_by_employee_id = ?, "
                         + "reviewed_at = SYSDATETIME(), "
                         + "staff_note = ? "
                         + "WHERE request_id = ? "
                         + "AND request_status = 'PENDING'";
 
-                try (PreparedStatement ps
-                        = conn.prepareStatement(updateSql)) {
+                requireOne(update(
+                        conn,
+                        updateSql,
+                        newStatus,
+                        employeeId,
+                        note,
+                        requestId
+                ));
 
-                    ps.setString(1, newStatus);
-                    ps.setInt(2, staffId);
-                    ps.setString(3, normalizedNote);
-                    ps.setInt(4, requestId);
-
-                    if (ps.executeUpdate() != 1) {
-                        conn.rollback();
-                        return false;
-                    }
-                }
-
-                // Lưu lịch sử xét duyệt.
+                // Ghi lịch sử cho tất cả sản phẩm
+                // thuộc yêu cầu trả hàng.
                 String historySql
                         = "INSERT INTO dbo.RETURN_REQUEST_HISTORY "
-                        + "(request_id, status, updated_by, note) "
-                        + "VALUES (?, ?, ?, ?)";
+                        + "(request_product_id, status, "
+                        + "updated_by_employee_id, note) "
+                        + "SELECT request_product_id, ?, ?, ? "
+                        + "FROM dbo.RETURN_REQUEST_PRODUCT "
+                        + "WHERE request_id = ?";
 
-                try (PreparedStatement ps
-                        = conn.prepareStatement(historySql)) {
+                int historyCount = update(
+                        conn,
+                        historySql,
+                        newStatus,
+                        employeeId,
+                        note,
+                        requestId
+                );
 
-                    ps.setInt(1, requestId);
-                    ps.setString(2, newStatus);
-                    ps.setInt(3, staffId);
-                    ps.setString(4, normalizedNote);
+                if (historyCount <= 0) {
 
-                    ps.executeUpdate();
+                    throw new SQLException(
+                            "Yêu cầu không có sản phẩm trả hàng.");
                 }
 
-                // Thông báo cho khách hàng.
-                new NotificationDAO()
-                        .createReturnExchangeNotification(
-                                conn,
-                                customerId,
-                                orderId,
-                                "RETURN",
-                                newStatus
-                        );
+                // Tạo Notification theo customer_id.
+                String message
+                        = "APPROVED".equals(newStatus)
+                        ? "Yêu cầu trả hàng cho đơn #"
+                        + orderId + " đã được chấp nhận."
+                        : "Yêu cầu trả hàng cho đơn #"
+                        + orderId + " đã bị từ chối. "
+                        + "Vui lòng xem chi tiết yêu cầu.";
 
-                // Hoàn kho khi Staff duyệt yêu cầu trả hàng.
-                if ("APPROVED".equals(newStatus)) {
+                requireOne(update(
+                        conn,
+                        "INSERT INTO dbo.NOTIFICATION "
+                        + "(customer_id, order_id, title, message) "
+                        + "VALUES (?, ?, ?, ?)",
+                        customerId,
+                        orderId,
+                        "Cập nhật yêu cầu trả hàng",
+                        message
+                ));
 
-                    restoreReturnedStock(
-                            conn,
-                            requestId,
-                            orderId,
-                            staffId
-                    );
-                }
-
-// Hoàn tiền được Staff xử lý ngoài hệ thống.
+                // Không hoàn tiền hoặc cộng tồn kho
+                // chỉ vì yêu cầu được APPROVED.
                 conn.commit();
+
                 return true;
 
             } catch (SQLException | RuntimeException ex) {
 
-                try {
-                    conn.rollback();
-                } catch (SQLException rollbackEx) {
-                    ex.addSuppressed(rollbackEx);
-                }
-
+                rollback(conn, ex);
                 throw ex;
             }
         }
     }
-    // =====================================================
-// HOÀN KHO SẢN PHẨM ĐƯỢC TRẢ
-// =====================================================
-
-    private void restoreReturnedStock(
-            Connection conn,
-            int requestId,
-            int orderId,
-            int staffId) throws SQLException {
-
-        String itemsSql
-                = "SELECT oi.sku_id, "
-                + "oi.order_id, "
-                + "ri.quantity AS return_quantity, "
-                + "oi.quantity AS ordered_quantity "
-                + "FROM dbo.RETURN_REQUEST_ITEM ri "
-                + "INNER JOIN dbo.ORDER_ITEM oi "
-                + "ON oi.order_item_id = ri.order_item_id "
-                + "WHERE ri.request_id = ? "
-                + "ORDER BY oi.sku_id, oi.order_item_id";
-
-        List<int[]> items = new ArrayList<>();
-
-        // Lấy SKU và số lượng sản phẩm cần hoàn kho.
-        try (PreparedStatement ps
-                = conn.prepareStatement(itemsSql)) {
-
-            ps.setInt(1, requestId);
-
-            try (ResultSet rs = ps.executeQuery()) {
-
-                while (rs.next()) {
-
-                    int skuId = rs.getInt("sku_id");
-
-                    int quantity
-                            = rs.getInt("return_quantity");
-
-                    int orderedQuantity
-                            = rs.getInt("ordered_quantity");
-
-                    if (rs.getInt("order_id") != orderId
-                            || quantity <= 0
-                            || quantity > orderedQuantity) {
-
-                        throw new SQLException(
-                                "Dữ liệu hoàn kho không hợp lệ.");
-                    }
-
-                    items.add(new int[]{
-                        skuId, quantity
-                    });
-                }
-            }
-        }
-
-        if (items.isEmpty()) {
-            throw new SQLException(
-                    "Không có sản phẩm cần hoàn kho.");
-        }
-
-        // Cộng lại tồn kho thực tế.
-        String updateSql
-                = "UPDATE dbo.PRODUCT_SKU "
-                + "SET stock_quantity = stock_quantity + ? "
-                + "WHERE sku_id = ?";
-
-        try (PreparedStatement ps
-                = conn.prepareStatement(updateSql)) {
-
-            for (int[] item : items) {
-
-                int skuId = item[0];
-                int quantity = item[1];
-
-                ps.setInt(1, quantity);
-                ps.setInt(2, skuId);
-
-                if (ps.executeUpdate() != 1) {
-                    throw new SQLException(
-                            "Không thể hoàn kho SKU #" + skuId);
-                }
-
-                // Ghi lịch sử biến động tồn kho.
-                InventoryMovementHelper.recordAfterDelta(
-                        conn,
-                        skuId,
-                        quantity,
-                        "IN",
-                        "Hoàn kho yêu cầu trả hàng #"
-                        + requestId
-                        + " - Đơn hàng #" + orderId,
-                        staffId
-                );
-            }
-        }
-    }
 
     // =====================================================
-    // 7. LẤY YÊU CẦU RETURN MỚI NHẤT CỦA ĐƠN HÀNG
+    // 7. LẤY YÊU CẦU MỚI NHẤT CỦA ĐƠN
     // =====================================================
     public Map<String, Object> getLatestRequestByOrder(
             int orderId,
-            int userId) throws SQLException {
+            int accountId)
+            throws SQLException {
 
         String sql
-                = "SELECT TOP 1 "
-                + "request_id, "
-                + "request_status, "
-                + "reason, "
-                + "created_at, "
-                + "reviewed_at, "
-                + "staff_note "
-                + "FROM dbo.RETURN_REQUEST "
-                + "WHERE order_id = ? "
-                + "AND user_id = ? "
-                + "ORDER BY created_at DESC, request_id DESC";
+                = "SELECT TOP 1 r.* "
+                + "FROM dbo.RETURN_REQUEST r "
+                + "JOIN dbo.CUSTOMER c "
+                + "ON c.customer_id = r.customer_id "
+                + "WHERE r.order_id = ? "
+                + "AND c.account_id = ? "
+                + "ORDER BY r.created_at DESC, "
+                + "r.request_id DESC";
 
-        try (Connection conn = getConnection(); PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection(); PreparedStatement ps = prepare(
+                conn, sql, orderId, accountId); ResultSet rs = ps.executeQuery()) {
 
-            ps.setInt(1, orderId);
-            ps.setInt(2, userId);
+            return rs.next()
+                    ? mapRequest(rs)
+                    : null;
+        }
+    }
 
-            try (ResultSet rs = ps.executeQuery()) {
+    // =====================================================
+    // 8. MAP REQUEST
+    // =====================================================
+    private Map<String, Object> mapRequest(
+            ResultSet rs)
+            throws SQLException {
 
-                if (rs.next()) {
+        Map<String, Object> request
+                = new LinkedHashMap<>();
 
-                    Map<String, Object> request
-                            = new LinkedHashMap<>();
+        request.put("requestId",
+                rs.getInt("request_id"));
 
-                    request.put(
-                            "requestId",
-                            rs.getInt("request_id"));
+        request.put("requestType", "RETURN");
 
-                    // Tương thích JSP chi tiết đơn hàng cũ.
-                    request.put("requestType", "RETURN");
+        request.put("requestStatus",
+                rs.getString("request_status"));
 
-                    request.put(
-                            "requestStatus",
-                            rs.getString("request_status"));
+        request.put("reason",
+                rs.getString("reason"));
 
-                    request.put(
-                            "reason",
-                            rs.getString("reason"));
+        request.put("createdAt",
+                rs.getTimestamp("created_at"));
 
-                    request.put(
-                            "createdAt",
-                            rs.getTimestamp("created_at"));
+        request.put("reviewedAt",
+                rs.getTimestamp("reviewed_at"));
 
-                    request.put(
-                            "reviewedAt",
-                            rs.getTimestamp("reviewed_at"));
+        request.put("staffNote",
+                rs.getString("staff_note"));
 
-                    request.put(
-                            "staffNote",
-                            rs.getString("staff_note"));
+        return request;
+    }
 
-                    return request;
-                }
+    // =====================================================
+    // 9. KIỂM TRA QUYỀN STAFF
+    // =====================================================
+    private int requireStaff(
+            Connection conn,
+            int accountId)
+            throws SQLException {
+
+        String sql
+                = "SELECT e.employee_id "
+                + "FROM dbo.ACCOUNT a "
+                + "JOIN dbo.EMPLOYEE e "
+                + "ON e.account_id = a.account_id "
+                + "JOIN dbo.[ROLE] r "
+                + "ON r.role_id = e.role_id "
+                + "WHERE a.account_id = ? "
+                + "AND a.account_type = 'EMPLOYEE' "
+                + "AND a.is_active = 1 "
+                + "AND a.deleted_at IS NULL "
+                + "AND (a.locked_until IS NULL "
+                + "OR a.locked_until <= SYSDATETIME()) "
+                + "AND r.role_name = 'STAFF'";
+
+        try (PreparedStatement ps = prepare(
+                conn, sql, accountId); ResultSet rs = ps.executeQuery()) {
+
+            if (rs.next()) {
+                return rs.getInt("employee_id");
             }
         }
 
-        return null;
+        throw new IllegalArgumentException(
+                "Chỉ Staff được phép duyệt yêu cầu trả hàng.");
     }
+
     // =====================================================
-// 8. LẤY TOÀN BỘ YÊU CẦU RETURN CỦA ĐƠN HÀNG
-// =====================================================
+    // 10. GHI LỊCH SỬ SẢN PHẨM TRẢ HÀNG
+    // =====================================================
+    private void insertHistory(
+            Connection conn,
+            int requestProductId,
+            String status,
+            Integer employeeId,
+            String note)
+            throws SQLException {
+
+        String sql
+                = "INSERT INTO dbo.RETURN_REQUEST_HISTORY "
+                + "(request_product_id, status, "
+                + "updated_by_employee_id, note) "
+                + "VALUES (?, ?, ?, ?)";
+
+        requireOne(update(
+                conn,
+                sql,
+                requestProductId,
+                status,
+                employeeId,
+                note
+        ));
+    }
+
+    // =====================================================
+    // 11. SQL HELPERS
+    // =====================================================
+    private PreparedStatement prepare(
+            Connection conn,
+            String sql,
+            Object... params)
+            throws SQLException {
+
+        PreparedStatement ps
+                = conn.prepareStatement(sql);
+
+        try {
+
+            bindParams(ps, params);
+
+            return ps;
+
+        } catch (SQLException | RuntimeException ex) {
+
+            try {
+                ps.close();
+            } catch (SQLException closeError) {
+                ex.addSuppressed(closeError);
+            }
+
+            throw ex;
+        }
+    }
+
+    private void bindParams(
+            PreparedStatement ps,
+            Object... params)
+            throws SQLException {
+
+        for (int i = 0; i < params.length; i++) {
+
+            Object value = params[i];
+
+            if (value instanceof String) {
+
+                ps.setNString(i + 1, (String) value);
+
+            } else {
+
+                ps.setObject(i + 1, value);
+            }
+        }
+    }
+
+    private int update(
+            Connection conn,
+            String sql,
+            Object... params)
+            throws SQLException {
+
+        try (PreparedStatement ps
+                = prepare(conn, sql, params)) {
+
+            return ps.executeUpdate();
+        }
+    }
+
+    private int insertAndGetId(
+            Connection conn,
+            String sql,
+            Object... params)
+            throws SQLException {
+
+        try (PreparedStatement ps
+                = conn.prepareStatement(
+                        sql,
+                        Statement.RETURN_GENERATED_KEYS)) {
+
+            bindParams(ps, params);
+
+            requireOne(ps.executeUpdate());
+
+            try (ResultSet rs = ps.getGeneratedKeys()) {
+
+                if (!rs.next()) {
+
+                    throw new SQLException(
+                            "Không lấy được ID vừa tạo.");
+                }
+
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private void requireOne(int rows)
+            throws SQLException {
+
+        if (rows != 1) {
+
+            throw new SQLException(
+                    "Không thể lưu dữ liệu trả hàng.");
+        }
+    }
+
+    private void rollback(
+            Connection conn,
+            Throwable cause) {
+
+        try {
+
+            conn.rollback();
+
+        } catch (SQLException ex) {
+
+            cause.addSuppressed(ex);
+        }
+    }
 
     public List<Map<String, Object>> getRequestsByOrder(
             int orderId,
-            int userId) throws SQLException {
+            int accountId) throws SQLException {
 
-        List<Map<String, Object>> requests
-                = new ArrayList<>();
+        List<Map<String, Object>> requests = new ArrayList<>();
 
-        String sql
-                = "SELECT "
-                + "r.request_id, "
-                + "r.request_status, "
-                + "r.reason, "
-                + "r.created_at, "
-                + "r.reviewed_at, "
-                + "r.staff_note, "
-                + "ri.order_item_id, "
-                + "ri.quantity, "
-                + "p.product_name, "
-                + "s.sku_code "
+        String sql = "SELECT r.* "
                 + "FROM dbo.RETURN_REQUEST r "
-                + "INNER JOIN dbo.RETURN_REQUEST_ITEM ri "
-                + "ON ri.request_id = r.request_id "
-                + "INNER JOIN dbo.ORDER_ITEM oi "
-                + "ON oi.order_item_id = ri.order_item_id "
-                + "AND oi.order_id = r.order_id "
-                + "INNER JOIN dbo.PRODUCT_SKU s "
-                + "ON s.sku_id = oi.sku_id "
-                + "INNER JOIN dbo.PRODUCT p "
-                + "ON p.product_id = s.product_id "
+                + "INNER JOIN dbo.CUSTOMER c "
+                + "ON c.customer_id = r.customer_id "
                 + "WHERE r.order_id = ? "
-                + "AND r.user_id = ? "
-                + "ORDER BY r.created_at DESC, "
-                + "r.request_id DESC, "
-                + "ri.request_item_id ASC";
+                + "AND c.account_id = ? "
+                + "ORDER BY r.created_at DESC, r.request_id DESC";
 
-        try (Connection conn = getConnection(); PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, orderId);
-            ps.setInt(2, userId);
+            ps.setInt(2, accountId);
 
             try (ResultSet rs = ps.executeQuery()) {
 
-                int currentRequestId = -1;
-
-                List<Map<String, Object>> requestItems
-                        = new ArrayList<>();
-
                 while (rs.next()) {
 
-                    int requestId
-                            = rs.getInt("request_id");
+                    Map<String, Object> request = mapRequest(rs);
 
-                    // Tạo nhóm khi gặp yêu cầu mới.
-                    if (requestId != currentRequestId) {
+                    request.put("orderId", rs.getInt("order_id"));
+                    request.put("customerId", rs.getInt("customer_id"));
 
-                        currentRequestId = requestId;
-
-                        Map<String, Object> request
-                                = new LinkedHashMap<>();
-
-                        request.put(
-                                "requestId", requestId);
-
-                        request.put(
-                                "requestType", "RETURN");
-
-                        request.put(
-                                "requestStatus",
-                                rs.getString("request_status"));
-
-                        request.put(
-                                "reason",
-                                rs.getString("reason"));
-
-                        request.put(
-                                "createdAt",
-                                rs.getTimestamp("created_at"));
-
-                        request.put(
-                                "reviewedAt",
-                                rs.getTimestamp("reviewed_at"));
-
-                        request.put(
-                                "staffNote",
-                                rs.getString("staff_note"));
-
-                        requestItems = new ArrayList<>();
-
-                        request.put("items", requestItems);
-
-                        requests.add(request);
-                    }
-
-                    // Lưu sản phẩm thuộc yêu cầu trả hàng.
-                    Map<String, Object> item
-                            = new LinkedHashMap<>();
-
-                    item.put(
-                            "orderItemId",
-                            rs.getInt("order_item_id"));
-
-                    item.put(
-                            "productName",
-                            rs.getString("product_name"));
-
-                    item.put(
-                            "skuCode",
-                            rs.getString("sku_code"));
-
-                    item.put(
-                            "quantity",
-                            rs.getInt("quantity"));
-
-                    requestItems.add(item);
+                    requests.add(request);
                 }
             }
         }

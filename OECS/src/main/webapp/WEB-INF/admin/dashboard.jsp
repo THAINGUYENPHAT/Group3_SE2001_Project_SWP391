@@ -391,7 +391,7 @@
         </div>
         <div class="kpi green">
             <span class="kpi-icon"><i class="bi bi-box-seam"></i></span>
-            <div class="kpi-label">Hàng có thể bán</div>
+            <div class="kpi-label">Hàng chưa giữ chỗ</div>
             <div class="kpi-value"><fmt:formatNumber value="${sellableStock}" pattern="#,##0"/></div>
             <div class="muted">Tồn thực tế trừ giữ chỗ</div>
         </div>
@@ -447,17 +447,17 @@
                 <div class="muted" style="padding:12px 16px">Giá từ là giá niêm yết hiện tại; số lượng bán chưa điều chỉnh đổi trả.</div>
             </section>
             <section class="panel">
-                <div class="panel-head"><div><h2>SKU tồn kho thấp</h2><div class="muted">Tồn kho thực tế tại thời điểm xem</div></div><i class="bi bi-box-seam"></i></div>
+                <div class="panel-head"><div><h2>Variant tồn kho thấp</h2><div class="muted">Tồn kho khả dụng tại thời điểm xem</div></div><i class="bi bi-box-seam"></i></div>
                 <div class="stock-summary"><span class="status ok">Đủ hàng: ${stockAvailable}</span><span class="status warn">Sắp hết: ${stockLow}</span><span class="status bad">Hết hàng: ${stockOut}</span></div>
             <div class="table-wrap" style="max-height:320px"><table>
-                    <thead><tr><th>Sản phẩm / SKU</th><th class="num">Tồn</th><th>Tình trạng</th></tr></thead><tbody>
+                    <thead><tr><th>Sản phẩm / Variant</th><th class="num">Khả dụng</th><th>Tình trạng</th></tr></thead><tbody>
                                 <c:forEach var="sku" items="${lowStockProducts}">
                             <tr><td><div class="product">
                                         <c:if test="${not empty sku[2]}"><c:url var="imageUrl" value="/${sku[2]}"/><img src="<c:out value='${imageUrl}'/>" alt="" loading="lazy" onerror="this.hidden=true"></c:if>
                                         <div><c:out value="${sku[1]}"/><div class="muted"><c:out value="${sku[0]}"/></div></div>
                                     </div></td><td class="num">${sku[3]}</td><td><span class="status ${sku[3] eq 0 ? 'bad' : 'warn'}">${sku[3] eq 0 ? 'Hết hàng' : 'Sắp hết'}</span></td></tr>
                                 </c:forEach>
-                                    <c:if test="${empty lowStockProducts}"><tr><td colspan="3" class="empty">Không có SKU tồn kho thấp.</td></tr></c:if>
+                                    <c:if test="${empty lowStockProducts}"><tr><td colspan="3" class="empty">Không có Variant tồn kho thấp.</td></tr></c:if>
                         </tbody></table></div>
             </section>
         </div>

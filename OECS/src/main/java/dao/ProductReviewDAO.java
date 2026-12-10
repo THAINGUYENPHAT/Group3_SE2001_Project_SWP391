@@ -8,104 +8,219 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
 public class ProductReviewDAO {
+
+    private static final Logger LOGGER
+            = Logger.getLogger(ProductReviewDAO.class.getName());
 
     public static final int SAVE_FAILED = -1;
     public static final int ALREADY_REVIEWED = -2;
     public static final int RATE_LIMIT_REACHED = -3;
     public static final int NOT_ELIGIBLE = -4;
 
-    // Mỗi thao tác mở một kết nối riêng.
+    /*
+     * Tạm thời giữ userId trong Model và Controller.
+     * userId ở đây được hiểu là account_id.
+     *
+     * orderItemId được hiểu là order_product_id.
+     *
+     * skuId vẫn là sku_id thực tế.
+     */
+
+    private static final String REVIEW_SELECT
+            = "SELECT "
+            + "pr.review_id, "
+            + "c.account_id AS user_id, "
+            + "pr.order_product_id AS order_item_id, "
+            + "pr.sku_id, "
+            + "pr.rating, "
+            + "pr.comment, "
+            + "pr.created_at "
+            + "FROM dbo.PRODUCT_REVIEW pr "
+            + "INNER JOIN dbo.CUSTOMER c "
+            + "ON pr.customer_id = c.customer_id ";
+
+    // =====================================================
+    // 1. GET CONNECTION
+    // =====================================================
+
     private Connection getConnection() throws SQLException {
+
         Connection conn = new DBContext().getConnection();
 
         if (conn == null) {
-            throw new SQLException("Cannot connect to OECS database");
+
+            throw new SQLException(
+                    "Cannot connect to OECS database"
+            );
         }
 
         return conn;
     }
 
-    public int getSkuIdByOrderItemId(int orderItemId) {
-        String sql = "SELECT sku_id FROM ORDER_ITEM "
-                + "WHERE order_item_id = ?";
+    // =====================================================
+    // 2. GET CUSTOMER ID BY ACCOUNT ID
+    // =====================================================
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+    private int getCustomerId(
+            Connection conn,
+            int accountId)
+            throws SQLException {
 
-            ps.setInt(1, orderItemId);
+        String sql
+                = "SELECT customer_id "
+                + "FROM dbo.CUSTOMER "
+                + "WHERE account_id = ?";
+
+        try (PreparedStatement ps
+                = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, accountId);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 if (rs.next()) {
-                    return rs.getInt("sku_id");
+
+                    return rs.getInt("customer_id");
                 }
             }
-
-        } catch (SQLException e) {
-            e.printStackTrace();
         }
 
         return -1;
     }
 
-    public boolean canReview(int userId, int orderItemId, int skuId) {
+    // =====================================================
+    // 3. GET SKU ID BY ORDER PRODUCT ID
+    // =====================================================
+
+    public int getSkuIdByOrderItemId(int orderItemId) {
+
+        String sql
+                = "SELECT sku_id "
+                + "FROM dbo.ORDER_PRODUCT "
+                + "WHERE order_product_id = ?";
+
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, orderItemId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                if (rs.next()) {
+
+                    return rs.getInt("sku_id");
+                }
+            }
+
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi lấy SKU từ sản phẩm trong đơn hàng",
+                    ex
+            );
+        }
+
+        return -1;
+    }
+
+    // =====================================================
+    // 4. CHECK REVIEW ELIGIBILITY
+    // =====================================================
+
+    public boolean canReview(
+            int userId,
+            int orderItemId,
+            int skuId) {
+
         String sql
                 = "SELECT 1 "
-                + "FROM dbo.ORDER_ITEM oi "
-                + "JOIN dbo.[ORDER] o ON oi.order_id = o.order_id "
-                + "WHERE oi.order_item_id = ? "
-                + "AND oi.sku_id = ? "
-                + "AND o.user_id = ? "
-                + "AND UPPER(LTRIM(RTRIM(o.order_status))) "
-                + "IN ('COMPLETED', 'DELIVERED') "
+                + "FROM dbo.ORDER_PRODUCT op "
+                + "INNER JOIN dbo.[ORDER] o "
+                + "ON op.order_id = o.order_id "
+                + "INNER JOIN dbo.CUSTOMER c "
+                + "ON o.customer_id = c.customer_id "
+                + "WHERE op.order_product_id = ? "
+                + "AND op.sku_id = ? "
+                + "AND c.account_id = ? "
+                + "AND o.order_status = 'COMPLETED' "
                 + "AND NOT EXISTS ( "
-                + "SELECT 1 FROM dbo.PRODUCT_REVIEWS pr "
-                + "WHERE pr.order_item_id = oi.order_item_id "
+                + "    SELECT 1 "
+                + "    FROM dbo.PRODUCT_REVIEW pr "
+                + "    WHERE pr.order_product_id "
+                + "          = op.order_product_id "
                 + ")";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, orderItemId);
             ps.setInt(2, skuId);
             ps.setInt(3, userId);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 return rs.next();
             }
 
-        } catch (SQLException e) {
-            java.util.logging.Logger
-                    .getLogger(ProductReviewDAO.class.getName())
-                    .log(
-                            java.util.logging.Level.SEVERE,
-                            "Lỗi kiểm tra quyền đánh giá", e);
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi kiểm tra quyền đánh giá",
+                    ex
+            );
         }
 
         return false;
     }
 
-    public boolean alreadyReviewed(int orderItemId) {
-        String sql = "SELECT review_id FROM PRODUCT_REVIEWS "
-                + "WHERE order_item_id = ?";
+    // =====================================================
+    // 5. CHECK ALREADY REVIEWED
+    // =====================================================
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+    public boolean alreadyReviewed(int orderItemId) {
+
+        String sql
+                = "SELECT review_id "
+                + "FROM dbo.PRODUCT_REVIEW "
+                + "WHERE order_product_id = ?";
+
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, orderItemId);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 return rs.next();
             }
 
-        } catch (SQLException e) {
-            e.printStackTrace();
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi kiểm tra đánh giá tồn tại",
+                    ex
+            );
         }
 
         return false;
     }
+
+    // =====================================================
+    // 6. INSERT REVIEW
+    // =====================================================
 
     public int insertReview(ProductReview review) {
 
@@ -117,77 +232,244 @@ public class ProductReviewDAO {
                 || review.getRating() > 5
                 || (review.getComment() != null
                 && review.getComment().length() > 2000)) {
+
             return NOT_ELIGIBLE;
         }
 
-        String lockUserSql
-                = "SELECT user_id FROM dbo.[USER] WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE user_id = ?";
+        String lockCustomerSql
+                = "SELECT customer_id "
+                + "FROM dbo.CUSTOMER "
+                + "WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE account_id = ?";
 
         String eligibleSql
-                = "SELECT 1 FROM dbo.ORDER_ITEM oi "
-                + "JOIN dbo.[ORDER] o ON o.order_id = oi.order_id "
-                + "WHERE oi.order_item_id = ? "
-                + "AND oi.sku_id = ? "
-                + "AND o.user_id = ? "
-                + "AND UPPER(LTRIM(RTRIM(o.order_status))) "
-                + "IN ('COMPLETED', 'DELIVERED')";
+                = "SELECT 1 "
+                + "FROM dbo.ORDER_PRODUCT op "
+                + "INNER JOIN dbo.[ORDER] o "
+                + "ON op.order_id = o.order_id "
+                + "WHERE op.order_product_id = ? "
+                + "AND op.sku_id = ? "
+                + "AND o.customer_id = ? "
+                + "AND o.order_status = 'COMPLETED'";
 
         String existingSql
-                = "SELECT 1 FROM dbo.PRODUCT_REVIEWS "
-                + "WHERE order_item_id = ?";
+                = "SELECT 1 "
+                + "FROM dbo.PRODUCT_REVIEW "
+                + "WHERE order_product_id = ?";
 
         String countSql
-                = "SELECT COUNT(*) FROM dbo.PRODUCT_REVIEWS "
-                + "WHERE user_id = ? "
-                + "AND created_at >= DATEADD(MINUTE, -10, GETDATE())";
+                = "SELECT COUNT(*) "
+                + "FROM dbo.PRODUCT_REVIEW "
+                + "WHERE customer_id = ? "
+                + "AND created_at >= "
+                + "DATEADD(MINUTE, -10, SYSDATETIME())";
 
         String insertSql
-                = "INSERT INTO dbo.PRODUCT_REVIEWS "
-                + "(user_id, order_item_id, sku_id, rating, comment, created_at) "
-                + "VALUES (?, ?, ?, ?, ?, GETDATE())";
+                = "INSERT INTO dbo.PRODUCT_REVIEW "
+                + "(customer_id, "
+                + "order_product_id, "
+                + "sku_id, "
+                + "rating, "
+                + "comment, "
+                + "created_at) "
+                + "VALUES (?, ?, ?, ?, ?, SYSDATETIME())";
 
         try (Connection conn = getConnection()) {
+
             conn.setAutoCommit(false);
 
             try {
+
+                int customerId;
+
+                // Lock Customer
                 try (PreparedStatement ps
-                        = conn.prepareStatement(lockUserSql)) {
+                        = conn.prepareStatement(lockCustomerSql)) {
 
                     ps.setInt(1, review.getUserId());
 
                     try (ResultSet rs = ps.executeQuery()) {
+
                         if (!rs.next()) {
+
                             conn.rollback();
+
                             return NOT_ELIGIBLE;
                         }
+
+                        customerId
+                                = rs.getInt("customer_id");
                     }
                 }
 
+                // Check order ownership and status
                 try (PreparedStatement ps
                         = conn.prepareStatement(eligibleSql)) {
 
                     ps.setInt(1, review.getOrderItemId());
                     ps.setInt(2, review.getSkuId());
-                    ps.setInt(3, review.getUserId());
+                    ps.setInt(3, customerId);
 
                     try (ResultSet rs = ps.executeQuery()) {
+
                         if (!rs.next()) {
+
                             conn.rollback();
+
                             return NOT_ELIGIBLE;
                         }
                     }
                 }
 
+                // Check duplicate review
                 try (PreparedStatement ps
                         = conn.prepareStatement(existingSql)) {
 
                     ps.setInt(1, review.getOrderItemId());
 
                     try (ResultSet rs = ps.executeQuery()) {
+
                         if (rs.next()) {
+
                             conn.rollback();
+
                             return ALREADY_REVIEWED;
+                        }
+                    }
+                }
+
+                // Check review rate limit
+                try (PreparedStatement ps
+                        = conn.prepareStatement(countSql)) {
+
+                    ps.setInt(1, customerId);
+
+                    try (ResultSet rs = ps.executeQuery()) {
+
+                        rs.next();
+
+                        if (rs.getInt(1) >= 10) {
+
+                            conn.rollback();
+
+                            return RATE_LIMIT_REACHED;
+                        }
+                    }
+                }
+
+                // Insert review
+                try (PreparedStatement ps
+                        = conn.prepareStatement(
+                                insertSql,
+                                Statement.RETURN_GENERATED_KEYS)) {
+
+                    ps.setInt(1, customerId);
+                    ps.setInt(2, review.getOrderItemId());
+                    ps.setInt(3, review.getSkuId());
+                    ps.setInt(4, review.getRating());
+                    ps.setNString(5, review.getComment());
+
+                    if (ps.executeUpdate() != 1) {
+
+                        conn.rollback();
+
+                        return SAVE_FAILED;
+                    }
+
+                    try (ResultSet keys
+                            = ps.getGeneratedKeys()) {
+
+                        if (!keys.next()) {
+
+                            conn.rollback();
+
+                            return SAVE_FAILED;
+                        }
+
+                        int reviewId = keys.getInt(1);
+
+                        conn.commit();
+
+                        return reviewId;
+                    }
+                }
+
+            } catch (SQLException | RuntimeException ex) {
+
+                try {
+
+                    conn.rollback();
+
+                } catch (SQLException rollbackError) {
+
+                    ex.addSuppressed(rollbackError);
+                }
+
+                throw ex;
+            }
+
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Không thể tạo đánh giá",
+                    ex
+            );
+
+            return SAVE_FAILED;
+        }
+    }
+
+    // =====================================================
+    // 7. INSERT REVIEW IMAGE
+    // =====================================================
+
+    public boolean insertReviewImage(
+            int reviewId,
+            String imageUrl) {
+
+        if (reviewId <= 0
+                || imageUrl == null
+                || imageUrl.trim().isEmpty()
+                || imageUrl.length() > 2048) {
+
+            return false;
+        }
+
+        String lockSql
+                = "SELECT review_id "
+                + "FROM dbo.PRODUCT_REVIEW "
+                + "WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE review_id = ?";
+
+        String countSql
+                = "SELECT COUNT(*) "
+                + "FROM dbo.REVIEW_IMAGES "
+                + "WHERE review_id = ?";
+
+        String insertSql
+                = "INSERT INTO dbo.REVIEW_IMAGES "
+                + "(review_id, image_url) "
+                + "VALUES (?, ?)";
+
+        try (Connection conn = getConnection()) {
+
+            conn.setAutoCommit(false);
+
+            try {
+
+                try (PreparedStatement ps
+                        = conn.prepareStatement(lockSql)) {
+
+                    ps.setInt(1, reviewId);
+
+                    try (ResultSet rs = ps.executeQuery()) {
+
+                        if (!rs.next()) {
+
+                            conn.rollback();
+
+                            return false;
                         }
                     }
                 }
@@ -195,224 +477,292 @@ public class ProductReviewDAO {
                 try (PreparedStatement ps
                         = conn.prepareStatement(countSql)) {
 
-                    ps.setInt(1, review.getUserId());
+                    ps.setInt(1, reviewId);
 
                     try (ResultSet rs = ps.executeQuery()) {
+
                         rs.next();
 
-                        if (rs.getInt(1) >= 10) {
+                        if (rs.getInt(1) >= 3) {
+
                             conn.rollback();
-                            return RATE_LIMIT_REACHED;
+
+                            return false;
                         }
                     }
                 }
 
                 try (PreparedStatement ps
-                        = conn.prepareStatement(
-                                insertSql,
-                                Statement.RETURN_GENERATED_KEYS)) {
+                        = conn.prepareStatement(insertSql)) {
 
-                    ps.setInt(1, review.getUserId());
-                    ps.setInt(2, review.getOrderItemId());
-                    ps.setInt(3, review.getSkuId());
-                    ps.setInt(4, review.getRating());
-                    ps.setString(5, review.getComment());
+                    ps.setInt(1, reviewId);
+                    ps.setNString(2, imageUrl);
 
                     if (ps.executeUpdate() != 1) {
+
                         conn.rollback();
-                        return SAVE_FAILED;
-                    }
 
-                    try (ResultSet keys = ps.getGeneratedKeys()) {
-                        if (!keys.next()) {
-                            conn.rollback();
-                            return SAVE_FAILED;
-                        }
-
-                        int reviewId = keys.getInt(1);
-                        conn.commit();
-                        return reviewId;
+                        return false;
                     }
                 }
 
-            } catch (SQLException e) {
-                try {
-                    conn.rollback();
-                } catch (SQLException rollbackError) {
-                    e.addSuppressed(rollbackError);
-                }
+                conn.commit();
 
-                throw e;
+                return true;
+
+            } catch (SQLException | RuntimeException ex) {
+
+                conn.rollback();
+
+                throw ex;
             }
 
-        } catch (SQLException e) {
-            java.util.logging.Logger
-                    .getLogger(ProductReviewDAO.class.getName())
-                    .log(
-                            java.util.logging.Level.SEVERE,
-                            "Atomic review insert failed", e);
+        } catch (SQLException ex) {
 
-            return SAVE_FAILED;
-        }
-    }
-
-    public boolean insertReviewImage(int reviewId, String imageUrl) {
-        String sql
-                = "INSERT INTO REVIEW_IMAGES (review_id, image_url) "
-                + "VALUES (?, ?)";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, reviewId);
-            ps.setString(2, imageUrl);
-
-            return ps.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            e.printStackTrace();
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi thêm ảnh đánh giá",
+                    ex
+            );
         }
 
         return false;
     }
 
+    // =====================================================
+    // 8. GET REVIEW BY ID AND ACCOUNT ID
+    // =====================================================
+
     public ProductReview getReviewByIdAndUserId(
-            int reviewId, int userId) {
+            int reviewId,
+            int userId) {
 
-        String sql
-                = "SELECT review_id, user_id, order_item_id, sku_id, "
-                + "rating, comment, created_at "
-                + "FROM PRODUCT_REVIEWS "
-                + "WHERE review_id = ? AND user_id = ?";
+        String sql = REVIEW_SELECT
+                + "WHERE pr.review_id = ? "
+                + "AND c.account_id = ?";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        ProductReview review = null;
+
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, reviewId);
             ps.setInt(2, userId);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 if (rs.next()) {
-                    ProductReview review = mapReview(rs);
-                    review.setImages(getReviewImages(reviewId));
-                    return review;
+
+                    review = mapReview(rs);
                 }
             }
 
-        } catch (SQLException e) {
-            e.printStackTrace();
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi lấy chi tiết đánh giá",
+                    ex
+            );
         }
 
-        return null;
+        if (review != null) {
+
+            review.setImages(
+                    getReviewImages(reviewId)
+            );
+        }
+
+        return review;
     }
 
+    // =====================================================
+    // 9. GET REVIEW IMAGES
+    // =====================================================
+
     public List<String> getReviewImages(int reviewId) {
+
         List<String> images = new ArrayList<>();
 
         String sql
-                = "SELECT image_url FROM REVIEW_IMAGES "
+                = "SELECT image_url "
+                + "FROM dbo.REVIEW_IMAGES "
                 + "WHERE review_id = ? "
                 + "ORDER BY image_id ASC";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, reviewId);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 while (rs.next()) {
-                    images.add(rs.getString("image_url"));
+
+                    images.add(
+                            rs.getString("image_url")
+                    );
                 }
             }
 
-        } catch (SQLException e) {
-            e.printStackTrace();
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi lấy ảnh đánh giá",
+                    ex
+            );
         }
 
         return images;
     }
 
+    // =====================================================
+    // 10. UPDATE REVIEW
+    // =====================================================
+
     public boolean updateReview(ProductReview review) {
-        String sql
-                = "UPDATE PRODUCT_REVIEWS "
-                + "SET rating = ?, comment = ? "
-                + "WHERE review_id = ? AND user_id = ?";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, review.getRating());
-            ps.setString(2, review.getComment());
-            ps.setInt(3, review.getReviewId());
-            ps.setInt(4, review.getUserId());
-
-            return ps.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-
-        return false;
-    }
-
-    public boolean updateReviewWithImages(
-            ProductReview review,
-            List<String> removeImages,
-            List<String> newImages) throws SQLException {
 
         if (review == null
                 || review.getRating() < 1
                 || review.getRating() > 5
                 || (review.getComment() != null
                 && review.getComment().length() > 2000)) {
-            throw new IllegalArgumentException(
-                    "Dữ liệu đánh giá không hợp lệ.");
+
+            return false;
         }
 
-        List<String> toRemove = removeImages == null
-                ? new ArrayList<>() : removeImages;
+        String sql
+                = "UPDATE dbo.PRODUCT_REVIEW "
+                + "SET rating = ?, comment = ? "
+                + "WHERE review_id = ? "
+                + "AND customer_id = ( "
+                + "    SELECT customer_id "
+                + "    FROM dbo.CUSTOMER "
+                + "    WHERE account_id = ? "
+                + ")";
 
-        List<String> toAdd = newImages == null
-                ? new ArrayList<>() : newImages;
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, review.getRating());
+            ps.setNString(2, review.getComment());
+            ps.setInt(3, review.getReviewId());
+            ps.setInt(4, review.getUserId());
+
+            return ps.executeUpdate() == 1;
+
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi cập nhật đánh giá",
+                    ex
+            );
+        }
+
+        return false;
+    }
+
+    // =====================================================
+    // 11. UPDATE REVIEW WITH IMAGES
+    // =====================================================
+
+    public boolean updateReviewWithImages(
+            ProductReview review,
+            List<String> removeImages,
+            List<String> newImages)
+            throws SQLException {
+
+        if (review == null
+                || review.getRating() < 1
+                || review.getRating() > 5
+                || (review.getComment() != null
+                && review.getComment().length() > 2000)) {
+
+            throw new IllegalArgumentException(
+                    "Dữ liệu đánh giá không hợp lệ."
+            );
+        }
+
+        List<String> toRemove
+                = removeImages == null
+                ? new ArrayList<>()
+                : removeImages;
+
+        List<String> toAdd
+                = newImages == null
+                ? new ArrayList<>()
+                : newImages;
 
         String lockSql
                 = "SELECT review_id "
-                + "FROM dbo.PRODUCT_REVIEWS WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE review_id = ? AND user_id = ?";
+                + "FROM dbo.PRODUCT_REVIEW "
+                + "WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE review_id = ? "
+                + "AND customer_id = ?";
 
         String imageSql
                 = "SELECT image_url "
-                + "FROM dbo.REVIEW_IMAGES WITH (UPDLOCK, HOLDLOCK) "
+                + "FROM dbo.REVIEW_IMAGES "
+                + "WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE review_id = ?";
 
         String updateSql
-                = "UPDATE dbo.PRODUCT_REVIEWS "
+                = "UPDATE dbo.PRODUCT_REVIEW "
                 + "SET rating = ?, comment = ? "
-                + "WHERE review_id = ? AND user_id = ?";
+                + "WHERE review_id = ? "
+                + "AND customer_id = ?";
 
         String removeSql
                 = "DELETE FROM dbo.REVIEW_IMAGES "
-                + "WHERE review_id = ? AND image_url = ?";
+                + "WHERE review_id = ? "
+                + "AND image_url = ?";
 
         String addSql
                 = "INSERT INTO dbo.REVIEW_IMAGES "
-                + "(review_id, image_url) VALUES (?, ?)";
+                + "(review_id, image_url) "
+                + "VALUES (?, ?)";
 
         try (Connection conn = getConnection()) {
+
             conn.setAutoCommit(false);
 
             try {
+
+                int customerId = getCustomerId(
+                        conn,
+                        review.getUserId()
+                );
+
+                if (customerId <= 0) {
+
+                    conn.rollback();
+
+                    return false;
+                }
+
+                // Lock review and check ownership
                 try (PreparedStatement ps
                         = conn.prepareStatement(lockSql)) {
 
                     ps.setInt(1, review.getReviewId());
-                    ps.setInt(2, review.getUserId());
+                    ps.setInt(2, customerId);
 
                     try (ResultSet rs = ps.executeQuery()) {
+
                         if (!rs.next()) {
+
                             conn.rollback();
+
                             return false;
                         }
                     }
                 }
 
-                Set<String> currentImages = new HashSet<>();
+                // Load current images
+                List<String> currentImageList
+                        = new ArrayList<>();
 
                 try (PreparedStatement ps
                         = conn.prepareStatement(imageSql)) {
@@ -420,377 +770,606 @@ public class ProductReviewDAO {
                     ps.setInt(1, review.getReviewId());
 
                     try (ResultSet rs = ps.executeQuery()) {
+
                         while (rs.next()) {
-                            currentImages.add(
-                                    rs.getString("image_url"));
+
+                            currentImageList.add(
+                                    rs.getString("image_url")
+                            );
                         }
                     }
                 }
 
-                Set<String> removalSet = new HashSet<>(toRemove);
+                Set<String> currentImages
+                        = new HashSet<>(currentImageList);
+
+                Set<String> removalSet
+                        = new HashSet<>(toRemove);
 
                 if (removalSet.size() != toRemove.size()
                         || !currentImages.containsAll(removalSet)) {
+
                     throw new IllegalArgumentException(
-                            "Ảnh cần xóa không hợp lệ.");
+                            "Ảnh cần xóa không hợp lệ."
+                    );
+                }
+
+                int removedCount = 0;
+
+                for (String url : currentImageList) {
+
+                    if (removalSet.contains(url)) {
+
+                        removedCount++;
+                    }
                 }
 
                 int finalCount
-                        = currentImages.size()
-                        - removalSet.size()
+                        = currentImageList.size()
+                        - removedCount
                         + toAdd.size();
 
                 if (finalCount > 3) {
+
                     throw new IllegalArgumentException(
-                            "Mỗi đánh giá chỉ có tối đa 3 ảnh.");
+                            "Mỗi đánh giá chỉ có tối đa 3 ảnh."
+                    );
                 }
 
+                for (String url : toAdd) {
+
+                    if (url == null
+                            || url.trim().isEmpty()
+                            || url.length() > 2048) {
+
+                        throw new IllegalArgumentException(
+                                "Đường dẫn ảnh không hợp lệ."
+                        );
+                    }
+                }
+
+                // Update review
                 try (PreparedStatement ps
                         = conn.prepareStatement(updateSql)) {
 
                     ps.setInt(1, review.getRating());
-                    ps.setString(2, review.getComment());
+                    ps.setNString(2, review.getComment());
                     ps.setInt(3, review.getReviewId());
-                    ps.setInt(4, review.getUserId());
+                    ps.setInt(4, customerId);
 
                     if (ps.executeUpdate() != 1) {
+
                         conn.rollback();
+
                         return false;
                     }
                 }
 
+                // Remove selected images
                 try (PreparedStatement ps
                         = conn.prepareStatement(removeSql)) {
 
                     for (String url : removalSet) {
-                        ps.setInt(1, review.getReviewId());
-                        ps.setString(2, url);
 
-                        if (ps.executeUpdate() != 1) {
+                        ps.setInt(
+                                1,
+                                review.getReviewId()
+                        );
+
+                        ps.setNString(2, url);
+
+                        if (ps.executeUpdate() <= 0) {
+
                             throw new SQLException(
-                                    "Không thể xóa ảnh đánh giá.");
+                                    "Không thể xóa ảnh đánh giá."
+                            );
                         }
                     }
                 }
 
+                // Add new images
                 try (PreparedStatement ps
                         = conn.prepareStatement(addSql)) {
 
                     for (String url : toAdd) {
-                        ps.setInt(1, review.getReviewId());
-                        ps.setString(2, url);
+
+                        ps.setInt(
+                                1,
+                                review.getReviewId()
+                        );
+
+                        ps.setNString(2, url);
 
                         if (ps.executeUpdate() != 1) {
+
                             throw new SQLException(
-                                    "Không thể thêm ảnh đánh giá.");
+                                    "Không thể thêm ảnh đánh giá."
+                            );
                         }
                     }
                 }
 
                 conn.commit();
+
                 return true;
 
-            } catch (SQLException | RuntimeException e) {
+            } catch (SQLException | RuntimeException ex) {
+
                 try {
+
                     conn.rollback();
+
                 } catch (SQLException rollbackError) {
-                    e.addSuppressed(rollbackError);
+
+                    ex.addSuppressed(rollbackError);
                 }
 
-                throw e;
+                throw ex;
             }
         }
     }
 
-    public boolean deleteReview(int reviewId, int userId) {
+    // =====================================================
+    // 12. DELETE REVIEW
+    // =====================================================
+
+    public boolean deleteReview(
+            int reviewId,
+            int userId) {
+
         String lockSql
                 = "SELECT review_id "
-                + "FROM dbo.PRODUCT_REVIEWS WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE review_id = ? AND user_id = ?";
+                + "FROM dbo.PRODUCT_REVIEW "
+                + "WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE review_id = ? "
+                + "AND customer_id = ?";
 
         String deleteImagesSql
-                = "DELETE FROM dbo.REVIEW_IMAGES WHERE review_id = ?";
+                = "DELETE FROM dbo.REVIEW_IMAGES "
+                + "WHERE review_id = ?";
 
         String deleteReviewSql
-                = "DELETE FROM dbo.PRODUCT_REVIEWS "
-                + "WHERE review_id = ? AND user_id = ?";
+                = "DELETE FROM dbo.PRODUCT_REVIEW "
+                + "WHERE review_id = ? "
+                + "AND customer_id = ?";
 
         try (Connection conn = getConnection()) {
+
             conn.setAutoCommit(false);
 
             try {
+
+                int customerId = getCustomerId(
+                        conn,
+                        userId
+                );
+
+                if (customerId <= 0) {
+
+                    conn.rollback();
+
+                    return false;
+                }
+
+                // Check review ownership
                 try (PreparedStatement ps
                         = conn.prepareStatement(lockSql)) {
 
                     ps.setInt(1, reviewId);
-                    ps.setInt(2, userId);
+                    ps.setInt(2, customerId);
 
                     try (ResultSet rs = ps.executeQuery()) {
+
                         if (!rs.next()) {
+
                             conn.rollback();
+
                             return false;
                         }
                     }
                 }
 
+                // Delete review images
                 try (PreparedStatement ps
                         = conn.prepareStatement(deleteImagesSql)) {
 
                     ps.setInt(1, reviewId);
+
                     ps.executeUpdate();
                 }
 
-                int deleted;
-
+                // Delete review
                 try (PreparedStatement ps
                         = conn.prepareStatement(deleteReviewSql)) {
 
                     ps.setInt(1, reviewId);
-                    ps.setInt(2, userId);
+                    ps.setInt(2, customerId);
 
-                    deleted = ps.executeUpdate();
-                }
+                    if (ps.executeUpdate() != 1) {
 
-                if (deleted != 1) {
-                    conn.rollback();
-                    return false;
+                        conn.rollback();
+
+                        return false;
+                    }
                 }
 
                 conn.commit();
+
                 return true;
 
-            } catch (SQLException | RuntimeException e) {
+            } catch (SQLException | RuntimeException ex) {
+
                 conn.rollback();
-                throw e;
+
+                throw ex;
             }
 
-        } catch (SQLException e) {
-            java.util.logging.Logger
-                    .getLogger(ProductReviewDAO.class.getName())
-                    .log(
-                            java.util.logging.Level.SEVERE,
-                            "Không thể xóa đánh giá", e);
+        } catch (SQLException ex) {
 
-            return false;
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Không thể xóa đánh giá",
+                    ex
+            );
         }
+
+        return false;
     }
 
-    public List<ProductReview> getReviewsBySkuId(int skuId) {
+    // =====================================================
+    // 13. GET REVIEWS BY SKU ID
+    // =====================================================
+
+    public List<ProductReview> getReviewsBySkuId(
+            int skuId) {
+
         List<ProductReview> reviews = new ArrayList<>();
 
-        String sql
-                = "SELECT review_id, user_id, order_item_id, sku_id, "
-                + "rating, comment, created_at "
-                + "FROM PRODUCT_REVIEWS "
-                + "WHERE sku_id = ? AND is_hidden = 0 "
-                + "ORDER BY created_at DESC";
+        String sql = REVIEW_SELECT
+                + "WHERE pr.sku_id = ? "
+                + "AND pr.is_hidden = 0 "
+                + "ORDER BY pr.created_at DESC, "
+                + "pr.review_id DESC";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, skuId);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 while (rs.next()) {
-                    ProductReview review = mapReview(rs);
-                    review.setImages(
-                            getReviewImages(review.getReviewId()));
-                    reviews.add(review);
-                }
-            }
 
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-
-        return reviews;
-    }
-
-    public List<ProductReview> getReviewsByProductId(int productId) {
-        List<ProductReview> reviews = new ArrayList<>();
-
-        String sql
-                = "SELECT pr.review_id, pr.user_id, "
-                + "pr.order_item_id, pr.sku_id, "
-                + "pr.rating, pr.comment, pr.created_at "
-                + "FROM dbo.PRODUCT_REVIEWS pr "
-                + "JOIN dbo.PRODUCT_SKU ps ON pr.sku_id = ps.sku_id "
-                + "WHERE ps.product_id = ? "
-                + "AND pr.is_hidden = 0 "
-                + "ORDER BY pr.created_at DESC, pr.review_id DESC";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, productId);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
                     reviews.add(mapReview(rs));
                 }
             }
 
-        } catch (SQLException e) {
-            throw new IllegalStateException(
-                    "Lỗi tải đánh giá cho sản phẩm ID " + productId, e);
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi lấy đánh giá theo SKU",
+                    ex
+            );
         }
 
         for (ProductReview review : reviews) {
+
             review.setImages(
-                    getReviewImages(review.getReviewId()));
+                    getReviewImages(
+                            review.getReviewId()
+                    )
+            );
         }
 
         return reviews;
     }
 
-    public double getAverageRating(int skuId) {
-        String sql
-                = "SELECT AVG(CAST(rating AS FLOAT)) AS average_rating "
-                + "FROM PRODUCT_REVIEWS "
-                + "WHERE sku_id = ? AND is_hidden = 0";
+    // =====================================================
+    // 14. GET REVIEWS BY PRODUCT ID
+    // =====================================================
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+    public List<ProductReview> getReviewsByProductId(
+            int productId) {
 
-            ps.setInt(1, skuId);
+        List<ProductReview> reviews = new ArrayList<>();
 
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return rs.getDouble("average_rating");
-                }
-            }
+        String sql = REVIEW_SELECT
+                + "INNER JOIN dbo.PRODUCT_SKU ps "
+                + "ON pr.sku_id = ps.sku_id "
+                + "INNER JOIN dbo.PRODUCT_VARIANT pv "
+                + "ON ps.variant_id = pv.variant_id "
+                + "WHERE pv.product_id = ? "
+                + "AND pr.is_hidden = 0 "
+                + "ORDER BY pr.created_at DESC, "
+                + "pr.review_id DESC";
 
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-
-        return 0;
-    }
-
-    public int countReviewsBySkuId(int skuId) {
-        String sql
-                = "SELECT COUNT(*) AS total "
-                + "FROM PRODUCT_REVIEWS "
-                + "WHERE sku_id = ? AND is_hidden = 0";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, skuId);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return rs.getInt("total");
-                }
-            }
-
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-
-        return 0;
-    }
-
-    public int getPurchaseCountByProductId(int productId) {
-        String sql
-                = "SELECT COUNT(DISTINCT oi.order_item_id) AS purchase_count "
-                + "FROM dbo.ORDER_ITEM oi "
-                + "JOIN dbo.PRODUCT_SKU ps ON oi.sku_id = ps.sku_id "
-                + "JOIN dbo.[ORDER] o ON oi.order_id = o.order_id "
-                + "WHERE ps.product_id = ? "
-                + "AND UPPER(LTRIM(RTRIM(o.order_status))) "
-                + "IN ('COMPLETED', 'DELIVERED')";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
             try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return rs.getInt("purchase_count");
+
+                while (rs.next()) {
+
+                    reviews.add(mapReview(rs));
                 }
             }
 
-        } catch (SQLException e) {
-            e.printStackTrace();
+        } catch (SQLException ex) {
+
+            throw new IllegalStateException(
+                    "Lỗi tải đánh giá cho sản phẩm ID "
+                    + productId,
+                    ex
+            );
+        }
+
+        for (ProductReview review : reviews) {
+
+            review.setImages(
+                    getReviewImages(
+                            review.getReviewId()
+                    )
+            );
+        }
+
+        return reviews;
+    }
+
+    // =====================================================
+    // 15. GET AVERAGE RATING
+    // =====================================================
+
+    public double getAverageRating(int skuId) {
+
+        String sql
+                = "SELECT AVG(CAST(rating AS FLOAT)) "
+                + "AS average_rating "
+                + "FROM dbo.PRODUCT_REVIEW "
+                + "WHERE sku_id = ? "
+                + "AND is_hidden = 0";
+
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, skuId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                if (rs.next()) {
+
+                    return rs.getDouble(
+                            "average_rating"
+                    );
+                }
+            }
+
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi lấy điểm đánh giá trung bình",
+                    ex
+            );
         }
 
         return 0;
     }
+
+    // =====================================================
+    // 16. COUNT REVIEWS BY SKU ID
+    // =====================================================
+
+    public int countReviewsBySkuId(int skuId) {
+
+        String sql
+                = "SELECT COUNT(*) AS total "
+                + "FROM dbo.PRODUCT_REVIEW "
+                + "WHERE sku_id = ? "
+                + "AND is_hidden = 0";
+
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, skuId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                if (rs.next()) {
+
+                    return rs.getInt("total");
+                }
+            }
+
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi đếm đánh giá theo SKU",
+                    ex
+            );
+        }
+
+        return 0;
+    }
+
+    // =====================================================
+    // 17. GET PURCHASE COUNT BY PRODUCT ID
+    // =====================================================
+
+    public int getPurchaseCountByProductId(
+            int productId) {
+
+        String sql
+                = "SELECT "
+                + "COUNT(DISTINCT op.order_product_id) "
+                + "AS purchase_count "
+                + "FROM dbo.ORDER_PRODUCT op "
+                + "INNER JOIN dbo.PRODUCT_SKU ps "
+                + "ON op.sku_id = ps.sku_id "
+                + "INNER JOIN dbo.PRODUCT_VARIANT pv "
+                + "ON ps.variant_id = pv.variant_id "
+                + "INNER JOIN dbo.[ORDER] o "
+                + "ON op.order_id = o.order_id "
+                + "WHERE pv.product_id = ? "
+                + "AND o.order_status = 'COMPLETED'";
+
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, productId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                if (rs.next()) {
+
+                    return rs.getInt(
+                            "purchase_count"
+                    );
+                }
+            }
+
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi lấy lượt mua sản phẩm",
+                    ex
+            );
+        }
+
+        return 0;
+    }
+
+    // =====================================================
+    // 18. MAP PRODUCT REVIEW
+    // =====================================================
 
     private ProductReview mapReview(ResultSet rs)
             throws SQLException {
 
         ProductReview review = new ProductReview();
 
-        review.setReviewId(rs.getInt("review_id"));
-        review.setUserId(rs.getInt("user_id"));
-        review.setOrderItemId(rs.getInt("order_item_id"));
-        review.setSkuId(rs.getInt("sku_id"));
-        review.setRating(rs.getInt("rating"));
-        review.setComment(rs.getString("comment"));
-        review.setCreatedAt(rs.getTimestamp("created_at"));
+        review.setReviewId(
+                rs.getInt("review_id")
+        );
+
+        review.setUserId(
+                rs.getInt("user_id")
+        );
+
+        review.setOrderItemId(
+                rs.getInt("order_item_id")
+        );
+
+        review.setSkuId(
+                rs.getInt("sku_id")
+        );
+
+        review.setRating(
+                rs.getInt("rating")
+        );
+
+        review.setComment(
+                rs.getString("comment")
+        );
+
+        review.setCreatedAt(
+                rs.getTimestamp("created_at")
+        );
 
         return review;
     }
 
-    public ProductReview getReviewByOrderItemIdAndUserId(
-            int orderItemId, int userId) {
+    // =====================================================
+    // 19. GET REVIEW BY ORDER PRODUCT AND ACCOUNT ID
+    // =====================================================
 
-        String sql
-                = "SELECT pr.review_id, pr.user_id, "
-                + "pr.order_item_id, pr.sku_id, "
-                + "pr.rating, pr.comment, pr.created_at "
-                + "FROM dbo.PRODUCT_REVIEWS pr "
-                + "JOIN dbo.ORDER_ITEM oi "
-                + "ON oi.order_item_id = pr.order_item_id "
-                + "JOIN dbo.[ORDER] o ON o.order_id = oi.order_id "
-                + "WHERE pr.order_item_id = ? "
-                + "AND pr.user_id = ? AND o.user_id = ?";
+    public ProductReview getReviewByOrderItemIdAndUserId(
+            int orderItemId,
+            int userId) {
+
+        String sql = REVIEW_SELECT
+                + "INNER JOIN dbo.ORDER_PRODUCT op "
+                + "ON op.order_product_id = pr.order_product_id "
+                + "INNER JOIN dbo.[ORDER] o "
+                + "ON o.order_id = op.order_id "
+                + "WHERE pr.order_product_id = ? "
+                + "AND c.account_id = ? "
+                + "AND o.customer_id = c.customer_id";
 
         ProductReview review = null;
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, orderItemId);
             ps.setInt(2, userId);
-            ps.setInt(3, userId);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 if (rs.next()) {
+
                     review = mapReview(rs);
                 }
             }
 
-        } catch (SQLException e) {
+        } catch (SQLException ex) {
+
             throw new IllegalStateException(
-                    "Không thể tải đánh giá sản phẩm", e);
+                    "Không thể tải đánh giá sản phẩm",
+                    ex
+            );
         }
 
         if (review != null) {
+
             review.setImages(
-                    getReviewImages(review.getReviewId()));
+                    getReviewImages(
+                            review.getReviewId()
+                    )
+            );
         }
 
         return review;
     }
 
+    // =====================================================
+    // 20. COUNT RECENT REVIEWS
+    // =====================================================
+
     public int countRecentReviews(int userId) {
+
         String sql
                 = "SELECT COUNT(*) AS total "
-                + "FROM dbo.PRODUCT_REVIEWS "
-                + "WHERE user_id = ? "
-                + "AND created_at >= DATEADD(MINUTE, -10, GETDATE())";
+                + "FROM dbo.PRODUCT_REVIEW pr "
+                + "INNER JOIN dbo.CUSTOMER c "
+                + "ON pr.customer_id = c.customer_id "
+                + "WHERE c.account_id = ? "
+                + "AND pr.created_at >= "
+                + "DATEADD(MINUTE, -10, SYSDATETIME())";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, userId);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 if (rs.next()) {
+
                     return rs.getInt("total");
                 }
             }
 
-        } catch (SQLException e) {
+        } catch (SQLException ex) {
+
             throw new IllegalStateException(
-                    "Không thể kiểm tra tần suất đánh giá", e);
+                    "Không thể kiểm tra tần suất đánh giá",
+                    ex
+            );
         }
 
         return 0;

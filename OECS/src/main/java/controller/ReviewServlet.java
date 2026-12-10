@@ -1,4 +1,3 @@
-
 package controller;
 
 import dao.ProductReviewDAO;
@@ -10,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.Part;
+
 import model.ProductReview;
 import model.User;
 
@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -35,10 +36,18 @@ public class ReviewServlet extends HttpServlet {
 
     private ProductReviewDAO reviewDAO;
 
+    // =====================================================
+    // 1. INITIALIZATION
+    // =====================================================
+
     @Override
     public void init() throws ServletException {
         reviewDAO = new ProductReviewDAO();
     }
+
+    // =====================================================
+    // 2. DO GET
+    // =====================================================
 
     @Override
     protected void doGet(
@@ -46,15 +55,11 @@ public class ReviewServlet extends HttpServlet {
             HttpServletResponse response)
             throws ServletException, IOException {
 
-        User loggedInUser = getLoggedInUser(request);
+        response.setHeader("Cache-Control", "no-store");
 
-        if (loggedInUser == null) {
-            response.sendRedirect(request.getContextPath() + "/login");
-            return;
-        }
+        User user = authorizeCustomer(request, response);
 
-        if (!loggedInUser.isCustomer()) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+        if (user == null) {
             return;
         }
 
@@ -66,16 +71,29 @@ public class ReviewServlet extends HttpServlet {
             view = "create";
         }
 
-        if ("create".equals(view)) {
-            showCreate(request, response, loggedInUser);
-        } else if ("edit".equals(view)) {
-            showEdit(request, response, loggedInUser);
-        } else if ("delete".equals(view)) {
-            showDelete(request, response, loggedInUser);
-        } else {
-            redirectOrders(request, response);
+        switch (view) {
+
+            case "create":
+                showCreate(request, response, user);
+                break;
+
+            case "edit":
+                showEdit(request, response, user);
+                break;
+
+            case "delete":
+                showDelete(request, response, user);
+                break;
+
+            default:
+                redirectOrders(request, response);
+                break;
         }
     }
+
+    // =====================================================
+    // 3. DO POST
+    // =====================================================
 
     @Override
     protected void doPost(
@@ -84,39 +102,56 @@ public class ReviewServlet extends HttpServlet {
             throws ServletException, IOException {
 
         request.setCharacterEncoding("UTF-8");
+        response.setHeader("Cache-Control", "no-store");
 
-        User loggedInUser = getLoggedInUser(request);
+        User user = authorizeCustomer(request, response);
 
-        if (loggedInUser == null) {
-            response.sendRedirect(request.getContextPath() + "/login");
+        if (user == null) {
             return;
         }
 
-        if (!loggedInUser.isCustomer()) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN);
-            return;
-        }
+        // Chỉ kiểm tra reviewCsrfToken.
 
         if (!validReviewToken(request)) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN,
-                    "Phiên làm việc không hợp lệ. Vui lòng tải lại trang.");
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Phiên làm việc không hợp lệ. "
+                    + "Vui lòng tải lại trang."
+            );
+
             return;
         }
 
         String action = request.getParameter("action");
 
-        if ("create".equals(action)) {
-            createReview(request, response, loggedInUser);
-        } else if ("update".equals(action)) {
-            updateReview(request, response, loggedInUser);
-        } else if ("delete".equals(action)) {
-            deleteReview(request, response, loggedInUser);
-        } else {
-            redirectOrders(request, response);
+        switch (action == null ? "" : action) {
+
+            case "create":
+                createReview(request, response, user);
+                break;
+
+            case "update":
+                updateReview(request, response, user);
+                break;
+
+            case "delete":
+                deleteReview(request, response, user);
+                break;
+
+            default:
+                redirectOrders(request, response);
+                break;
         }
     }
 
-    private User getLoggedInUser(HttpServletRequest request) {
+    // =====================================================
+    // 4. AUTHORIZATION
+    // =====================================================
+
+    private User getLoggedInUser(
+            HttpServletRequest request) {
+
         HttpSession session = request.getSession(false);
 
         if (session == null) {
@@ -124,26 +159,85 @@ public class ReviewServlet extends HttpServlet {
         }
 
         Object value = session.getAttribute("loggedInUser");
-        return value instanceof User ? (User) value : null;
+
+        return value instanceof User
+                ? (User) value
+                : null;
     }
 
+    private User authorizeCustomer(
+            HttpServletRequest request,
+            HttpServletResponse response)
+            throws IOException {
+
+        User user = getLoggedInUser(request);
+
+        if (user == null) {
+
+            response.sendRedirect(
+                    request.getContextPath() + "/login"
+            );
+
+            return null;
+        }
+
+        if (!user.isActive()
+                || !user.isCustomer()
+                || user.getCustomerId() == null
+                || user.getCustomerId() <= 0) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Customer được sử dụng chức năng đánh giá."
+            );
+
+            return null;
+        }
+
+        return user;
+    }
+
+    // =====================================================
+    // 5. CSRF TOKEN
+    // =====================================================
+
     private void ensureReviewToken(HttpSession session) {
-        if (!(session.getAttribute("reviewCsrfToken") instanceof String)) {
-            session.setAttribute("reviewCsrfToken", UUID.randomUUID().toString());
+
+        synchronized (session) {
+
+            if (!(session.getAttribute(
+                    "reviewCsrfToken") instanceof String)) {
+
+                session.setAttribute(
+                        "reviewCsrfToken",
+                        UUID.randomUUID().toString()
+                );
+            }
         }
     }
 
-    private boolean validReviewToken(HttpServletRequest request) {
+    private boolean validReviewToken(
+            HttpServletRequest request) {
+
         HttpSession session = request.getSession(false);
+
         if (session == null) {
             return false;
         }
 
-        String expected = (String) session.getAttribute("reviewCsrfToken");
-        String actual = request.getParameter("csrfToken");
+        Object expected =
+                session.getAttribute("reviewCsrfToken");
 
-        return expected != null && expected.equals(actual);
+        String actual =
+                request.getParameter("csrfToken");
+
+        return expected instanceof String
+                && expected.equals(actual);
     }
+
+    // =====================================================
+    // 6. SHOW CREATE REVIEW
+    // =====================================================
 
     private void showCreate(
             HttpServletRequest request,
@@ -152,24 +246,31 @@ public class ReviewServlet extends HttpServlet {
             throws ServletException, IOException {
 
         try {
-            String orderItemIdParam = request.getParameter("orderItemId");
 
-            if (orderItemIdParam == null || orderItemIdParam.trim().isEmpty()) {
-                setError(request, "Thiếu Order Item.");
+            int orderItemId = Integer.parseInt(
+                    request.getParameter("orderItemId")
+            );
+
+            if (orderItemId <= 0) {
+
+                setError(request, "Order Item không hợp lệ.");
+
                 redirectOrders(request, response);
                 return;
             }
 
-            int orderItemId = Integer.parseInt(orderItemIdParam);
-
-            ProductReview existingReview =
-                    reviewDAO.getReviewByOrderItemIdAndUserId(
+            ProductReview existingReview
+                    = reviewDAO.getReviewByOrderItemIdAndUserId(
                             orderItemId,
-                            user.getUserId()
+                            user.getAccountId()
                     );
 
             if (existingReview != null) {
-                request.setAttribute("review", existingReview);
+
+                request.setAttribute(
+                        "review",
+                        existingReview
+                );
 
                 request.getRequestDispatcher(
                         "/WEB-INF/review/detail.jsp"
@@ -178,22 +279,34 @@ public class ReviewServlet extends HttpServlet {
                 return;
             }
 
-            int skuId = reviewDAO.getSkuIdByOrderItemId(orderItemId);
+            int skuId = reviewDAO.getSkuIdByOrderItemId(
+                    orderItemId
+            );
 
             if (skuId <= 0) {
-                setError(request, "Không tìm thấy sản phẩm.");
+
+                setError(
+                        request,
+                        "Không tìm thấy sản phẩm."
+                );
+
                 redirectOrders(request, response);
                 return;
             }
 
             boolean canReview = reviewDAO.canReview(
-                    user.getUserId(),
+                    user.getAccountId(),
                     orderItemId,
                     skuId
             );
 
             if (!canReview) {
-                setError(request, "Bạn không thể đánh giá sản phẩm này.");
+
+                setError(
+                        request,
+                        "Bạn không thể đánh giá sản phẩm này."
+                );
+
                 redirectOrders(request, response);
                 return;
             }
@@ -206,10 +319,16 @@ public class ReviewServlet extends HttpServlet {
             ).forward(request, response);
 
         } catch (NumberFormatException e) {
+
             setError(request, "Order Item không hợp lệ.");
+
             redirectOrders(request, response);
         }
     }
+
+    // =====================================================
+    // 7. CREATE REVIEW
+    // =====================================================
 
     private void createReview(
             HttpServletRequest request,
@@ -218,117 +337,232 @@ public class ReviewServlet extends HttpServlet {
             throws IOException, ServletException {
 
         try {
-            String orderItemIdParam = request.getParameter("orderItemId");
-            String ratingParam = request.getParameter("rating");
 
-            if (orderItemIdParam == null || ratingParam == null) {
-                setError(request, "Thiếu thông tin đánh giá.");
+            int orderItemId = Integer.parseInt(
+                    request.getParameter("orderItemId")
+            );
+
+            int rating = Integer.parseInt(
+                    request.getParameter("rating")
+            );
+
+            String comment =
+                    request.getParameter("comment");
+
+            if (orderItemId <= 0) {
+
+                setError(request, "Order Item không hợp lệ.");
+
                 redirectOrders(request, response);
                 return;
             }
 
-            int orderItemId = Integer.parseInt(orderItemIdParam);
-            int rating = Integer.parseInt(ratingParam);
-            String comment = request.getParameter("comment");
-
             if (rating < 1 || rating > 5) {
-                setError(request, "Số sao phải từ 1 đến 5.");
-                redirectCreate(request, response, orderItemId);
+
+                setError(
+                        request,
+                        "Số sao phải từ 1 đến 5."
+                );
+
+                redirectCreate(
+                        request, response, orderItemId
+                );
+
                 return;
             }
 
-            if (comment != null && comment.length() > 2000) {
-                setError(request, "Nội dung đánh giá tối đa 2000 ký tự.");
-                redirectCreate(request, response, orderItemId);
+            if (comment != null
+                    && comment.length() > 2000) {
+
+                setError(
+                        request,
+                        "Nội dung đánh giá tối đa 2000 ký tự."
+                );
+
+                redirectCreate(
+                        request, response, orderItemId
+                );
+
                 return;
             }
 
             if (containsSpam(comment)) {
-                setError(request,
-                        "Nội dung đánh giá có dấu hiệu spam hoặc chứa liên kết quảng cáo.");
-                redirectCreate(request, response, orderItemId);
+
+                setError(
+                        request,
+                        "Nội dung đánh giá có dấu hiệu spam "
+                        + "hoặc chứa liên kết quảng cáo."
+                );
+
+                redirectCreate(
+                        request, response, orderItemId
+                );
+
                 return;
             }
 
-            int skuId = reviewDAO.getSkuIdByOrderItemId(orderItemId);
+            int skuId = reviewDAO.getSkuIdByOrderItemId(
+                    orderItemId
+            );
 
             if (skuId <= 0) {
-                setError(request, "Không tìm thấy sản phẩm.");
+
+                setError(
+                        request,
+                        "Không tìm thấy sản phẩm."
+                );
+
                 redirectOrders(request, response);
                 return;
             }
 
-            // DAO kiểm tra quyền, trùng review và giới hạn 10 phút khi lưu.
+            // Kiểm tra ảnh trước khi tạo đánh giá.
+
+            List<Part> imageParts;
+
+            try {
+
+                imageParts = getImageParts(request);
+
+                validateImageParts(imageParts, 0);
+
+            } catch (IllegalArgumentException ex) {
+
+                setError(request, ex.getMessage());
+
+                redirectCreate(
+                        request, response, orderItemId
+                );
+
+                return;
+            }
+
+            // userId trong ProductReview hiện đại diện
+            // cho Account ID.
+
             ProductReview review = new ProductReview();
-            review.setUserId(user.getUserId());
+
+            review.setUserId(user.getAccountId());
             review.setOrderItemId(orderItemId);
             review.setSkuId(skuId);
             review.setRating(rating);
             review.setComment(comment);
 
+            // DAO tiếp tục kiểm tra quyền sở hữu,
+            // trùng đánh giá và giới hạn tần suất.
+
             int reviewId = reviewDAO.insertReview(review);
 
             if (reviewId == ProductReviewDAO.ALREADY_REVIEWED) {
-                setError(request,
-                        "Sản phẩm trong đơn hàng này đã được đánh giá.");
+
+                setError(
+                        request,
+                        "Sản phẩm trong đơn hàng này "
+                        + "đã được đánh giá."
+                );
+
                 redirectOrders(request, response);
                 return;
             }
 
             if (reviewId == ProductReviewDAO.RATE_LIMIT_REACHED) {
-                setError(request,
-                        "Bạn đã gửi tối đa 10 đánh giá trong 10 phút. Vui lòng thử lại sau.");
-                redirectCreate(request, response, orderItemId);
+
+                setError(
+                        request,
+                        "Bạn đã gửi tối đa 10 đánh giá "
+                        + "trong 10 phút. Vui lòng thử lại sau."
+                );
+
+                redirectCreate(
+                        request, response, orderItemId
+                );
+
                 return;
             }
 
             if (reviewId == ProductReviewDAO.NOT_ELIGIBLE) {
-                setError(request,
-                        "Đơn hàng chưa hoàn tất hoặc bạn không có quyền đánh giá sản phẩm này.");
+
+                setError(
+                        request,
+                        "Đơn hàng chưa hoàn tất hoặc bạn "
+                        + "không có quyền đánh giá sản phẩm này."
+                );
+
                 redirectOrders(request, response);
                 return;
             }
 
             if (reviewId <= 0) {
-                setError(request, "Không thể tạo đánh giá.");
-                redirectCreate(request, response, orderItemId);
+
+                setError(
+                        request,
+                        "Không thể tạo đánh giá."
+                );
+
+                redirectCreate(
+                        request, response, orderItemId
+                );
+
                 return;
             }
 
-            // Review đã lưu nên ảnh lỗi chỉ báo lỗi tải ảnh.
-            String successMessage = "Đánh giá sản phẩm thành công.";
+            String successMessage =
+                    "Đánh giá sản phẩm thành công.";
 
             try {
-                saveReviewImages(request, reviewId);
-            } catch (IOException | ServletException | IllegalStateException uploadEx) {
+
+                saveReviewImages(imageParts, reviewId);
+
+            } catch (Exception uploadEx) {
+
                 getServletContext().log(
-                        "Đã lưu review " + reviewId + " nhưng upload ảnh thất bại",
+                        "Đã lưu review " + reviewId
+                        + " nhưng upload ảnh thất bại",
                         uploadEx
                 );
 
                 successMessage =
-                        "Đánh giá đã được lưu nhưng không thể tải ảnh lên.";
+                        "Đánh giá đã được lưu nhưng "
+                        + "một số ảnh có thể chưa được tải lên.";
             }
 
-            request.getSession().removeAttribute("errorMessage");
+            request.getSession().removeAttribute(
+                    "errorMessage"
+            );
+
             setSuccess(request, successMessage);
 
-            response.sendRedirect(
-                    request.getContextPath()
-                    + "/review?view=create&orderItemId="
-                    + orderItemId
+            redirectCreate(
+                    request, response, orderItemId
             );
 
         } catch (NumberFormatException e) {
-            setError(request, "Dữ liệu đánh giá không hợp lệ.");
+
+            setError(
+                    request,
+                    "Dữ liệu đánh giá không hợp lệ."
+            );
+
             redirectOrders(request, response);
 
         } catch (Exception e) {
-            getServletContext().log("Lỗi tạo đánh giá", e);
-            setError(request, "Có lỗi xảy ra khi tạo đánh giá.");
+
+            getServletContext().log(
+                    "Lỗi tạo đánh giá", e
+            );
+
+            setError(
+                    request,
+                    "Có lỗi xảy ra khi tạo đánh giá."
+            );
+
             redirectOrders(request, response);
         }
     }
+
+    // =====================================================
+    // 8. SHOW EDIT REVIEW
+    // =====================================================
 
     private void showEdit(
             HttpServletRequest request,
@@ -337,17 +571,25 @@ public class ReviewServlet extends HttpServlet {
             throws ServletException, IOException {
 
         try {
-            int reviewId = Integer.parseInt(request.getParameter("id"));
 
-            ProductReview review =
-                    reviewDAO.getReviewByIdAndUserId(
+            int reviewId = Integer.parseInt(
+                    request.getParameter("id")
+            );
+
+            ProductReview review
+                    = reviewDAO.getReviewByIdAndUserId(
                             reviewId,
-                            user.getUserId()
+                            user.getAccountId()
                     );
 
             if (review == null) {
-                setError(request,
-                        "Không tìm thấy đánh giá hoặc bạn không có quyền chỉnh sửa.");
+
+                setError(
+                        request,
+                        "Không tìm thấy đánh giá hoặc "
+                        + "bạn không có quyền chỉnh sửa."
+                );
+
                 redirectOrders(request, response);
                 return;
             }
@@ -359,50 +601,91 @@ public class ReviewServlet extends HttpServlet {
             ).forward(request, response);
 
         } catch (NumberFormatException e) {
-            setError(request, "Review ID không hợp lệ.");
+
+            setError(
+                    request,
+                    "Review ID không hợp lệ."
+            );
+
             redirectOrders(request, response);
         }
     }
 
+    // =====================================================
+    // 9. UPDATE REVIEW
+    // =====================================================
+
     private void updateReview(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user) throws IOException {
+            User user)
+            throws IOException {
 
         int reviewId;
         int rating;
 
         try {
-            reviewId = Integer.parseInt(request.getParameter("reviewId"));
-            rating = Integer.parseInt(request.getParameter("rating"));
+
+            reviewId = Integer.parseInt(
+                    request.getParameter("reviewId")
+            );
+
+            rating = Integer.parseInt(
+                    request.getParameter("rating")
+            );
 
         } catch (NumberFormatException e) {
-            setError(request, "Dữ liệu đánh giá không hợp lệ.");
+
+            setError(
+                    request,
+                    "Dữ liệu đánh giá không hợp lệ."
+            );
+
             redirectOrders(request, response);
             return;
         }
 
-        ProductReview review =
-                reviewDAO.getReviewByIdAndUserId(reviewId, user.getUserId());
+        ProductReview review
+                = reviewDAO.getReviewByIdAndUserId(
+                        reviewId,
+                        user.getAccountId()
+                );
 
         if (review == null) {
-            setError(request, "Bạn không có quyền sửa đánh giá này.");
+
+            setError(
+                    request,
+                    "Bạn không có quyền sửa đánh giá này."
+            );
+
             redirectOrders(request, response);
             return;
         }
 
-        String comment = request.getParameter("comment");
+        String comment =
+                request.getParameter("comment");
 
         if (rating < 1 || rating > 5
-                || (comment != null && comment.length() > 2000)) {
-            setError(request, "Số sao hoặc nội dung đánh giá không hợp lệ.");
+                || (comment != null
+                && comment.length() > 2000)) {
+
+            setError(
+                    request,
+                    "Số sao hoặc nội dung đánh giá không hợp lệ."
+            );
+
             redirectEdit(request, response, reviewId);
             return;
         }
 
         if (containsSpam(comment)) {
-            setError(request,
-                    "Nội dung đánh giá có dấu hiệu spam hoặc chứa liên kết quảng cáo.");
+
+            setError(
+                    request,
+                    "Nội dung đánh giá có dấu hiệu spam "
+                    + "hoặc chứa liên kết quảng cáo."
+            );
+
             redirectEdit(request, response, reviewId);
             return;
         }
@@ -410,141 +693,417 @@ public class ReviewServlet extends HttpServlet {
         review.setRating(rating);
         review.setComment(comment);
 
-        String[] removalValues = request.getParameterValues("removeImages");
+        String[] removalValues =
+                request.getParameterValues("removeImages");
 
         List<String> toRemove = removalValues == null
-                ? new ArrayList<>() : Arrays.asList(removalValues);
+                ? new ArrayList<>()
+                : Arrays.asList(removalValues);
 
-        Set<String> uniqueRemoval = new HashSet<>(toRemove);
+        Set<String> uniqueRemoval =
+                new HashSet<>(toRemove);
+
+        List<String> oldImages = review.getImages() == null
+                ? new ArrayList<>()
+                : new ArrayList<>(review.getImages());
 
         if (uniqueRemoval.size() != toRemove.size()
-                || !new HashSet<>(review.getImages()).containsAll(uniqueRemoval)) {
-            setError(request, "Danh sách ảnh cần xóa không hợp lệ.");
+                || !new HashSet<>(oldImages)
+                        .containsAll(uniqueRemoval)) {
+
+            setError(
+                    request,
+                    "Danh sách ảnh cần xóa không hợp lệ."
+            );
+
             redirectEdit(request, response, reviewId);
             return;
         }
 
         List<Path> uploadedFiles = new ArrayList<>();
+
         List<String> newImageUrls = new ArrayList<>();
+
         boolean committed = false;
 
         try {
-            int keptCount = review.getImages().size() - uniqueRemoval.size();
 
-            List<Part> newParts = new ArrayList<>();
+            int keptCount =
+                    oldImages.size() - uniqueRemoval.size();
 
-            for (Part part : request.getParts()) {
-                if ("images".equals(part.getName()) && part.getSize() > 0) {
-                    newParts.add(part);
-                }
-            }
+            List<Part> newParts = getImageParts(request);
 
-            if (keptCount + newParts.size() > 3) {
-                throw new IllegalArgumentException(
-                        "Mỗi đánh giá chỉ có tối đa 3 ảnh.");
-            }
-
-            // Kiểm tra ảnh mới trước khi ghi dữ liệu.
-            for (Part part : newParts) {
-                String extension =
-                        getFileExtension(part.getSubmittedFileName());
-
-                if (!isAllowedImage(extension)
-                        || part.getSize() > 5L * 1024 * 1024
-                        || !isRealImage(part, extension)) {
-                    throw new IllegalArgumentException(
-                            "Ảnh không hợp lệ. Chỉ nhận JPG, PNG, WEBP (tối đa 5MB/ảnh).");
-                }
-            }
+            validateImageParts(newParts, keptCount);
 
             if (!newParts.isEmpty()) {
-                String folder =
-                        getServletContext().getRealPath("/uploads/reviews");
 
-                if (folder == null) {
-                    throw new IOException(
-                            "Không xác định được thư mục lưu ảnh.");
-                }
-
-                Path dir = Paths.get(folder).toAbsolutePath().normalize();
-                Files.createDirectories(dir);
+                Path directory = getUploadDirectory();
 
                 for (Part part : newParts) {
-                    String fileName =
-                            UUID.randomUUID()
-                            + getFileExtension(part.getSubmittedFileName());
 
-                    Path file = dir.resolve(fileName);
+                    String fileName = UUID.randomUUID()
+                            + getFileExtension(
+                                    part.getSubmittedFileName()
+                            );
+
+                    Path file = directory.resolve(fileName);
+
                     uploadedFiles.add(file);
 
-                    try (InputStream input = part.getInputStream()) {
+                    try (InputStream input =
+                            part.getInputStream()) {
+
                         Files.copy(input, file);
                     }
 
-                    newImageUrls.add("/uploads/reviews/" + fileName);
+                    newImageUrls.add(
+                            "/uploads/reviews/" + fileName
+                    );
                 }
             }
 
-            // Chỉ commit khi rating, nội dung và ảnh đều cập nhật thành công.
+            // Rating, comment và thông tin ảnh được cập nhật
+            // trong cùng Transaction tại DAO.
+
             if (!reviewDAO.updateReviewWithImages(
-                    review, toRemove, newImageUrls)) {
+                    review,
+                    toRemove,
+                    newImageUrls)) {
+
                 throw new IllegalArgumentException(
-                        "Đánh giá không còn tồn tại hoặc bạn không có quyền sửa.");
+                        "Đánh giá không còn tồn tại hoặc "
+                        + "bạn không có quyền sửa."
+                );
             }
 
             committed = true;
 
-            // Chỉ xóa file cũ sau khi transaction đã commit.
+            // Chỉ xóa ảnh cũ sau khi Database đã commit.
+
             for (String oldUrl : toRemove) {
+
                 deleteLocalReviewImage(oldUrl);
             }
 
-            request.getSession().removeAttribute("errorMessage");
-            setSuccess(request, "Cập nhật đánh giá và hình ảnh thành công.");
+            request.getSession().removeAttribute(
+                    "errorMessage"
+            );
 
-            response.sendRedirect(
-                    request.getContextPath()
-                    + "/review?view=create&orderItemId="
-                    + review.getOrderItemId()
+            setSuccess(
+                    request,
+                    "Cập nhật đánh giá và hình ảnh thành công."
+            );
+
+            redirectCreate(
+                    request,
+                    response,
+                    review.getOrderItemId()
             );
 
         } catch (IllegalArgumentException e) {
+
             setError(request, e.getMessage());
+
             redirectEdit(request, response, reviewId);
 
         } catch (Exception e) {
+
             getServletContext().log(
-                    "Không thể cập nhật ảnh của review " + reviewId, e);
-            setError(request, "Có lỗi khi cập nhật đánh giá hoặc hình ảnh.");
+                    "Không thể cập nhật review " + reviewId,
+                    e
+            );
+
+            setError(
+                    request,
+                    "Có lỗi khi cập nhật đánh giá hoặc hình ảnh."
+            );
+
             redirectEdit(request, response, reviewId);
 
         } finally {
+
             if (!committed) {
+
                 for (Path file : uploadedFiles) {
-                    try {
-                        Files.deleteIfExists(file);
-                    } catch (IOException cleanupError) {
-                        getServletContext().log(
-                                "Không thể dọn ảnh upload lỗi", cleanupError);
-                    }
+
+                    deleteUploadedFile(file);
                 }
             }
         }
     }
 
-    // Kiểm tra chữ ký file, không chỉ dựa vào đuôi ảnh.
-    private boolean isRealImage(Part part, String extension)
+    // =====================================================
+    // 10. SHOW DELETE REVIEW
+    // =====================================================
+
+    private void showDelete(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            User user)
+            throws ServletException, IOException {
+
+        try {
+
+            int reviewId = Integer.parseInt(
+                    request.getParameter("id")
+            );
+
+            ProductReview review
+                    = reviewDAO.getReviewByIdAndUserId(
+                            reviewId,
+                            user.getAccountId()
+                    );
+
+            if (review == null) {
+
+                setError(
+                        request,
+                        "Không tìm thấy đánh giá hoặc "
+                        + "bạn không có quyền xóa."
+                );
+
+                redirectOrders(request, response);
+                return;
+            }
+
+            request.setAttribute("review", review);
+
+            request.getRequestDispatcher(
+                    "/WEB-INF/review/delete.jsp"
+            ).forward(request, response);
+
+        } catch (NumberFormatException e) {
+
+            setError(
+                    request,
+                    "Review ID không hợp lệ."
+            );
+
+            redirectOrders(request, response);
+        }
+    }
+
+    // =====================================================
+    // 11. DELETE REVIEW
+    // =====================================================
+
+    private void deleteReview(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            User user)
+            throws IOException {
+
+        try {
+
+            int reviewId = Integer.parseInt(
+                    request.getParameter("reviewId")
+            );
+
+            ProductReview review
+                    = reviewDAO.getReviewByIdAndUserId(
+                            reviewId,
+                            user.getAccountId()
+                    );
+
+            if (review == null) {
+
+                setError(
+                        request,
+                        "Bạn không có quyền xóa đánh giá này."
+                );
+
+                redirectOrders(request, response);
+                return;
+            }
+
+            boolean success = reviewDAO.deleteReview(
+                    reviewId,
+                    user.getAccountId()
+            );
+
+            if (success) {
+
+                // Chỉ xóa file ảnh khi dữ liệu
+                // trong Database đã được xóa.
+
+                if (review.getImages() != null) {
+
+                    for (String image : review.getImages()) {
+
+                        deleteLocalReviewImage(image);
+                    }
+                }
+
+                setSuccess(
+                        request,
+                        "Xóa đánh giá thành công."
+                );
+
+            } else {
+
+                setError(
+                        request,
+                        "Không thể xóa đánh giá."
+                );
+            }
+
+            redirectOrders(request, response);
+
+        } catch (Exception e) {
+
+            getServletContext().log(
+                    "Lỗi xóa đánh giá", e
+            );
+
+            setError(
+                    request,
+                    "Có lỗi xảy ra khi xóa đánh giá."
+            );
+
+            redirectOrders(request, response);
+        }
+    }
+
+    // =====================================================
+    // 12. GET IMAGE PARTS
+    // =====================================================
+
+    private List<Part> getImageParts(
+            HttpServletRequest request)
+            throws IOException, ServletException {
+
+        List<Part> parts = new ArrayList<>();
+
+        for (Part part : request.getParts()) {
+
+            if ("images".equals(part.getName())
+                    && part.getSize() > 0) {
+
+                parts.add(part);
+            }
+        }
+
+        return parts;
+    }
+
+    // =====================================================
+    // 13. VALIDATE IMAGES
+    // =====================================================
+
+    private void validateImageParts(
+            List<Part> parts,
+            int keptCount)
+            throws IOException {
+
+        if (keptCount < 0
+                || keptCount + parts.size() > 3) {
+
+            throw new IllegalArgumentException(
+                    "Mỗi đánh giá chỉ có tối đa 3 ảnh."
+            );
+        }
+
+        for (Part part : parts) {
+
+            String extension = getFileExtension(
+                    part.getSubmittedFileName()
+            );
+
+            if (!isAllowedImage(extension)
+                    || part.getSize() > 5L * 1024 * 1024
+                    || !isRealImage(part, extension)) {
+
+                throw new IllegalArgumentException(
+                        "Ảnh không hợp lệ. Chỉ nhận JPG, PNG, WEBP "
+                        + "(tối đa 5MB/ảnh)."
+                );
+            }
+        }
+    }
+
+    // =====================================================
+    // 14. SAVE REVIEW IMAGES
+    // =====================================================
+
+    private void saveReviewImages(
+            List<Part> parts,
+            int reviewId)
+            throws IOException {
+
+        if (parts.isEmpty()) {
+            return;
+        }
+
+        Path directory = getUploadDirectory();
+
+        for (Part part : parts) {
+
+            String extension = getFileExtension(
+                    part.getSubmittedFileName()
+            );
+
+            String fileName =
+                    UUID.randomUUID() + extension;
+
+            Path savedFile =
+                    directory.resolve(fileName);
+
+            boolean imageSaved = false;
+
+            try {
+
+                try (InputStream input =
+                        part.getInputStream()) {
+
+                    Files.copy(input, savedFile);
+                }
+
+                imageSaved = reviewDAO.insertReviewImage(
+                        reviewId,
+                        "/uploads/reviews/" + fileName
+                );
+
+                if (!imageSaved) {
+
+                    throw new IOException(
+                            "Không lưu được thông tin ảnh đánh giá."
+                    );
+                }
+
+            } finally {
+
+                if (!imageSaved) {
+
+                    deleteUploadedFile(savedFile);
+                }
+            }
+        }
+    }
+
+    // =====================================================
+    // 15. CHECK IMAGE SIGNATURE
+    // =====================================================
+
+    private boolean isRealImage(
+            Part part,
+            String extension)
             throws IOException {
 
         byte[] header = new byte[12];
+
         int size = 0;
 
         try (InputStream in = part.getInputStream()) {
-            while (size < header.length) {
-                int count =
-                        in.read(header, size, header.length - size);
 
-                if (count < 0) {
+            while (size < header.length) {
+
+                int count = in.read(
+                        header,
+                        size,
+                        header.length - size
+                );
+
+                if (count <= 0) {
                     break;
                 }
 
@@ -552,17 +1111,27 @@ public class ReviewServlet extends HttpServlet {
             }
         }
 
-        if ((".jpg".equals(extension) || ".jpeg".equals(extension))
+        // JPEG
+
+        if ((".jpg".equals(extension)
+                || ".jpeg".equals(extension))
                 && size >= 3) {
+
             return (header[0] & 0xff) == 0xff
                     && (header[1] & 0xff) == 0xd8
                     && (header[2] & 0xff) == 0xff;
         }
 
+        // PNG
+
         if (".png".equals(extension) && size >= 8) {
-            int[] png = {137, 80, 78, 71, 13, 10, 26, 10};
+
+            int[] png = {
+                137, 80, 78, 71, 13, 10, 26, 10
+            };
 
             for (int i = 0; i < png.length; i++) {
+
                 if ((header[i] & 0xff) != png[i]) {
                     return false;
                 }
@@ -571,7 +1140,11 @@ public class ReviewServlet extends HttpServlet {
             return true;
         }
 
-        if (".webp".equals(extension) && size >= 12) {
+        // WEBP
+
+        if (".webp".equals(extension)
+                && size >= 12) {
+
             return header[0] == 'R'
                     && header[1] == 'I'
                     && header[2] == 'F'
@@ -585,177 +1158,98 @@ public class ReviewServlet extends HttpServlet {
         return false;
     }
 
-    private void deleteLocalReviewImage(String imageUrl) {
+    // =====================================================
+    // 16. GET UPLOAD DIRECTORY
+    // =====================================================
+
+    private Path getUploadDirectory()
+            throws IOException {
+
+        String folder = getServletContext()
+                .getRealPath("/uploads/reviews");
+
+        if (folder == null) {
+
+            throw new IOException(
+                    "Không xác định được thư mục lưu ảnh."
+            );
+        }
+
+        Path directory = Paths.get(folder)
+                .toAbsolutePath()
+                .normalize();
+
+        Files.createDirectories(directory);
+
+        return directory;
+    }
+
+    // =====================================================
+    // 17. DELETE LOCAL REVIEW IMAGE
+    // =====================================================
+
+    private void deleteLocalReviewImage(
+            String imageUrl) {
+
         if (imageUrl == null
-                || !imageUrl.startsWith("/uploads/reviews/")) {
+                || !imageUrl.startsWith(
+                        "/uploads/reviews/")) {
+
             return;
         }
 
-        String fileName =
-                imageUrl.substring("/uploads/reviews/".length());
+        String fileName = imageUrl.substring(
+                "/uploads/reviews/".length()
+        );
 
         if (!fileName.matches(
                 "[a-fA-F0-9-]{36}\\.(?:jpg|jpeg|png|webp)")) {
+
             return;
         }
 
-        String folder =
-                getServletContext().getRealPath("/uploads/reviews");
+        String folder = getServletContext()
+                .getRealPath("/uploads/reviews");
 
         if (folder == null) {
             return;
         }
 
-        try {
-            Path dir = Paths.get(folder).toAbsolutePath().normalize();
-            Path file = dir.resolve(fileName).normalize();
+        Path directory = Paths.get(folder)
+                .toAbsolutePath()
+                .normalize();
 
-            if (file.startsWith(dir)) {
-                Files.deleteIfExists(file);
-            }
+        Path file = directory.resolve(fileName)
+                .normalize();
+
+        if (file.startsWith(directory)) {
+
+            deleteUploadedFile(file);
+        }
+    }
+
+    private void deleteUploadedFile(Path file) {
+
+        try {
+
+            Files.deleteIfExists(file);
 
         } catch (IOException e) {
+
             getServletContext().log(
-                    "Không thể xóa file ảnh cũ " + fileName, e);
+                    "Không thể xóa file ảnh: " + file,
+                    e
+            );
         }
     }
 
-    private void showDelete(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            User user)
-            throws ServletException, IOException {
+    // =====================================================
+    // 18. FILE HELPERS
+    // =====================================================
 
-        try {
-            int reviewId =
-                    Integer.parseInt(request.getParameter("id"));
+    private String getFileExtension(
+            String fileName) {
 
-            ProductReview review =
-                    reviewDAO.getReviewByIdAndUserId(
-                            reviewId, user.getUserId());
-
-            if (review == null) {
-                setError(request,
-                        "Không tìm thấy đánh giá hoặc bạn không có quyền xóa.");
-                redirectOrders(request, response);
-                return;
-            }
-
-            request.setAttribute("review", review);
-
-            request.getRequestDispatcher(
-                    "/WEB-INF/review/delete.jsp"
-            ).forward(request, response);
-
-        } catch (NumberFormatException e) {
-            setError(request, "Review ID không hợp lệ.");
-            redirectOrders(request, response);
-        }
-    }
-
-    private void deleteReview(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            User user)
-            throws IOException {
-
-        try {
-            int reviewId =
-                    Integer.parseInt(request.getParameter("reviewId"));
-
-            ProductReview review =
-                    reviewDAO.getReviewByIdAndUserId(
-                            reviewId, user.getUserId());
-
-            if (review == null) {
-                setError(request, "Bạn không có quyền xóa đánh giá này.");
-                redirectOrders(request, response);
-                return;
-            }
-
-            boolean success =
-                    reviewDAO.deleteReview(reviewId, user.getUserId());
-
-            if (success) {
-                // Chỉ xóa file sau khi dữ liệu đã xóa thành công.
-                for (String oldImage : review.getImages()) {
-                    deleteLocalReviewImage(oldImage);
-                }
-
-                setSuccess(request, "Xóa đánh giá thành công.");
-            } else {
-                setError(request, "Không thể xóa đánh giá.");
-            }
-
-            redirectOrders(request, response);
-
-        } catch (Exception e) {
-            getServletContext().log("Lỗi xóa đánh giá", e);
-            setError(request, "Có lỗi xảy ra khi xóa đánh giá.");
-            redirectOrders(request, response);
-        }
-    }
-
-    private void saveReviewImages(
-            HttpServletRequest request,
-            int reviewId)
-            throws IOException, ServletException {
-
-        int imageCount = 0;
-
-        for (Part part : request.getParts()) {
-            if (!"images".equals(part.getName())
-                    || part.getSize() <= 0) {
-                continue;
-            }
-
-            if (++imageCount > 3) {
-                throw new IOException(
-                        "Mỗi đánh giá chỉ được tải lên tối đa 3 ảnh.");
-            }
-
-            String extension =
-                    getFileExtension(part.getSubmittedFileName());
-
-            if (!isAllowedImage(extension)
-                    || part.getSize() > 5L * 1024 * 1024
-                    || !isRealImage(part, extension)) {
-                throw new IOException(
-                        "Ảnh không hợp lệ (JPG, PNG, WEBP; tối đa 5MB/ảnh).");
-            }
-
-            String uploadPath =
-                    getServletContext().getRealPath("/uploads/reviews");
-
-            if (uploadPath == null) {
-                throw new IOException(
-                        "Không xác định được thư mục upload.");
-            }
-
-            Path directory =
-                    Paths.get(uploadPath).toAbsolutePath().normalize();
-
-            Files.createDirectories(directory);
-
-            String fileName = UUID.randomUUID() + extension;
-            Path savedFile = directory.resolve(fileName);
-
-            try (InputStream input = part.getInputStream()) {
-                Files.copy(input, savedFile);
-            }
-
-            boolean saved = reviewDAO.insertReviewImage(
-                    reviewId, "/uploads/reviews/" + fileName);
-
-            if (!saved) {
-                Files.deleteIfExists(savedFile);
-                throw new IOException(
-                        "Không lưu được thông tin ảnh đánh giá.");
-            }
-        }
-    }
-
-    private String getFileExtension(String fileName) {
         if (fileName == null) {
             return "";
         }
@@ -766,25 +1260,46 @@ public class ReviewServlet extends HttpServlet {
             return "";
         }
 
-        return fileName.substring(dot).toLowerCase();
+        return fileName.substring(dot)
+                .toLowerCase(Locale.ROOT);
     }
 
-    private boolean isAllowedImage(String extension) {
+    private boolean isAllowedImage(
+            String extension) {
+
         return ".jpg".equals(extension)
                 || ".jpeg".equals(extension)
                 || ".png".equals(extension)
                 || ".webp".equals(extension);
     }
 
+    // =====================================================
+    // 19. MESSAGE HELPERS
+    // =====================================================
+
     private void setSuccess(
-            HttpServletRequest request, String message) {
-        request.getSession().setAttribute("successMessage", message);
+            HttpServletRequest request,
+            String message) {
+
+        request.getSession().setAttribute(
+                "successMessage",
+                message
+        );
     }
 
     private void setError(
-            HttpServletRequest request, String message) {
-        request.getSession().setAttribute("errorMessage", message);
+            HttpServletRequest request,
+            String message) {
+
+        request.getSession().setAttribute(
+                "errorMessage",
+                message
+        );
     }
+
+    // =====================================================
+    // 20. REDIRECT HELPERS
+    // =====================================================
 
     private void redirectCreate(
             HttpServletRequest request,
@@ -818,12 +1333,21 @@ public class ReviewServlet extends HttpServlet {
             throws IOException {
 
         response.sendRedirect(
-                request.getContextPath() + "/my-orders"
+                request.getContextPath()
+                + "/my-orders"
         );
     }
 
-    private boolean containsSpam(String comment) {
-        if (comment == null || comment.trim().isEmpty()) {
+    // =====================================================
+    // 21. CHECK SPAM
+    // =====================================================
+
+    private boolean containsSpam(
+            String comment) {
+
+        if (comment == null
+                || comment.trim().isEmpty()) {
+
             return false;
         }
 
@@ -831,11 +1355,13 @@ public class ReviewServlet extends HttpServlet {
 
         if (text.matches(
                 "(?is).*\\b(?:https?://|www\\.).*")) {
+
             return true;
         }
 
         if (text.matches(
                 "(?s).*(.)\\1{29,}.*")) {
+
             return true;
         }
 

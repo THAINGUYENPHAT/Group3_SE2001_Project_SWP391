@@ -12,12 +12,19 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Arrays;
 
-/** Handles order status changes and cancellation requests. */
+/**
+ * Handles order status changes and cancellation requests.
+ */
 public final class OrderWorkflowService {
+
     private enum CancellationAction {
         CUSTOMER_CANCEL, STAFF_CANCEL, APPROVE_REQUEST, REJECT_REQUEST
     }
+    private static final boolean ORDER_WORKFLOW_ENABLED = false;
 
+    public static boolean isWorkflowEnabled() {
+        return ORDER_WORKFLOW_ENABLED;
+    }
     private final CheckoutConnectionFactory connections;
     private final OrderWorkflowDAO workflow = new OrderWorkflowDAO();
 
@@ -30,6 +37,12 @@ public final class OrderWorkflowService {
     }
 
     public String advanceOrder(int staffId, int orderId, String action, String expectedStatus) throws SQLException {
+        if (!ORDER_WORKFLOW_ENABLED) {
+
+            throw new IllegalArgumentException(
+                    "Chức năng xử lý đơn hàng đang được cập nhật."
+            );
+        }
         if (staffId <= 0 || orderId <= 0) {
             throw new IllegalArgumentException("Thông tin đơn hàng không hợp lệ.");
         }
@@ -39,7 +52,10 @@ public final class OrderWorkflowService {
             }
             connection.setAutoCommit(false);
             try {
-                workflow.requireStaff(connection, staffId);
+                int employeeId = workflow.requireStaffEmployeeId(
+                        connection,
+                        staffId
+                );
                 OrderWorkflowState order = workflow.lockOrder(connection, orderId, null);
                 if ("PENDING".equals(order.getCancelRequestStatus())) {
                     throw new IllegalArgumentException("Cần duyệt hoặc từ chối yêu cầu hủy trước khi xử lý tiếp.");
@@ -63,7 +79,11 @@ public final class OrderWorkflowService {
                     if ("COD".equals(order.getPaymentMethod()) && !"UNPAID".equals(order.getPaymentStatus()) && !isFreeOrder(order)) {
                         throw new IllegalArgumentException("Trạng thái thanh toán COD không hợp lệ, cần đối soát.");
                     }
-                    new OrderInventoryDAO().deduct(connection, orderId);
+                    new OrderInventoryDAO().deduct(
+                            connection,
+                            orderId,
+                            employeeId
+                    );
                 }
                 workflow.advance(connection, order, next);
                 workflow.addHistory(connection, order, next, "STAFF", staffId, null);
@@ -100,6 +120,12 @@ public final class OrderWorkflowService {
 
     private String cancelOrReview(int actorId, int orderId, CancellationAction action, String input,
             String expectedRequestVersion) throws SQLException {
+        if (!ORDER_WORKFLOW_ENABLED) {
+
+            throw new IllegalArgumentException(
+                    "Chức năng xử lý đơn hàng đang được cập nhật."
+            );
+        }
         if (actorId <= 0 || orderId <= 0) {
             throw new IllegalArgumentException("Thông tin đơn hàng không hợp lệ.");
         }
@@ -200,12 +226,29 @@ public final class OrderWorkflowService {
         if ("COD".equals(order.getPaymentMethod()) && !"UNPAID".equals(order.getPaymentStatus()) && !isFreeOrder(order)) {
             throw new IllegalArgumentException("Đơn COD đã thu tiền cần được đối soát trước khi hủy.");
         }
+        if (isPaidOnline(
+                order.getPaymentMethod(),
+                order.getPaymentStatus(),
+                order.getTotalAmount())) {
 
+            throw new IllegalArgumentException(
+                    "Đơn đã thanh toán online cần được "
+                    + "xử lý hoàn tiền trước khi hủy."
+            );
+        }
         int orderId = order.getOrderId();
         boolean stockDeducted = hasDeductedStock(order);
         OrderInventoryDAO inventory = new OrderInventoryDAO();
         if (stockDeducted) {
-            inventory.restore(connection, orderId);
+            Integer employeeId = "STAFF".equals(actorType)
+                    ? workflow.requireStaffEmployeeId(connection, actorId)
+                    : null;
+
+            inventory.restore(
+                    connection,
+                    orderId,
+                    employeeId
+            );
         } else if (inventory.usesReservations(connection)) {
             inventory.releaseReservation(connection, orderId);
         }
@@ -220,7 +263,12 @@ public final class OrderWorkflowService {
             throw new SQLException("Không tạo được thông báo hủy đơn.");
         }
         if (customerSource) {
-            new OrderPolicyDAO().recordCancellation(connection, order.getCustomerId(), orderId);
+
+            new OrderPolicyDAO().recordCancellation(
+                    connection,
+                    order.getAccountId(),
+                    orderId
+            );
         }
         return "CANCELLED";
     }

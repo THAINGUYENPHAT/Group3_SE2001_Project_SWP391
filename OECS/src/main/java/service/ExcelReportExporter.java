@@ -273,7 +273,7 @@ public final class ExcelReportExporter {
     private void writeInventorySheet(Workbook workbook, SalesReport report, CellStyle headerStyle) {
         Sheet sheet = workbook.createSheet("Ton kho hien tai");
         int row = addTableHeader(sheet, 0, headerStyle,
-                "Mã SKU", "Sản phẩm", "Tồn thực tế", "Giữ chỗ", "Khả dụng");
+                "Mã Variant", "Sản phẩm", "Tồn thực tế", "Giữ chỗ", "Khả dụng");
         for (Object[] item : report.getInventory()) {
             Row line = sheet.createRow(row++);
             line.createCell(0).setCellValue(String.valueOf(item[0]));

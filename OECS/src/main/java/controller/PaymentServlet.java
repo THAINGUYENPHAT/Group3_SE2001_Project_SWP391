@@ -29,8 +29,8 @@ import java.util.logging.Logger;
 )
 public class PaymentServlet extends HttpServlet {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(PaymentServlet.class.getName());
+    private static final Logger LOGGER
+            = Logger.getLogger(PaymentServlet.class.getName());
 
     private final PaymentDAO payments = new PaymentDAO();
     private final OrderDAO orders = new OrderDAO();
@@ -62,7 +62,10 @@ public class PaymentServlet extends HttpServlet {
 
         User user = (User) value;
 
-        if (!user.isCustomer()) {
+        if (!user.isActive()
+                || !user.isCustomer()
+                || user.getCustomerId() == null
+                || user.getCustomerId() <= 0) {
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN
             );
@@ -88,7 +91,15 @@ public class PaymentServlet extends HttpServlet {
             HttpServletRequest request,
             HttpServletResponse response
     ) throws ServletException, IOException {
+        if (!PaymentDAO.isPaymentEnabled()) {
 
+            response.sendError(
+                    HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                    "Chức năng thanh toán đang được cập nhật."
+            );
+
+            return;
+        }
         response.setHeader("Cache-Control", "no-store");
 
         User user = customer(request, response);
@@ -110,7 +121,7 @@ public class PaymentServlet extends HttpServlet {
 
             Order order = orders.findByIdAndUser(
                     orderId,
-                    user.getUserId()
+                    user.getAccountId()
             );
 
             if (order == null) {
@@ -122,13 +133,13 @@ public class PaymentServlet extends HttpServlet {
             }
 
             payments.expireOrder(
-                    user.getUserId(),
+                    user.getAccountId(),
                     orderId
             );
 
             order = orders.findByIdAndUser(
                     orderId,
-                    user.getUserId()
+                    user.getAccountId()
             );
 
             if (order == null) {
@@ -193,7 +204,15 @@ public class PaymentServlet extends HttpServlet {
             HttpServletRequest request,
             HttpServletResponse response
     ) throws IOException {
+        if (!PaymentDAO.isPaymentEnabled()) {
 
+            response.sendError(
+                    HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                    "Chức năng thanh toán đang được cập nhật."
+            );
+
+            return;
+        }
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
 
@@ -245,7 +264,7 @@ public class PaymentServlet extends HttpServlet {
             if ("pay".equals(action)) {
 
                 PaymentDAO.Attempt attempt = payments.begin(
-                        user.getUserId(),
+                        user.getAccountId(),
                         orderId
                 );
 
@@ -281,7 +300,7 @@ public class PaymentServlet extends HttpServlet {
                     || "cancel".equals(action)) {
 
                 payments.changeOrCancel(
-                        user.getUserId(),
+                        user.getAccountId(),
                         orderId,
                         "cod".equals(action)
                 );

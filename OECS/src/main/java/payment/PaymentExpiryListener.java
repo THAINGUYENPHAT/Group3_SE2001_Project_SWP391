@@ -17,8 +17,8 @@ import java.util.logging.Logger;
 public class PaymentExpiryListener
         implements ServletContextListener {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(
+    private static final Logger LOGGER
+            = Logger.getLogger(
                     PaymentExpiryListener.class.getName()
             );
 
@@ -26,7 +26,14 @@ public class PaymentExpiryListener
 
     @Override
     public void contextInitialized(ServletContextEvent event) {
+        if (!PaymentDAO.isPaymentEnabled()) {
 
+            LOGGER.info(
+                    "Payment expiry scheduler disabled during migration."
+            );
+
+            return;
+        }
         worker = Executors.newSingleThreadScheduledExecutor(
                 runnable -> {
                     Thread thread = new Thread(
@@ -43,8 +50,8 @@ public class PaymentExpiryListener
         worker.scheduleWithFixedDelay(
                 () -> {
                     try {
-                        PaymentDAO paymentDAO =
-                                new PaymentDAO();
+                        PaymentDAO paymentDAO
+                        = new PaymentDAO();
 
                         paymentDAO.expireBatch();
 

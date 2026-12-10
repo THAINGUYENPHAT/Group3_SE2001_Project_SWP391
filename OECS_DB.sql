@@ -19,181 +19,215 @@ SET XACT_ABORT ON;
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-CREATE TABLE ROLES (
-    role_id INT IDENTITY(1,1) PRIMARY KEY,
-    role_name NVARCHAR(50) NOT NULL UNIQUE,
-    description NVARCHAR(MAX)
+
+/* =========================================================
+   1. IDENTITY & ACCESS
+   ACCOUNT stores authentication data.
+   CUSTOMER and EMPLOYEE store role-specific profiles.
+   ROLE is assigned to EMPLOYEE only.
+   ========================================================= */
+
+CREATE TABLE dbo.[ROLE] (
+    role_id INT IDENTITY(1,1) CONSTRAINT PK_ROLE PRIMARY KEY,
+    role_name NVARCHAR(50) NOT NULL CONSTRAINT UQ_ROLE_Name UNIQUE,
+    description NVARCHAR(MAX) NULL
 );
 
-CREATE TABLE [USER] (
-    user_id INT IDENTITY(1,1) PRIMARY KEY,
-    username VARCHAR(50) NOT NULL UNIQUE,
-    email VARCHAR(100) NOT NULL UNIQUE,
+CREATE TABLE dbo.ACCOUNT (
+    account_id INT IDENTITY(1,1) CONSTRAINT PK_ACCOUNT PRIMARY KEY,
+    username VARCHAR(50) NOT NULL CONSTRAINT UQ_ACCOUNT_Username UNIQUE,
+    email VARCHAR(100) NOT NULL CONSTRAINT UQ_ACCOUNT_Email UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
-    phone VARCHAR(20),
-    role_id INT NOT NULL,
-    created_at DATETIME2 DEFAULT SYSDATETIME(),
-    is_active BIT NOT NULL
-        CONSTRAINT DF_USER_IsActive DEFAULT (1),
-    failed_login_attempts INT NOT NULL
-        CONSTRAINT DF_USER_FailedLogin DEFAULT (0),
+    account_type VARCHAR(20) NOT NULL,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_ACCOUNT_CreatedAt DEFAULT (SYSDATETIME()),
+    is_active BIT NOT NULL CONSTRAINT DF_ACCOUNT_IsActive DEFAULT (1),
+    failed_login_attempts INT NOT NULL CONSTRAINT DF_ACCOUNT_FailedLogin DEFAULT (0),
     locked_until DATETIME2 NULL,
     deleted_at DATETIME2 NULL,
-
-    CONSTRAINT FK_USER_ROLES
-        FOREIGN KEY (role_id)
-        REFERENCES ROLES(role_id),
-    CONSTRAINT CK_USER_FailedLogin CHECK (failed_login_attempts >= 0),
-    CONSTRAINT CK_USER_Email CHECK (email LIKE '%_@_%._%')
+    CONSTRAINT UQ_ACCOUNT_Id_Type UNIQUE (account_id, account_type),
+    CONSTRAINT CK_ACCOUNT_Type CHECK (account_type IN ('CUSTOMER', 'EMPLOYEE')),
+    CONSTRAINT CK_ACCOUNT_FailedLogin CHECK (failed_login_attempts >= 0),
+    CONSTRAINT CK_ACCOUNT_Email CHECK (email LIKE '%_@_%._%')
 );
 
-CREATE TABLE ADDRESSBOOK (
-    address_id INT IDENTITY(1,1) PRIMARY KEY,
-    user_id INT NOT NULL,
+CREATE TABLE dbo.CUSTOMER (
+    customer_id INT IDENTITY(1,1) CONSTRAINT PK_CUSTOMER PRIMARY KEY,
+    account_id INT NOT NULL CONSTRAINT UQ_CUSTOMER_Account UNIQUE,
+    account_type VARCHAR(20) NOT NULL CONSTRAINT DF_CUSTOMER_AccountType DEFAULT ('CUSTOMER'),
+    full_name NVARCHAR(100) NOT NULL,
+    phone VARCHAR(20) NULL,
+    CONSTRAINT CK_CUSTOMER_AccountType CHECK (account_type = 'CUSTOMER'),
+    CONSTRAINT FK_CUSTOMER_ACCOUNT FOREIGN KEY (account_id, account_type)
+        REFERENCES dbo.ACCOUNT(account_id, account_type)
+);
+
+CREATE TABLE dbo.EMPLOYEE (
+    employee_id INT IDENTITY(1,1) CONSTRAINT PK_EMPLOYEE PRIMARY KEY,
+    account_id INT NOT NULL CONSTRAINT UQ_EMPLOYEE_Account UNIQUE,
+    account_type VARCHAR(20) NOT NULL CONSTRAINT DF_EMPLOYEE_AccountType DEFAULT ('EMPLOYEE'),
+    role_id INT NOT NULL,
+    full_name NVARCHAR(100) NOT NULL,
+    phone VARCHAR(20) NULL,
+    CONSTRAINT CK_EMPLOYEE_AccountType CHECK (account_type = 'EMPLOYEE'),
+    CONSTRAINT FK_EMPLOYEE_ACCOUNT FOREIGN KEY (account_id, account_type)
+        REFERENCES dbo.ACCOUNT(account_id, account_type),
+    CONSTRAINT FK_EMPLOYEE_ROLE FOREIGN KEY (role_id)
+        REFERENCES dbo.[ROLE](role_id)
+);
+
+CREATE TABLE dbo.CUSTOMER_ADDRESS (
+    address_id INT IDENTITY(1,1) CONSTRAINT PK_CUSTOMER_ADDRESS PRIMARY KEY,
+    customer_id INT NOT NULL,
     recipient_name NVARCHAR(100) NOT NULL,
     phone_number VARCHAR(20) NOT NULL,
     address_line NVARCHAR(MAX) NOT NULL,
-    is_default BIT NOT NULL DEFAULT (0),
-    is_deleted BIT NOT NULL
-        CONSTRAINT DF_ADDRESSBOOK_is_deleted DEFAULT (0),
-    CONSTRAINT FK_AddressBook_User FOREIGN KEY (user_id)
-        REFERENCES [USER](user_id) ON DELETE CASCADE,
-    CONSTRAINT UQ_AddressBook_Id_User UNIQUE (address_id, user_id)
+    is_default BIT NOT NULL CONSTRAINT DF_CUSTOMER_ADDRESS_IsDefault DEFAULT (0),
+    is_deleted BIT NOT NULL CONSTRAINT DF_CUSTOMER_ADDRESS_IsDeleted DEFAULT (0),
+    CONSTRAINT FK_CUSTOMER_ADDRESS_CUSTOMER FOREIGN KEY (customer_id)
+        REFERENCES dbo.CUSTOMER(customer_id) ON DELETE CASCADE,
+    CONSTRAINT UQ_CUSTOMER_ADDRESS_Id_Customer UNIQUE (address_id, customer_id)
 );
 
-CREATE TABLE CATEGORY (
-    category_id INT IDENTITY(1,1) PRIMARY KEY,
+/* =========================================================
+   2. PRODUCT CATALOG
+   ========================================================= */
+
+CREATE TABLE dbo.CATEGORY (
+    category_id INT IDENTITY(1,1) CONSTRAINT PK_CATEGORY PRIMARY KEY,
     category_name NVARCHAR(100) NOT NULL,
     parent_id INT NULL,
     description NVARCHAR(500) NULL,
     is_active BIT NOT NULL CONSTRAINT DF_CATEGORY_IsActive DEFAULT (1),
-    CONSTRAINT FK_Category_Parent FOREIGN KEY (parent_id)
-        REFERENCES CATEGORY(category_id),
-    CONSTRAINT CK_Category_NotSelfParent
+    CONSTRAINT FK_CATEGORY_Parent FOREIGN KEY (parent_id)
+        REFERENCES dbo.CATEGORY(category_id),
+    CONSTRAINT CK_CATEGORY_NotSelfParent
         CHECK (parent_id IS NULL OR parent_id <> category_id)
 );
 
-CREATE TABLE BRAND (
-    brand_id INT IDENTITY(1,1) PRIMARY KEY,
+CREATE TABLE dbo.BRAND (
+    brand_id INT IDENTITY(1,1) CONSTRAINT PK_BRAND PRIMARY KEY,
     brand_name NVARCHAR(100) NOT NULL,
-    logo_url VARCHAR(2048),
+    logo_url VARCHAR(2048) NULL,
     is_active BIT NOT NULL CONSTRAINT DF_BRAND_IsActive DEFAULT (1)
 );
 
-CREATE TABLE PRODUCT (
-    product_id INT IDENTITY(1,1) PRIMARY KEY,
+CREATE TABLE dbo.PRODUCT (
+    product_id INT IDENTITY(1,1) CONSTRAINT PK_PRODUCT PRIMARY KEY,
     category_id INT NOT NULL,
     brand_id INT NOT NULL,
     product_name NVARCHAR(255) NOT NULL,
-    description NVARCHAR(MAX),
-    created_at DATETIME2 DEFAULT SYSDATETIME(),
+    description NVARCHAR(MAX) NULL,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_PRODUCT_CreatedAt DEFAULT (SYSDATETIME()),
     image_url VARCHAR(2048) NULL,
     model_code VARCHAR(100) NULL,
     is_active BIT NOT NULL CONSTRAINT DF_PRODUCT_IsActive DEFAULT (1),
     updated_at DATETIME2 NULL,
-    CONSTRAINT FK_Product_Category FOREIGN KEY (category_id)
-        REFERENCES CATEGORY(category_id),
-    CONSTRAINT FK_Product_Brand FOREIGN KEY (brand_id)
-        REFERENCES BRAND(brand_id)
+    CONSTRAINT FK_PRODUCT_CATEGORY FOREIGN KEY (category_id)
+        REFERENCES dbo.CATEGORY(category_id),
+    CONSTRAINT FK_PRODUCT_BRAND FOREIGN KEY (brand_id)
+        REFERENCES dbo.BRAND(brand_id)
 );
 
-CREATE TABLE ATTRIBUTE (
-    attribute_id INT IDENTITY(1,1) PRIMARY KEY,
-    attribute_name NVARCHAR(100) NOT NULL,
+CREATE TABLE dbo.ATTRIBUTE (
+    attribute_id INT IDENTITY(1,1) CONSTRAINT PK_ATTRIBUTE PRIMARY KEY,
+    attribute_name NVARCHAR(100) NOT NULL CONSTRAINT UQ_ATTRIBUTE_Name UNIQUE,
     data_type VARCHAR(20) NOT NULL CONSTRAINT DF_ATTRIBUTE_DataType DEFAULT ('TEXT'),
     unit NVARCHAR(30) NULL,
     is_active BIT NOT NULL CONSTRAINT DF_ATTRIBUTE_IsActive DEFAULT (1),
     CONSTRAINT CK_ATTRIBUTE_DataType CHECK (data_type IN ('TEXT', 'NUMBER', 'BOOLEAN'))
 );
 
-CREATE TABLE PRODUCT_SPECIFICATION (
+CREATE TABLE dbo.PRODUCT_SPECIFICATION (
     product_id INT NOT NULL,
     attribute_id INT NOT NULL,
     value NVARCHAR(255) NOT NULL,
     numeric_value DECIMAL(18,4) NULL,
     boolean_value BIT NULL,
-    CONSTRAINT PK_PRODUCT_SPECIFICATION
-        PRIMARY KEY (product_id, attribute_id),
-    CONSTRAINT FK_Spec_Product FOREIGN KEY (product_id)
-        REFERENCES PRODUCT(product_id) ON DELETE CASCADE,
-    CONSTRAINT FK_Spec_Attribute FOREIGN KEY (attribute_id)
-        REFERENCES ATTRIBUTE(attribute_id) ON DELETE CASCADE
+    CONSTRAINT PK_PRODUCT_SPECIFICATION PRIMARY KEY (product_id, attribute_id),
+    CONSTRAINT FK_PRODUCT_SPECIFICATION_PRODUCT FOREIGN KEY (product_id)
+        REFERENCES dbo.PRODUCT(product_id) ON DELETE CASCADE,
+    CONSTRAINT FK_PRODUCT_SPECIFICATION_ATTRIBUTE FOREIGN KEY (attribute_id)
+        REFERENCES dbo.ATTRIBUTE(attribute_id) ON DELETE CASCADE
 );
 
-CREATE TABLE PRODUCT_SKU (
-    sku_id INT IDENTITY(1,1) PRIMARY KEY,
+/* =========================================================
+   3. PRODUCT VARIANT & SKU
+   Variant owns price and inventory.
+   SKU is the identifier used by order products.
+   One variant may have multiple active SKUs.
+   ========================================================= */
+
+CREATE TABLE dbo.PRODUCT_VARIANT (
+    variant_id INT IDENTITY(1,1) CONSTRAINT PK_PRODUCT_VARIANT PRIMARY KEY,
     product_id INT NOT NULL,
-    sku_code VARCHAR(100) NOT NULL UNIQUE,
+    variant_key VARBINARY(32) NOT NULL,
     price DECIMAL(18,2) NOT NULL,
-    stock_quantity INT DEFAULT (0),
-    reserved_quantity INT NOT NULL
-    CONSTRAINT DF_SKU_Reserved DEFAULT (0),
-    created_at DATETIME2 DEFAULT SYSDATETIME(),
     original_price DECIMAL(18,2) NULL,
-    is_active BIT NOT NULL CONSTRAINT DF_SKU_IsActive DEFAULT (1),
-    variant_key VARBINARY(32) NULL,
-    CONSTRAINT CK_SKU_Price CHECK (price >= 0),
-    CONSTRAINT CK_SKU_OriginalPrice CHECK (original_price IS NULL OR original_price >= 0),
-    CONSTRAINT CK_SKU_Stock CHECK (stock_quantity IS NULL OR stock_quantity >= 0),
-    CONSTRAINT CK_SKU_Reserved CHECK (
-        reserved_quantity >= 0
-        AND reserved_quantity <= stock_quantity
-    ),
-    CONSTRAINT CK_OECS_Inventory_StockValid CHECK (stock_quantity IS NOT NULL AND stock_quantity >= 0),
-    CONSTRAINT UQ_SKU_IdProduct UNIQUE (sku_id, product_id),
-    CONSTRAINT FK_SKU_Product FOREIGN KEY (product_id)
-        REFERENCES PRODUCT(product_id) ON DELETE CASCADE
+    stock_quantity INT NOT NULL CONSTRAINT DF_PRODUCT_VARIANT_Stock DEFAULT (0),
+    reserved_quantity INT NOT NULL CONSTRAINT DF_PRODUCT_VARIANT_Reserved DEFAULT (0),
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_PRODUCT_VARIANT_CreatedAt DEFAULT (SYSDATETIME()),
+    is_active BIT NOT NULL CONSTRAINT DF_PRODUCT_VARIANT_IsActive DEFAULT (1),
+    CONSTRAINT FK_PRODUCT_VARIANT_PRODUCT FOREIGN KEY (product_id)
+        REFERENCES dbo.PRODUCT(product_id) ON DELETE CASCADE,
+    CONSTRAINT UQ_PRODUCT_VARIANT_Product_Key UNIQUE (product_id, variant_key),
+    CONSTRAINT UQ_PRODUCT_VARIANT_Id_Product UNIQUE (variant_id, product_id),
+    CONSTRAINT CK_PRODUCT_VARIANT_Price CHECK (price >= 0),
+    CONSTRAINT CK_PRODUCT_VARIANT_OriginalPrice CHECK (original_price IS NULL OR original_price >= 0),
+    CONSTRAINT CK_PRODUCT_VARIANT_Stock CHECK (stock_quantity >= 0),
+    CONSTRAINT CK_PRODUCT_VARIANT_Reserved CHECK (
+        reserved_quantity >= 0 AND reserved_quantity <= stock_quantity
+    )
 );
 
-CREATE TABLE PRODUCT_IMAGES (
-    image_id INT IDENTITY(1,1) PRIMARY KEY,
+CREATE TABLE dbo.PRODUCT_SKU (
+    sku_id INT IDENTITY(1,1) CONSTRAINT PK_PRODUCT_SKU PRIMARY KEY,
+    variant_id INT NOT NULL,
+    sku_code VARCHAR(100) NOT NULL CONSTRAINT UQ_PRODUCT_SKU_Code UNIQUE,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_PRODUCT_SKU_CreatedAt DEFAULT (SYSDATETIME()),
+    is_active BIT NOT NULL CONSTRAINT DF_PRODUCT_SKU_IsActive DEFAULT (1),
+    CONSTRAINT FK_PRODUCT_SKU_VARIANT FOREIGN KEY (variant_id)
+        REFERENCES dbo.PRODUCT_VARIANT(variant_id)
+);
+
+CREATE TABLE dbo.PRODUCT_IMAGES (
+    image_id INT IDENTITY(1,1) CONSTRAINT PK_PRODUCT_IMAGES PRIMARY KEY,
     product_id INT NOT NULL,
+    variant_id INT NULL,
     image_url VARCHAR(2048) NOT NULL,
-    created_at DATETIME2 DEFAULT SYSDATETIME(),
-    sku_id INT NULL,
-    is_primary BIT NOT NULL CONSTRAINT DF_PI_Primary DEFAULT (0),
-    display_order INT NOT NULL CONSTRAINT DF_PI_Order DEFAULT (0),
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_PRODUCT_IMAGES_CreatedAt DEFAULT (SYSDATETIME()),
+    is_primary BIT NOT NULL CONSTRAINT DF_PRODUCT_IMAGES_Primary DEFAULT (0),
+    display_order INT NOT NULL CONSTRAINT DF_PRODUCT_IMAGES_Order DEFAULT (0),
     alt_text NVARCHAR(255) NULL,
-    CONSTRAINT CK_PI_DisplayOrder CHECK (display_order >= 0),
-    CONSTRAINT FK_PI_SKU_Product FOREIGN KEY (sku_id, product_id) REFERENCES dbo.PRODUCT_SKU(sku_id, product_id),
-    CONSTRAINT FK_ProductImages_Product FOREIGN KEY (product_id) 
-        REFERENCES PRODUCT(product_id) ON DELETE CASCADE
+    CONSTRAINT CK_PRODUCT_IMAGES_DisplayOrder CHECK (display_order >= 0),
+    CONSTRAINT FK_PRODUCT_IMAGES_PRODUCT FOREIGN KEY (product_id)
+        REFERENCES dbo.PRODUCT(product_id) ON DELETE CASCADE,
+    CONSTRAINT FK_PRODUCT_IMAGES_VARIANT_PRODUCT FOREIGN KEY (variant_id, product_id)
+        REFERENCES dbo.PRODUCT_VARIANT(variant_id, product_id)
 );
 
-CREATE TABLE CART (
-    cart_id INT IDENTITY(1,1) PRIMARY KEY,
-    user_id INT NOT NULL UNIQUE,
-    created_at DATETIME2 DEFAULT SYSDATETIME(),
-    CONSTRAINT FK_Cart_User FOREIGN KEY (user_id)
-        REFERENCES [USER](user_id) ON DELETE CASCADE
+/* =========================================================
+   4. CART, VOUCHER, ORDER & PAYMENT
+   ========================================================= */
+
+CREATE TABLE dbo.CART_ITEM (
+    cart_item_id INT IDENTITY(1,1) CONSTRAINT PK_CART_ITEM PRIMARY KEY,
+    customer_id INT NOT NULL,
+    variant_id INT NOT NULL,
+    quantity INT NOT NULL CONSTRAINT DF_CART_ITEM_Quantity DEFAULT (1),
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_CART_ITEM_CreatedAt DEFAULT (SYSDATETIME()),
+    updated_at DATETIME2 NULL,
+    CONSTRAINT FK_CART_ITEM_CUSTOMER FOREIGN KEY (customer_id)
+        REFERENCES dbo.CUSTOMER(customer_id) ON DELETE CASCADE,
+    CONSTRAINT FK_CART_ITEM_VARIANT FOREIGN KEY (variant_id)
+        REFERENCES dbo.PRODUCT_VARIANT(variant_id),
+    CONSTRAINT UQ_CART_ITEM_Customer_Variant UNIQUE (customer_id, variant_id),
+    CONSTRAINT CK_CART_ITEM_Quantity CHECK (quantity > 0)
 );
 
-CREATE TABLE CART_ITEMS (
-    cart_item_id INT IDENTITY(1,1) PRIMARY KEY,
-    cart_id INT NOT NULL,
-    sku_id INT NOT NULL,
-    quantity INT NOT NULL DEFAULT (1),
-
-    CONSTRAINT FK_CartItems_Cart
-        FOREIGN KEY (cart_id)
-        REFERENCES CART(cart_id) ON DELETE CASCADE,
-
-    CONSTRAINT FK_CartItems_SKU
-        FOREIGN KEY (sku_id)
-        REFERENCES PRODUCT_SKU(sku_id) ON DELETE CASCADE,
-
-    CONSTRAINT UQ_CartItems_Cart_SKU
-        UNIQUE (cart_id, sku_id),
-
-    CONSTRAINT CK_CartItems_Quantity
-        CHECK (quantity > 0)
-);
-
-CREATE TABLE VOUCHER (
-    voucher_id INT IDENTITY(1,1) PRIMARY KEY,
-    code VARCHAR(50) NOT NULL UNIQUE,
-    min_order_value DECIMAL(18,2) NOT NULL
-        CONSTRAINT DF_Voucher_MinOrder DEFAULT (0),
+CREATE TABLE dbo.VOUCHER (
+    voucher_id INT IDENTITY(1,1) CONSTRAINT PK_VOUCHER PRIMARY KEY,
+    code VARCHAR(50) NOT NULL CONSTRAINT UQ_VOUCHER_Code UNIQUE,
+    min_order_value DECIMAL(18,2) NOT NULL CONSTRAINT DF_VOUCHER_MinOrder DEFAULT (0),
     valid_from DATETIME2 NOT NULL,
     valid_to DATETIME2 NOT NULL,
     discount_type VARCHAR(20) NOT NULL,
@@ -201,75 +235,57 @@ CREATE TABLE VOUCHER (
     max_discount DECIMAL(18,2) NULL,
     usage_limit INT NULL,
     per_user_limit INT NULL,
-
-    CONSTRAINT CK_Voucher_DiscountType
-        CHECK (discount_type IN ('AMOUNT', 'PERCENT')),
-    CONSTRAINT CK_Voucher_DiscountValue
-        CHECK (discount_value > 0),
-    CONSTRAINT CK_Voucher_MinOrder
-        CHECK (min_order_value >= 0),
-    CONSTRAINT CK_Voucher_ValidDate
-        CHECK (valid_to > valid_from),
-    CONSTRAINT CK_Voucher_MaxDiscount
-        CHECK (max_discount IS NULL OR max_discount > 0),
-    CONSTRAINT CK_Voucher_UsageLimit
-        CHECK (usage_limit IS NULL OR usage_limit > 0),
-    CONSTRAINT CK_Voucher_PerUserLimit
-        CHECK (per_user_limit IS NULL OR per_user_limit > 0),
-    CONSTRAINT CK_Voucher_PerUserVsTotal
-        CHECK (
-            usage_limit IS NULL
-            OR per_user_limit IS NULL
-            OR per_user_limit <= usage_limit
-        ),
-    CONSTRAINT CK_Voucher_MaxDiscountType
-        CHECK (discount_type = 'PERCENT' OR max_discount IS NULL)
+    CONSTRAINT CK_VOUCHER_DiscountType CHECK (discount_type IN ('AMOUNT', 'PERCENT')),
+    CONSTRAINT CK_VOUCHER_DiscountValue CHECK (discount_value > 0),
+    CONSTRAINT CK_VOUCHER_MinOrder CHECK (min_order_value >= 0),
+    CONSTRAINT CK_VOUCHER_ValidDate CHECK (valid_to > valid_from),
+    CONSTRAINT CK_VOUCHER_MaxDiscount CHECK (max_discount IS NULL OR max_discount > 0),
+    CONSTRAINT CK_VOUCHER_UsageLimit CHECK (usage_limit IS NULL OR usage_limit > 0),
+    CONSTRAINT CK_VOUCHER_PerUserLimit CHECK (per_user_limit IS NULL OR per_user_limit > 0),
+    CONSTRAINT CK_VOUCHER_PerUserVsTotal CHECK (
+        usage_limit IS NULL OR per_user_limit IS NULL OR per_user_limit <= usage_limit
+    ),
+    CONSTRAINT CK_VOUCHER_MaxDiscountType CHECK (discount_type = 'PERCENT' OR max_discount IS NULL)
 );
 
-CREATE TABLE [ORDER] (
-    order_id INT IDENTITY(1,1) PRIMARY KEY,
-    user_id INT NOT NULL,
+CREATE TABLE dbo.[ORDER] (
+    order_id INT IDENTITY(1,1) CONSTRAINT PK_ORDER PRIMARY KEY,
+    customer_id INT NOT NULL,
     address_id INT NOT NULL,
     total_amount DECIMAL(18,2) NOT NULL,
-    shipping_fee DECIMAL(18,2) NOT NULL DEFAULT (0),
-    created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-    order_status VARCHAR(30) NOT NULL DEFAULT 'PENDING_CONFIRMATION',
+    shipping_fee DECIMAL(18,2) NOT NULL CONSTRAINT DF_ORDER_ShippingFee DEFAULT (0),
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_ORDER_CreatedAt DEFAULT (SYSDATETIME()),
+    order_status VARCHAR(30) NOT NULL CONSTRAINT DF_ORDER_Status DEFAULT ('PENDING_CONFIRMATION'),
     payment_method VARCHAR(20) NOT NULL,
-    payment_status VARCHAR(30) NOT NULL DEFAULT 'UNPAID',
+    payment_status VARCHAR(30) NOT NULL CONSTRAINT DF_ORDER_PaymentStatus DEFAULT ('UNPAID'),
     payment_expires_at DATETIME2 NULL,
     recipient_name NVARCHAR(100) NULL,
     recipient_phone VARCHAR(20) NULL,
     shipping_address NVARCHAR(MAX) NULL,
-    discount_amount DECIMAL(18,2) NOT NULL DEFAULT (0),
+    discount_amount DECIMAL(18,2) NOT NULL CONSTRAINT DF_ORDER_Discount DEFAULT (0),
     stock_restored_at DATETIME2 NULL,
     checkout_token VARCHAR(64) NULL,
     delivered_at DATETIME2 NULL,
-
     cancellation_source VARCHAR(20) NULL,
     cancelled_at DATETIME2 NULL,
-
     cancel_request_status VARCHAR(20) NULL,
     cancel_request_reason NVARCHAR(500) NULL,
     cancel_requested_at DATETIME2 NULL,
-    cancel_reviewed_by INT NULL,
+    cancel_reviewed_by_employee_id INT NULL,
     cancel_reviewed_at DATETIME2 NULL,
     cancel_review_note NVARCHAR(500) NULL,
 
-    CONSTRAINT FK_Order_User FOREIGN KEY (user_id)
-        REFERENCES [USER](user_id),
-
-    CONSTRAINT FK_Order_Address FOREIGN KEY (address_id)
-        REFERENCES ADDRESSBOOK(address_id),
-    CONSTRAINT FK_Order_AddressOwner FOREIGN KEY (address_id, user_id)
-        REFERENCES ADDRESSBOOK(address_id, user_id),
-    CONSTRAINT UQ_Order_Id_User UNIQUE (order_id, user_id),
-
-    CONSTRAINT FK_Order_CancelReviewer FOREIGN KEY (cancel_reviewed_by)
-        REFERENCES [USER](user_id),
-    CONSTRAINT CK_Order_CancelRequest CHECK (
+    CONSTRAINT FK_ORDER_CUSTOMER FOREIGN KEY (customer_id)
+        REFERENCES dbo.CUSTOMER(customer_id),
+    CONSTRAINT FK_ORDER_CUSTOMER_ADDRESS FOREIGN KEY (address_id, customer_id)
+        REFERENCES dbo.CUSTOMER_ADDRESS(address_id, customer_id),
+    CONSTRAINT UQ_ORDER_Id_Customer UNIQUE (order_id, customer_id),
+    CONSTRAINT FK_ORDER_CancelReviewer FOREIGN KEY (cancel_reviewed_by_employee_id)
+        REFERENCES dbo.EMPLOYEE(employee_id),
+    CONSTRAINT CK_ORDER_CancelRequest CHECK (
         (cancel_request_status IS NULL
          AND cancel_request_reason IS NULL AND cancel_requested_at IS NULL
-         AND cancel_reviewed_by IS NULL AND cancel_reviewed_at IS NULL
+         AND cancel_reviewed_by_employee_id IS NULL AND cancel_reviewed_at IS NULL
          AND cancel_review_note IS NULL)
         OR (
             cancel_request_status IN ('PENDING','APPROVED','REJECTED')
@@ -278,91 +294,71 @@ CREATE TABLE [ORDER] (
             AND cancel_requested_at IS NOT NULL
             AND (
                 (cancel_request_status = 'PENDING'
-                 AND cancel_reviewed_by IS NULL AND cancel_reviewed_at IS NULL
+                 AND cancel_reviewed_by_employee_id IS NULL AND cancel_reviewed_at IS NULL
                  AND cancel_review_note IS NULL)
                 OR (cancel_request_status IN ('APPROVED','REJECTED')
-                    AND cancel_reviewed_by IS NOT NULL AND cancel_reviewed_at IS NOT NULL)
+                    AND cancel_reviewed_by_employee_id IS NOT NULL AND cancel_reviewed_at IS NOT NULL)
             )
             AND (cancel_request_status <> 'REJECTED'
                  OR NULLIF(LTRIM(RTRIM(cancel_review_note)), N'') IS NOT NULL)
         )
     ),
-
-    CONSTRAINT CK_Order_CancellationSource
-        CHECK (
-            cancellation_source IS NULL
-            OR cancellation_source IN ('CUSTOMER', 'STAFF', 'SYSTEM')
-        ),
-
-    CONSTRAINT CK_Order_Amounts
-        CHECK (total_amount >= 0 AND shipping_fee >= 0 AND discount_amount >= 0),
-    CONSTRAINT CK_Order_Status CHECK (order_status IN
+    CONSTRAINT CK_ORDER_CancellationSource CHECK (
+        cancellation_source IS NULL OR cancellation_source IN ('CUSTOMER', 'STAFF', 'SYSTEM')
+    ),
+    CONSTRAINT CK_ORDER_Amounts CHECK (
+        total_amount >= 0 AND shipping_fee >= 0 AND discount_amount >= 0
+    ),
+    CONSTRAINT CK_ORDER_Status CHECK (order_status IN
         ('PENDING_CONFIRMATION','PENDING_PAYMENT','CONFIRMED','PACKING','SHIPPING',
          'COMPLETED','CANCELLED','EXPIRED','RETURNED')),
-    CONSTRAINT CK_Order_PaymentMethod CHECK (payment_method IN
-        ('COD','VNPAY','MOMO')),
-    
-    CONSTRAINT CK_Order_PaymentStatus
-        CHECK (
-            payment_status IN (
-                'UNPAID',
-                'PENDING',
-                'PAID',
-                'FAILED',
-                'CANCELLED',
-                'EXPIRED'
-            )
-        )
-    );
+    CONSTRAINT CK_ORDER_PaymentMethod CHECK (payment_method IN ('COD','VNPAY','MOMO')),
+    CONSTRAINT CK_ORDER_PaymentStatus CHECK (
+        payment_status IN ('UNPAID','PENDING','PAID','FAILED','CANCELLED','EXPIRED')
+    )
+);
 
-CREATE INDEX IX_Order_CustomerCancellationPolicy
-ON dbo.[ORDER] (
-    user_id,
-    cancellation_source,
-    cancelled_at
-)
-INCLUDE (order_id);
-
-CREATE TABLE ORDER_ITEM (
-    order_item_id INT IDENTITY(1,1) PRIMARY KEY,
+CREATE TABLE dbo.ORDER_PRODUCT (
+    order_product_id INT IDENTITY(1,1) CONSTRAINT PK_ORDER_PRODUCT PRIMARY KEY,
     order_id INT NOT NULL,
     sku_id INT NOT NULL,
     price DECIMAL(18,2) NOT NULL,
     quantity INT NOT NULL,
     product_name_snapshot NVARCHAR(255) NULL,
     sku_code_snapshot VARCHAR(100) NULL,
-    CONSTRAINT FK_OrderItem_Order FOREIGN KEY (order_id)
-        REFERENCES [ORDER](order_id),
-    CONSTRAINT FK_OrderItem_SKU FOREIGN KEY (sku_id)
-        REFERENCES PRODUCT_SKU(sku_id),
-    CONSTRAINT UQ_OrderItem_Id_SKU UNIQUE (order_item_id, sku_id),
-    CONSTRAINT CK_OrderItem_Quantity CHECK (quantity > 0),
-    CONSTRAINT CK_OrderItem_Price CHECK (price >= 0)
+    CONSTRAINT FK_ORDER_PRODUCT_ORDER FOREIGN KEY (order_id)
+        REFERENCES dbo.[ORDER](order_id),
+    CONSTRAINT FK_ORDER_PRODUCT_SKU FOREIGN KEY (sku_id)
+        REFERENCES dbo.PRODUCT_SKU(sku_id),
+    CONSTRAINT UQ_ORDER_PRODUCT_Id_SKU UNIQUE (order_product_id, sku_id),
+    CONSTRAINT UQ_ORDER_PRODUCT_Order_SKU UNIQUE (order_id, sku_id),
+    CONSTRAINT CK_ORDER_PRODUCT_Quantity CHECK (quantity > 0),
+    CONSTRAINT CK_ORDER_PRODUCT_Price CHECK (price >= 0)
 );
 
-CREATE TABLE ORDER_STATUS_HISTORY (
-    status_id INT IDENTITY(1,1) PRIMARY KEY,
+CREATE TABLE dbo.ORDER_STATUS_HISTORY (
+    status_id INT IDENTITY(1,1) CONSTRAINT PK_ORDER_STATUS_HISTORY PRIMARY KEY,
     order_id INT NOT NULL,
     status NVARCHAR(50) NOT NULL,
-    updated_at DATETIME2 DEFAULT SYSDATETIME(),
+    updated_at DATETIME2 NOT NULL CONSTRAINT DF_ORDER_STATUS_HISTORY_UpdatedAt DEFAULT (SYSDATETIME()),
     old_status NVARCHAR(50) NULL,
     actor_type VARCHAR(20) NULL,
-    changed_by INT NULL,
+    changed_by_account_id INT NULL,
     reason NVARCHAR(500) NULL,
-    CONSTRAINT FK_StatusHistory_Order FOREIGN KEY (order_id)
-        REFERENCES [ORDER](order_id),
-    CONSTRAINT FK_StatusHistory_User FOREIGN KEY (changed_by)
-        REFERENCES [USER](user_id),
-    CONSTRAINT CK_StatusHistory_Actor
-        CHECK (actor_type IS NULL OR actor_type IN ('CUSTOMER', 'STAFF', 'SYSTEM')),
-    CONSTRAINT CK_StatusHistory_Status CHECK (status IN
+    CONSTRAINT FK_ORDER_STATUS_HISTORY_ORDER FOREIGN KEY (order_id)
+        REFERENCES dbo.[ORDER](order_id),
+    CONSTRAINT FK_ORDER_STATUS_HISTORY_ACCOUNT FOREIGN KEY (changed_by_account_id)
+        REFERENCES dbo.ACCOUNT(account_id),
+    CONSTRAINT CK_ORDER_STATUS_HISTORY_Actor CHECK (
+        actor_type IS NULL OR actor_type IN ('CUSTOMER', 'STAFF', 'SYSTEM')
+    ),
+    CONSTRAINT CK_ORDER_STATUS_HISTORY_Status CHECK (status IN
         ('PENDING_CONFIRMATION','PENDING_PAYMENT','CONFIRMED','PACKING','SHIPPING',
          'COMPLETED','CANCELLED','EXPIRED','RETURNED')),
-    CONSTRAINT CK_StatusHistory_OldStatus CHECK (old_status IS NULL OR old_status IN
+    CONSTRAINT CK_ORDER_STATUS_HISTORY_OldStatus CHECK (old_status IS NULL OR old_status IN
         ('PENDING_CONFIRMATION','PENDING_PAYMENT','CONFIRMED','PACKING','SHIPPING',
          'COMPLETED','CANCELLED','EXPIRED','RETURNED')),
-    CONSTRAINT CK_OECS_CancelHistory_RequiredFields
-    CHECK (
+    CONSTRAINT CK_ORDER_STATUS_HISTORY_CancelRequired CHECK (
         status <> N'CANCELLED'
         OR (
             actor_type IN ('CUSTOMER', 'STAFF', 'SYSTEM')
@@ -370,441 +366,364 @@ CREATE TABLE ORDER_STATUS_HISTORY (
             AND LEN(LTRIM(RTRIM(reason))) > 0
             AND updated_at IS NOT NULL
             AND (
-                (actor_type IN ('CUSTOMER', 'STAFF') AND changed_by IS NOT NULL)
+                (actor_type IN ('CUSTOMER', 'STAFF') AND changed_by_account_id IS NOT NULL)
                 OR actor_type = 'SYSTEM'
             )
         )
     )
-
 );
 
-CREATE TABLE VOUCHER_USAGES (
-    usage_id INT IDENTITY(1,1) PRIMARY KEY,
+CREATE TABLE dbo.VOUCHER_USAGE (
+    usage_id INT IDENTITY(1,1) CONSTRAINT PK_VOUCHER_USAGE PRIMARY KEY,
     voucher_id INT NOT NULL,
     order_id INT NOT NULL,
-    user_id INT NOT NULL,
-    used_at DATETIME2 DEFAULT SYSDATETIME(),
-    CONSTRAINT FK_VoucherUsage_Voucher FOREIGN KEY (voucher_id)
-        REFERENCES VOUCHER(voucher_id),
-    CONSTRAINT FK_VoucherUsage_Order FOREIGN KEY (order_id)
-        REFERENCES [ORDER](order_id),
-    CONSTRAINT FK_VoucherUsage_User FOREIGN KEY (user_id)
-        REFERENCES [USER](user_id),
-    CONSTRAINT FK_VoucherUsage_OrderOwner FOREIGN KEY (order_id, user_id)
-        REFERENCES [ORDER](order_id, user_id)
+    used_at DATETIME2 NOT NULL CONSTRAINT DF_VOUCHER_USAGE_UsedAt DEFAULT (SYSDATETIME()),
+    CONSTRAINT FK_VOUCHER_USAGE_VOUCHER FOREIGN KEY (voucher_id)
+        REFERENCES dbo.VOUCHER(voucher_id),
+    CONSTRAINT FK_VOUCHER_USAGE_ORDER FOREIGN KEY (order_id)
+        REFERENCES dbo.[ORDER](order_id),
+    CONSTRAINT UQ_VOUCHER_USAGE_Voucher_Order UNIQUE (voucher_id, order_id)
 );
 
-CREATE TABLE NOTIFICATION (
-    notification_id INT IDENTITY(1,1) PRIMARY KEY,
-    user_id INT NOT NULL,
+CREATE TABLE dbo.NOTIFICATION (
+    notification_id INT IDENTITY(1,1) CONSTRAINT PK_NOTIFICATION PRIMARY KEY,
+    customer_id INT NOT NULL,
     order_id INT NULL,
     title NVARCHAR(200) NOT NULL,
     message NVARCHAR(500) NOT NULL,
-    is_read BIT NOT NULL CONSTRAINT DF_Notification_IsRead DEFAULT (0),
-    created_at DATETIME2 NOT NULL
-        CONSTRAINT DF_Notification_CreatedAt DEFAULT (SYSDATETIME()),
-
-    CONSTRAINT FK_Notification_User FOREIGN KEY (user_id)
-        REFERENCES [USER](user_id) ON DELETE CASCADE,
-    CONSTRAINT FK_Notification_Order FOREIGN KEY (order_id)
-        REFERENCES [ORDER](order_id) ON DELETE SET NULL
+    is_read BIT NOT NULL CONSTRAINT DF_NOTIFICATION_IsRead DEFAULT (0),
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_NOTIFICATION_CreatedAt DEFAULT (SYSDATETIME()),
+    CONSTRAINT FK_NOTIFICATION_CUSTOMER FOREIGN KEY (customer_id)
+        REFERENCES dbo.CUSTOMER(customer_id) ON DELETE CASCADE,
+    CONSTRAINT FK_NOTIFICATION_ORDER FOREIGN KEY (order_id)
+        REFERENCES dbo.[ORDER](order_id) ON DELETE SET NULL
 );
 
-CREATE INDEX IX_Notification_User_Unread
-    ON NOTIFICATION(user_id, is_read)
-    WHERE is_read = 0;
-
-CREATE TABLE PRODUCT_REVIEWS (
-    review_id INT IDENTITY(1,1) PRIMARY KEY,
-    user_id INT NOT NULL,
-    order_item_id INT NOT NULL,
-    sku_id INT NOT NULL,
-    rating INT NOT NULL CHECK (rating BETWEEN 1 AND 5),
-    comment NVARCHAR(MAX),
-    created_at DATETIME2 DEFAULT SYSDATETIME(),
-    is_hidden BIT NOT NULL
-        CONSTRAINT DF_PRODUCT_REVIEWS_is_hidden DEFAULT (0),
-
-    CONSTRAINT FK_Review_User FOREIGN KEY (user_id)
-        REFERENCES [USER](user_id),
-    CONSTRAINT FK_Review_OrderItem FOREIGN KEY (order_item_id, sku_id)
-        REFERENCES ORDER_ITEM(order_item_id, sku_id),
-    CONSTRAINT FK_Review_SKU FOREIGN KEY (sku_id)
-        REFERENCES PRODUCT_SKU(sku_id)
-);
-
-CREATE TABLE REVIEW_IMAGES (
-    image_id INT IDENTITY(1,1) PRIMARY KEY,
-    review_id INT NOT NULL,
-    image_url NVARCHAR(2048) NOT NULL,
-    CONSTRAINT FK_ReviewImages_Review FOREIGN KEY (review_id)
-        REFERENCES PRODUCT_REVIEWS(review_id) ON DELETE CASCADE
-);
-
-CREATE TABLE REVIEW_REPORTS (
-    report_id INT IDENTITY(1,1) PRIMARY KEY,
-    review_id INT NOT NULL,
-    reported_by INT NOT NULL,
-    reason NVARCHAR(500) NOT NULL,
-    report_status VARCHAR(20) NOT NULL
-        CONSTRAINT DF_REVIEW_REPORTS_status DEFAULT ('PENDING'),
-    created_at DATETIME2 NOT NULL
-        CONSTRAINT DF_REVIEW_REPORTS_created_at DEFAULT (SYSDATETIME()),
-    resolved_by INT NULL,
-    resolved_at DATETIME2 NULL,
-
-    CONSTRAINT CK_REVIEW_REPORTS_status
-        CHECK (report_status IN ('PENDING', 'RESOLVED', 'REJECTED')),
-    CONSTRAINT FK_REVIEW_REPORTS_review FOREIGN KEY (review_id)
-        REFERENCES PRODUCT_REVIEWS(review_id),
-    CONSTRAINT FK_REVIEW_REPORTS_reporter FOREIGN KEY (reported_by)
-        REFERENCES [USER](user_id),
-    CONSTRAINT FK_REVIEW_REPORTS_resolver FOREIGN KEY (resolved_by)
-        REFERENCES [USER](user_id)
-);
-
-CREATE INDEX IX_REVIEW_REPORTS_status_created
-    ON REVIEW_REPORTS(report_status, created_at DESC);
-
-CREATE UNIQUE INDEX UX_REVIEW_REPORTS_one_pending_per_user
-    ON REVIEW_REPORTS(review_id, reported_by)
-    WHERE report_status = 'PENDING';
-
-CREATE TABLE PAYMENT_TRANSACTION (
-    transaction_id BIGINT IDENTITY(1,1)
-        CONSTRAINT PK_PAYMENT_TRANSACTION PRIMARY KEY,
+CREATE TABLE dbo.PAYMENT_TRANSACTION (
+    transaction_id BIGINT IDENTITY(1,1) CONSTRAINT PK_PAYMENT_TRANSACTION PRIMARY KEY,
     order_id INT NOT NULL,
     payment_method VARCHAR(20) NOT NULL,
     amount DECIMAL(18,2) NOT NULL,
     transaction_code VARCHAR(100) NOT NULL,
     provider_transaction_id VARCHAR(150) NULL,
-    status VARCHAR(30) NOT NULL
-        CONSTRAINT DF_PaymentTransaction_Status DEFAULT ('PENDING'),
+    status VARCHAR(30) NOT NULL CONSTRAINT DF_PAYMENT_TRANSACTION_Status DEFAULT ('PENDING'),
     provider_response_code VARCHAR(100) NULL,
-    created_at DATETIME2 NOT NULL
-        CONSTRAINT DF_PaymentTransaction_Created DEFAULT (SYSDATETIME()),
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_PAYMENT_TRANSACTION_CreatedAt DEFAULT (SYSDATETIME()),
     completed_at DATETIME2 NULL,
     pay_url NVARCHAR(2048) NULL,
-
-    CONSTRAINT FK_PaymentTransaction_Order FOREIGN KEY (order_id)
-        REFERENCES [ORDER](order_id),
-    CONSTRAINT UQ_PaymentTransaction_Code UNIQUE (transaction_code),
-    CONSTRAINT CK_PaymentTransaction_Method
-        CHECK (payment_method IN ('VNPAY', 'MOMO')),
-    CONSTRAINT CK_PaymentTransaction_Amount CHECK (amount >= 0),
-    CONSTRAINT CK_PaymentTransaction_Status
-        CHECK (status IN ('PENDING', 'SUCCESS', 'FAILED', 'CANCELLED', 'EXPIRED'))
+    CONSTRAINT FK_PAYMENT_TRANSACTION_ORDER FOREIGN KEY (order_id)
+        REFERENCES dbo.[ORDER](order_id),
+    CONSTRAINT UQ_PAYMENT_TRANSACTION_Code UNIQUE (transaction_code),
+    CONSTRAINT CK_PAYMENT_TRANSACTION_Method CHECK (payment_method IN ('VNPAY', 'MOMO')),
+    CONSTRAINT CK_PAYMENT_TRANSACTION_Amount CHECK (amount >= 0),
+    CONSTRAINT CK_PAYMENT_TRANSACTION_Status CHECK (
+        status IN ('PENDING', 'SUCCESS', 'FAILED', 'CANCELLED', 'EXPIRED')
+    )
 );
 
-CREATE TABLE ORDER_CUSTOMER_POLICY (
-    user_id INT NOT NULL PRIMARY KEY REFERENCES [USER](user_id),
-    violation_count INT NOT NULL DEFAULT (0),
+CREATE TABLE dbo.ORDER_CUSTOMER_POLICY (
+    customer_id INT NOT NULL CONSTRAINT PK_ORDER_CUSTOMER_POLICY PRIMARY KEY,
+    violation_count INT NOT NULL CONSTRAINT DF_ORDER_CUSTOMER_POLICY_Count DEFAULT (0),
     blocked_until DATETIME2 NULL,
-    CONSTRAINT CK_OrderCustomerPolicy_Count CHECK (violation_count BETWEEN 0 AND 3)
+    CONSTRAINT FK_ORDER_CUSTOMER_POLICY_CUSTOMER FOREIGN KEY (customer_id)
+        REFERENCES dbo.CUSTOMER(customer_id),
+    CONSTRAINT CK_ORDER_CUSTOMER_POLICY_Count CHECK (violation_count BETWEEN 0 AND 3)
 );
 
+/* =========================================================
+   5. ACCOUNT SECURITY & AUDIT
+   ========================================================= */
 
-
-CREATE UNIQUE INDEX UX_Payment_Provider_Success
-    ON PAYMENT_TRANSACTION(payment_method, provider_transaction_id)
-    WHERE status = 'SUCCESS' AND provider_transaction_id IS NOT NULL;
-
-CREATE INDEX IX_PaymentTransaction_Order
-    ON PAYMENT_TRANSACTION(order_id, created_at DESC);
-
-CREATE INDEX IX_Order_Expiry
-    ON [ORDER](order_status, payment_expires_at);
-
-CREATE UNIQUE INDEX UX_Order_CheckoutToken
-    ON [ORDER](checkout_token)
-    WHERE checkout_token IS NOT NULL;
-
-CREATE UNIQUE INDEX UX_AddressBook_OneDefault
-    ON ADDRESSBOOK(user_id)
-    WHERE is_default = 1 AND is_deleted = 0;
-
-CREATE UNIQUE INDEX UX_PRODUCT_REVIEWS_order_item
-    ON PRODUCT_REVIEWS(order_item_id);
-
-CREATE UNIQUE INDEX UX_VoucherUsages_Voucher_Order
-    ON VOUCHER_USAGES(voucher_id, order_id);
-
-CREATE INDEX IX_VoucherUsages_Voucher_User
-    ON VOUCHER_USAGES(voucher_id, user_id);
-
-CREATE INDEX IX_Order_User_CreatedAt
-    ON [ORDER](user_id, created_at DESC);
-
-CREATE INDEX IX_OrderItem_Order
-    ON ORDER_ITEM(order_id);
-
-CREATE INDEX IX_OrderItem_SKU
-    ON ORDER_ITEM(sku_id);
-
-CREATE INDEX IX_OrderStatusHistory_Order
-    ON ORDER_STATUS_HISTORY(order_id, updated_at);
-
-
-CREATE TABLE PASSWORD_RESET_TOKEN (
-    reset_id INT IDENTITY(1,1) PRIMARY KEY,
-    user_id INT NOT NULL,
-    token_hash VARCHAR(64) NOT NULL UNIQUE,
+CREATE TABLE dbo.PASSWORD_RESET_TOKEN (
+    reset_id INT IDENTITY(1,1) CONSTRAINT PK_PASSWORD_RESET_TOKEN PRIMARY KEY,
+    account_id INT NOT NULL,
+    token_hash VARCHAR(64) NOT NULL CONSTRAINT UQ_PASSWORD_RESET_TOKEN_Hash UNIQUE,
     expires_at DATETIME2 NOT NULL,
     used_at DATETIME2 NULL,
-    created_at DATETIME2 DEFAULT SYSDATETIME(),
-    CONSTRAINT FK_PasswordReset_User FOREIGN KEY (user_id)
-        REFERENCES [USER](user_id) ON DELETE CASCADE
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_PASSWORD_RESET_TOKEN_CreatedAt DEFAULT (SYSDATETIME()),
+    CONSTRAINT FK_PASSWORD_RESET_TOKEN_ACCOUNT FOREIGN KEY (account_id)
+        REFERENCES dbo.ACCOUNT(account_id) ON DELETE CASCADE
 );
 
-CREATE TABLE AUDIT_LOG (
-    log_id BIGINT IDENTITY(1,1) PRIMARY KEY,
-    actor_user_id INT NULL,
+CREATE TABLE dbo.AUDIT_LOG (
+    log_id BIGINT IDENTITY(1,1) CONSTRAINT PK_AUDIT_LOG PRIMARY KEY,
+    actor_account_id INT NULL,
     actor_identifier VARCHAR(150) NULL,
     action VARCHAR(50) NOT NULL,
     entity_type VARCHAR(50) NOT NULL,
     entity_id BIGINT NULL,
     description NVARCHAR(500) NULL,
     ip_address VARCHAR(45) NULL,
-    created_at DATETIME2 NOT NULL
-        CONSTRAINT DF_AuditLog_CreatedAt DEFAULT (SYSDATETIME()),
-
-    CONSTRAINT FK_AuditLog_Actor FOREIGN KEY (actor_user_id)
-        REFERENCES [USER](user_id) ON DELETE SET NULL
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_AUDIT_LOG_CreatedAt DEFAULT (SYSDATETIME()),
+    CONSTRAINT FK_AUDIT_LOG_ACCOUNT FOREIGN KEY (actor_account_id)
+        REFERENCES dbo.ACCOUNT(account_id) ON DELETE SET NULL
 );
 
-CREATE TABLE BANNER (
-    banner_id INT IDENTITY(1,1) PRIMARY KEY,
+/* =========================================================
+   6. PRODUCT REVIEW & RETURN
+   ========================================================= */
+
+CREATE TABLE dbo.PRODUCT_REVIEW (
+    review_id INT IDENTITY(1,1) CONSTRAINT PK_PRODUCT_REVIEW PRIMARY KEY,
+    customer_id INT NOT NULL,
+    order_product_id INT NOT NULL,
+    sku_id INT NOT NULL,
+    rating INT NOT NULL,
+    comment NVARCHAR(MAX) NULL,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_PRODUCT_REVIEW_CreatedAt DEFAULT (SYSDATETIME()),
+    is_hidden BIT NOT NULL CONSTRAINT DF_PRODUCT_REVIEW_IsHidden DEFAULT (0),
+    CONSTRAINT FK_PRODUCT_REVIEW_CUSTOMER FOREIGN KEY (customer_id)
+        REFERENCES dbo.CUSTOMER(customer_id),
+    CONSTRAINT FK_PRODUCT_REVIEW_ORDER_PRODUCT FOREIGN KEY (order_product_id, sku_id)
+        REFERENCES dbo.ORDER_PRODUCT(order_product_id, sku_id),
+    CONSTRAINT FK_PRODUCT_REVIEW_SKU FOREIGN KEY (sku_id)
+        REFERENCES dbo.PRODUCT_SKU(sku_id),
+    CONSTRAINT CK_PRODUCT_REVIEW_Rating CHECK (rating BETWEEN 1 AND 5)
+);
+
+CREATE TABLE dbo.REVIEW_IMAGES (
+    image_id INT IDENTITY(1,1) CONSTRAINT PK_REVIEW_IMAGES PRIMARY KEY,
+    review_id INT NOT NULL,
     image_url NVARCHAR(2048) NOT NULL,
-    alt_text NVARCHAR(255) NULL,
-    target_url NVARCHAR(2048) NULL,
-    is_active BIT NOT NULL DEFAULT (1),
-    display_order INT NOT NULL DEFAULT (0),
-    created_at DATETIME2 NOT NULL DEFAULT (SYSDATETIME())
+    CONSTRAINT FK_REVIEW_IMAGES_REVIEW FOREIGN KEY (review_id)
+        REFERENCES dbo.PRODUCT_REVIEW(review_id) ON DELETE CASCADE
 );
 
-CREATE TABLE RETURN_REQUEST (
-    request_id INT IDENTITY(1,1) PRIMARY KEY,
+CREATE TABLE dbo.RETURN_REQUEST (
+    request_id INT IDENTITY(1,1) CONSTRAINT PK_RETURN_REQUEST PRIMARY KEY,
     order_id INT NOT NULL,
-    user_id INT NOT NULL,
+    customer_id INT NOT NULL,
     reason NVARCHAR(1000) NOT NULL,
-    request_status VARCHAR(20) NOT NULL DEFAULT ('PENDING'),
-    created_at DATETIME2 NOT NULL DEFAULT (SYSDATETIME()),
-    reviewed_by INT NULL,
+    request_status VARCHAR(20) NOT NULL CONSTRAINT DF_RETURN_REQUEST_Status DEFAULT ('PENDING'),
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_RETURN_REQUEST_CreatedAt DEFAULT (SYSDATETIME()),
+    reviewed_by_employee_id INT NULL,
     reviewed_at DATETIME2 NULL,
     staff_note NVARCHAR(1000) NULL,
-
-    CONSTRAINT FK_RETURN_REQUEST_ORDER_OWNER
-    FOREIGN KEY (order_id, user_id)
-    REFERENCES dbo.[ORDER](order_id, user_id),
-    CONSTRAINT FK_RETURN_REQUEST_REVIEWER FOREIGN KEY (reviewed_by)
-        REFERENCES [USER](user_id),
-    CONSTRAINT CK_RETURN_REQUEST_STATUS
-        CHECK (request_status IN ('PENDING', 'APPROVED', 'REJECTED')),
-    CONSTRAINT CK_RETURN_REQUEST_REASON CHECK (LEN(LTRIM(RTRIM(reason))) > 0),
-    CONSTRAINT CK_RETURN_REQUEST_REVIEW_PAIR CHECK
-       ((request_status = 'PENDING' AND reviewed_by IS NULL AND reviewed_at IS NULL)
-        OR (request_status IN ('APPROVED', 'REJECTED') AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)),
-    CONSTRAINT CK_RETURN_REQUEST_REJECT_REASON CHECK
-       (request_status <> 'REJECTED' OR LEN(LTRIM(RTRIM(ISNULL(staff_note, N'')))) > 0)
+    CONSTRAINT FK_RETURN_REQUEST_ORDER_CUSTOMER FOREIGN KEY (order_id, customer_id)
+        REFERENCES dbo.[ORDER](order_id, customer_id),
+    CONSTRAINT FK_RETURN_REQUEST_REVIEWER FOREIGN KEY (reviewed_by_employee_id)
+        REFERENCES dbo.EMPLOYEE(employee_id),
+    CONSTRAINT CK_RETURN_REQUEST_Status CHECK (request_status IN ('PENDING', 'APPROVED', 'REJECTED')),
+    CONSTRAINT CK_RETURN_REQUEST_Reason CHECK (LEN(LTRIM(RTRIM(reason))) > 0),
+    CONSTRAINT CK_RETURN_REQUEST_ReviewPair CHECK (
+        (request_status = 'PENDING' AND reviewed_by_employee_id IS NULL AND reviewed_at IS NULL)
+        OR (request_status IN ('APPROVED', 'REJECTED')
+            AND reviewed_by_employee_id IS NOT NULL AND reviewed_at IS NOT NULL)
+    ),
+    CONSTRAINT CK_RETURN_REQUEST_RejectReason CHECK (
+        request_status <> 'REJECTED'
+        OR LEN(LTRIM(RTRIM(ISNULL(staff_note, N'')))) > 0
+    )
 );
 
-CREATE TABLE RETURN_REQUEST_ITEM (
-    request_item_id INT IDENTITY(1,1) PRIMARY KEY,
+/* A return row stores the SKU. Its original purchase line is resolved by
+   joining RETURN_REQUEST.order_id + RETURN_REQUEST_PRODUCT.sku_id to
+   ORDER_PRODUCT(order_id, sku_id). The application must validate that pair
+   inside the same transaction when creating/updating a return request. */
+CREATE TABLE dbo.RETURN_REQUEST_PRODUCT (
+    request_product_id INT IDENTITY(1,1) CONSTRAINT PK_RETURN_REQUEST_PRODUCT PRIMARY KEY,
     request_id INT NOT NULL,
-    order_item_id INT NOT NULL,
+    sku_id INT NOT NULL,
     quantity INT NOT NULL,
-
-    CONSTRAINT FK_RETURN_REQUEST_ITEM_REQUEST FOREIGN KEY (request_id)
-        REFERENCES RETURN_REQUEST(request_id),
-    CONSTRAINT FK_RETURN_REQUEST_ITEM_ORDER_ITEM FOREIGN KEY (order_item_id)
-        REFERENCES ORDER_ITEM(order_item_id),
-    CONSTRAINT CK_RETURN_REQUEST_ITEM_QUANTITY CHECK (quantity > 0),
-    CONSTRAINT UQ_RETURN_REQUEST_ITEM UNIQUE(request_id, order_item_id),
-    CONSTRAINT UQ_RETURN_REQUEST_ITEM_ID_REQUEST UNIQUE(request_item_id, request_id)
+    CONSTRAINT FK_RETURN_REQUEST_PRODUCT_REQUEST FOREIGN KEY (request_id)
+        REFERENCES dbo.RETURN_REQUEST(request_id),
+    CONSTRAINT FK_RETURN_REQUEST_PRODUCT_SKU FOREIGN KEY (sku_id)
+        REFERENCES dbo.PRODUCT_SKU(sku_id),
+    CONSTRAINT CK_RETURN_REQUEST_PRODUCT_Quantity CHECK (quantity > 0),
+    CONSTRAINT UQ_RETURN_REQUEST_PRODUCT_Request_SKU UNIQUE (request_id, sku_id),
+    CONSTRAINT UQ_RETURN_REQUEST_PRODUCT_Id_Request UNIQUE (request_product_id, request_id)
 );
 
-
-CREATE TABLE RETURN_REQUEST_HISTORY (
-    history_id INT IDENTITY(1,1) PRIMARY KEY,
-    request_id INT NOT NULL,
+CREATE TABLE dbo.RETURN_REQUEST_HISTORY (
+    history_id INT IDENTITY(1,1) CONSTRAINT PK_RETURN_REQUEST_HISTORY PRIMARY KEY,
+    request_product_id INT NOT NULL,
     status VARCHAR(20) NOT NULL,
-    updated_by INT NULL,
+    updated_by_employee_id INT NULL,
     note NVARCHAR(1000) NULL,
-    updated_at DATETIME2 NOT NULL DEFAULT (SYSDATETIME()),
-
-    CONSTRAINT FK_RETURN_REQUEST_HISTORY_REQUEST FOREIGN KEY (request_id)
-        REFERENCES RETURN_REQUEST(request_id),
-    CONSTRAINT FK_RETURN_REQUEST_HISTORY_USER FOREIGN KEY (updated_by)
-        REFERENCES [USER](user_id)
+    updated_at DATETIME2 NOT NULL CONSTRAINT DF_RETURN_REQUEST_HISTORY_UpdatedAt DEFAULT (SYSDATETIME()),
+    CONSTRAINT FK_RETURN_REQUEST_HISTORY_PRODUCT FOREIGN KEY (request_product_id)
+        REFERENCES dbo.RETURN_REQUEST_PRODUCT(request_product_id),
+    CONSTRAINT FK_RETURN_REQUEST_HISTORY_EMPLOYEE FOREIGN KEY (updated_by_employee_id)
+        REFERENCES dbo.EMPLOYEE(employee_id)
 );
+
+/* =========================================================
+   7. CATEGORY ATTRIBUTES, VARIANT VALUES & INVENTORY
+   ========================================================= */
 
 CREATE TABLE dbo.CATEGORY_ATTRIBUTE (
-        category_id INT NOT NULL,
-        attribute_id INT NOT NULL,
+    category_id INT NOT NULL,
+    attribute_id INT NOT NULL,
+    group_name NVARCHAR(100) NOT NULL CONSTRAINT DF_CATEGORY_ATTRIBUTE_Group DEFAULT (N'Thông số khác'),
+    attribute_type VARCHAR(20) NOT NULL CONSTRAINT DF_CATEGORY_ATTRIBUTE_Type DEFAULT ('SPECIFICATION'),
+    is_required BIT NOT NULL CONSTRAINT DF_CATEGORY_ATTRIBUTE_Required DEFAULT (0),
+    is_filterable BIT NOT NULL CONSTRAINT DF_CATEGORY_ATTRIBUTE_Filterable DEFAULT (0),
+    display_order INT NOT NULL CONSTRAINT DF_CATEGORY_ATTRIBUTE_Order DEFAULT (0),
+    CONSTRAINT PK_CATEGORY_ATTRIBUTE PRIMARY KEY (category_id, attribute_id),
+    CONSTRAINT FK_CATEGORY_ATTRIBUTE_CATEGORY FOREIGN KEY (category_id)
+        REFERENCES dbo.CATEGORY(category_id),
+    CONSTRAINT FK_CATEGORY_ATTRIBUTE_ATTRIBUTE FOREIGN KEY (attribute_id)
+        REFERENCES dbo.ATTRIBUTE(attribute_id),
+    CONSTRAINT CK_CATEGORY_ATTRIBUTE_Type CHECK (
+        attribute_type IN ('SPECIFICATION', 'VARIANT', 'BOTH')
+    ),
+    CONSTRAINT CK_CATEGORY_ATTRIBUTE_Order CHECK (display_order >= 0)
+);
 
-        group_name NVARCHAR(100) NOT NULL
-            CONSTRAINT DF_CA_Group
-            DEFAULT (N'Thông số khác'),
-
-        attribute_type VARCHAR(20) NOT NULL
-            CONSTRAINT DF_CA_Type
-            DEFAULT ('SPECIFICATION'),
-
-        is_required BIT NOT NULL
-            CONSTRAINT DF_CA_Required DEFAULT (0),
-
-        is_filterable BIT NOT NULL
-            CONSTRAINT DF_CA_Filterable DEFAULT (0),
-
-        display_order INT NOT NULL
-            CONSTRAINT DF_CA_Order DEFAULT (0),
-
-        CONSTRAINT PK_CATEGORY_ATTRIBUTE
-            PRIMARY KEY (category_id, attribute_id),
-
-        CONSTRAINT FK_CA_Category
-            FOREIGN KEY (category_id)
-            REFERENCES dbo.CATEGORY(category_id),
-
-        CONSTRAINT FK_CA_Attribute
-            FOREIGN KEY (attribute_id)
-            REFERENCES dbo.ATTRIBUTE(attribute_id),
-
-        CONSTRAINT CK_CA_Type
-            CHECK (
-                attribute_type IN (
-                    'SPECIFICATION',
-                    'VARIANT',
-                    'BOTH'
-                )
-            ),
-
-        CONSTRAINT CK_CA_Order
-            CHECK (display_order >= 0)
-    );
-
-
-CREATE TABLE dbo.SKU_ATTRIBUTE_VALUE (
-        sku_id INT NOT NULL,
-        attribute_id INT NOT NULL,
-
-        text_value NVARCHAR(255) NULL,
-        numeric_value DECIMAL(18,4) NULL,
-        boolean_value BIT NULL,
-
-        CONSTRAINT PK_SKU_ATTRIBUTE_VALUE
-            PRIMARY KEY (sku_id, attribute_id),
-
-        CONSTRAINT FK_SAV_SKU
-            FOREIGN KEY (sku_id)
-            REFERENCES dbo.PRODUCT_SKU(sku_id)
-            ON DELETE CASCADE,
-
-        CONSTRAINT FK_SAV_Attribute
-            FOREIGN KEY (attribute_id)
-            REFERENCES dbo.ATTRIBUTE(attribute_id),
-
-        CONSTRAINT CK_SAV_OneValue
-            CHECK (
-                (CASE WHEN text_value IS NOT NULL
-                    THEN 1 ELSE 0 END)
-              + (CASE WHEN numeric_value IS NOT NULL
-                    THEN 1 ELSE 0 END)
-              + (CASE WHEN boolean_value IS NOT NULL
-                    THEN 1 ELSE 0 END)
-                = 1
-            ),
-
-        CONSTRAINT CK_SAV_NonEmpty
-            CHECK (
-                text_value IS NULL
-                OR LEN(LTRIM(RTRIM(text_value))) > 0
-            )
-    );
-
+CREATE TABLE dbo.VARIANT_ATTRIBUTE_VALUE (
+    variant_id INT NOT NULL,
+    attribute_id INT NOT NULL,
+    text_value NVARCHAR(255) NULL,
+    numeric_value DECIMAL(18,4) NULL,
+    boolean_value BIT NULL,
+    CONSTRAINT PK_VARIANT_ATTRIBUTE_VALUE PRIMARY KEY (variant_id, attribute_id),
+    CONSTRAINT FK_VARIANT_ATTRIBUTE_VALUE_VARIANT FOREIGN KEY (variant_id)
+        REFERENCES dbo.PRODUCT_VARIANT(variant_id) ON DELETE CASCADE,
+    CONSTRAINT FK_VARIANT_ATTRIBUTE_VALUE_ATTRIBUTE FOREIGN KEY (attribute_id)
+        REFERENCES dbo.ATTRIBUTE(attribute_id),
+    CONSTRAINT CK_VARIANT_ATTRIBUTE_VALUE_OneValue CHECK (
+        (CASE WHEN text_value IS NOT NULL THEN 1 ELSE 0 END)
+      + (CASE WHEN numeric_value IS NOT NULL THEN 1 ELSE 0 END)
+      + (CASE WHEN boolean_value IS NOT NULL THEN 1 ELSE 0 END) = 1
+    ),
+    CONSTRAINT CK_VARIANT_ATTRIBUTE_VALUE_NonEmpty CHECK (
+        text_value IS NULL OR LEN(LTRIM(RTRIM(text_value))) > 0
+    )
+);
 
 CREATE TABLE dbo.INVENTORY_MOVEMENT (
-        movement_id BIGINT IDENTITY(1,1) NOT NULL
-            CONSTRAINT PK_INVENTORY_MOVEMENT PRIMARY KEY,
-        sku_id INT NOT NULL,
-        movement_type VARCHAR(12) NOT NULL,
-        quantity_delta INT NOT NULL,
-        quantity_before INT NOT NULL,
-        quantity_after INT NOT NULL,
-        note NVARCHAR(500) NULL,
-        actor_user_id INT NULL,
-        created_at DATETIME2(3) NOT NULL
-            CONSTRAINT DF_INVENTORY_MOVEMENT_created_at DEFAULT SYSDATETIME(),
-        CONSTRAINT FK_INVENTORY_MOVEMENT_SKU FOREIGN KEY (sku_id)
-            REFERENCES dbo.PRODUCT_SKU(sku_id),
-        CONSTRAINT FK_INVENTORY_MOVEMENT_USER FOREIGN KEY (actor_user_id)
-            REFERENCES dbo.[USER](user_id),
-        CONSTRAINT CK_INVENTORY_MOVEMENT_type CHECK
-            (movement_type IN ('OPENING', 'IN', 'OUT', 'SET', 'SYSTEM')),
-        CONSTRAINT CK_INVENTORY_MOVEMENT_balances CHECK
-            (quantity_before >= 0 AND quantity_after >= 0
-             AND quantity_delta = quantity_after - quantity_before)
-    );
-
-
-
-
-CREATE UNIQUE INDEX UX_PI_PrimaryProduct
-    ON dbo.PRODUCT_IMAGES(product_id) WHERE sku_id IS NULL AND is_primary = 1;
-CREATE UNIQUE INDEX UX_PI_PrimarySKU
-    ON dbo.PRODUCT_IMAGES(sku_id) WHERE sku_id IS NOT NULL AND is_primary = 1;
-CREATE UNIQUE INDEX UX_SKU_ProductVariant
-    ON dbo.PRODUCT_SKU(product_id,variant_key) WHERE variant_key IS NOT NULL;
-CREATE INDEX IX_INVENTORY_MOVEMENT_sku_time
-    ON dbo.INVENTORY_MOVEMENT(sku_id, movement_id DESC);
-
+    movement_id BIGINT IDENTITY(1,1) CONSTRAINT PK_INVENTORY_MOVEMENT PRIMARY KEY,
+    variant_id INT NOT NULL,
+    movement_type VARCHAR(12) NOT NULL,
+    quantity_delta INT NOT NULL,
+    quantity_before INT NOT NULL,
+    quantity_after INT NOT NULL,
+    note NVARCHAR(500) NULL,
+    actor_employee_id INT NULL,
+    created_at DATETIME2(3) NOT NULL CONSTRAINT DF_INVENTORY_MOVEMENT_CreatedAt DEFAULT (SYSDATETIME()),
+    CONSTRAINT FK_INVENTORY_MOVEMENT_VARIANT FOREIGN KEY (variant_id)
+        REFERENCES dbo.PRODUCT_VARIANT(variant_id),
+    CONSTRAINT FK_INVENTORY_MOVEMENT_EMPLOYEE FOREIGN KEY (actor_employee_id)
+        REFERENCES dbo.EMPLOYEE(employee_id),
+    CONSTRAINT CK_INVENTORY_MOVEMENT_Type CHECK (
+        movement_type IN ('OPENING', 'IN', 'OUT', 'SET', 'SYSTEM')
+    ),
+    CONSTRAINT CK_INVENTORY_MOVEMENT_Balances CHECK (
+        quantity_before >= 0 AND quantity_after >= 0
+        AND quantity_delta = quantity_after - quantity_before
+    )
+);
 GO
----------------------------------------Create Table & Db------------------------------------------
+
+/* =========================================================
+   8. INDEXES
+   ========================================================= */
+
+CREATE INDEX IX_ORDER_Customer_CreatedAt
+    ON dbo.[ORDER](customer_id, created_at DESC);
+
+CREATE INDEX IX_ORDER_Expiry
+    ON dbo.[ORDER](order_status, payment_expires_at);
+
+CREATE UNIQUE INDEX UX_ORDER_CheckoutToken
+    ON dbo.[ORDER](checkout_token)
+    WHERE checkout_token IS NOT NULL;
+
+CREATE UNIQUE INDEX UX_CUSTOMER_ADDRESS_OneDefault
+    ON dbo.CUSTOMER_ADDRESS(customer_id)
+    WHERE is_default = 1 AND is_deleted = 0;
+
+CREATE UNIQUE INDEX UX_PRODUCT_REVIEW_OrderProduct
+    ON dbo.PRODUCT_REVIEW(order_product_id);
 
 
+CREATE INDEX IX_ORDER_PRODUCT_Order
+    ON dbo.ORDER_PRODUCT(order_id);
 
+CREATE INDEX IX_ORDER_PRODUCT_SKU
+    ON dbo.ORDER_PRODUCT(sku_id);
 
+CREATE INDEX IX_ORDER_STATUS_HISTORY_Order
+    ON dbo.ORDER_STATUS_HISTORY(order_id, updated_at);
 
-USE [OECS];
+CREATE UNIQUE INDEX UX_PAYMENT_TRANSACTION_Provider_Success
+    ON dbo.PAYMENT_TRANSACTION(payment_method, provider_transaction_id)
+    WHERE status = 'SUCCESS' AND provider_transaction_id IS NOT NULL;
+
+CREATE INDEX IX_PAYMENT_TRANSACTION_Order
+    ON dbo.PAYMENT_TRANSACTION(order_id, created_at DESC);
+
+CREATE INDEX IX_NOTIFICATION_Customer_Unread
+    ON dbo.NOTIFICATION(customer_id, is_read)
+    WHERE is_read = 0;
+
+CREATE INDEX IX_PRODUCT_SKU_Variant_Active
+    ON dbo.PRODUCT_SKU(variant_id, is_active);
+
+CREATE UNIQUE INDEX UX_PRODUCT_IMAGES_PrimaryProduct
+    ON dbo.PRODUCT_IMAGES(product_id)
+    WHERE variant_id IS NULL AND is_primary = 1;
+
+CREATE UNIQUE INDEX UX_PRODUCT_IMAGES_PrimaryVariant
+    ON dbo.PRODUCT_IMAGES(variant_id)
+    WHERE variant_id IS NOT NULL AND is_primary = 1;
+
+CREATE INDEX IX_INVENTORY_MOVEMENT_Variant_Time
+    ON dbo.INVENTORY_MOVEMENT(variant_id, movement_id DESC);
+
+CREATE INDEX IX_RETURN_REQUEST_Status_CreatedAt
+    ON dbo.RETURN_REQUEST(request_status, created_at DESC);
+
+CREATE INDEX IX_RETURN_REQUEST_PRODUCT_SKU
+    ON dbo.RETURN_REQUEST_PRODUCT(sku_id);
+
+CREATE INDEX IX_RETURN_REQUEST_HISTORY_Product_Time
+    ON dbo.RETURN_REQUEST_HISTORY(request_product_id, updated_at DESC);
+
+CREATE INDEX IX_PRODUCT_VARIANT_Product_Active
+    ON dbo.PRODUCT_VARIANT(product_id, is_active);
 GO
+
+USE OECS;
+GO
+
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET CONTEXT_INFO 0x00;
+GO
 
-
-IF
-    EXISTS (SELECT TOP (1) 1 FROM dbo.ROLES)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.[USER])
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.ADDRESSBOOK)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.CATEGORY)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.BRAND)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.PRODUCT)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.ATTRIBUTE)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.PRODUCT_SPECIFICATION)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.PRODUCT_SKU)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.PRODUCT_IMAGES)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.CART)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.CART_ITEMS)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.VOUCHER)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.[ORDER])
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.ORDER_ITEM)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.ORDER_STATUS_HISTORY)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.VOUCHER_USAGES)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.NOTIFICATION)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.PRODUCT_REVIEWS)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.REVIEW_IMAGES)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.REVIEW_REPORTS)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.PAYMENT_TRANSACTION)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.ORDER_CUSTOMER_POLICY)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.PASSWORD_RESET_TOKEN)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.AUDIT_LOG)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.BANNER)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.RETURN_REQUEST)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.RETURN_REQUEST_ITEM)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.RETURN_REQUEST_HISTORY)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.CATEGORY_ATTRIBUTE)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.SKU_ATTRIBUTE_VALUE)
-    OR EXISTS (SELECT TOP (1) 1 FROM dbo.INVENTORY_MOVEMENT)
+IF EXISTS (SELECT 1 FROM dbo.[ROLE])
+ OR EXISTS (SELECT 1 FROM dbo.ACCOUNT)
+ OR EXISTS (SELECT 1 FROM dbo.CUSTOMER)
+ OR EXISTS (SELECT 1 FROM dbo.EMPLOYEE)
+ OR EXISTS (SELECT 1 FROM dbo.CUSTOMER_ADDRESS)
+ OR EXISTS (SELECT 1 FROM dbo.CATEGORY)
+ OR EXISTS (SELECT 1 FROM dbo.BRAND)
+ OR EXISTS (SELECT 1 FROM dbo.PRODUCT)
+ OR EXISTS (SELECT 1 FROM dbo.ATTRIBUTE)
+ OR EXISTS (SELECT 1 FROM dbo.PRODUCT_SPECIFICATION)
+ OR EXISTS (SELECT 1 FROM dbo.PRODUCT_VARIANT)
+ OR EXISTS (SELECT 1 FROM dbo.PRODUCT_SKU)
+ OR EXISTS (SELECT 1 FROM dbo.PRODUCT_IMAGES)
+ OR EXISTS (SELECT 1 FROM dbo.CART_ITEM)
+ OR EXISTS (SELECT 1 FROM dbo.VOUCHER)
+ OR EXISTS (SELECT 1 FROM dbo.[ORDER])
+ OR EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT)
+ OR EXISTS (SELECT 1 FROM dbo.ORDER_STATUS_HISTORY)
+ OR EXISTS (SELECT 1 FROM dbo.VOUCHER_USAGE)
+ OR EXISTS (SELECT 1 FROM dbo.NOTIFICATION)
+ OR EXISTS (SELECT 1 FROM dbo.PAYMENT_TRANSACTION)
+ OR EXISTS (SELECT 1 FROM dbo.ORDER_CUSTOMER_POLICY)
+ OR EXISTS (SELECT 1 FROM dbo.PASSWORD_RESET_TOKEN)
+ OR EXISTS (SELECT 1 FROM dbo.AUDIT_LOG)
+ OR EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW)
+ OR EXISTS (SELECT 1 FROM dbo.REVIEW_IMAGES)
+ OR EXISTS (SELECT 1 FROM dbo.RETURN_REQUEST)
+ OR EXISTS (SELECT 1 FROM dbo.RETURN_REQUEST_PRODUCT)
+ OR EXISTS (SELECT 1 FROM dbo.RETURN_REQUEST_HISTORY)
+ OR EXISTS (SELECT 1 FROM dbo.CATEGORY_ATTRIBUTE)
+ OR EXISTS (SELECT 1 FROM dbo.VARIANT_ATTRIBUTE_VALUE)
+ OR EXISTS (SELECT 1 FROM dbo.INVENTORY_MOVEMENT)
 BEGIN
     THROW 60013, N'OECS da co du lieu trong it nhat 1 bang. Dung lai, KHONG nap lai seed!', 1;
 END;
@@ -813,50 +732,41 @@ SET CONTEXT_INFO 0x4F45435353454544;
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
-INSERT INTO ROLES (role_name, description)
+INSERT INTO dbo.[ROLE] (role_name, description)
 VALUES
 (N'ADMIN', N'Quản trị viên hệ thống - Toàn quyền'),
-(N'STAFF', N'Nhân viên vận hành và xử lý đơn hàng'),
-(N'CUSTOMER', N'Khách hàng mua sắm');
+(N'STAFF', N'Nhân viên vận hành và xử lý đơn hàng');
 
-INSERT INTO [USER] (
-    username,
-    email,
-    password_hash,
-    phone,
-    role_id
+INSERT INTO dbo.ACCOUNT (
+    username, email, password_hash, account_type
 )
-SELECT
-    u.username,
-    u.email,
-    u.password_hash,
-    u.phone,
-    r.role_id
-FROM (
-    VALUES
-    ('admin', 'admin@oecs.com',
-     'e10adc3949ba59abbe56e057f20f883e', '0901111111', N'ADMIN'),
-
-    ('staff', 'khang.staff@oecs.com',
-     'e10adc3949ba59abbe56e057f20f883e', '0902222222', N'STAFF'),
-
-    ('user', 'phat.user@gmail.com',
-     'e10adc3949ba59abbe56e057f20f883e', '0903333333', N'CUSTOMER'),
-
-    ('customer', 'lan.nguyen@gmail.com',
-     'e10adc3949ba59abbe56e057f20f883e', '0904444444', N'CUSTOMER')
-) AS u(username, email, password_hash, phone, role_name)
-INNER JOIN ROLES r ON r.role_name = u.role_name;
-
-INSERT INTO ADDRESSBOOK
-    (user_id, recipient_name, phone_number, address_line, is_default)
 VALUES
-(3, N'Trần Phát', '0903333333',
+('admin', 'admin@oecs.com', 'e10adc3949ba59abbe56e057f20f883e', 'EMPLOYEE'),
+('staff', 'khang.staff@oecs.com', 'e10adc3949ba59abbe56e057f20f883e', 'EMPLOYEE'),
+('user', 'phat.user@gmail.com', 'e10adc3949ba59abbe56e057f20f883e', 'CUSTOMER'),
+('customer', 'lan.nguyen@gmail.com', 'e10adc3949ba59abbe56e057f20f883e', 'CUSTOMER');
+
+INSERT INTO dbo.EMPLOYEE (account_id, role_id, full_name, phone)
+VALUES
+(1, (SELECT role_id FROM dbo.[ROLE] WHERE role_name = N'ADMIN'), N'Admin OECS', '0901111111'),
+(2, (SELECT role_id FROM dbo.[ROLE] WHERE role_name = N'STAFF'), N'Staff', '0902222222');
+
+INSERT INTO dbo.CUSTOMER (account_id, full_name, phone)
+VALUES
+(3, N'Trần Phát', '0903333333'),
+(4, N'Nguyễn Thị Lan', '0904444444');
+
+INSERT INTO dbo.CUSTOMER_ADDRESS
+    (customer_id, recipient_name, phone_number, address_line, is_default)
+VALUES
+(1, N'Trần Phát', '0903333333',
  N'123 Đường 3/2, Phường Xuân Khánh, Quận Ninh Kiều, Cần Thơ', 1),
-(3, N'Trần Phát (Văn phòng)', '0903333333',
+(1, N'Trần Phát (Văn phòng)', '0903333333',
  N'456 Nguyễn Văn Cừ, Phường An Khánh, Ninh Kiều, Cần Thơ', 0),
-(4, N'Nguyễn Thị Lan', '0904444444',
+(2, N'Nguyễn Thị Lan', '0904444444',
  N'789 Lê Duẩn, Quận 1, TP. Hồ Chí Minh', 1);
+GO
+IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
 INSERT INTO CATEGORY (category_name, parent_id)
 VALUES
@@ -1094,10 +1004,21 @@ INSERT INTO @InitialSkuOptions(sku_code,attribute_name,text_value) VALUES
 ('LEN-BP15-BLK', N'Màu sắc', N'Đen'),
 ('LEN-BPG17-BLK', N'Màu sắc', N'Đen');
 
-SET IDENTITY_INSERT dbo.PRODUCT_SKU ON;
-INSERT INTO dbo.PRODUCT_SKU(sku_id,product_id,sku_code,price,stock_quantity,variant_key)
-SELECT v.sku_id,v.product_id,v.sku_code,v.price,v.stock_quantity,
-       HASHBYTES('SHA2_256',variant_values.variant_text)
+
+/* Initial variants keep IDs 1..32 so the original demo order products
+   continue to point to the same SKU records. Price and inventory now
+   belong to PRODUCT_VARIANT; PRODUCT_SKU stores the SKU identifier. */
+
+SET IDENTITY_INSERT dbo.PRODUCT_VARIANT ON;
+
+INSERT INTO dbo.PRODUCT_VARIANT
+    (variant_id, product_id, price, stock_quantity, variant_key)
+SELECT
+    v.sku_id,
+    v.product_id,
+    v.price,
+    v.stock_quantity,
+    HASHBYTES('SHA2_256', variant_values.variant_text)
 FROM (VALUES
     (1, 1, 'IP15P-128-BLK', 27990000, 15),
     (2, 1, 'IP15P-256-SLV', 30990000, 10),
@@ -1131,23 +1052,64 @@ FROM (VALUES
     (30, 29, 'LEN-WPF-BLK', 1250000, 15),
     (31, 30, 'LEN-BP15-BLK', 450000, 50),
     (32, 31, 'LEN-BPG17-BLK', 890000, 40)
-) AS v(sku_id,product_id,sku_code,price,stock_quantity)
+) AS v(sku_id, product_id, sku_code, price, stock_quantity)
 CROSS APPLY (
     SELECT STRING_AGG(
-        CAST(CONCAT(a.attribute_id,N'=T:',UPPER(LTRIM(RTRIM(x.text_value)))) AS NVARCHAR(MAX)),N'|')
-        WITHIN GROUP (ORDER BY a.attribute_id) AS variant_text
+        CAST(CONCAT(a.attribute_id, N'=T:', UPPER(LTRIM(RTRIM(x.text_value))) ) AS NVARCHAR(MAX)),
+        N'|'
+    ) WITHIN GROUP (ORDER BY a.attribute_id) AS variant_text
     FROM @InitialSkuOptions x
-    JOIN dbo.ATTRIBUTE a ON a.attribute_name=x.attribute_name
-    WHERE x.sku_code=v.sku_code
-) variant_values;
+    JOIN dbo.ATTRIBUTE a ON a.attribute_name = x.attribute_name
+    WHERE x.sku_code = v.sku_code
+) AS variant_values;
+
+SET IDENTITY_INSERT dbo.PRODUCT_VARIANT OFF;
+
+SET IDENTITY_INSERT dbo.PRODUCT_SKU ON;
+
+INSERT INTO dbo.PRODUCT_SKU (sku_id, variant_id, sku_code)
+SELECT v.sku_id, v.sku_id, v.sku_code
+FROM (VALUES
+    (1, 'IP15P-128-BLK'),
+    (2, 'IP15P-256-SLV'),
+    (3, 'SS-S24U-256-GRY'),
+    (4, 'LOQ-15-16GB-512GB'),
+    (5, 'IP15PM-256-NAT'),
+    (6, 'IP16P-128-BLK'),
+    (7, 'IP16PM-256-DES'),
+    (8, 'SS-S24P-256-BLK'),
+    (9, 'SS-A55-128-BLU'),
+    (10, 'SS-A35-128-YLW'),
+    (11, 'APP-AP2-WHT'),
+    (12, 'APP-AP4-WHT'),
+    (13, 'SS-B3P-SLV'),
+    (14, 'SS-BFE-BLK'),
+    (15, 'APP-20W-WHT'),
+    (16, 'SS-25W-BLK'),
+    (17, 'APP-C2C-1M'),
+    (18, 'APP-C2L-1M'),
+    (19, 'SS-C2C-1M'),
+    (20, 'LEN-IDP3-I3'),
+    (21, 'LEN-TB14-I5'),
+    (22, 'LEN-IDP5-R5'),
+    (23, 'LEN-LEG5-R7'),
+    (24, 'LEN-LEG5P-I9'),
+    (25, 'LEN-M300-BLK'),
+    (26, 'LEN-M600-BLK'),
+    (27, 'LEN-K300-BLK'),
+    (28, 'LEN-GOW-GRY'),
+    (29, 'LEN-W300-BLK'),
+    (30, 'LEN-WPF-BLK'),
+    (31, 'LEN-BP15-BLK'),
+    (32, 'LEN-BPG17-BLK')
+) AS v(sku_id, sku_code);
+
 SET IDENTITY_INSERT dbo.PRODUCT_SKU OFF;
 
-
-INSERT INTO CART (user_id)
-VALUES (3), (4);
-
-INSERT INTO CART_ITEMS (cart_id, sku_id, quantity)
+INSERT INTO dbo.CART_ITEM (customer_id, variant_id, quantity)
 VALUES (1, 2, 1), (2, 4, 1);
+GO
+IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
 INSERT INTO VOUCHER
     (code, min_order_value, valid_from, valid_to, discount_type,
@@ -1162,30 +1124,31 @@ VALUES
 ('SAVE200K', 3000000, '2026-01-01', '2026-12-31 23:59:59',
  'AMOUNT', 200000, NULL, NULL, 1);
 
+
 INSERT INTO dbo.[ORDER]
-    (user_id,address_id,total_amount,shipping_fee,order_status,
+    (customer_id,address_id,total_amount,shipping_fee,order_status,
      payment_method,payment_status,discount_amount,
      recipient_name,recipient_phone,shipping_address,delivered_at)
-SELECT v.user_id,v.address_id,v.total_amount,v.shipping_fee,v.order_status,
+SELECT v.customer_id,v.address_id,v.total_amount,v.shipping_fee,v.order_status,
        v.payment_method,v.payment_status,v.discount_amount,
        a.recipient_name,a.phone_number,a.address_line,
        CASE WHEN v.order_status='COMPLETED' THEN SYSDATETIME() END
 FROM (VALUES
-    (3,1,27530000,40000,'COMPLETED','COD','PAID',500000),
-    (4,3,29990000,0,'SHIPPING','COD','UNPAID',0)
-) v(user_id,address_id,total_amount,shipping_fee,order_status,payment_method,payment_status,discount_amount)
-JOIN dbo.ADDRESSBOOK a ON a.address_id=v.address_id;
+    (1,1,27530000,40000,'COMPLETED','COD','PAID',500000),
+    (2,3,29990000,0,'SHIPPING','COD','UNPAID',0)
+) v(customer_id,address_id,total_amount,shipping_fee,order_status,payment_method,payment_status,discount_amount)
+JOIN dbo.CUSTOMER_ADDRESS a ON a.address_id=v.address_id;
 
-INSERT INTO ORDER_ITEM (order_id, sku_id, price, quantity)
+INSERT INTO dbo.ORDER_PRODUCT (order_id, sku_id, price, quantity)
 VALUES
 (1, 1, 27990000, 1),
 (2, 3, 29990000, 1);
 
 INSERT INTO dbo.ORDER_STATUS_HISTORY
-    (order_id,status,old_status,actor_type,changed_by)
+    (order_id,status,old_status,actor_type,changed_by_account_id)
 SELECT v.order_id,v.status,v.old_status,
        CASE WHEN v.status='PENDING_CONFIRMATION' THEN 'CUSTOMER' ELSE 'STAFF' END,
-       CASE WHEN v.status='PENDING_CONFIRMATION' THEN o.user_id ELSE staff.user_id END
+       CASE WHEN v.status='PENDING_CONFIRMATION' THEN customer.account_id ELSE staff.account_id END
 FROM (VALUES
     (1,N'PENDING_CONFIRMATION',CAST(NULL AS NVARCHAR(50))),
     (1,N'SHIPPING',N'PENDING_CONFIRMATION'),
@@ -1194,27 +1157,27 @@ FROM (VALUES
     (2,N'SHIPPING',N'PENDING_CONFIRMATION')
 ) v(order_id,status,old_status)
 JOIN dbo.[ORDER] o ON o.order_id=v.order_id
-CROSS JOIN (SELECT user_id FROM dbo.[USER] WHERE username='staff') staff;
+JOIN dbo.CUSTOMER customer ON customer.customer_id=o.customer_id
+CROSS JOIN (SELECT account_id FROM dbo.ACCOUNT WHERE username='staff') staff;
 
-INSERT INTO VOUCHER_USAGES (voucher_id, order_id, user_id)
-VALUES (1, 1, 3);
+INSERT INTO dbo.VOUCHER_USAGE (voucher_id, order_id)
+VALUES (1, 1);
 
-INSERT INTO PRODUCT_REVIEWS (user_id, order_item_id, sku_id, rating, comment)
+INSERT INTO dbo.PRODUCT_REVIEW (customer_id, order_product_id, sku_id, rating, comment)
 VALUES
-(3, 1, 1, 5, N'Hàng giao cực nhanh tại Cần Thơ, đóng gói cẩn thận, máy chuẩn mới 100%!'),
-(4, 2, 3, 4, N'Điện thoại mượt, camera chụp đêm rất nét nhưng pin hơi nhanh tụt.');
-
+(1, 1, 1, 5, N'Hàng giao cực nhanh tại Cần Thơ, đóng gói cẩn thận, máy chuẩn mới 100%!'),
+(2, 2, 3, 4, N'Điện thoại mượt, camera chụp đêm rất nét nhưng pin hơi nhanh tụt.');
 
 INSERT INTO [ORDER]
 (
-    user_id, address_id, total_amount, shipping_fee,
+    customer_id, address_id, total_amount, shipping_fee,
     created_at, order_status, payment_method, payment_status,
     payment_expires_at, recipient_name, recipient_phone,
     shipping_address, discount_amount, delivered_at,
     cancellation_source, cancelled_at
 )
 SELECT
-    v.user_id,
+    v.customer_id,
     v.address_id,
     v.total_amount,
     v.shipping_fee,
@@ -1239,31 +1202,32 @@ SELECT
     CASE v.n WHEN 6 THEN CONVERT(DATETIME2,'2026-08-25T17:10:00')
              WHEN 13 THEN CONVERT(DATETIME2,'2026-09-25T13:00:00') END
 FROM (VALUES
-    (3, 3, 1, 63510000.00, 40000.00, '2026-10-08T11:30:00', 'COMPLETED', 'COD', 'PAID', NULL, 500000.00),
-    (4, 4, 3, 21870000.00, 0.00, '2026-08-12T14:20:00', 'COMPLETED', 'VNPAY', 'PAID', NULL, 1000000.00),
-    (5, 3, 2, 3520000.00, 30000.00, '2026-08-20T10:15:00', 'COMPLETED', 'MOMO', 'PAID', NULL, 0.00),
-    (6, 4, 3, 30030000.00, 40000.00, '2026-08-25T16:40:00', 'CANCELLED', 'COD', 'CANCELLED', NULL, 0.00),
-    (7, 3, 1, 17020000.00, 30000.00, '2026-09-01T08:10:00', 'PENDING_CONFIRMATION', 'COD', 'UNPAID', NULL, 0.00),
-    (8, 4, 3, 30030000.00, 40000.00, '2026-09-03T11:25:00', 'CONFIRMED', 'COD', 'UNPAID', NULL, 0.00),
-    (9, 3, 2, 21520000.00, 30000.00, '2026-09-05T13:45:00', 'PACKING', 'VNPAY', 'PAID', NULL, 0.00),
-    (10, 4, 3, 15480000.00, 0.00, '2026-09-10T15:00:00', 'SHIPPING', 'MOMO', 'PAID', NULL, 500000.00),
-    (11, 3, 1, 46520000.00, 40000.00, '2026-09-15T09:05:00', 'COMPLETED', 'VNPAY', 'PAID', NULL, 1000000.00),
-    (12, 4, 3, 8320000.00, 30000.00, '2026-09-20T18:30:00', 'COMPLETED', 'COD', 'PAID', NULL, 0.00),
-    (13, 3, 2, 6020000.00, 30000.00, '2026-09-25T12:15:00', 'CANCELLED', 'COD', 'CANCELLED', NULL, 0.00),
-    (14, 4, 3, 10530000.00, 40000.00, '2026-10-01T20:10:00', 'COMPLETED', 'COD', 'PAID', NULL, 0.00),
-    (15, 3, 1, 720000.00, 30000.00, '2026-10-03T09:00:00', 'PENDING_CONFIRMATION', 'COD', 'UNPAID', DATEADD(HOUR, 24, '2026-10-03T09:00:00'), 0.00),
-    (16, 4, 3, 1520000.00, 30000.00, '2026-10-04T10:30:00', 'CONFIRMED', 'VNPAY', 'PAID', NULL, 0.00)
+    (3, 1, 1, 63510000.00, 40000.00, '2026-10-08T11:30:00', 'COMPLETED', 'COD', 'PAID', NULL, 500000.00),
+    (4, 2, 3, 21870000.00, 0.00, '2026-08-12T14:20:00', 'COMPLETED', 'VNPAY', 'PAID', NULL, 1000000.00),
+    (5, 1, 2, 3520000.00, 30000.00, '2026-08-20T10:15:00', 'COMPLETED', 'MOMO', 'PAID', NULL, 0.00),
+    (6, 2, 3, 30030000.00, 40000.00, '2026-08-25T16:40:00', 'CANCELLED', 'COD', 'CANCELLED', NULL, 0.00),
+    (7, 1, 1, 17020000.00, 30000.00, '2026-09-01T08:10:00', 'PENDING_CONFIRMATION', 'COD', 'UNPAID', NULL, 0.00),
+    (8, 2, 3, 30030000.00, 40000.00, '2026-09-03T11:25:00', 'CONFIRMED', 'COD', 'UNPAID', NULL, 0.00),
+    (9, 1, 2, 21520000.00, 30000.00, '2026-09-05T13:45:00', 'PACKING', 'VNPAY', 'PAID', NULL, 0.00),
+    (10, 2, 3, 15480000.00, 0.00, '2026-09-10T15:00:00', 'SHIPPING', 'MOMO', 'PAID', NULL, 500000.00),
+    (11, 1, 1, 46520000.00, 40000.00, '2026-09-15T09:05:00', 'COMPLETED', 'VNPAY', 'PAID', NULL, 1000000.00),
+    (12, 2, 3, 8320000.00, 30000.00, '2026-09-20T18:30:00', 'COMPLETED', 'COD', 'PAID', NULL, 0.00),
+    (13, 1, 2, 6020000.00, 30000.00, '2026-09-25T12:15:00', 'CANCELLED', 'COD', 'CANCELLED', NULL, 0.00),
+    (14, 2, 3, 10530000.00, 40000.00, '2026-10-01T20:10:00', 'COMPLETED', 'COD', 'PAID', NULL, 0.00),
+    (15, 1, 1, 720000.00, 30000.00, '2026-10-03T09:00:00', 'PENDING_CONFIRMATION', 'COD', 'UNPAID', DATEADD(HOUR, 24, '2026-10-03T09:00:00'), 0.00),
+    (16, 2, 3, 1520000.00, 30000.00, '2026-10-04T10:30:00', 'CONFIRMED', 'VNPAY', 'PAID', NULL, 0.00)
 ) v (
-    n, user_id, address_id, total_amount, shipping_fee,
+    n, customer_id, address_id, total_amount, shipping_fee,
     created_at, order_status, payment_method, payment_status,
     payment_expires_at, discount_amount
 )
-JOIN ADDRESSBOOK a ON a.address_id = v.address_id;
+JOIN dbo.CUSTOMER_ADDRESS a ON a.address_id = v.address_id;
 GO
+
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
 
-INSERT INTO ORDER_ITEM (order_id, sku_id, price, quantity)
+INSERT INTO ORDER_PRODUCT (order_id, sku_id, price, quantity)
 VALUES
 (3, 1, 27990000, 1),
 (3, 3, 29990000, 1),
@@ -1299,13 +1263,14 @@ VALUES
 (16, 26, 1490000, 1);
 
 
+
 INSERT INTO dbo.ORDER_STATUS_HISTORY
-    (order_id,status,old_status,updated_at,actor_type,changed_by)
+    (order_id,status,old_status,updated_at,actor_type,changed_by_account_id)
 SELECT v.order_id,v.status,
        LAG(v.status) OVER(PARTITION BY v.order_id ORDER BY v.updated_at,v.seq),
        v.updated_at,
        CASE WHEN v.status='PENDING_CONFIRMATION' THEN 'CUSTOMER' ELSE 'STAFF' END,
-       CASE WHEN v.status='PENDING_CONFIRMATION' THEN o.user_id ELSE staff.user_id END
+       CASE WHEN v.status='PENDING_CONFIRMATION' THEN customer.account_id ELSE staff.account_id END
 FROM (VALUES
     (3,N'PENDING_CONFIRMATION',CONVERT(DATETIME2,'2026-10-08T11:30:00'),1),
     (3,N'CONFIRMED',CONVERT(DATETIME2,'2026-10-08T12:00:00'),2),
@@ -1354,25 +1319,25 @@ FROM (VALUES
     (16,N'CONFIRMED',CONVERT(DATETIME2,'2026-10-04T11:00:00'),45)
 ) v(order_id,status,updated_at,seq)
 JOIN dbo.[ORDER] o ON o.order_id=v.order_id
-CROSS JOIN (SELECT user_id FROM dbo.[USER] WHERE username='staff') staff;
+JOIN dbo.CUSTOMER customer ON customer.customer_id=o.customer_id
+CROSS JOIN (SELECT account_id FROM dbo.ACCOUNT WHERE username='staff') staff;
 
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
 INSERT INTO dbo.ORDER_STATUS_HISTORY
-    (order_id, status, old_status, updated_at, actor_type, changed_by, reason)
-SELECT o.order_id, N'CANCELLED', N'PENDING_CONFIRMATION', v.cancelled_at, 'CUSTOMER', o.user_id,
+    (order_id, status, old_status, updated_at, actor_type, changed_by_account_id, reason)
+SELECT o.order_id, N'CANCELLED', N'PENDING_CONFIRMATION', v.cancelled_at, 'CUSTOMER', customer.account_id,
        N'Khách hàng yêu cầu hủy đơn'
 FROM (VALUES
     (6, CONVERT(DATETIME2, '2026-08-25T17:10:00')),
     (13, CONVERT(DATETIME2, '2026-09-25T13:00:00'))
 ) v(order_id, cancelled_at)
-JOIN dbo.[ORDER] o ON o.order_id=v.order_id;
+JOIN dbo.[ORDER] o ON o.order_id=v.order_id
+JOIN dbo.CUSTOMER customer ON customer.customer_id=o.customer_id;
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
-GO
-IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
 INSERT INTO BRAND (brand_name, logo_url)
 SELECT v.brand_name, v.logo_url
@@ -1494,7 +1459,7 @@ WHERE NOT EXISTS (
     WHERE p.product_name = v.product_name
 );
 INSERT INTO dbo.PRODUCT_IMAGES
-    (product_id, sku_id, image_url, is_primary, display_order)
+    (product_id, variant_id, image_url, is_primary, display_order)
 SELECT
     p.product_id,
     NULL,
@@ -1537,7 +1502,7 @@ WHERE NOT EXISTS (
     SELECT 1
     FROM dbo.PRODUCT_IMAGES pi
     WHERE pi.product_id = p.product_id
-      AND pi.sku_id IS NULL
+      AND pi.variant_id IS NULL
       AND pi.image_url = 
           'assets/images/product_gallery/'
           + v.file_prefix
@@ -1548,6 +1513,7 @@ WHERE NOT EXISTS (
 GO
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
+
 INSERT INTO PRODUCT_SPECIFICATION (product_id, attribute_id, value)
 SELECT p.product_id, a.attribute_id, v.value
 FROM (VALUES
@@ -1587,80 +1553,61 @@ WHERE NOT EXISTS (
       AND ps.attribute_id = a.attribute_id
 );
 GO
-IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
-INSERT INTO PRODUCT_SKU (product_id, sku_code, price, stock_quantity)
-SELECT p.product_id, v.sku_code, v.price, v.stock_quantity
-FROM (VALUES
-    (N'Apple Watch SE 2', 'WATCH-SE2-40', 5990000.00, 20),
-    (N'Samsung Galaxy Watch7', 'WATCH-GW7-44', 6990000.00, 15),
-    (N'Garmin Forerunner 165', 'WATCH-GARMIN-165', 6490000.00, 12),
-    (N'Sony WH-1000XM5', 'SONY-WH1000XM5', 6990000.00, 15),
-    (N'JBL Tune 770NC', 'JBL-T770NC', 2490000.00, 25),
-    (N'Samsung Galaxy Buds3 Pro', 'SS-BUDS3-PRO', 4990000.00, 20),
-    (N'Canon EOS R50', 'CAM-CANON-R50', 18990000.00, 8),
-    (N'Sony Alpha A6400', 'CAM-SONY-A6400', 16990000.00, 6),
-    (N'Fujifilm X-S20', 'CAM-FUJI-XS20', 28990000.00, 5)
-) v(product_name, sku_code, price, stock_quantity)
-JOIN PRODUCT p ON p.product_name = v.product_name
-WHERE NOT EXISTS (
-    SELECT 1
-    FROM PRODUCT_SKU s
-    WHERE s.sku_code = v.sku_code
-);
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
+
 
 INSERT INTO NOTIFICATION
-    (user_id, order_id, title, message, is_read, created_at)
+    (customer_id, order_id, title, message, is_read, created_at)
 SELECT
-    v.user_id,
+    v.customer_id,
     v.order_id,
     v.title,
     v.message,
     v.is_read,
     v.created_at
 FROM (VALUES
-    (3, 3,
+    (1, 3,
      N'Đơn hàng đã được xác nhận',
      N'Đơn hàng #3 của bạn đã được xác nhận và đang được chuẩn bị.',
      0, '2026-10-08T12:00:00'),
-    (3, 9,
+    (1, 9,
      N'Đơn hàng đang được đóng gói',
      N'Đơn hàng #9 đã được xác nhận và đang trong quá trình đóng gói.',
      0, '2026-09-05T16:00:00'),
-    (3, 11,
+    (1, 11,
      N'Đơn hàng đã giao thành công',
      N'Đơn hàng #11 đã được giao thành công. Cảm ơn bạn đã mua sắm tại OECS!',
      1, '2026-09-17T17:00:00'),
-    (3, 13,
+    (1, 13,
      N'Đơn hàng đã bị hủy',
      N'Đơn hàng #13 của bạn đã được hủy. Nếu cần hỗ trợ, vui lòng liên hệ nhân viên OECS.',
      0, '2026-09-25T13:00:00'),
-    (4, 8,
+    (2, 8,
      N'Đơn hàng đã được xác nhận',
      N'Đơn hàng #8 của bạn đã được xác nhận. Chúng tôi sẽ sớm chuẩn bị hàng.',
      1, '2026-09-03T13:00:00'),
-    (4, 10,
+    (2, 10,
      N'Đơn hàng đang được vận chuyển',
      N'Đơn hàng #10 đã được bàn giao cho đơn vị vận chuyển. Vui lòng chú ý điện thoại để nhận hàng.',
      0, '2026-09-11T15:00:00'),
-    (4, 12,
+    (2, 12,
      N'Đơn hàng đã giao thành công',
      N'Đơn hàng #12 đã được giao thành công. Cảm ơn bạn đã tin tưởng OECS!',
      0, '2026-09-22T10:00:00'),
-    (4, 14,
+    (2, 14,
      N'Đơn hàng đã hoàn tất',
      N'Đơn hàng #14 đã hoàn tất. Hy vọng bạn hài lòng với sản phẩm!',
      1, '2026-10-03T10:00:00')
-) v(user_id, order_id, title, message, is_read, created_at)
+) v(customer_id, order_id, title, message, is_read, created_at)
 WHERE NOT EXISTS (
     SELECT 1
     FROM NOTIFICATION n
-    WHERE n.user_id = v.user_id
+    WHERE n.customer_id = v.customer_id
       AND (
           n.order_id = v.order_id
           OR (n.order_id IS NULL AND v.order_id IS NULL)
@@ -1669,7 +1616,9 @@ WHERE NOT EXISTS (
       AND n.message = v.message
 );
 GO
+
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
+
 
 
 
@@ -1712,11 +1661,11 @@ BEGIN TRY
         ('SS-A35-128-YLW', N'Màu sắc', N'Vàng');
 
 
-    INSERT INTO dbo.SKU_ATTRIBUTE_VALUE (
-        sku_id, attribute_id, text_value
+    INSERT INTO dbo.VARIANT_ATTRIBUTE_VALUE (
+        variant_id, attribute_id, text_value
     )
     SELECT
-        s.sku_id,
+        s.variant_id,
         a.attribute_id,
         v.attribute_value
     FROM @PhoneVariants v
@@ -1726,8 +1675,8 @@ BEGIN TRY
         ON a.attribute_name = v.attribute_name
     WHERE NOT EXISTS (
         SELECT 1
-        FROM dbo.SKU_ATTRIBUTE_VALUE sav
-        WHERE sav.sku_id = s.sku_id
+        FROM dbo.VARIANT_ATTRIBUTE_VALUE sav
+        WHERE sav.variant_id = s.variant_id
           AND sav.attribute_id = a.attribute_id
     );
 
@@ -1745,18 +1694,20 @@ IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 BEGIN TRY
     BEGIN TRANSACTION;
 
-    INSERT INTO dbo.SKU_ATTRIBUTE_VALUE (
-        sku_id,
+    INSERT INTO dbo.VARIANT_ATTRIBUTE_VALUE (
+        variant_id,
         attribute_id,
         text_value
     )
     SELECT
-        s.sku_id,
+        s.variant_id,
         ps.attribute_id,
         ps.value
     FROM dbo.PRODUCT_SKU s
+    JOIN dbo.PRODUCT_VARIANT pv
+        ON pv.variant_id = s.variant_id
     JOIN dbo.PRODUCT p
-        ON p.product_id = s.product_id
+        ON p.product_id = pv.product_id
     JOIN dbo.CATEGORY c
         ON c.category_id = p.category_id
     JOIN dbo.PRODUCT_SPECIFICATION ps
@@ -1770,8 +1721,8 @@ BEGIN TRY
       AND a.attribute_name = N'RAM'
       AND NOT EXISTS (
           SELECT 1
-          FROM dbo.SKU_ATTRIBUTE_VALUE sav
-          WHERE sav.sku_id = s.sku_id
+          FROM dbo.VARIANT_ATTRIBUTE_VALUE sav
+          WHERE sav.variant_id = s.variant_id
             AND sav.attribute_id = ps.attribute_id
       );
 
@@ -1789,13 +1740,13 @@ IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 BEGIN TRY
     BEGIN TRANSACTION;
 
-    INSERT INTO dbo.SKU_ATTRIBUTE_VALUE (
-        sku_id,
+    INSERT INTO dbo.VARIANT_ATTRIBUTE_VALUE (
+        variant_id,
         attribute_id,
         text_value
     )
     SELECT
-        s.sku_id,
+        s.variant_id,
         a.attribute_id,
         N'512GB'
     FROM dbo.PRODUCT_SKU s
@@ -1804,8 +1755,8 @@ BEGIN TRY
     WHERE s.sku_code = 'LOQ-15-16GB-512GB'
       AND NOT EXISTS (
           SELECT 1
-          FROM dbo.SKU_ATTRIBUTE_VALUE sav
-          WHERE sav.sku_id = s.sku_id
+          FROM dbo.VARIANT_ATTRIBUTE_VALUE sav
+          WHERE sav.variant_id = s.variant_id
             AND sav.attribute_id = a.attribute_id
       );
 
@@ -1824,7 +1775,7 @@ BEGIN TRY
 
     INSERT INTO dbo.PRODUCT_IMAGES (
         product_id,
-        sku_id,
+        variant_id,
         image_url,
         is_primary,
         display_order,
@@ -1844,7 +1795,7 @@ BEGIN TRY
           SELECT 1
           FROM dbo.PRODUCT_IMAGES pi
           WHERE pi.product_id = p.product_id
-            AND pi.sku_id IS NULL
+            AND pi.variant_id IS NULL
             AND pi.image_url = p.image_url
       );
 
@@ -1856,7 +1807,9 @@ BEGIN CATCH
     THROW;
 END CATCH;
 GO
+
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
+
 
 
 
@@ -1870,7 +1823,7 @@ BEGIN TRY
     BEGIN TRANSACTION;
 
     IF OBJECT_ID(N'dbo.CATEGORY_ATTRIBUTE', N'U') IS NULL
-       OR OBJECT_ID(N'dbo.SKU_ATTRIBUTE_VALUE', N'U') IS NULL
+       OR OBJECT_ID(N'dbo.VARIANT_ATTRIBUTE_VALUE', N'U') IS NULL
        OR OBJECT_ID(N'dbo.PRODUCT_SKU', N'U') IS NULL
        OR OBJECT_ID(N'dbo.PRODUCT', N'U') IS NULL
        OR OBJECT_ID(N'dbo.ATTRIBUTE', N'U') IS NULL
@@ -2073,7 +2026,8 @@ BEGIN TRY
     IF EXISTS (
         SELECT 1 FROM @Seed v
         JOIN dbo.PRODUCT_SKU s ON s.sku_code = v.sku_code
-        JOIN dbo.PRODUCT p ON p.product_id = s.product_id
+        JOIN dbo.PRODUCT_VARIANT pv ON pv.variant_id = s.variant_id
+        JOIN dbo.PRODUCT p ON p.product_id = pv.product_id
         WHERE p.product_name <> v.product_name
     )
         THROW 55104, N'Ma SKU da duoc dung boi san pham khac.', 1;
@@ -2119,17 +2073,17 @@ BEGIN TRY
     SELECT
         v.sku_code, a.attribute_id, x.option_value,
         CASE
-            WHEN oldval.sku_id IS NOT NULL THEN oldval.text_value
+            WHEN oldval.variant_id IS NOT NULL THEN oldval.text_value
             WHEN numeric_mode.use_numeric = 1 THEN NULL
             ELSE x.option_value
         END,
         CASE
-            WHEN oldval.sku_id IS NOT NULL THEN oldval.numeric_value
+            WHEN oldval.variant_id IS NOT NULL THEN oldval.numeric_value
             WHEN numeric_mode.use_numeric = 1 THEN parsed.numeric_number
             ELSE NULL
         END,
         CASE
-            WHEN oldval.sku_id IS NOT NULL THEN oldval.boolean_value
+            WHEN oldval.variant_id IS NOT NULL THEN oldval.boolean_value
             ELSE NULL
         END
     FROM @Seed AS v
@@ -2141,8 +2095,8 @@ BEGIN TRY
     JOIN dbo.ATTRIBUTE AS a ON a.attribute_name = x.option_name
     LEFT JOIN dbo.PRODUCT_SKU AS oldsku
         ON oldsku.sku_code = v.sku_code
-    LEFT JOIN dbo.SKU_ATTRIBUTE_VALUE AS oldval
-        ON oldval.sku_id = oldsku.sku_id
+    LEFT JOIN dbo.VARIANT_ATTRIBUTE_VALUE AS oldval
+        ON oldval.variant_id = oldsku.variant_id
        AND oldval.attribute_id = a.attribute_id
     CROSS APPLY (
         SELECT LTRIM(RTRIM(x.option_value)) AS cleaned
@@ -2169,7 +2123,7 @@ BEGIN TRY
             WHEN parsed.numeric_number IS NOT NULL AND (
                a.data_type = 'NUMBER'
                OR EXISTS (
-                   SELECT 1 FROM dbo.SKU_ATTRIBUTE_VALUE AS oldnumeric
+                   SELECT 1 FROM dbo.VARIANT_ATTRIBUTE_VALUE AS oldnumeric
                    WHERE oldnumeric.attribute_id = a.attribute_id
                      AND oldnumeric.numeric_value IS NOT NULL
                )
@@ -2192,16 +2146,16 @@ BEGIN TRY
     )
         THROW 55107, N'Mot SKU khong co thuoc tinh bien the.', 1;
 
-    INSERT INTO dbo.SKU_ATTRIBUTE_VALUE (
-        sku_id, attribute_id, text_value, numeric_value, boolean_value
+    INSERT INTO dbo.VARIANT_ATTRIBUTE_VALUE (
+        variant_id, attribute_id, text_value, numeric_value, boolean_value
     )
-    SELECT s.sku_id, o.attribute_id,
+    SELECT s.variant_id, o.attribute_id,
            o.text_value, o.numeric_value, o.boolean_value
     FROM dbo.PRODUCT_SKU s
     JOIN @Options o ON o.sku_code=s.sku_code
     WHERE NOT EXISTS (
-        SELECT 1 FROM dbo.SKU_ATTRIBUTE_VALUE sav
-        WHERE sav.sku_id=s.sku_id AND sav.attribute_id=o.attribute_id
+        SELECT 1 FROM dbo.VARIANT_ATTRIBUTE_VALUE sav
+        WHERE sav.variant_id=s.variant_id AND sav.attribute_id=o.attribute_id
     );
     SET @AddedAttributeRows = @@ROWCOUNT;
 
@@ -2233,62 +2187,81 @@ BEGIN TRY
         WHERE o.sku_code=v.sku_code
     ) x;
 
-    IF EXISTS (
-        SELECT 1 FROM @Expected
-        GROUP BY product_id, expected_key HAVING COUNT(*) > 1
+    /* Create a distinct variant row first. Price and stock live here. */
+    INSERT INTO dbo.PRODUCT_VARIANT (
+        product_id, variant_key, price, stock_quantity, original_price, is_active
     )
-        THROW 55109, N'Bo seed co hai SKU cung to hop bien the.', 1;
-
-    DECLARE @SkippedVariants TABLE (
-        proposed_code VARCHAR(100) NOT NULL,
-        existing_code VARCHAR(100) NOT NULL,
-        product_id INT NOT NULL
-    );
-
-    INSERT INTO @SkippedVariants (proposed_code, existing_code, product_id)
-    SELECT e.sku_code, existing_sku.sku_code, e.product_id
-    FROM @Expected e
-    JOIN dbo.PRODUCT_SKU existing_sku
-      ON existing_sku.product_id=e.product_id
-     AND existing_sku.variant_key=e.expected_key
-     AND existing_sku.sku_code<>e.sku_code
-    WHERE NOT EXISTS (
-        SELECT 1 FROM dbo.PRODUCT_SKU s WHERE s.sku_code=e.sku_code
-    );
-
-    INSERT INTO dbo.PRODUCT_SKU (
-        product_id, sku_code, price, stock_quantity, original_price, is_active, variant_key
-    )
-    SELECT e.product_id, v.sku_code, v.price, v.initial_stock, NULL, 1, e.expected_key
+    SELECT
+        e.product_id, e.expected_key, v.price, v.initial_stock, NULL, 1
     FROM @Seed v
-    JOIN @Expected e ON e.sku_code=v.sku_code
+    JOIN @Expected e ON e.sku_code = v.sku_code
     WHERE NOT EXISTS (
-        SELECT 1 FROM dbo.PRODUCT_SKU s WHERE s.sku_code=v.sku_code
-    )
-      AND NOT EXISTS (
-        SELECT 1 FROM @SkippedVariants x WHERE x.proposed_code=v.sku_code
+        SELECT 1
+        FROM dbo.PRODUCT_VARIANT pv
+        WHERE pv.product_id = e.product_id
+          AND pv.variant_key = e.expected_key
+    );
+     
+
+    /* SKU is only the sellable stock-keeping identifier of that variant. */
+    INSERT INTO dbo.PRODUCT_SKU (variant_id, sku_code, is_active)
+    SELECT pv.variant_id, v.sku_code, 1
+    FROM @Seed v
+    JOIN @Expected e ON e.sku_code = v.sku_code
+    JOIN dbo.PRODUCT_VARIANT pv
+      ON pv.product_id = e.product_id
+     AND pv.variant_key = e.expected_key
+    WHERE NOT EXISTS (
+        SELECT 1 FROM dbo.PRODUCT_SKU s WHERE s.sku_code = v.sku_code
     );
     SET @Inserted = @@ROWCOUNT;
 
-    INSERT INTO dbo.SKU_ATTRIBUTE_VALUE (
-        sku_id, attribute_id, text_value, numeric_value, boolean_value
+    /* Resolve to one source row per (variant, attribute).
+       This also protects against a historical SKU code pointing to the
+       same variant combination as another seed row. */
+    ;WITH ResolvedVariantValues AS (
+        SELECT
+            pv.variant_id,
+            o.attribute_id,
+            MAX(o.text_value) AS text_value,
+            MAX(o.numeric_value) AS numeric_value,
+            CAST(MAX(CAST(o.boolean_value AS INT)) AS BIT) AS boolean_value
+        FROM @Options o
+        JOIN @Expected e ON e.sku_code = o.sku_code
+        JOIN dbo.PRODUCT_VARIANT pv
+          ON pv.product_id = e.product_id
+         AND pv.variant_key = e.expected_key
+        GROUP BY pv.variant_id, o.attribute_id
     )
-    SELECT s.sku_id, o.attribute_id,
-           o.text_value, o.numeric_value, o.boolean_value
-    FROM dbo.PRODUCT_SKU s
-    JOIN @Options o ON o.sku_code=s.sku_code
+    INSERT INTO dbo.VARIANT_ATTRIBUTE_VALUE (
+        variant_id, attribute_id, text_value, numeric_value, boolean_value
+    )
+    SELECT
+        resolved.variant_id,
+        resolved.attribute_id,
+        resolved.text_value,
+        resolved.numeric_value,
+        resolved.boolean_value
+    FROM ResolvedVariantValues resolved
     WHERE NOT EXISTS (
-        SELECT 1 FROM dbo.SKU_ATTRIBUTE_VALUE sav
-        WHERE sav.sku_id=s.sku_id AND sav.attribute_id=o.attribute_id
+        SELECT 1
+        FROM dbo.VARIANT_ATTRIBUTE_VALUE vav
+        WHERE vav.variant_id = resolved.variant_id
+          AND vav.attribute_id = resolved.attribute_id
     );
+    SET @AddedAttributeRows = @AddedAttributeRows + @@ROWCOUNT;
 
 
     IF EXISTS (
         SELECT 1 FROM (SELECT DISTINCT product_name FROM @Seed) v
         JOIN dbo.PRODUCT p ON p.product_name=v.product_name
         OUTER APPLY (
-            SELECT COUNT(*) AS variants FROM dbo.PRODUCT_SKU s
-            WHERE s.product_id=p.product_id AND s.is_active=1
+            SELECT COUNT(*) AS variants
+            FROM dbo.PRODUCT_VARIANT pv
+            JOIN dbo.PRODUCT_SKU s ON s.variant_id = pv.variant_id
+            WHERE pv.product_id = p.product_id
+              AND pv.is_active = 1
+              AND s.is_active = 1
         ) x
         WHERE x.variants < 2
     )
@@ -2296,7 +2269,7 @@ BEGIN TRY
 
     COMMIT TRANSACTION;
 
-    PRINT N'OECS SKU seed completed; demo variants available for all 39 products.';
+    PRINT N'OECS variant/SKU seed completed; demo variants available for all 39 products.';
 END TRY
 BEGIN CATCH
     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
@@ -2304,8 +2277,6 @@ BEGIN CATCH
 END CATCH;
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
-
-
 
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
@@ -2873,10 +2844,10 @@ IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
     SELECT DISTINCT p.category_id, ps.attribute_id, CAST(1 AS BIT) AS has_spec, CAST(0 AS BIT) AS has_variant
     FROM dbo.PRODUCT_SPECIFICATION ps JOIN dbo.PRODUCT p ON p.product_id=ps.product_id
     UNION ALL
-    SELECT DISTINCT p.category_id, sav.attribute_id, CAST(0 AS BIT), CAST(1 AS BIT)
-    FROM dbo.SKU_ATTRIBUTE_VALUE sav
-    JOIN dbo.PRODUCT_SKU sku ON sku.sku_id=sav.sku_id
-    JOIN dbo.PRODUCT p ON p.product_id=sku.product_id
+    SELECT DISTINCT p.category_id, vav.attribute_id, CAST(0 AS BIT), CAST(1 AS BIT)
+    FROM dbo.VARIANT_ATTRIBUTE_VALUE vav
+    JOIN dbo.PRODUCT_VARIANT pv ON pv.variant_id = vav.variant_id
+    JOIN dbo.PRODUCT p ON p.product_id = pv.product_id
 ), GroupedPairs AS (
     SELECT category_id,attribute_id,MAX(CAST(has_spec AS INT)) AS has_spec,
            MAX(CAST(has_variant AS INT)) AS has_variant
@@ -2940,29 +2911,31 @@ PRINT N'OECS - specifications and category attributes ready.';
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
-
-
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
 IF OBJECT_ID(N'dbo.PRODUCT',N'U') IS NULL
-    THROW 57001,N'Missing dbo.PRODUCT. Initialize OECS first.',1;
+   OR OBJECT_ID(N'dbo.PRODUCT_VARIANT',N'U') IS NULL
+   OR OBJECT_ID(N'dbo.VARIANT_ATTRIBUTE_VALUE',N'U') IS NULL
+   OR OBJECT_ID(N'dbo.CATEGORY_ATTRIBUTE',N'U') IS NULL
+   OR OBJECT_ID(N'dbo.INVENTORY_MOVEMENT',N'U') IS NULL
+    THROW 57001,N'Missing a required OECS catalog/variant/inventory object.',1;
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
 INSERT INTO dbo.INVENTORY_MOVEMENT
- (sku_id,movement_type,quantity_delta,quantity_before,quantity_after,note,actor_user_id)
-SELECT s.sku_id,'OPENING',s.stock_quantity,0,s.stock_quantity,
-       N'Số dư khởi tạo dữ liệu mẫu',NULL
-FROM dbo.PRODUCT_SKU s;
+    (variant_id, movement_type, quantity_delta, quantity_before, quantity_after, note, actor_employee_id)
+SELECT
+    v.variant_id, 'OPENING', v.stock_quantity, 0, v.stock_quantity,
+    N'Số dư khởi tạo dữ liệu mẫu', NULL
+FROM dbo.PRODUCT_VARIANT v;
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
+
 ------------------------------------------------Insert Data-----------------------------------------------------
 
 IF (SELECT COUNT(*) FROM dbo.PRODUCT) <> 39
-BEGIN
     THROW 58101, N'OECS bootstrap: expected 39 initial products.', 1;
-END;
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
@@ -2970,42 +2943,84 @@ IF EXISTS (
     SELECT p.product_id
     FROM dbo.PRODUCT p
     WHERE NOT EXISTS (
-        SELECT 1 FROM dbo.PRODUCT_SKU s
-        WHERE s.product_id = p.product_id
+        SELECT 1
+        FROM dbo.PRODUCT_VARIANT pv
+        JOIN dbo.PRODUCT_SKU s ON s.variant_id = pv.variant_id
+        WHERE pv.product_id = p.product_id
+          AND pv.is_active = 1
+          AND s.is_active = 1
     )
 )
-BEGIN
-    THROW 58102, N'OECS bootstrap: at least one product lacks SKUs.', 1;
-END;
-GO
-IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
-
-
-IF OBJECT_ID(N'dbo.CATEGORY_ATTRIBUTE', N'U') IS NULL
-   OR OBJECT_ID(N'dbo.SKU_ATTRIBUTE_VALUE', N'U') IS NULL
-   OR OBJECT_ID(N'dbo.INVENTORY_MOVEMENT', N'U') IS NULL
-BEGIN
-    THROW 58104, N'OECS bootstrap: missing a required catalog/inventory object.', 1;
-END;
+    THROW 58102, N'OECS bootstrap: at least one product lacks an active variant/SKU.', 1;
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
 IF EXISTS (
     SELECT 1
-    FROM dbo.PRODUCT_SKU
-    WHERE variant_key IS NOT NULL
+    FROM dbo.PRODUCT_VARIANT
     GROUP BY product_id, variant_key
     HAVING COUNT(*) > 1
 )
-BEGIN
-    THROW 58105, N'OECS bootstrap: duplicate SKU variant combinations.', 1;
-END;
+    THROW 58105, N'OECS bootstrap: duplicate product variant combinations.', 1;
 GO
-------SKU_images------
-;WITH SkuImages AS (
+IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
+
+IF EXISTS (
+    SELECT variant_id, attribute_id
+    FROM dbo.VARIANT_ATTRIBUTE_VALUE
+    GROUP BY variant_id, attribute_id
+    HAVING COUNT(*) > 1
+)
+    THROW 58106, N'OECS bootstrap: duplicate variant attribute values.', 1;
+
+IF EXISTS (
+    SELECT pv.variant_id
+    FROM dbo.PRODUCT_VARIANT pv
+    LEFT JOIN dbo.PRODUCT_SKU s
+      ON s.variant_id = pv.variant_id
+     AND s.is_active = 1
+    WHERE pv.is_active = 1
+    GROUP BY pv.variant_id
+    HAVING COUNT(s.sku_id) = 0
+)
+    THROW 58107, N'OECS bootstrap: each active variant must have at least one active SKU.', 1;
+
+IF EXISTS (
+    SELECT 1
+    FROM dbo.RETURN_REQUEST_PRODUCT rrp
+    JOIN dbo.RETURN_REQUEST rr ON rr.request_id = rrp.request_id
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM dbo.ORDER_PRODUCT op
+        WHERE op.order_id = rr.order_id
+          AND op.sku_id = rrp.sku_id
+    )
+)
+    THROW 58109, N'OECS bootstrap: a return SKU does not belong to its referenced order.', 1;
+
+IF EXISTS (
+    SELECT pv.variant_id
+    FROM dbo.PRODUCT_VARIANT pv
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM dbo.VARIANT_ATTRIBUTE_VALUE vav
+        WHERE vav.variant_id = pv.variant_id
+    )
+)
+    THROW 58108, N'OECS bootstrap: a variant has no attribute values.', 1;
+GO
+IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
+
+PRINT N'OECS database setup and sample data completed successfully.';
+PRINT N'Catalog: 39 products; product variants, SKUs, specifications and inventory movements initialized.';
+GO
+
+------PRODUCT_VARIANT_IMAGES------
+;WITH VariantImages AS (
     SELECT
-        s.product_id,
-        s.sku_id,
+        pv.product_id,
+        pv.variant_id,
+        ROW_NUMBER() OVER (PARTITION BY pv.variant_id ORDER BY s.sku_id) AS rn,
         CASE
             -- iPhone 15 Pro
             WHEN s.sku_code LIKE 'IP15P-%-BLK' THEN 'ip15p-black.jpg'
@@ -3144,20 +3159,62 @@ GO
             WHEN s.sku_code = 'CAM-FUJI-XS20-KIT1545' THEN 'fuji-xs20-kit1545.jpg'
         END AS file_name
     FROM dbo.PRODUCT_SKU s
+    JOIN dbo.PRODUCT_VARIANT pv ON pv.variant_id = s.variant_id
+    WHERE s.is_active = 1
 )
 INSERT INTO dbo.PRODUCT_IMAGES
-    (product_id, sku_id, image_url, is_primary, display_order)
+    (product_id, variant_id, image_url, is_primary, display_order)
 SELECT
     s.product_id,
-    s.sku_id,
+    s.variant_id,
     'assets/images/sku_images/' + s.file_name,
     1,
     0
-FROM SkuImages s
+FROM VariantImages s
 WHERE s.file_name IS NOT NULL
+  AND s.rn = 1
 AND NOT EXISTS (
     SELECT 1
     FROM dbo.PRODUCT_IMAGES pi
-    WHERE pi.sku_id = s.sku_id
+    WHERE pi.variant_id = s.variant_id
 );
+GO
+
+
+/* =========================================================
+   FINAL ROW COUNTS
+   ========================================================= */
+SELECT N'ROLE' AS table_name, COUNT_BIG(*) AS row_count FROM dbo.[ROLE]
+UNION ALL SELECT N'ACCOUNT', COUNT_BIG(*) FROM dbo.ACCOUNT
+UNION ALL SELECT N'CUSTOMER', COUNT_BIG(*) FROM dbo.CUSTOMER
+UNION ALL SELECT N'EMPLOYEE', COUNT_BIG(*) FROM dbo.EMPLOYEE
+UNION ALL SELECT N'CUSTOMER_ADDRESS', COUNT_BIG(*) FROM dbo.CUSTOMER_ADDRESS
+UNION ALL SELECT N'ORDER_CUSTOMER_POLICY', COUNT_BIG(*) FROM dbo.ORDER_CUSTOMER_POLICY
+UNION ALL SELECT N'AUDIT_LOG', COUNT_BIG(*) FROM dbo.AUDIT_LOG
+UNION ALL SELECT N'PASSWORD_RESET_TOKEN', COUNT_BIG(*) FROM dbo.PASSWORD_RESET_TOKEN
+UNION ALL SELECT N'ORDER_STATUS_HISTORY', COUNT_BIG(*) FROM dbo.ORDER_STATUS_HISTORY
+UNION ALL SELECT N'NOTIFICATION', COUNT_BIG(*) FROM dbo.NOTIFICATION
+UNION ALL SELECT N'CART_ITEM', COUNT_BIG(*) FROM dbo.CART_ITEM
+UNION ALL SELECT N'VOUCHER', COUNT_BIG(*) FROM dbo.VOUCHER
+UNION ALL SELECT N'VOUCHER_USAGE', COUNT_BIG(*) FROM dbo.VOUCHER_USAGE
+UNION ALL SELECT N'ORDER', COUNT_BIG(*) FROM dbo.[ORDER]
+UNION ALL SELECT N'ORDER_PRODUCT', COUNT_BIG(*) FROM dbo.ORDER_PRODUCT
+UNION ALL SELECT N'PAYMENT_TRANSACTION', COUNT_BIG(*) FROM dbo.PAYMENT_TRANSACTION
+UNION ALL SELECT N'RETURN_REQUEST', COUNT_BIG(*) FROM dbo.RETURN_REQUEST
+UNION ALL SELECT N'RETURN_REQUEST_PRODUCT', COUNT_BIG(*) FROM dbo.RETURN_REQUEST_PRODUCT
+UNION ALL SELECT N'RETURN_REQUEST_HISTORY', COUNT_BIG(*) FROM dbo.RETURN_REQUEST_HISTORY
+UNION ALL SELECT N'PRODUCT_REVIEW', COUNT_BIG(*) FROM dbo.PRODUCT_REVIEW
+UNION ALL SELECT N'REVIEW_IMAGES', COUNT_BIG(*) FROM dbo.REVIEW_IMAGES
+UNION ALL SELECT N'PRODUCT', COUNT_BIG(*) FROM dbo.PRODUCT
+UNION ALL SELECT N'CATEGORY', COUNT_BIG(*) FROM dbo.CATEGORY
+UNION ALL SELECT N'BRAND', COUNT_BIG(*) FROM dbo.BRAND
+UNION ALL SELECT N'PRODUCT_SPECIFICATION', COUNT_BIG(*) FROM dbo.PRODUCT_SPECIFICATION
+UNION ALL SELECT N'PRODUCT_VARIANT', COUNT_BIG(*) FROM dbo.PRODUCT_VARIANT
+UNION ALL SELECT N'PRODUCT_SKU', COUNT_BIG(*) FROM dbo.PRODUCT_SKU
+UNION ALL SELECT N'PRODUCT_IMAGES', COUNT_BIG(*) FROM dbo.PRODUCT_IMAGES
+UNION ALL SELECT N'ATTRIBUTE', COUNT_BIG(*) FROM dbo.ATTRIBUTE
+UNION ALL SELECT N'CATEGORY_ATTRIBUTE', COUNT_BIG(*) FROM dbo.CATEGORY_ATTRIBUTE
+UNION ALL SELECT N'VARIANT_ATTRIBUTE_VALUE', COUNT_BIG(*) FROM dbo.VARIANT_ATTRIBUTE_VALUE
+UNION ALL SELECT N'INVENTORY_MOVEMENT', COUNT_BIG(*) FROM dbo.INVENTORY_MOVEMENT
+ORDER BY table_name;
 GO

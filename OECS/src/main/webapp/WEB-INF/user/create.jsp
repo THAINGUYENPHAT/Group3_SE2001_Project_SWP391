@@ -5,75 +5,147 @@
 
 <div class="container">
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>Create User</h2>
-        <a href="${pageContext.request.contextPath}/user?view=list" class="btn btn-secondary">
+    <div class="d-flex justify-content-between
+         align-items-center mb-4">
+
+        <h2>Create Employee Account</h2>
+
+        <a href="${pageContext.request.contextPath}/user?view=list"
+           class="btn btn-secondary">
+
             Back
+
         </a>
+
     </div>
 
     <c:if test="${not empty sessionScope.error}">
+
         <div class="alert alert-danger">
-            ${sessionScope.error}
+
+            <c:out value="${sessionScope.error}"/>
+
         </div>
+
         <c:remove var="error" scope="session"/>
+
     </c:if>
 
-    <form action="${pageContext.request.contextPath}/user" method="post">
+    <form action="${pageContext.request.contextPath}/user"
+          method="post">
 
-        <input type="hidden" name="action" value="create">
+        <input type="hidden"
+               name="action"
+               value="create">
 
         <div class="mb-3">
-            <label class="form-label">
+
+            <label for="username" class="form-label">
                 Username
             </label>
+
             <input type="text"
+                   id="username"
                    name="username"
                    class="form-control"
+                   minlength="4"
+                   maxlength="20"
+                   pattern="[A-Za-z0-9_]{4,20}"
                    required>
+
         </div>
 
         <div class="mb-3">
-            <label class="form-label">
+
+            <label for="fullName" class="form-label">
+                Full Name
+            </label>
+
+            <input type="text"
+                   id="fullName"
+                   name="fullName"
+                   class="form-control"
+                   maxlength="100"
+                   required>
+
+        </div>
+
+        <div class="mb-3">
+
+            <label for="email" class="form-label">
                 Email
             </label>
+
             <input type="email"
+                   id="email"
                    name="email"
                    class="form-control"
+                   maxlength="100"
                    required>
+
         </div>
 
         <div class="mb-3">
-            <label class="form-label">
+
+            <label for="phone" class="form-label">
                 Phone
             </label>
-            <input type="text"
+
+            <input type="tel"
+                   id="phone"
                    name="phone"
-                   class="form-control">
+                   class="form-control"
+                   maxlength="10"
+                   pattern="0[35789][0-9]{8}">
+
         </div>
 
         <div class="mb-3">
-            <label class="form-label">
+
+            <label for="roleId" class="form-label">
                 Role
             </label>
-            <select name="roleId" class="form-select" required>
+
+            <select id="roleId"
+                    name="roleId"
+                    class="form-select"
+                    required>
+
                 <option value="">
                     -- Select Role --
                 </option>
+
                 <c:forEach var="role" items="${roleList}">
-                    <option value="${role.roleId}">
-                        ${role.roleName}
-                    </option>
+
+                    <c:if test="${role.roleName eq 'ADMIN'
+                                  or role.roleName eq 'STAFF'}">
+
+                        <option value="${role.roleId}">
+
+                            <c:out value="${role.roleName}"/>
+
+                        </option>
+
+                    </c:if>
+
                 </c:forEach>
+
             </select>
+
         </div>
 
-        <button type="submit" class="btn btn-primary">
-            Create User
+        <button type="submit"
+                class="btn btn-primary">
+
+            Create Employee
+
         </button>
 
-        <a href="${pageContext.request.contextPath}/user?view=list" class="btn btn-secondary">
+        <a href="${pageContext.request.contextPath}/user?view=list"
+           class="btn btn-secondary">
+
             Cancel
+
         </a>
 
     </form>

@@ -38,16 +38,18 @@ public class VoucherDAO extends DBContext {
                 + "ELSE 'AVAILABLE' "
                 + "END AS availability_status "
                 + "FROM VOUCHER v "
-                + "LEFT JOIN ("
-                + "SELECT voucher_id, COUNT(*) AS used_count "
-                + "FROM VOUCHER_USAGES "
-                + "GROUP BY voucher_id"
+                + "LEFT JOIN ( "
+                + "SELECT vu.voucher_id, COUNT(*) AS used_count "
+                + "FROM dbo.VOUCHER_USAGE vu "
+                + "INNER JOIN dbo.[ORDER] o "
+                + "ON vu.order_id = o.order_id "
+                + "WHERE o.order_status NOT IN "
+                + "('CANCELLED', 'EXPIRED') "
+                + "GROUP BY vu.voucher_id "
                 + ") u ON u.voucher_id = v.voucher_id "
                 + "ORDER BY v.voucher_id DESC";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps = conn.prepareStatement(sql); 
-                ResultSet rs = ps.executeQuery()) {
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
 
             while (rs.next()) {
 
@@ -144,7 +146,7 @@ public class VoucherDAO extends DBContext {
                 + "v.usage_limit IS NULL "
                 + "OR ( "
                 + "SELECT COUNT(*) "
-                + "FROM VOUCHER_USAGES vu "
+                + "FROM VOUCHER_USAGE vu "
                 + "JOIN dbo.[ORDER] vo ON vo.order_id=vu.order_id "
                 + "WHERE vo.order_status NOT IN ('CANCELLED','EXPIRED') "
                 + "AND vu.voucher_id = v.voucher_id "
@@ -154,11 +156,11 @@ public class VoucherDAO extends DBContext {
                 + "v.per_user_limit IS NULL "
                 + "OR ( "
                 + "SELECT COUNT(*) "
-                + "FROM VOUCHER_USAGES vu2 "
+                + "FROM VOUCHER_USAGE vu2 "
                 + "JOIN dbo.[ORDER] vo ON vo.order_id=vu2.order_id "
                 + "WHERE vo.order_status NOT IN ('CANCELLED','EXPIRED') "
                 + "AND vu2.voucher_id = v.voucher_id "
-                + "AND vu2.user_id = ? "
+                + "AND vo.customer_id = ( " + "SELECT customer_id " + "FROM dbo.CUSTOMER " + "WHERE account_id = ? " + ") "
                 + ") < v.per_user_limit "
                 + ") "
                 + "ORDER BY v.discount_value DESC";
@@ -230,7 +232,7 @@ public class VoucherDAO extends DBContext {
                 + "v.usage_limit IS NULL "
                 + "OR ( "
                 + "SELECT COUNT(*) "
-                + "FROM VOUCHER_USAGES vu "
+                + "FROM VOUCHER_USAGE vu "
                 + "JOIN dbo.[ORDER] vo ON vo.order_id=vu.order_id "
                 + "WHERE vo.order_status NOT IN ('CANCELLED','EXPIRED') "
                 + "AND vu.voucher_id = v.voucher_id "
@@ -240,11 +242,11 @@ public class VoucherDAO extends DBContext {
                 + "v.per_user_limit IS NULL "
                 + "OR ( "
                 + "SELECT COUNT(*) "
-                + "FROM VOUCHER_USAGES vu2 "
+                + "FROM VOUCHER_USAGE vu2 "
                 + "JOIN dbo.[ORDER] vo ON vo.order_id=vu2.order_id "
                 + "WHERE vo.order_status NOT IN ('CANCELLED','EXPIRED') "
                 + "AND vu2.voucher_id = v.voucher_id "
-                + "AND vu2.user_id = ? "
+                + "AND vo.customer_id = ( " + "SELECT customer_id " + "FROM dbo.CUSTOMER " + "WHERE account_id = ? " + ") "
                 + ") < v.per_user_limit "
                 + ")";
 
@@ -702,51 +704,23 @@ public class VoucherDAO extends DBContext {
         return discount;
     }
 
+    @Deprecated
     public boolean saveVoucherUsage(
             int voucherId,
             int orderId,
             int userId) {
 
-        String sql
-                = "INSERT INTO VOUCHER_USAGES "
-                + "(voucher_id, order_id, user_id) "
-                + "VALUES (?, ?, ?)";
-
-        try (
-                Connection conn
-                = getConnection(); PreparedStatement ps
-                = conn.prepareStatement(sql)) {
-
-            ps.setInt(
-                    1,
-                    voucherId
-            );
-
-            ps.setInt(
-                    2,
-                    orderId
-            );
-
-            ps.setInt(
-                    3,
-                    userId
-            );
-
-            return ps.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-
-            e.printStackTrace();
-        }
-
-        return false;
+        throw new IllegalStateException(
+                "Voucher Usage phải được lưu "
+                + "trong Transaction đặt hàng."
+        );
     }
 
     public int countUsedVouchers() {
 
         String sql
                 = "SELECT COUNT(DISTINCT voucher_id) "
-                + "FROM VOUCHER_USAGES";
+                + "FROM VOUCHER_USAGE";
 
         try (
                 Connection conn
@@ -771,7 +745,7 @@ public class VoucherDAO extends DBContext {
 
         String sql
                 = "SELECT COUNT(*) "
-                + "FROM VOUCHER_USAGES";
+                + "FROM VOUCHER_USAGE";
 
         try (
                 Connection conn
@@ -796,7 +770,7 @@ public class VoucherDAO extends DBContext {
 
         String sql
                 = "SELECT COUNT(*) "
-                + "FROM VOUCHER_USAGES "
+                + "FROM VOUCHER_USAGE "
                 + "WHERE used_at >= "
                 + "DATEADD(DAY, -7, GETDATE())";
 
@@ -830,9 +804,9 @@ public class VoucherDAO extends DBContext {
                 + "vu.voucher_id, "
                 + "v.code AS voucher_code, "
                 + "vu.order_id, "
-                + "vu.user_id, "
+                + "c.account_id AS user_id, "
                 + "vu.used_at "
-                + "FROM VOUCHER_USAGES vu "
+                + "FROM VOUCHER_USAGE vu "
                 + "INNER JOIN VOUCHER v "
                 + "ON vu.voucher_id = v.voucher_id "
                 + "WHERE vu.used_at >= "
@@ -871,9 +845,9 @@ public class VoucherDAO extends DBContext {
                 + "vu.voucher_id, "
                 + "v.code AS voucher_code, "
                 + "vu.order_id, "
-                + "vu.user_id, "
+                + "c.account_id AS user_id, "
                 + "vu.used_at "
-                + "FROM VOUCHER_USAGES vu "
+                + "FROM VOUCHER_USAGE vu "
                 + "INNER JOIN VOUCHER v "
                 + "ON vu.voucher_id = v.voucher_id "
                 + "ORDER BY vu.used_at DESC";
@@ -911,11 +885,15 @@ public class VoucherDAO extends DBContext {
                 + "vu.voucher_id, "
                 + "v.code AS voucher_code, "
                 + "vu.order_id, "
-                + "vu.user_id, "
+                + "c.account_id AS user_id, "
                 + "vu.used_at "
-                + "FROM VOUCHER_USAGES vu "
+                + "FROM VOUCHER_USAGE vu "
                 + "INNER JOIN VOUCHER v "
                 + "ON vu.voucher_id = v.voucher_id "
+                + "INNER JOIN dbo.[ORDER] o "
+                + "ON vu.order_id = o.order_id "
+                + "INNER JOIN dbo.CUSTOMER c "
+                + "ON o.customer_id = c.customer_id "
                 + "WHERE vu.voucher_id = ? "
                 + "ORDER BY vu.used_at DESC";
 
@@ -954,7 +932,7 @@ public class VoucherDAO extends DBContext {
 
         String sql
                 = "SELECT COUNT(*) "
-                + "FROM VOUCHER_USAGES "
+                + "FROM VOUCHER_USAGE "
                 + "WHERE voucher_id = ?";
 
         try (
@@ -987,42 +965,38 @@ public class VoucherDAO extends DBContext {
 
     public int countUsageByUser(
             int voucherId,
-            int userId) {
+            int accountId) {
 
         String sql
                 = "SELECT COUNT(*) "
-                + "FROM VOUCHER_USAGES "
-                + "WHERE voucher_id = ? "
-                + "AND user_id = ?";
+                + "FROM dbo.VOUCHER_USAGE vu "
+                + "INNER JOIN dbo.[ORDER] o "
+                + "ON vu.order_id = o.order_id "
+                + "INNER JOIN dbo.CUSTOMER c "
+                + "ON o.customer_id = c.customer_id "
+                + "WHERE vu.voucher_id = ? "
+                + "AND c.account_id = ? "
+                + "AND o.order_status NOT IN "
+                + "('CANCELLED', 'EXPIRED')";
 
-        try (
-                Connection conn
-                = getConnection(); PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            ps.setInt(
-                    1,
-                    voucherId
-            );
+            ps.setInt(1, voucherId);
+            ps.setInt(2, accountId);
 
-            ps.setInt(
-                    2,
-                    userId
-            );
-
-            try (
-                    ResultSet rs
-                    = ps.executeQuery()) {
+            try (ResultSet rs = ps.executeQuery()) {
 
                 if (rs.next()) {
-
                     return rs.getInt(1);
                 }
             }
 
-        } catch (SQLException e) {
+        } catch (SQLException ex) {
 
-            e.printStackTrace();
+            throw new IllegalStateException(
+                    "Không thể kiểm tra lượt sử dụng Voucher.",
+                    ex
+            );
         }
 
         return 0;

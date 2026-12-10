@@ -1,5 +1,7 @@
 package controller.admin;
 
+import model.User;
+import jakarta.servlet.http.HttpSession;
 import model.SalesReport;
 import model.User;
 import service.AuditLogService;
@@ -26,6 +28,7 @@ import java.util.logging.Logger;
         urlPatterns = "/admin/report/export"
 )
 public class ReportExportServlet extends HttpServlet {
+
     private static final Logger LOGGER = Logger.getLogger(ReportExportServlet.class.getName());
 
     private static final String FONT_REGULAR = "/WEB-INF/fonts/NotoSans-Regular.ttf";
@@ -41,6 +44,33 @@ public class ReportExportServlet extends HttpServlet {
             HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
+        response.setHeader("Cache-Control", "no-store");
+
+        HttpSession session = request.getSession(false);
+
+        Object value = session == null
+                ? null
+                : session.getAttribute("loggedInUser");
+
+        if (!(value instanceof User)) {
+
+            response.sendRedirect(
+                    request.getContextPath() + "/login");
+
+            return;
+        }
+
+        User loggedInUser = (User) value;
+
+        if (!loggedInUser.isActive()
+                || !loggedInUser.isAdmin()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin được phép truy cập báo cáo.");
+
+            return;
+        }
         String format = request.getParameter("format");
         format = format == null || format.trim().isEmpty()
                 ? "excel"
@@ -72,8 +102,7 @@ public class ReportExportServlet extends HttpServlet {
                     "attachment; filename=\"OECS_BaoCaoKinhDoanh." + (pdf ? "pdf" : "xlsx") + "\"");
 
             if (pdf) {
-                try (InputStream regular = getServletContext().getResourceAsStream(FONT_REGULAR);
-                        InputStream bold = getServletContext().getResourceAsStream(FONT_BOLD)) {
+                try (InputStream regular = getServletContext().getResourceAsStream(FONT_REGULAR); InputStream bold = getServletContext().getResourceAsStream(FONT_BOLD)) {
                     pdfExporter.write(response.getOutputStream(), range, report, averageOrderValue, regular, bold);
                 }
             } else {

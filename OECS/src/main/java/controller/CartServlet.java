@@ -1,365 +1,307 @@
 package controller;
 
 import dao.CartDAO;
-import dao.VoucherDAO;
-
 import model.CartItem;
 import model.User;
-import model.Voucher;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
-
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 @WebServlet(
-        name = "CartServlet",urlPatterns = {"/cart"}
+        name = "CartServlet",
+        urlPatterns = {"/cart"}
 )
 public class CartServlet extends HttpServlet {
 
-    private final CartDAO cartDAO
-            = new CartDAO();
+    private static final Logger LOGGER
+            = Logger.getLogger(CartServlet.class.getName());
 
-    private final VoucherDAO voucherDAO
-            = new VoucherDAO();
+    private final CartDAO cartDAO = new CartDAO();
 
-
-    
+    // =========================================
+    // 1. DO GET
+    // =========================================
     @Override
     protected void doGet(
             HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
 
-        User user
-                = getLoggedInUser(request);
+        response.setHeader("Cache-Control", "no-store");
+
+        User user = authorize(request, response);
 
         if (user == null) {
-
-            response.sendRedirect(
-                    request.getContextPath()
-                    + "/login"
-            );
-
             return;
         }
 
-
-      
-        String action
-                = request.getParameter(
-                        "action"
-                );
-
-
-        if ("remove".equals(action)) {
-
-            removeItem(
-                    request,
-                    response,
-                    user
-            );
-
-            return;
-        }
-
-
-        if ("clear".equals(action)) {
-
-            clearCart(
-                    request,
-                    response,
-                    user
-            );
-
-            return;
-        }
-
-
-        showCart(
-                request,
-                response,
-                user
-        );
+        showCart(request, response, user);
     }
 
-
-   
+    // =========================================
+    // 2. DO POST
+    // =========================================
     @Override
     protected void doPost(
             HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
 
-        request.setCharacterEncoding(
-                "UTF-8"
-        );
+        request.setCharacterEncoding("UTF-8");
 
-        User user
-                = getLoggedInUser(request);
-
+        User user = authorize(request, response);
 
         if (user == null) {
+            return;
+        }
 
-            response.sendRedirect(
-                    request.getContextPath()
-                    + "/login"
+        HttpSession session = request.getSession(false);
+
+        String expectedToken = (String) session.getAttribute("cartCsrfToken");
+
+        String actualToken
+                = request.getParameter("csrfToken");
+
+        if (!validToken(expectedToken, actualToken)) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "CSRF token không hợp lệ."
             );
 
             return;
         }
 
+        int customerId = user.getCustomerId();
 
-        String action
-                = request.getParameter(
-                        "action"
-                );
+        String action = request.getParameter("action");
 
+        session.removeAttribute("successMessage");
+        session.removeAttribute("errorMessage");
 
-        if ("add".equals(action)) {
+        try {
 
-            addItem(
-                    request,
-                    response,
-                    user
+            boolean success;
+
+            switch (action == null ? "" : action) {
+
+                case "add":
+
+                    success = addItem(
+                            request,
+                            customerId
+                    );
+
+                    if (success) {
+
+                        session.removeAttribute(
+                                "checkoutSelectedItemIds"
+                        );
+
+                        session.setAttribute(
+                                "successMessage",
+                                "Đã thêm sản phẩm vào giỏ hàng."
+                        );
+
+                    } else {
+
+                        session.setAttribute(
+                                "errorMessage",
+                                "Không thể thêm sản phẩm. "
+                                + "Vui lòng kiểm tra tồn kho."
+                        );
+                    }
+
+                    break;
+
+                case "update":
+
+                    success = updateItem(
+                            request,
+                            customerId
+                    );
+
+                    session.setAttribute(
+                            success
+                                    ? "successMessage"
+                                    : "errorMessage",
+                            success
+                                    ? "Đã cập nhật số lượng."
+                                    : "Số lượng hoặc sản phẩm không hợp lệ."
+                    );
+
+                    break;
+
+                case "remove":
+
+                    success = removeItem(
+                            request,
+                            customerId
+                    );
+
+                    session.setAttribute(
+                            success
+                                    ? "successMessage"
+                                    : "errorMessage",
+                            success
+                                    ? "Đã xóa sản phẩm."
+                                    : "Không tìm thấy sản phẩm trong giỏ."
+                    );
+
+                    break;
+
+                case "clear":
+
+                    cartDAO.clearCart(customerId);
+
+                    session.removeAttribute(
+                            "checkoutSelectedItemIds"
+                    );
+
+                    session.setAttribute(
+                            "successMessage",
+                            "Đã xóa toàn bộ giỏ hàng."
+                    );
+
+                    break;
+
+                case "select":
+
+                    saveSelectedItems(
+                            request,
+                            customerId
+                    );
+
+                    session.removeAttribute("appliedVoucher");
+
+                    if ("checkout".equals(
+                            request.getParameter("next"))) {
+
+                        session.removeAttribute("checkoutToken");
+
+                        response.sendRedirect(
+                                request.getContextPath() + "/checkout"
+                        );
+
+                        return;
+                    }
+
+                    session.setAttribute(
+                            "successMessage",
+                            "Đã lưu danh sách sản phẩm được chọn."
+                    );
+
+                    break;
+                default:
+
+                    session.setAttribute(
+                            "errorMessage",
+                            "Thao tác không hợp lệ."
+                    );
+
+                    break;
+            }
+
+            // Voucher sẽ được áp dụng ở Checkout.
+            session.removeAttribute("appliedVoucher");
+
+        } catch (Exception ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lỗi xử lý giỏ hàng",
+                    ex
             );
 
-        } else if ("update".equals(action)) {
-
-            updateItem(
-                    request,
-                    response,
-                    user
-            );
-
-        } else if ("remove".equals(action)) {
-
-            removeItem(
-                    request,
-                    response,
-                    user
-            );
-
-        } else if ("clear".equals(action)) {
-
-            clearCart(
-                    request,
-                    response,
-                    user
-            );
-
-        } else if ("applyVoucher".equals(action)) {
-
-            applyVoucher(
-                    request,
-                    response,
-                    user
-            );
-
-        } else if ("removeVoucher".equals(action)) {
-
-            removeVoucher(
-                    request,
-                    response,
-                    user
-            );
-
-        } else {
-
-            response.sendRedirect(
-                    request.getContextPath()
-                    + "/cart"
+            session.setAttribute(
+                    "errorMessage",
+                    "Không thể xử lý giỏ hàng. "
+                    + "Vui lòng thử lại."
             );
         }
+
+        redirectCart(request, response);
     }
 
-
-    
+    // =========================================
+    // 3. SHOW CART
+    // =========================================
     private void showCart(
             HttpServletRequest request,
             HttpServletResponse response,
             User user)
             throws ServletException, IOException {
 
-        HttpSession session
-                = request.getSession();
+        int customerId = user.getCustomerId();
 
+        HttpSession session = request.getSession();
 
-        int cartId
-                = cartDAO.getCartIdByUserId(
-                        user.getUserId()
-                );
-
-
-        List<CartItem> cartItems
-                = new ArrayList<>();
-
-
-        if (cartId > 0) {
-
-            cartItems
-                    = cartDAO.getCartItems(
-                            cartId
-                    );
-        }
-
-
-        double total = 0;
-
-        if (cartId > 0) {
-
-            total
-                    = cartDAO.getCartTotal(
-                            cartId
-                    );
-        }
-
-
-        
+        List<CartItem> items
+                = cartDAO.getCartItems(customerId);
 
         List<Integer> selectedIds
-                = getSelectedIdsFromSession(
-                        session
+                = getSelectedIds(session);
+
+        List<Integer> validSelectedIds
+                = new ArrayList<>();
+
+        BigDecimal selectedTotal
+                = BigDecimal.ZERO;
+
+        boolean firstVisit
+                = session.getAttribute(
+                        "checkoutSelectedItemIds"
+                ) == null;
+
+        for (CartItem item : items) {
+
+            if (item.isPurchasable()
+                    && (firstVisit
+                    || selectedIds.contains(
+                            item.getCartItemId()))) {
+
+                validSelectedIds.add(
+                        item.getCartItemId()
                 );
 
-
-        selectedIds
-                = sanitizeSelectedIds(
-                        cartItems,
-                        selectedIds
+                selectedTotal = selectedTotal.add(
+                        item.getSubtotal()
                 );
-
-
-        
-        if (selectedIds.isEmpty()
-                && !cartItems.isEmpty()) {
-
-            for (CartItem item : cartItems) {
-
-                if (item.getStockQuantity() > 0) {
-
-                    selectedIds.add(
-                            item.getCartItemId()
-                    );
-                }
             }
         }
-
 
         session.setAttribute(
                 "checkoutSelectedItemIds",
-                selectedIds
+                validSelectedIds
         );
-
-
-        
-
-        double selectedTotal = 0;
-
-
-        if (cartId > 0
-                && !selectedIds.isEmpty()) {
-
-            selectedTotal
-                    = cartDAO.getCartTotalByIds(
-                            cartId,
-                            selectedIds
-                    );
-        }
-
-
-        
-
-        List<Voucher> availableVouchers
-                = voucherDAO
-                        .getAvailableVouchers(
-                                selectedTotal,
-                                user.getUserId()
-                        );
-
-
-        
-
-        Voucher appliedVoucher
-                = (Voucher)
-                        session.getAttribute(
-                                "appliedVoucher"
-                        );
-
-
-        double discount = 0;
-
-
-        if (appliedVoucher != null) {
-
-            Voucher valid
-                    = voucherDAO.getValidVoucher(
-                            appliedVoucher.getCode(),
-                            selectedTotal,
-                            user.getUserId()
-                    );
-
-
-            if (valid == null) {
-
-                session.removeAttribute(
-                        "appliedVoucher"
-                );
-
-                appliedVoucher = null;
-
-            } else {
-
-                appliedVoucher
-                        = valid;
-
-
-                session.setAttribute(
-                        "appliedVoucher",
-                        valid
-                );
-
-
-                discount
-                        = voucherDAO
-                                .calculateDiscount(
-                                        valid,
-                                        selectedTotal
-                                );
-            }
-        }
-
-
-        double finalSelectedTotal
-                = Math.max(
-                        0,
-                        selectedTotal
-                        - discount
-                );
-
-
 
         request.setAttribute(
                 "cartItems",
-                cartItems
+                items
         );
 
         request.setAttribute(
                 "total",
-                total
+                cartDAO.calculateTotal(items)
         );
 
         request.setAttribute(
                 "selectedItemIds",
-                selectedIds
+                validSelectedIds
         );
 
         request.setAttribute(
@@ -368,720 +310,277 @@ public class CartServlet extends HttpServlet {
         );
 
         request.setAttribute(
-                "availableVouchers",
-                availableVouchers
+                "csrfToken",
+                getOrCreateCsrfToken(session)
         );
 
         request.setAttribute(
-                "voucher",
-                appliedVoucher
+                "successMessage",
+                session.getAttribute("successMessage")
         );
 
         request.setAttribute(
-                "appliedVoucher",
-                appliedVoucher
+                "errorMessage",
+                session.getAttribute("errorMessage")
         );
 
-        request.setAttribute(
-                "discount",
-                discount
-        );
-
-        request.setAttribute(
-                "finalTotal",
-                finalSelectedTotal
-        );
-
+        session.removeAttribute("successMessage");
+        session.removeAttribute("errorMessage");
 
         request.getRequestDispatcher(
                 "/WEB-INF/cart/cart.jsp"
-        ).forward(
-                request,
-                response
+        ).forward(request, response);
+    }
+
+    // =========================================
+    // 4. ADD ITEM
+    // =========================================
+    private boolean addItem(
+            HttpServletRequest request,
+            int customerId) {
+
+        int variantId = parsePositiveInt(
+                request.getParameter("variantId")
+        );
+
+        int quantity = parsePositiveInt(
+                request.getParameter("quantity")
+        );
+
+        if (variantId <= 0 || quantity <= 0) {
+            return false;
+        }
+
+        return cartDAO.addToCart(
+                customerId,
+                variantId,
+                quantity
         );
     }
 
-
-    
-    private void addItem(
+    // =========================================
+    // 5. UPDATE ITEM
+    // =========================================
+    private boolean updateItem(
             HttpServletRequest request,
-            HttpServletResponse response,
-            User user)
-            throws IOException {
+            int customerId) {
 
-        HttpSession session
-                = request.getSession();
+        int cartItemId = parsePositiveInt(
+                request.getParameter("cartItemId")
+        );
 
+        int quantity = parsePositiveInt(
+                request.getParameter("quantity")
+        );
 
-        int skuId
-                = parsePositiveInt(
-                        request.getParameter(
-                                "skuId"
-                        )
-                );
-
-
-        int quantity
-                = parsePositiveInt(
-                        request.getParameter(
-                                "quantity"
-                        )
-                );
-
-
-        if (quantity <= 0) {
-            quantity = 1;
+        if (cartItemId <= 0 || quantity <= 0) {
+            return false;
         }
 
-
-        if (skuId <= 0) {
-
-            session.setAttribute(
-                    "errorMessage",
-                    "Sản phẩm không hợp lệ."
-            );
-
-            redirectCart(
-                    request,
-                    response
-            );
-
-            return;
-        }
-
-
-        int cartId
-                = cartDAO.getOrCreateCart(
-                        user.getUserId()
-                );
-
-
-        boolean success
-                = cartDAO.addToCart(
-                        cartId,
-                        skuId,
-                        quantity
-                );
-
-
-        if (success) {
-
-            session.setAttribute(
-                    "successMessage",
-                    "Đã thêm sản phẩm vào giỏ hàng."
-            );
-
-            
-            session.removeAttribute(
-                    "checkoutSelectedItemIds"
-            );
-
-        } else {
-
-            session.setAttribute(
-                    "errorMessage",
-                    "Không thể thêm sản phẩm. "
-                    + "Vui lòng kiểm tra số lượng tồn kho."
-            );
-        }
-
-
-        redirectCart(
-                request,
-                response
+        return cartDAO.updateQuantity(
+                cartItemId,
+                customerId,
+                quantity
         );
     }
 
-
-
-    private void updateItem(
+    // =========================================
+    // 6. REMOVE ITEM
+    // =========================================
+    private boolean removeItem(
             HttpServletRequest request,
-            HttpServletResponse response,
-            User user)
-            throws IOException {
+            int customerId) {
 
-        HttpSession session
-                = request.getSession();
+        int cartItemId = parsePositiveInt(
+                request.getParameter("cartItemId")
+        );
 
-
-        int cartId
-                = cartDAO.getCartIdByUserId(
-                        user.getUserId()
-                );
-
-
-        int cartItemId
-                = parsePositiveInt(
-                        request.getParameter(
-                                "cartItemId"
-                        )
-                );
-
-
-        int quantity
-                = parsePositiveInt(
-                        request.getParameter(
-                                "quantity"
-                        )
-                );
-
-
-        if (cartId <= 0
-                || cartItemId <= 0
-                || quantity <= 0) {
-
-            session.setAttribute(
-                    "errorMessage",
-                    "Thông tin cập nhật không hợp lệ."
-            );
-
-            redirectCart(
-                    request,
-                    response
-            );
-
-            return;
+        if (cartItemId <= 0) {
+            return false;
         }
 
-
-        boolean success
-                = cartDAO.updateQuantity(
-                        cartItemId,
-                        cartId,
-                        quantity
-                );
-
-
-        if (success) {
-
-            session.setAttribute(
-                    "successMessage",
-                    "Đã cập nhật số lượng."
-            );
-
-        } else {
-
-            session.setAttribute(
-                    "errorMessage",
-                    "Không thể cập nhật số lượng. "
-                    + "Có thể số lượng vượt quá tồn kho."
-            );
-        }
-
-
-        redirectCart(
-                request,
-                response
+        return cartDAO.deleteCartItem(
+                cartItemId,
+                customerId
         );
     }
 
-
-   
-    private void removeItem(
+    // =========================================
+    // 7. SAVE SELECTED ITEMS
+    // =========================================
+    private void saveSelectedItems(
             HttpServletRequest request,
-            HttpServletResponse response,
-            User user)
-            throws IOException {
+            int customerId) {
 
-        HttpSession session
-                = request.getSession();
-
-
-        int cartId
-                = cartDAO.getCartIdByUserId(
-                        user.getUserId()
-                );
-
-
-        int cartItemId
-                = parsePositiveInt(
-                        request.getParameter(
-                                "cartItemId"
-                        )
-                );
-
-
-        if (cartId <= 0
-                || cartItemId <= 0) {
-
-            session.setAttribute(
-                    "errorMessage",
-                    "Sản phẩm không hợp lệ."
-            );
-
-            redirectCart(
-                    request,
-                    response
-            );
-
-            return;
-        }
-
-
-        boolean success
-                = cartDAO.deleteCartItem(
-                        cartItemId,
-                        cartId
-                );
-
-
-        if (success) {
-
-            removeSelectedId(
-                    session,
-                    cartItemId
-            );
-
-            session.setAttribute(
-                    "successMessage",
-                    "Đã xóa sản phẩm khỏi giỏ hàng."
-            );
-
-        } else {
-
-            session.setAttribute(
-                    "errorMessage",
-                    "Không thể xóa sản phẩm."
-            );
-        }
-
-
-        redirectCart(
-                request,
-                response
-        );
-    }
-
-
-   
-    private void clearCart(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            User user)
-            throws IOException {
-
-        HttpSession session
-                = request.getSession();
-
-
-        int cartId
-                = cartDAO.getCartIdByUserId(
-                        user.getUserId()
-                );
-
-
-        if (cartId > 0) {
-
-            cartDAO.clearCart(
-                    cartId
-            );
-        }
-
-
-        session.removeAttribute(
-                "checkoutSelectedItemIds"
+        String[] values = request.getParameterValues(
+                "selectedItems"
         );
 
-        session.removeAttribute(
-                "appliedVoucher"
-        );
+        List<Integer> submittedIds
+                = new ArrayList<>();
 
+        if (values != null) {
 
-        session.setAttribute(
-                "successMessage",
-                "Đã xóa toàn bộ giỏ hàng."
-        );
+            for (String value : values) {
 
+                int id = parsePositiveInt(value);
 
-        redirectCart(
-                request,
-                response
-        );
-    }
+                if (id > 0
+                        && !submittedIds.contains(id)) {
 
-
-    
-    private void applyVoucher(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            User user)
-            throws IOException {
-
-        HttpSession session
-                = request.getSession();
-
-
-        String code
-                = request.getParameter(
-                        "voucherCode"
-                );
-
-
-        List<Integer> selectedIds
-                = parseSelectedIds(
-                        request.getParameterValues(
-                                "selectedItems"
-                        )
-                );
-
-
-        if (selectedIds.isEmpty()) {
-
-            session.setAttribute(
-                    "errorMessage",
-                    "Vui lòng chọn ít nhất một sản phẩm."
-            );
-
-            redirectCart(
-                    request,
-                    response
-            );
-
-            return;
-        }
-
-
-        int cartId
-                = cartDAO.getCartIdByUserId(
-                        user.getUserId()
-                );
-
-
-        if (cartId <= 0) {
-
-            redirectCart(
-                    request,
-                    response
-            );
-
-            return;
-        }
-
-
-        List<CartItem> selectedItems
-                = cartDAO.getCartItemsByIds(
-                        cartId,
-                        selectedIds
-                );
-
-
-        if (selectedItems.size()
-                != selectedIds.size()) {
-
-            session.setAttribute(
-                    "errorMessage",
-                    "Danh sách sản phẩm được chọn không hợp lệ."
-            );
-
-            redirectCart(
-                    request,
-                    response
-            );
-
-            return;
-        }
-
-
-        double subtotal
-                = calculateSubtotal(
-                        selectedItems
-                );
-
-
-        Voucher voucher
-                = voucherDAO.getValidVoucher(
-                        code,
-                        subtotal,
-                        user.getUserId()
-                );
-
-
-        if (voucher == null) {
-
-            session.removeAttribute(
-                    "appliedVoucher"
-            );
-
-            session.setAttribute(
-                    "errorMessage",
-                    "Voucher không khả dụng cho các sản phẩm đã chọn."
-            );
-
-        } else {
-
-            session.setAttribute(
-                    "checkoutSelectedItemIds",
-                    selectedIds
-            );
-
-
-            session.setAttribute(
-                    "appliedVoucher",
-                    voucher
-            );
-
-
-            session.setAttribute(
-                    "successMessage",
-                    "Đã áp dụng Voucher "
-                    + voucher.getCode()
-                    + "."
-            );
-        }
-
-
-        redirectCart(
-                request,
-                response
-        );
-    }
-
-
-  
-    private void removeVoucher(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            User user)
-            throws IOException {
-
-        HttpSession session
-                = request.getSession();
-
-
-        List<Integer> selectedIds
-                = parseSelectedIds(
-                        request.getParameterValues(
-                                "selectedItems"
-                        )
-                );
-
-
-        if (!selectedIds.isEmpty()) {
-
-            int cartId
-                    = cartDAO.getCartIdByUserId(
-                            user.getUserId()
-                    );
-
-
-            if (cartId > 0) {
-
-                List<CartItem> items
-                        = cartDAO.getCartItemsByIds(
-                                cartId,
-                                selectedIds
-                        );
-
-
-                if (items.size()
-                        == selectedIds.size()) {
-
-                    session.setAttribute(
-                            "checkoutSelectedItemIds",
-                            selectedIds
-                    );
+                    submittedIds.add(id);
                 }
             }
         }
 
+        List<CartItem> selectedItems
+                = cartDAO.getCartItemsByIds(
+                        customerId,
+                        submittedIds
+                );
 
-        session.removeAttribute(
-                "appliedVoucher"
-        );
-
-
-        session.setAttribute(
-                "successMessage",
-                "Đã gỡ Voucher."
-        );
-
-
-        redirectCart(
-                request,
-                response
-        );
-    }
-
-
-    
-    private List<Integer> sanitizeSelectedIds(
-            List<CartItem> cartItems,
-            List<Integer> selectedIds) {
-
-        List<Integer> result
+        List<Integer> validIds
                 = new ArrayList<>();
 
+        for (CartItem item : selectedItems) {
 
-        if (selectedIds == null) {
+            if (item.isPurchasable()) {
 
-            return result;
-        }
-
-
-        for (CartItem item : cartItems) {
-
-            if (item.getStockQuantity() > 0
-                    && selectedIds.contains(
-                            item.getCartItemId()
-                    )) {
-
-                result.add(
+                validIds.add(
                         item.getCartItemId()
                 );
             }
         }
 
+        request.getSession().setAttribute(
+                "checkoutSelectedItemIds",
+                validIds
+        );
+    }
+
+    private List<Integer> getSelectedIds(
+            HttpSession session) {
+
+        List<Integer> result = new ArrayList<>();
+
+        Object value = session.getAttribute(
+                "checkoutSelectedItemIds"
+        );
+
+        if (value instanceof List<?>) {
+
+            for (Object id : (List<?>) value) {
+
+                if (id instanceof Integer) {
+                    result.add((Integer) id);
+                }
+            }
+        }
 
         return result;
     }
 
-
-
-    @SuppressWarnings("unchecked")
-    private List<Integer> getSelectedIdsFromSession(
-            HttpSession session) {
-
-        Object value
-                = session.getAttribute(
-                        "checkoutSelectedItemIds"
-                );
-
-
-        if (value instanceof List<?>) {
-
-            return new ArrayList<>(
-                    (List<Integer>) value
-            );
-        }
-
-
-        return new ArrayList<>();
-    }
-
-
-   
-    private void removeSelectedId(
-            HttpSession session,
-            int cartItemId) {
-
-        List<Integer> selectedIds
-                = getSelectedIdsFromSession(
-                        session
-                );
-
-
-        selectedIds.remove(
-                Integer.valueOf(
-                        cartItemId
-                )
-        );
-
-
-        session.setAttribute(
-                "checkoutSelectedItemIds",
-                selectedIds
-        );
-    }
-
-
-    
-    private List<Integer> parseSelectedIds(
-            String[] values) {
-
-        List<Integer> ids
-                = new ArrayList<>();
-
-
-        if (values == null) {
-            return ids;
-        }
-
-
-        for (String value : values) {
-
-            int id
-                    = parsePositiveInt(
-                            value
-                    );
-
-
-            if (id > 0
-                    && !ids.contains(id)) {
-
-                ids.add(id);
-            }
-        }
-
-
-        return ids;
-    }
-
-
-  
-    private double calculateSubtotal(
-            List<CartItem> items) {
-
-        double total = 0;
-
-
-        for (CartItem item : items) {
-
-            total
-                    += item.getPrice()
-                    * item.getQuantity();
-        }
-
-
-        return total;
-    }
-
-
-   
-    private User getLoggedInUser(
-            HttpServletRequest request) {
+    // =========================================
+    // 8. CHECK CUSTOMER PERMISSION
+    // =========================================
+    private User authorize(
+            HttpServletRequest request,
+            HttpServletResponse response)
+            throws IOException {
 
         HttpSession session
                 = request.getSession(false);
 
+        Object value = session == null
+                ? null
+                : session.getAttribute("loggedInUser");
 
-        if (session == null) {
+        if (!(value instanceof User)) {
+
+            response.sendRedirect(
+                    request.getContextPath() + "/login"
+            );
+
             return null;
         }
 
+        User user = (User) value;
 
-        Object value
-                = session.getAttribute(
-                        "loggedInUser"
-                );
+        if (!user.isActive()
+                || !user.isCustomer()
+                || user.getCustomerId() == null
+                || user.getCustomerId() <= 0) {
 
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Customer được sử dụng giỏ hàng."
+            );
 
-        return value instanceof User
-                ? (User) value
-                : null;
+            return null;
+        }
+
+        return user;
     }
 
+    // =========================================
+    // 9. CSRF TOKEN
+    // =========================================
+    public static String getOrCreateCsrfToken(
+            HttpSession session) {
 
-  
-    private int parsePositiveInt(
-            String value) {
+        synchronized (session) {
+
+            String token = (String) session.getAttribute("cartCsrfToken");
+
+            if (token == null) {
+
+                token = UUID.randomUUID().toString();
+
+                session.setAttribute(
+                        "cartCsrfToken",
+                        token
+                );
+            }
+
+            return token;
+        }
+    }
+
+    private boolean validToken(
+            String expected,
+            String actual) {
+
+        if (expected == null || actual == null) {
+            return false;
+        }
+
+        return MessageDigest.isEqual(
+                expected.getBytes(
+                        StandardCharsets.UTF_8
+                ),
+                actual.getBytes(
+                        StandardCharsets.UTF_8
+                )
+        );
+    }
+
+    // =========================================
+    // 10. HELPERS
+    // =========================================
+    private int parsePositiveInt(String value) {
 
         try {
 
             int result
-                    = Integer.parseInt(
-                            value
-                    );
+                    = Integer.parseInt(value);
 
-            return result > 0
-                    ? result
-                    : -1;
+            return result > 0 ? result : -1;
 
-        } catch (Exception e) {
+        } catch (NumberFormatException ex) {
 
             return -1;
         }
     }
-
 
     private void redirectCart(
             HttpServletRequest request,
@@ -1089,8 +588,7 @@ public class CartServlet extends HttpServlet {
             throws IOException {
 
         response.sendRedirect(
-                request.getContextPath()
-                + "/cart"
+                request.getContextPath() + "/cart"
         );
     }
 }

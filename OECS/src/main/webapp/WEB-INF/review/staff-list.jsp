@@ -561,168 +561,168 @@
         </div>
 
     </c:forEach>
+    <c:if test="${reviewReportsEnabled}">
+        <section class="review-panel" id="reports">
 
-    <section class="review-panel" id="reports">
+            <div class="review-panel-head d-flex justify-content-between align-items-center gap-2">
+                <h5>
+                    <i class="bi bi-flag me-2 text-danger"></i>
+                    Báo cáo đánh giá
+                </h5>
 
-        <div class="review-panel-head d-flex justify-content-between align-items-center gap-2">
-            <h5>
-                <i class="bi bi-flag me-2 text-danger"></i>
-                Báo cáo đánh giá
-            </h5>
+                <small class="text-muted">
+                    Hiển thị <c:out value="${reports.size()}"/> báo cáo
+                </small>
+            </div>
 
-            <small class="text-muted">
-                Hiển thị <c:out value="${reports.size()}"/> báo cáo
-            </small>
-        </div>
+            <div class="review-filter-bar">
 
-        <div class="review-filter-bar">
+                <a class="review-filter ${reportStatusFilter eq 'all' ? 'active' : ''}"
+                   href="${pageContext.request.contextPath}/staff/reviews?reviewStatus=${reviewStatusFilter}&amp;reportStatus=all#reports">
+                    Tất cả (<c:out value="${allReportCount}"/>)
+                </a>
 
-            <a class="review-filter ${reportStatusFilter eq 'all' ? 'active' : ''}"
-               href="${pageContext.request.contextPath}/staff/reviews?reviewStatus=${reviewStatusFilter}&amp;reportStatus=all#reports">
-                Tất cả (<c:out value="${allReportCount}"/>)
-            </a>
+                <a class="review-filter ${reportStatusFilter eq 'pending' ? 'active' : ''}"
+                   href="${pageContext.request.contextPath}/staff/reviews?reviewStatus=${reviewStatusFilter}&amp;reportStatus=pending#reports">
+                    Đang chờ (<c:out value="${pendingReportCount}"/>)
+                </a>
 
-            <a class="review-filter ${reportStatusFilter eq 'pending' ? 'active' : ''}"
-               href="${pageContext.request.contextPath}/staff/reviews?reviewStatus=${reviewStatusFilter}&amp;reportStatus=pending#reports">
-                Đang chờ (<c:out value="${pendingReportCount}"/>)
-            </a>
+                <a class="review-filter ${reportStatusFilter eq 'resolved' ? 'active' : ''}"
+                   href="${pageContext.request.contextPath}/staff/reviews?reviewStatus=${reviewStatusFilter}&amp;reportStatus=resolved#reports">
+                    Đã xử lý (<c:out value="${resolvedReportCount}"/>)
+                </a>
 
-            <a class="review-filter ${reportStatusFilter eq 'resolved' ? 'active' : ''}"
-               href="${pageContext.request.contextPath}/staff/reviews?reviewStatus=${reviewStatusFilter}&amp;reportStatus=resolved#reports">
-                Đã xử lý (<c:out value="${resolvedReportCount}"/>)
-            </a>
+                <a class="review-filter ${reportStatusFilter eq 'rejected' ? 'active' : ''}"
+                   href="${pageContext.request.contextPath}/staff/reviews?reviewStatus=${reviewStatusFilter}&amp;reportStatus=rejected#reports">
+                    Đã từ chối (<c:out value="${rejectedReportCount}"/>)
+                </a>
 
-            <a class="review-filter ${reportStatusFilter eq 'rejected' ? 'active' : ''}"
-               href="${pageContext.request.contextPath}/staff/reviews?reviewStatus=${reviewStatusFilter}&amp;reportStatus=rejected#reports">
-                Đã từ chối (<c:out value="${rejectedReportCount}"/>)
-            </a>
+            </div>
 
-        </div>
+            <div class="table-responsive">
+                <table class="table table-hover review-compact mb-0">
 
-        <div class="table-responsive">
-            <table class="table table-hover review-compact mb-0">
-
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Sản phẩm</th>
-                        <th>Trạng thái</th>
-                        <th>Ngày báo cáo</th>
-                        <th class="text-end">Thao tác</th>
-                    </tr>
-                </thead>
-
-                <tbody>
-                    <c:forEach items="${reports}" var="report">
+                    <thead>
                         <tr>
-
-                            <td>
-                                #<c:out value="${report.reportId}"/>
-                            </td>
-
-                            <td class="fw-semibold">
-                                <c:out value="${report.productName}"/>
-                            </td>
-
-                            <td>
-                                <c:choose>
-                                    <c:when test="${report.status eq 'PENDING'}">
-                                        <span class="review-state pending">
-                                            Đang chờ
-                                        </span>
-                                    </c:when>
-
-                                    <c:when test="${report.status eq 'RESOLVED'}">
-                                        <span class="review-state resolved">
-                                            Đã xử lý
-                                        </span>
-                                    </c:when>
-
-                                    <c:otherwise>
-                                        <span class="review-state rejected">
-                                            Đã từ chối
-                                        </span>
-                                    </c:otherwise>
-                                </c:choose>
-                            </td>
-
-                            <td class="text-nowrap">
-                                <fmt:formatDate
-                                    value="${report.createdAt}"
-                                    pattern="dd/MM/yyyy HH:mm"/>
-                            </td>
-
-                            <td>
-                                <div class="review-actions">
-
-                                    <button type="button"
-                                            title="Xem chi tiết báo cáo"
-                                            class="review-icon-button"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#reportDetail${report.reportId}">
-                                        <i class="bi bi-eye"></i>
-                                    </button>
-
-                                    <c:if test="${report.status eq 'PENDING'}">
-
-                                        <form method="post"
-                                              action="${pageContext.request.contextPath}/staff/reviews"
-                                              class="d-flex gap-2 m-0">
-
-                                            <input type="hidden"
-                                                   name="csrfToken"
-                                                   value="${sessionScope.reviewCsrfToken}">
-                                            <input type="hidden"
-                                                   name="action"
-                                                   value="resolveReport">
-                                            <input type="hidden"
-                                                   name="reportId"
-                                                   value="${report.reportId}">
-                                            <input type="hidden"
-                                                   name="reviewStatus"
-                                                   value="${reviewStatusFilter}">
-                                            <input type="hidden"
-                                                   name="reportStatus"
-                                                   value="${reportStatusFilter}">
-
-                                            <button type="submit"
-                                                    name="decision"
-                                                    value="HIDE"
-                                                    title="Chấp nhận và ẩn"
-                                                    class="review-icon-button danger">
-                                                <i class="bi bi-eye-slash"></i>
-                                            </button>
-
-                                            <button type="submit"
-                                                    name="decision"
-                                                    value="DISMISS"
-                                                    title="Từ chối báo cáo"
-                                                    class="review-icon-button">
-                                                <i class="bi bi-x-lg"></i>
-                                            </button>
-
-                                        </form>
-                                    </c:if>
-                                </div>
-                            </td>
-
+                            <th>ID</th>
+                            <th>Sản phẩm</th>
+                            <th>Trạng thái</th>
+                            <th>Ngày báo cáo</th>
+                            <th class="text-end">Thao tác</th>
                         </tr>
-                    </c:forEach>
+                    </thead>
 
-                    <c:if test="${empty reports}">
-                        <tr>
-                            <td colspan="5"
-                                class="text-center text-muted py-5">
-                                Không có báo cáo phù hợp với bộ lọc.
-                            </td>
-                        </tr>
-                    </c:if>
-                </tbody>
-            </table>
-        </div>
+                    <tbody>
+                        <c:forEach items="${reports}" var="report">
+                            <tr>
 
-    </section>
+                                <td>
+                                    #<c:out value="${report.reportId}"/>
+                                </td>
 
+                                <td class="fw-semibold">
+                                    <c:out value="${report.productName}"/>
+                                </td>
+
+                                <td>
+                                    <c:choose>
+                                        <c:when test="${report.status eq 'PENDING'}">
+                                            <span class="review-state pending">
+                                                Đang chờ
+                                            </span>
+                                        </c:when>
+
+                                        <c:when test="${report.status eq 'RESOLVED'}">
+                                            <span class="review-state resolved">
+                                                Đã xử lý
+                                            </span>
+                                        </c:when>
+
+                                        <c:otherwise>
+                                            <span class="review-state rejected">
+                                                Đã từ chối
+                                            </span>
+                                        </c:otherwise>
+                                    </c:choose>
+                                </td>
+
+                                <td class="text-nowrap">
+                                    <fmt:formatDate
+                                        value="${report.createdAt}"
+                                        pattern="dd/MM/yyyy HH:mm"/>
+                                </td>
+
+                                <td>
+                                    <div class="review-actions">
+
+                                        <button type="button"
+                                                title="Xem chi tiết báo cáo"
+                                                class="review-icon-button"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#reportDetail${report.reportId}">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+
+                                        <c:if test="${report.status eq 'PENDING'}">
+
+                                            <form method="post"
+                                                  action="${pageContext.request.contextPath}/staff/reviews"
+                                                  class="d-flex gap-2 m-0">
+
+                                                <input type="hidden"
+                                                       name="csrfToken"
+                                                       value="${sessionScope.reviewCsrfToken}">
+                                                <input type="hidden"
+                                                       name="action"
+                                                       value="resolveReport">
+                                                <input type="hidden"
+                                                       name="reportId"
+                                                       value="${report.reportId}">
+                                                <input type="hidden"
+                                                       name="reviewStatus"
+                                                       value="${reviewStatusFilter}">
+                                                <input type="hidden"
+                                                       name="reportStatus"
+                                                       value="${reportStatusFilter}">
+
+                                                <button type="submit"
+                                                        name="decision"
+                                                        value="HIDE"
+                                                        title="Chấp nhận và ẩn"
+                                                        class="review-icon-button danger">
+                                                    <i class="bi bi-eye-slash"></i>
+                                                </button>
+
+                                                <button type="submit"
+                                                        name="decision"
+                                                        value="DISMISS"
+                                                        title="Từ chối báo cáo"
+                                                        class="review-icon-button">
+                                                    <i class="bi bi-x-lg"></i>
+                                                </button>
+
+                                            </form>
+                                        </c:if>
+                                    </div>
+                                </td>
+
+                            </tr>
+                        </c:forEach>
+
+                        <c:if test="${empty reports}">
+                            <tr>
+                                <td colspan="5"
+                                    class="text-center text-muted py-5">
+                                    Không có báo cáo phù hợp với bộ lọc.
+                                </td>
+                            </tr>
+                        </c:if>
+                    </tbody>
+                </table>
+            </div>
+
+        </section>
+    </c:if>
     <c:forEach items="${reports}" var="report">
 
         <div class="modal fade"

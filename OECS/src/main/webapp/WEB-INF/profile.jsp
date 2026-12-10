@@ -73,7 +73,7 @@
                 <div class="profile-avatar-circle mb-3">
                     <c:out value="${requestScope.profileUser.username.substring(0, 1).toUpperCase()}"/>
                 </div>
-                
+
                 <h5 class="fw-bold mb-1 text-dark">
                     <c:out value="${requestScope.profileUser.username}"/>
                 </h5>
@@ -102,7 +102,7 @@
         <div class="col-lg-9 col-md-8">
             <div class="profile-content-card p-4 p-md-5">
                 <div class="tab-content" id="v-pills-tabContent">
-                    
+
                     <div class="tab-pane fade show active" id="v-pills-profile" role="tabpanel">
                         <div class="border-bottom pb-3 mb-4 d-flex align-items-center justify-content-between">
                             <div>
@@ -135,12 +135,35 @@
                                         <input type="text" class="form-control form-control-with-icon bg-light" value="<c:out value='${requestScope.profileUser.username}'/>" disabled readonly>
                                     </div>
                                 </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-bold text-secondary">
+                                        Họ và tên
+                                    </label>
 
+                                    <div class="input-group">
+
+                                        <span class="input-group-text">
+                                            <i class="bi bi-person text-muted"></i>
+                                        </span>
+
+                                        <input type="text"
+                                               class="form-control bg-light"
+                                               value="<c:out value='${profileUser.fullName}'/>"
+                                               readonly>
+
+                                    </div>
+                                </div>
                                 <div class="col-md-6 mb-3">
                                     <label for="email" class="form-label fw-bold text-secondary">Email <span class="text-danger">*</span></label>
                                     <div class="input-group">
                                         <span class="input-group-text"><i class="bi bi-envelope text-muted"></i></span>
-                                        <input type="email" class="form-control form-control-with-icon" id="email" name="email" value="<c:out value='${requestScope.profileUser.email}'/>" required>
+                                        <input type="email"
+                                               class="form-control form-control-with-icon"
+                                               id="email"
+                                               name="email"
+                                               value="<c:out value='${requestScope.profileUser.email}'/>"
+                                               maxlength="100"
+                                               required>
                                     </div>
                                 </div>
 
@@ -148,17 +171,48 @@
                                     <label for="phone" class="form-label fw-bold text-secondary">Số điện thoại</label>
                                     <div class="input-group">
                                         <span class="input-group-text"><i class="bi bi-telephone text-muted"></i></span>
-                                        <input type="tel" class="form-control form-control-with-icon" id="phone" name="phone" value="<c:out value='${requestScope.profileUser.phone}'/>" pattern="(0[3|5|7|8|9])+([0-9]{8})\b" title="Số điện thoại Việt Nam gồm 10 chữ số">
+                                        <input type="tel"
+                                               class="form-control form-control-with-icon"
+                                               id="phone"
+                                               name="phone"
+                                               value="<c:out value='${requestScope.profileUser.phone}'/>"
+                                               pattern="0[35789][0-9]{8}"
+                                               minlength="10"
+                                               maxlength="10"
+                                               title="Số điện thoại Việt Nam gồm 10 chữ số"
+                                               required>
                                     </div>
                                 </div>
 
-                                <div class="col-md-12 mb-3">
-                                    <label for="address" class="form-label fw-bold text-secondary">Địa chỉ giao hàng mặc định</label>
-                                    <div class="input-group">
-                                        <span class="input-group-text"><i class="bi bi-geo-alt text-muted"></i></span>
-                                        <textarea id="address" name="address" class="form-control form-control-with-icon" rows="3" placeholder="Nhập địa chỉ cụ thể (Số nhà, đường, xã/phường, quận/huyện, tỉnh/TP)..."><c:out value="${requestScope.profileUser.address}"/></textarea>
+                                <c:if test="${profileUser.customer}">
+
+                                    <div class="col-md-12 mb-3">
+
+                                        <label for="address"
+                                               class="form-label fw-bold text-secondary">
+
+                                            Địa chỉ giao hàng mặc định
+
+                                        </label>
+
+                                        <div class="input-group">
+
+                                            <span class="input-group-text">
+
+                                                <i class="bi bi-geo-alt text-muted"></i>
+
+                                            </span>
+
+                                            <textarea id="address"
+                                                      name="address"
+                                                      class="form-control form-control-with-icon"
+                                                      rows="3"><c:out value="${profileUser.address}"/></textarea>
+
+                                        </div>
+
                                     </div>
-                                </div>
+
+                                </c:if>
                             </div>
 
                             <div class="text-end mt-4">
@@ -203,7 +257,14 @@
                                 <label for="newPassword" class="form-label fw-bold text-secondary">Mật khẩu mới <span class="text-danger">*</span></label>
                                 <div class="input-group">
                                     <span class="input-group-text"><i class="bi bi-lock text-muted"></i></span>
-                                    <input type="password" class="form-control form-control-with-icon" id="newPassword" name="newPassword" minlength="6" required placeholder="Tối thiểu 6 ký tự">
+                                    <input type="password"
+       class="form-control form-control-with-icon"
+       id="newPassword"
+       name="newPassword"
+       minlength="6"
+       maxlength="128"
+       required
+       placeholder="Tối thiểu 6 ký tự">
                                 </div>
                             </div>
 
@@ -260,10 +321,10 @@
             }
         });
 
-        <c:if test="${not empty pwdSuccess || not empty pwdError}">
-            const pwdTabTrigger = new bootstrap.Tab(document.querySelector('#v-pills-password-tab'));
-            pwdTabTrigger.show();
-        </c:if>
+    <c:if test="${not empty pwdSuccess || not empty pwdError}">
+        const pwdTabTrigger = new bootstrap.Tab(document.querySelector('#v-pills-password-tab'));
+        pwdTabTrigger.show();
+    </c:if>
     });
 </script>
 

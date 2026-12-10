@@ -7,835 +7,647 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
+
+import java.math.BigDecimal;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
-public class CartDAO extends DBContext {
+public class CartDAO {
 
-    public int getCartIdByUserId(int userId) {
+    private static final String CART_SELECT
+            = "SELECT ci.cart_item_id, "
+            + "ci.customer_id, "
+            + "ci.variant_id, "
+            + "v.product_id, "
+            + "ci.quantity, "
+            + "p.product_name, "
+            + "v.price, "
+            + "v.stock_quantity, "
+            + "v.reserved_quantity, "
 
-        if (userId <= 0) {
-            return -1;
+            + "CASE WHEN v.is_active = 1 "
+            + "AND p.is_active = 1 "
+            + "AND c.is_active = 1 "
+            + "AND b.is_active = 1 "
+            + "AND EXISTS ( "
+            + "    SELECT 1 FROM dbo.PRODUCT_SKU s "
+            + "    WHERE s.variant_id = v.variant_id "
+            + "    AND s.is_active = 1 "
+            + ") THEN 1 ELSE 0 END AS is_active, "
+
+            + "COALESCE(( "
+            + "    SELECT STRING_AGG( "
+            + "        CAST(CONCAT( "
+            + "            a.attribute_name, N': ', "
+            + "            CASE "
+            + "                WHEN av.text_value IS NOT NULL "
+            + "                    THEN av.text_value "
+            + "                WHEN av.numeric_value IS NOT NULL "
+            + "                    THEN CONCAT( "
+            + "                        av.numeric_value, N' ', "
+            + "                        COALESCE(a.unit, N'') "
+            + "                    ) "
+            + "                WHEN av.boolean_value = 1 "
+            + "                    THEN N'Có' "
+            + "                ELSE N'Không' "
+            + "            END "
+            + "        ) AS NVARCHAR(MAX)), N' | ' "
+            + "    ) WITHIN GROUP "
+            + "        (ORDER BY av.attribute_id) "
+            + "    FROM dbo.VARIANT_ATTRIBUTE_VALUE av "
+            + "    INNER JOIN dbo.ATTRIBUTE a "
+            + "    ON av.attribute_id = a.attribute_id "
+            + "    WHERE av.variant_id = v.variant_id "
+            + "), N'Phiên bản tiêu chuẩn') AS variant_label "
+
+            + "FROM dbo.CART_ITEM ci "
+            + "INNER JOIN dbo.PRODUCT_VARIANT v "
+            + "ON ci.variant_id = v.variant_id "
+            + "INNER JOIN dbo.PRODUCT p "
+            + "ON v.product_id = p.product_id "
+            + "INNER JOIN dbo.CATEGORY c "
+            + "ON p.category_id = c.category_id "
+            + "INNER JOIN dbo.BRAND b "
+            + "ON p.brand_id = b.brand_id ";
+
+    // =========================================
+    // 1. DATABASE CONNECTION
+    // =========================================
+
+    private Connection getConnection()
+            throws SQLException {
+
+        Connection conn = new DBContext().getConnection();
+
+        if (conn == null || conn.isClosed()) {
+            throw new SQLException(
+                    "Không thể kết nối database."
+            );
         }
 
-        String sql
-                = "SELECT cart_id "
-                + "FROM CART "
-                + "WHERE user_id = ?";
+        return conn;
+    }
+
+    // =========================================
+    // 2. MAP CART ITEM
+    // =========================================
+
+    private CartItem mapCartItem(ResultSet rs)
+            throws SQLException {
+
+        CartItem item = new CartItem();
+
+        item.setCartItemId(
+                rs.getInt("cart_item_id")
+        );
+
+        item.setCustomerId(
+                rs.getInt("customer_id")
+        );
+
+        item.setVariantId(
+                rs.getInt("variant_id")
+        );
+
+        item.setProductId(
+                rs.getInt("product_id")
+        );
+
+        item.setProductName(
+                rs.getString("product_name")
+        );
+
+        item.setVariantLabel(
+                rs.getString("variant_label")
+        );
+
+        item.setPriceAmount(
+                rs.getBigDecimal("price")
+        );
+
+        item.setQuantity(
+                rs.getInt("quantity")
+        );
+
+        item.setStockQuantity(
+                rs.getInt("stock_quantity")
+        );
+
+        item.setReservedQuantity(
+                rs.getInt("reserved_quantity")
+        );
+
+        item.setActive(
+                rs.getBoolean("is_active")
+        );
+
+        return item;
+    }
+
+    // =========================================
+    // 3. GET CART ITEMS
+    // =========================================
+
+    public List<CartItem> getCartItems(int customerId) {
+
+        List<CartItem> items = new ArrayList<>();
+
+        if (customerId <= 0) {
+            return items;
+        }
+
+        String sql = CART_SELECT
+                + "WHERE ci.customer_id = ? "
+                + "ORDER BY ci.cart_item_id DESC";
 
         try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
+                PreparedStatement ps =
+                        conn.prepareStatement(sql)) {
 
-            ps.setInt(1, userId);
+            ps.setInt(1, customerId);
 
             try (ResultSet rs = ps.executeQuery()) {
 
-                if (rs.next()) {
-                    return rs.getInt("cart_id");
-                }
-            }
-
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-
-        return -1;
-    }
-
-
-   
-    public int createCart(int userId) {
-
-        if (userId <= 0) {
-            return -1;
-        }
-
-        String sql
-                = "INSERT INTO CART "
-                + "(user_id, created_at) "
-                + "VALUES (?, GETDATE())";
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(
-                             sql,
-                             Statement.RETURN_GENERATED_KEYS)) {
-
-            ps.setInt(1, userId);
-
-            int affected = ps.executeUpdate();
-
-            if (affected <= 0) {
-                return -1;
-            }
-
-            try (ResultSet rs
-                    = ps.getGeneratedKeys()) {
-
-                if (rs.next()) {
-                    return rs.getInt(1);
-                }
-            }
-
-        } catch (SQLException e) {
-
-            e.printStackTrace();
-
-            int existing
-                    = getCartIdByUserId(userId);
-
-            if (existing > 0) {
-                return existing;
-            }
-        }
-
-        return -1;
-    }
-
-
-    public int getOrCreateCart(int userId) {
-
-        int cartId
-                = getCartIdByUserId(userId);
-
-        if (cartId > 0) {
-            return cartId;
-        }
-
-        return createCart(userId);
-    }
-
-
-    public List<CartItem> getCartItems(int cartId) {
-
-        List<CartItem> list
-                = new ArrayList<>();
-
-        if (cartId <= 0) {
-            return list;
-        }
-
-        String sql
-                = "SELECT "
-                + "ci.cart_item_id, "
-                + "ci.cart_id, "
-                + "ci.sku_id, "
-                + "ci.quantity, "
-                + "ps.sku_code, "
-                + "ps.price, "
-                + "ps.stock_quantity, "
-                + "p.product_name "
-                + "FROM CART_ITEMS ci "
-                + "JOIN PRODUCT_SKU ps "
-                + "ON ps.sku_id = ci.sku_id "
-                + "JOIN PRODUCT p "
-                + "ON p.product_id = ps.product_id "
-                + "WHERE ci.cart_id = ? "
-                + "ORDER BY ci.cart_item_id DESC";
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, cartId);
-
-            try (ResultSet rs
-                    = ps.executeQuery()) {
-
                 while (rs.next()) {
-
-                    list.add(
-                            mapCartItem(rs)
-                    );
+                    items.add(mapCartItem(rs));
                 }
             }
 
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
+        } catch (SQLException ex) {
 
-        return list;
-    }
-
-
-   
-    public List<CartItem> getCartItemsByIds(
-            int cartId,
-            List<Integer> cartItemIds) {
-
-        List<CartItem> list
-                = new ArrayList<>();
-
-        if (cartId <= 0
-                || cartItemIds == null
-                || cartItemIds.isEmpty()) {
-
-            return list;
-        }
-
-        List<Integer> validIds
-                = new ArrayList<>();
-
-        for (Integer id : cartItemIds) {
-
-            if (id != null
-                    && id > 0
-                    && !validIds.contains(id)) {
-
-                validIds.add(id);
-            }
-        }
-
-        if (validIds.isEmpty()) {
-            return list;
-        }
-
-        StringBuilder placeholders
-                = new StringBuilder();
-
-        for (int i = 0;
-             i < validIds.size();
-             i++) {
-
-            if (i > 0) {
-                placeholders.append(",");
-            }
-
-            placeholders.append("?");
-        }
-
-        String sql
-                = "SELECT "
-                + "ci.cart_item_id, "
-                + "ci.cart_id, "
-                + "ci.sku_id, "
-                + "ci.quantity, "
-                + "ps.sku_code, "
-                + "ps.price, "
-                + "ps.stock_quantity, "
-                + "p.product_name "
-                + "FROM CART_ITEMS ci "
-                + "JOIN PRODUCT_SKU ps "
-                + "ON ps.sku_id = ci.sku_id "
-                + "JOIN PRODUCT p "
-                + "ON p.product_id = ps.product_id "
-                + "WHERE ci.cart_id = ? "
-                + "AND ci.cart_item_id IN ("
-                + placeholders
-                + ") "
-                + "ORDER BY ci.cart_item_id DESC";
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
-
-            int index = 1;
-
-            ps.setInt(
-                    index++,
-                    cartId
+            throw new IllegalStateException(
+                    "Không thể tải giỏ hàng.",
+                    ex
             );
-
-            for (Integer id : validIds) {
-
-                ps.setInt(
-                        index++,
-                        id
-                );
-            }
-
-            try (ResultSet rs
-                    = ps.executeQuery()) {
-
-                while (rs.next()) {
-
-                    list.add(
-                            mapCartItem(rs)
-                    );
-                }
-            }
-
-        } catch (SQLException e) {
-            e.printStackTrace();
         }
 
-        return list;
+        return items;
     }
 
+    // =========================================
+    // 4. GET SELECTED CART ITEMS
+    // =========================================
 
-    public boolean exists(
-            int cartId,
-            int skuId) {
+    public List<CartItem> getCartItemsByIds(
+            int customerId,
+            List<Integer> itemIds) {
 
-        if (cartId <= 0 || skuId <= 0) {
-            return false;
+        List<CartItem> result = new ArrayList<>();
+
+        if (itemIds == null || itemIds.isEmpty()) {
+            return result;
         }
+
+        Set<Integer> selectedIds =
+                new HashSet<>(itemIds);
+
+        for (CartItem item : getCartItems(customerId)) {
+
+            if (selectedIds.contains(
+                    item.getCartItemId())) {
+
+                result.add(item);
+            }
+        }
+
+        return result;
+    }
+
+    // =========================================
+    // 5. GET AVAILABLE STOCK WITH LOCK
+    // =========================================
+
+    private int lockAvailableStock(
+            Connection conn,
+            int variantId)
+            throws SQLException {
 
         String sql
-                = "SELECT 1 "
-                + "FROM CART_ITEMS "
-                + "WHERE cart_id = ? "
-                + "AND sku_id = ?";
+                = "SELECT v.stock_quantity "
+                + "- v.reserved_quantity "
+                + "AS available_quantity "
+                + "FROM dbo.PRODUCT_VARIANT v "
+                + "WITH (UPDLOCK, HOLDLOCK) "
+                + "INNER JOIN dbo.PRODUCT p "
+                + "ON v.product_id = p.product_id "
+                + "INNER JOIN dbo.CATEGORY c "
+                + "ON p.category_id = c.category_id "
+                + "INNER JOIN dbo.BRAND b "
+                + "ON p.brand_id = b.brand_id "
+                + "WHERE v.variant_id = ? "
+                + "AND v.is_active = 1 "
+                + "AND p.is_active = 1 "
+                + "AND c.is_active = 1 "
+                + "AND b.is_active = 1 "
+                + "AND EXISTS ( "
+                + "    SELECT 1 FROM dbo.PRODUCT_SKU s "
+                + "    WHERE s.variant_id = v.variant_id "
+                + "    AND s.is_active = 1 "
+                + ")";
 
-        try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps =
+                conn.prepareStatement(sql)) {
 
-            ps.setInt(1, cartId);
-            ps.setInt(2, skuId);
+            ps.setInt(1, variantId);
 
-            try (ResultSet rs
-                    = ps.executeQuery()) {
+            try (ResultSet rs = ps.executeQuery()) {
 
-                return rs.next();
+                return rs.next()
+                        ? rs.getInt("available_quantity")
+                        : -1;
             }
-
-        } catch (SQLException e) {
-            e.printStackTrace();
         }
-
-        return false;
     }
 
-
-    public int getStockQuantity(int skuId) {
-
-        if (skuId <= 0) {
-            return 0;
-        }
-
-        String sql
-                = "SELECT stock_quantity "
-                + "FROM PRODUCT_SKU "
-                + "WHERE sku_id = ?";
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, skuId);
-
-            try (ResultSet rs
-                    = ps.executeQuery()) {
-
-                if (rs.next()) {
-
-                    return rs.getInt(
-                            "stock_quantity"
-                    );
-                }
-            }
-
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-
-        return 0;
-    }
-
-
-    public int getCurrentQuantity(
-            int cartId,
-            int skuId) {
-
-        String sql
-                = "SELECT quantity "
-                + "FROM CART_ITEMS "
-                + "WHERE cart_id = ? "
-                + "AND sku_id = ?";
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, cartId);
-            ps.setInt(2, skuId);
-
-            try (ResultSet rs
-                    = ps.executeQuery()) {
-
-                if (rs.next()) {
-
-                    return rs.getInt(
-                            "quantity"
-                    );
-                }
-            }
-
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-
-        return 0;
-    }
-
+    // =========================================
+    // 6. ADD TO CART
+    // =========================================
 
     public boolean addToCart(
-            int cartId,
-            int skuId,
+            int customerId,
+            int variantId,
             int quantity) {
 
-        if (cartId <= 0
-                || skuId <= 0
+        if (customerId <= 0
+                || variantId <= 0
                 || quantity <= 0) {
 
             return false;
         }
 
-        int stock
-                = getStockQuantity(skuId);
+        try (Connection conn = getConnection()) {
 
-        if (stock <= 0) {
-            return false;
-        }
+            conn.setAutoCommit(false);
 
-        int current
-                = getCurrentQuantity(
-                        cartId,
-                        skuId
+            try {
+
+                int available = lockAvailableStock(
+                        conn,
+                        variantId
                 );
 
-        if (current + quantity > stock) {
+                if (available < quantity) {
 
-            return false;
-        }
-
-        if (current > 0) {
-
-            String sql
-                    = "UPDATE CART_ITEMS "
-                    + "SET quantity = quantity + ? "
-                    + "WHERE cart_id = ? "
-                    + "AND sku_id = ?";
-
-            try (Connection conn = getConnection();
-                 PreparedStatement ps
-                         = conn.prepareStatement(sql)) {
-
-                ps.setInt(1, quantity);
-                ps.setInt(2, cartId);
-                ps.setInt(3, skuId);
-
-                return ps.executeUpdate() > 0;
-
-            } catch (SQLException e) {
-                e.printStackTrace();
-            }
-
-            return false;
-        }
-
-        String sql
-                = "INSERT INTO CART_ITEMS "
-                + "(cart_id, sku_id, quantity) "
-                + "VALUES (?, ?, ?)";
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, cartId);
-            ps.setInt(2, skuId);
-            ps.setInt(3, quantity);
-
-            return ps.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-
-        return false;
-    }
-
-
-    public int getSkuIdByCartItemId(
-            int cartItemId,
-            int cartId) {
-
-        String sql
-                = "SELECT sku_id "
-                + "FROM CART_ITEMS "
-                + "WHERE cart_item_id = ? "
-                + "AND cart_id = ?";
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, cartItemId);
-            ps.setInt(2, cartId);
-
-            try (ResultSet rs
-                    = ps.executeQuery()) {
-
-                if (rs.next()) {
-
-                    return rs.getInt(
-                            "sku_id"
-                    );
+                    conn.rollback();
+                    return false;
                 }
+
+                int cartItemId = 0;
+                int currentQuantity = 0;
+
+                String findSql
+                        = "SELECT cart_item_id, quantity "
+                        + "FROM dbo.CART_ITEM "
+                        + "WITH (UPDLOCK, HOLDLOCK) "
+                        + "WHERE customer_id = ? "
+                        + "AND variant_id = ?";
+
+                try (PreparedStatement ps =
+                        conn.prepareStatement(findSql)) {
+
+                    ps.setInt(1, customerId);
+                    ps.setInt(2, variantId);
+
+                    try (ResultSet rs = ps.executeQuery()) {
+
+                        if (rs.next()) {
+
+                            cartItemId =
+                                    rs.getInt("cart_item_id");
+
+                            currentQuantity =
+                                    rs.getInt("quantity");
+                        }
+                    }
+                }
+
+                long newQuantity =
+                        (long) currentQuantity + quantity;
+
+                if (newQuantity > available) {
+
+                    conn.rollback();
+                    return false;
+                }
+
+                if (cartItemId > 0) {
+
+                    String updateSql
+                            = "UPDATE dbo.CART_ITEM "
+                            + "SET quantity = ?, "
+                            + "updated_at = SYSDATETIME() "
+                            + "WHERE cart_item_id = ? "
+                            + "AND customer_id = ?";
+
+                    try (PreparedStatement ps =
+                            conn.prepareStatement(updateSql)) {
+
+                        ps.setInt(1, (int) newQuantity);
+                        ps.setInt(2, cartItemId);
+                        ps.setInt(3, customerId);
+
+                        if (ps.executeUpdate() != 1) {
+                            conn.rollback();
+                            return false;
+                        }
+                    }
+
+                } else {
+
+                    String insertSql
+                            = "INSERT INTO dbo.CART_ITEM "
+                            + "(customer_id, variant_id, quantity) "
+                            + "VALUES (?, ?, ?)";
+
+                    try (PreparedStatement ps =
+                            conn.prepareStatement(insertSql)) {
+
+                        ps.setInt(1, customerId);
+                        ps.setInt(2, variantId);
+                        ps.setInt(3, quantity);
+
+                        if (ps.executeUpdate() != 1) {
+                            conn.rollback();
+                            return false;
+                        }
+                    }
+                }
+
+                conn.commit();
+
+                return true;
+
+            } catch (SQLException | RuntimeException ex) {
+
+                rollback(conn, ex);
+                throw ex;
             }
 
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
+        } catch (SQLException ex) {
 
-        return -1;
+            throw new IllegalStateException(
+                    "Không thể thêm sản phẩm vào giỏ hàng.",
+                    ex
+            );
+        }
     }
 
+    // =========================================
+    // 7. UPDATE QUANTITY
+    // =========================================
 
     public boolean updateQuantity(
             int cartItemId,
-            int cartId,
+            int customerId,
             int quantity) {
 
-        if (quantity <= 0) {
+        if (cartItemId <= 0
+                || customerId <= 0
+                || quantity <= 0) {
+
             return false;
         }
 
-        int skuId
-                = getSkuIdByCartItemId(
-                        cartItemId,
-                        cartId
+        try (Connection conn = getConnection()) {
+
+            conn.setAutoCommit(false);
+
+            try {
+
+                int variantId;
+
+                String findSql
+                        = "SELECT variant_id "
+                        + "FROM dbo.CART_ITEM "
+                        + "WHERE cart_item_id = ? "
+                        + "AND customer_id = ?";
+
+                try (PreparedStatement ps =
+                        conn.prepareStatement(findSql)) {
+
+                    ps.setInt(1, cartItemId);
+                    ps.setInt(2, customerId);
+
+                    try (ResultSet rs = ps.executeQuery()) {
+
+                        if (!rs.next()) {
+
+                            conn.rollback();
+                            return false;
+                        }
+
+                        variantId = rs.getInt("variant_id");
+                    }
+                }
+
+                int available = lockAvailableStock(
+                        conn,
+                        variantId
                 );
 
-        if (skuId <= 0) {
-            return false;
-        }
+                if (quantity > available) {
 
-        int stock
-                = getStockQuantity(skuId);
-
-        if (quantity > stock) {
-            return false;
-        }
-
-        String sql
-                = "UPDATE CART_ITEMS "
-                + "SET quantity = ? "
-                + "WHERE cart_item_id = ? "
-                + "AND cart_id = ?";
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, quantity);
-            ps.setInt(2, cartItemId);
-            ps.setInt(3, cartId);
-
-            return ps.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-
-        return false;
-    }
-
-
-    public boolean updateQuantity(
-            int cartItemId,
-            int quantity) {
-
-        if (quantity <= 0) {
-            return false;
-        }
-
-        String sql
-                = "SELECT ci.cart_id "
-                + "FROM CART_ITEMS ci "
-                + "WHERE ci.cart_item_id = ?";
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, cartItemId);
-
-            try (ResultSet rs
-                    = ps.executeQuery()) {
-
-                if (rs.next()) {
-
-                    return updateQuantity(
-                            cartItemId,
-                            rs.getInt("cart_id"),
-                            quantity
-                    );
+                    conn.rollback();
+                    return false;
                 }
+
+                String sql
+                        = "UPDATE dbo.CART_ITEM "
+                        + "SET quantity = ?, "
+                        + "updated_at = SYSDATETIME() "
+                        + "WHERE cart_item_id = ? "
+                        + "AND customer_id = ? "
+                        + "AND variant_id = ?";
+
+                try (PreparedStatement ps =
+                        conn.prepareStatement(sql)) {
+
+                    ps.setInt(1, quantity);
+                    ps.setInt(2, cartItemId);
+                    ps.setInt(3, customerId);
+                    ps.setInt(4, variantId);
+
+                    if (ps.executeUpdate() != 1) {
+
+                        conn.rollback();
+                        return false;
+                    }
+                }
+
+                conn.commit();
+
+                return true;
+
+            } catch (SQLException | RuntimeException ex) {
+
+                rollback(conn, ex);
+                throw ex;
             }
 
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
+        } catch (SQLException ex) {
 
-        return false;
+            throw new IllegalStateException(
+                    "Không thể cập nhật giỏ hàng.",
+                    ex
+            );
+        }
     }
 
+    // =========================================
+    // 8. DELETE CART ITEM
+    // =========================================
 
     public boolean deleteCartItem(
             int cartItemId,
-            int cartId) {
+            int customerId) {
 
         String sql
-                = "DELETE FROM CART_ITEMS "
+                = "DELETE FROM dbo.CART_ITEM "
                 + "WHERE cart_item_id = ? "
-                + "AND cart_id = ?";
+                + "AND customer_id = ?";
 
         try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
+                PreparedStatement ps =
+                        conn.prepareStatement(sql)) {
 
             ps.setInt(1, cartItemId);
-            ps.setInt(2, cartId);
+            ps.setInt(2, customerId);
 
-            return ps.executeUpdate() > 0;
+            return ps.executeUpdate() == 1;
 
-        } catch (SQLException e) {
-            e.printStackTrace();
+        } catch (SQLException ex) {
+
+            throw new IllegalStateException(
+                    "Không thể xóa sản phẩm khỏi giỏ.",
+                    ex
+            );
         }
-
-        return false;
     }
 
+    // =========================================
+    // 9. CLEAR CART
+    // =========================================
 
-    public boolean deleteCartItem(
-            int cartItemId) {
+    public boolean clearCart(int customerId) {
 
-        String sql
-                = "DELETE FROM CART_ITEMS "
-                + "WHERE cart_item_id = ?";
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, cartItemId);
-
-            return ps.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-
-        return false;
-    }
-
-
-    public boolean clearCart(int cartId) {
-
-        if (cartId <= 0) {
+        if (customerId <= 0) {
             return false;
         }
 
         String sql
-                = "DELETE FROM CART_ITEMS "
-                + "WHERE cart_id = ?";
+                = "DELETE FROM dbo.CART_ITEM "
+                + "WHERE customer_id = ?";
 
         try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
+                PreparedStatement ps =
+                        conn.prepareStatement(sql)) {
 
-            ps.setInt(1, cartId);
-
+            ps.setInt(1, customerId);
             ps.executeUpdate();
 
             return true;
 
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
+        } catch (SQLException ex) {
 
-        return false;
+            throw new IllegalStateException(
+                    "Không thể xóa toàn bộ giỏ hàng.",
+                    ex
+            );
+        }
     }
 
+    // =========================================
+    // 10. CALCULATE CART TOTAL
+    // =========================================
 
-    public double getCartTotal(int cartId) {
+    public BigDecimal calculateTotal(
+            List<CartItem> items) {
 
-        if (cartId <= 0) {
-            return 0;
-        }
-
-        String sql
-                = "SELECT COALESCE("
-                + "SUM(ps.price * ci.quantity), 0"
-                + ") AS total "
-                + "FROM CART_ITEMS ci "
-                + "JOIN PRODUCT_SKU ps "
-                + "ON ps.sku_id = ci.sku_id "
-                + "WHERE ci.cart_id = ?";
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, cartId);
-
-            try (ResultSet rs
-                    = ps.executeQuery()) {
-
-                if (rs.next()) {
-
-                    return rs.getDouble(
-                            "total"
-                    );
-                }
-            }
-
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-
-        return 0;
-    }
-
-
-    public double getCartTotalByIds(
-            int cartId,
-            List<Integer> cartItemIds) {
-
-        List<CartItem> items
-                = getCartItemsByIds(
-                        cartId,
-                        cartItemIds
-                );
-
-        double total = 0;
+        BigDecimal total = BigDecimal.ZERO;
 
         for (CartItem item : items) {
 
-            total += item.getPrice()
-                    * item.getQuantity();
+            total = total.add(
+                    item.getSubtotal()
+            );
         }
 
         return total;
     }
 
+    public double getCartTotal(int customerId) {
 
-    public boolean deleteCartItemsByIds(
-            int cartId,
-            List<Integer> cartItemIds) {
-
-        if (cartId <= 0
-                || cartItemIds == null
-                || cartItemIds.isEmpty()) {
-
-            return false;
-        }
-
-        StringBuilder placeholders
-                = new StringBuilder();
-
-        for (int i = 0;
-             i < cartItemIds.size();
-             i++) {
-
-            if (i > 0) {
-                placeholders.append(",");
-            }
-
-            placeholders.append("?");
-        }
-
-        String sql
-                = "DELETE FROM CART_ITEMS "
-                + "WHERE cart_id = ? "
-                + "AND cart_item_id IN ("
-                + placeholders
-                + ")";
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps
-                     = conn.prepareStatement(sql)) {
-
-            int index = 1;
-
-            ps.setInt(
-                    index++,
-                    cartId
-            );
-
-            for (Integer id : cartItemIds) {
-
-                ps.setInt(
-                        index++,
-                        id
-                );
-            }
-
-            int deleted
-                    = ps.executeUpdate();
-
-            return deleted
-                    == cartItemIds.size();
-
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-
-        return false;
+        return calculateTotal(
+                getCartItems(customerId)
+        ).doubleValue();
     }
 
+    public double getCartTotalByIds(
+            int customerId,
+            List<Integer> itemIds) {
 
-    private CartItem mapCartItem(
-            ResultSet rs)
-            throws SQLException {
+        return calculateTotal(
+                getCartItemsByIds(customerId, itemIds)
+        ).doubleValue();
+    }
 
-        CartItem item
-                = new CartItem();
+    // =========================================
+    // 11. TEMPORARY CHECKOUT COMPATIBILITY
+    // =========================================
 
-        item.setCartItemId(
-                rs.getInt(
-                        "cart_item_id"
-                )
-        );
+    @Deprecated
+    public int getCartIdByUserId(int accountId) {
 
-        item.setCartId(
-                rs.getInt(
-                        "cart_id"
-                )
-        );
+        // DB mới không còn cart_id.
+        // Chỉ dùng tạm cho lời gọi đọc giỏ hàng
+        // trong CheckoutServlet cũ.
+        // Giá trị trả về thực tế là customer_id.
 
-        item.setSkuId(
-                rs.getInt(
-                        "sku_id"
-                )
-        );
+        String sql
+                = "SELECT customer_id "
+                + "FROM dbo.CUSTOMER "
+                + "WHERE account_id = ?";
 
-        item.setQuantity(
-                rs.getInt(
-                        "quantity"
-                )
-        );
+        try (Connection conn = getConnection();
+                PreparedStatement ps =
+                        conn.prepareStatement(sql)) {
 
-        item.setSkuCode(
-                rs.getString(
-                        "sku_code"
-                )
-        );
+            ps.setInt(1, accountId);
 
-        item.setPrice(
-                rs.getDouble(
-                        "price"
-                )
-        );
+            try (ResultSet rs = ps.executeQuery()) {
 
-        item.setStockQuantity(
-                rs.getInt(
-                        "stock_quantity"
-                )
-        );
+                return rs.next()
+                        ? rs.getInt("customer_id")
+                        : -1;
+            }
 
-        item.setProductName(
-                rs.getString(
-                        "product_name"
-                )
-        );
+        } catch (SQLException ex) {
 
-        return item;
+            throw new IllegalStateException(
+                    "Không thể tìm khách hàng.",
+                    ex
+            );
+        }
+    }
+
+    // =========================================
+    // 12. ROLLBACK
+    // =========================================
+
+    private void rollback(
+            Connection conn,
+            Throwable cause) {
+
+        try {
+
+            conn.rollback();
+
+        } catch (SQLException ex) {
+
+            cause.addSuppressed(ex);
+        }
     }
 }

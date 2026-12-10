@@ -47,10 +47,10 @@ public class ProductDAO extends DBContext {
             + "b.brand_name, "
             + "b.logo_url, "
             + "b.is_active AS brand_active, "
-            + "(SELECT MIN(s.price) "
-            + " FROM PRODUCT_SKU s "
-            + " WHERE s.product_id = p.product_id "
-            + " AND s.is_active = 1) AS min_price "
+            + "(SELECT MIN(v.price) "
+            + " FROM PRODUCT_VARIANT v "
+            + " WHERE v.product_id = p.product_id "
+            + " AND v.is_active = 1) AS min_price "
             + "FROM PRODUCT p "
             + "INNER JOIN CATEGORY c "
             + "ON p.category_id = c.category_id "
@@ -425,13 +425,13 @@ public class ProductDAO extends DBContext {
 
         String sql
                 = "INSERT INTO PRODUCT_IMAGES "
-                + "(product_id, sku_id, image_url, "
+                + "(product_id, variant_id, image_url, "
                 + "is_primary, display_order) "
                 + "SELECT ?, NULL, ?, 0, ? "
                 + "WHERE NOT EXISTS ("
                 + "SELECT 1 FROM PRODUCT_IMAGES "
                 + "WHERE product_id = ? "
-                + "AND sku_id IS NULL "
+                + "AND variant_id IS NULL "
                 + "AND image_url = ?"
                 + ")";
 
@@ -459,6 +459,7 @@ public class ProductDAO extends DBContext {
             ps.executeBatch();
 
         } catch (SQLException ex) {
+
             LOGGER.log(
                     Level.SEVERE,
                     "Lỗi lưu ảnh Gallery!",
@@ -472,14 +473,14 @@ public class ProductDAO extends DBContext {
         List<ProductImage> list = new ArrayList<>();
 
         String sql
-                = "SELECT image_id, product_id, sku_id, "
+                = "SELECT image_id, product_id, "
                 + "image_url, is_primary, display_order, "
                 + "alt_text, created_at "
                 + "FROM PRODUCT_IMAGES "
                 + "WHERE product_id = ? "
-                + "ORDER BY "
-                + "CASE WHEN sku_id IS NULL THEN 0 ELSE 1 END, "
-                + "sku_id, display_order, image_id";
+                + "AND variant_id IS NULL "
+                + "ORDER BY is_primary DESC, "
+                + "display_order ASC, image_id ASC";
 
         try (Connection conn = this.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
@@ -489,13 +490,10 @@ public class ProductDAO extends DBContext {
 
                 while (rs.next()) {
 
-                    Integer skuId
-                            = (Integer) rs.getObject("sku_id");
-
                     ProductImage image = new ProductImage(
                             rs.getInt("image_id"),
                             rs.getInt("product_id"),
-                            skuId,
+                            null,
                             rs.getString("image_url"),
                             rs.getBoolean("is_primary"),
                             rs.getInt("display_order"),
@@ -508,6 +506,7 @@ public class ProductDAO extends DBContext {
             }
 
         } catch (SQLException ex) {
+
             LOGGER.log(
                     Level.SEVERE,
                     "Lỗi lấy ảnh Product!",
@@ -522,14 +521,17 @@ public class ProductDAO extends DBContext {
 
         String sql
                 = "DELETE FROM PRODUCT_IMAGES "
-                + "WHERE image_id = ?";
+                + "WHERE image_id = ? "
+                + "AND variant_id IS NULL";
 
         try (Connection conn = this.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, imageId);
+
             ps.executeUpdate();
 
         } catch (SQLException ex) {
+
             LOGGER.log(
                     Level.SEVERE,
                     "Lỗi xóa ảnh Gallery!",

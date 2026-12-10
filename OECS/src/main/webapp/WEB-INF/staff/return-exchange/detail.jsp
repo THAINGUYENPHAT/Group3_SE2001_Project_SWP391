@@ -1045,7 +1045,9 @@
                         <form method="post"
                               action="${pageContext.request.contextPath}/staff/return-exchange"
                               id="reviewForm">
-
+                            <input type="hidden"
+                                   name="csrfToken"
+                                   value="<c:out value='${sessionScope.returnCsrfToken}'/>">
                             <input type="hidden"
                                    name="id"
                                    value="${selectedRequest.requestId}">

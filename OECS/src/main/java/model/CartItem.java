@@ -1,28 +1,26 @@
 package model;
 
+import java.math.BigDecimal;
+
 public class CartItem {
 
     private int cartItemId;
-    private int cartId;
-    private int skuId;
-    private String skuCode;
+    private int customerId;
+    private int variantId;
+    private int productId;
+
     private String productName;
-    private double price;
+    private String variantLabel;
+
+    private BigDecimal price = BigDecimal.ZERO;
+
     private int quantity;
     private int stockQuantity;
+    private int reservedQuantity;
+
+    private boolean active;
 
     public CartItem() {
-    }
-
-    public CartItem(int cartItemId, int cartId, int skuId, String skuCode, String productName, double price, int quantity, int stockQuantity) {
-        this.cartItemId = cartItemId;
-        this.cartId = cartId;
-        this.skuId = skuId;
-        this.skuCode = skuCode;
-        this.productName = productName;
-        this.price = price;
-        this.quantity = quantity;
-        this.stockQuantity = stockQuantity;
     }
 
     public int getCartItemId() {
@@ -33,28 +31,28 @@ public class CartItem {
         this.cartItemId = cartItemId;
     }
 
-    public int getCartId() {
-        return cartId;
+    public int getCustomerId() {
+        return customerId;
     }
 
-    public void setCartId(int cartId) {
-        this.cartId = cartId;
+    public void setCustomerId(int customerId) {
+        this.customerId = customerId;
     }
 
-    public int getSkuId() {
-        return skuId;
+    public int getVariantId() {
+        return variantId;
     }
 
-    public void setSkuId(int skuId) {
-        this.skuId = skuId;
+    public void setVariantId(int variantId) {
+        this.variantId = variantId;
     }
 
-    public String getSkuCode() {
-        return skuCode;
+    public int getProductId() {
+        return productId;
     }
 
-    public void setSkuCode(String skuCode) {
-        this.skuCode = skuCode;
+    public void setProductId(int productId) {
+        this.productId = productId;
     }
 
     public String getProductName() {
@@ -65,11 +63,27 @@ public class CartItem {
         this.productName = productName;
     }
 
+    public String getVariantLabel() {
+        return variantLabel;
+    }
+
+    public void setVariantLabel(String variantLabel) {
+        this.variantLabel = variantLabel;
+    }
+
     public double getPrice() {
-        return price;
+        return price.doubleValue();
     }
 
     public void setPrice(double price) {
+        this.price = BigDecimal.valueOf(price);
+    }
+
+    public BigDecimal getPriceAmount() {
+        return price;
+    }
+
+    public void setPriceAmount(BigDecimal price) {
         this.price = price;
     }
 
@@ -89,7 +103,38 @@ public class CartItem {
         this.stockQuantity = stockQuantity;
     }
 
-    public double getSubtotal() {
-        return price * quantity;
+    public int getReservedQuantity() {
+        return reservedQuantity;
+    }
+
+    public void setReservedQuantity(int reservedQuantity) {
+        this.reservedQuantity = reservedQuantity;
+    }
+
+    public int getAvailableQuantity() {
+        return Math.max(
+                0,
+                stockQuantity - reservedQuantity
+        );
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
+    }
+
+    public boolean isPurchasable() {
+        return active
+                && quantity > 0
+                && quantity <= getAvailableQuantity();
+    }
+
+    public BigDecimal getSubtotal() {
+        return price.multiply(
+                BigDecimal.valueOf(quantity)
+        );
     }
 }

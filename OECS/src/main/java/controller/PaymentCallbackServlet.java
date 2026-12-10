@@ -27,8 +27,8 @@ import java.util.logging.Logger;
 )
 public class PaymentCallbackServlet extends HttpServlet {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(
+    private static final Logger LOGGER
+            = Logger.getLogger(
                     PaymentCallbackServlet.class.getName()
             );
 
@@ -84,11 +84,11 @@ public class PaymentCallbackServlet extends HttpServlet {
                 return;
             }
 
-            String providerCode =
-                    params.get("vnp_ResponseCode");
+            String providerCode
+                    = params.get("vnp_ResponseCode");
 
-            boolean success =
-                    "00".equals(providerCode)
+            boolean success
+                    = "00".equals(providerCode)
                     && "00".equals(
                             params.get("vnp_TransactionStatus")
                     );
@@ -141,10 +141,11 @@ public class PaymentCallbackServlet extends HttpServlet {
                 success = "00".equals(params.get("vnp_ResponseCode"))
                         && "00".equals(params.get("vnp_TransactionStatus"));
                 message = success
-                        ? "Cổng thanh toán đã xác nhận giao dịch thành công. "
-                            + "Cảm ơn bạn đã mua sắm tại OECS!"
+                        ? "Cổng thanh toán thông báo giao dịch thành công. "
+                        + "Vui lòng kiểm tra trạng thái đơn hàng "
+                        + "sau khi hệ thống xác nhận kết quả thanh toán."
                         : "Thanh toán chưa hoàn tất hoặc đã bị hủy. "
-                            + "Bạn có thể kiểm tra đơn hàng và thanh toán lại trong Đơn mua.";
+                        + "Vui lòng kiểm tra trạng thái đơn hàng.";
             }
         } catch (IllegalArgumentException e) {
             LOGGER.warning("Không xác minh được kết quả thanh toán trả về.");

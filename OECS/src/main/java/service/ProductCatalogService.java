@@ -898,7 +898,7 @@ public class ProductCatalogService extends DBContext {
 
         String sql
                 = "INSERT INTO PRODUCT_IMAGES "
-                + "(product_id, sku_id, image_url, "
+                + "(product_id, variant_id, image_url, "
                 + "is_primary, display_order) "
                 + "VALUES (?, NULL, ?, 0, ?)";
 
@@ -928,7 +928,7 @@ public class ProductCatalogService extends DBContext {
                 + "AS next_order "
                 + "FROM PRODUCT_IMAGES WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE product_id = ? "
-                + "AND sku_id IS NULL";
+                + "AND variant_id IS NULL";
 
         try (PreparedStatement ps
                 = conn.prepareStatement(sql)) {
@@ -981,7 +981,7 @@ public class ProductCatalogService extends DBContext {
                 = "DELETE FROM PRODUCT_IMAGES "
                 + "WHERE image_id = ? "
                 + "AND product_id = ? "
-                + "AND sku_id IS NULL";
+                + "AND variant_id IS NULL";
 
         try (PreparedStatement ps
                 = conn.prepareStatement(sql)) {

@@ -1,47 +1,51 @@
 package service;
 
-import java.util.Map;
-import java.util.LinkedHashMap;
-
 import db.DBContext;
 import model.ProductImage;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import java.sql.*;
+import java.util.*;
 
 public class SkuImageService extends DBContext {
 
-    private static final Logger LOGGER
-            = Logger.getLogger(SkuImageService.class.getName());
+    private static final String IMAGE_SELECT
+            = "SELECT "
+            + "i.image_id, "
+            + "i.product_id, "
+            + "s.sku_id, "
+            + "i.image_url, "
+            + "i.is_primary, "
+            + "i.display_order, "
+            + "i.alt_text, "
+            + "i.created_at "
+            + "FROM dbo.PRODUCT_IMAGES i "
+            + "INNER JOIN dbo.PRODUCT_SKU s "
+            + "ON i.variant_id = s.variant_id "
+            + "INNER JOIN dbo.PRODUCT_VARIANT v "
+            + "ON v.variant_id = s.variant_id "
+            + "AND v.product_id = i.product_id ";
+
+    // =========================================
+    // 1. GET IMAGES BY SKU ID
+    // =========================================
 
     public List<ProductImage> getImagesBySkuId(
             int productId,
-            int skuId) throws SQLException {
+            int skuId)
+            throws SQLException {
 
         validateIds(productId, skuId);
 
         List<ProductImage> images = new ArrayList<>();
 
-        String sql
-                = "SELECT image_id, product_id, sku_id, "
-                + "image_url, is_primary, display_order, "
-                + "alt_text, created_at "
-                + "FROM PRODUCT_IMAGES "
-                + "WHERE product_id = ? AND sku_id = ? "
-                + "ORDER BY is_primary DESC, "
-                + "display_order ASC, image_id ASC";
+        String sql = IMAGE_SELECT
+                + "WHERE i.product_id = ? "
+                + "AND s.sku_id = ? "
+                + "ORDER BY i.is_primary DESC, "
+                + "i.display_order ASC, i.image_id ASC";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
             ps.setInt(2, skuId);
@@ -50,27 +54,7 @@ public class SkuImageService extends DBContext {
 
                 while (rs.next()) {
 
-                    ProductImage image = new ProductImage(
-                            rs.getInt("image_id"),
-                            rs.getInt("product_id"),
-                            rs.getString("image_url")
-                    );
-
-                    image.setSkuId(rs.getInt("sku_id"));
-                    image.setPrimary(
-                            rs.getBoolean("is_primary")
-                    );
-                    image.setDisplayOrder(
-                            rs.getInt("display_order")
-                    );
-                    image.setAltText(
-                            rs.getString("alt_text")
-                    );
-                    image.setCreatedAt(
-                            rs.getTimestamp("created_at")
-                    );
-
-                    images.add(image);
+                    images.add(mapImage(rs));
                 }
             }
         }
@@ -78,37 +62,33 @@ public class SkuImageService extends DBContext {
         return images;
     }
 
-    public Map<Integer, List<ProductImage>> getImagesByProductId(
-            int productId) throws SQLException {
+    // =========================================
+    // 2. GET IMAGES BY PRODUCT ID
+    // =========================================
+
+    public Map<Integer, List<ProductImage>>
+            getImagesByProductId(int productId)
+            throws SQLException {
 
         if (productId <= 0) {
+
             throw new IllegalArgumentException(
-                    "Product ID khong hop le."
+                    "Product ID không hợp lệ."
             );
         }
 
-        Map<Integer, List<ProductImage>> imagesBySkuId
+        Map<Integer, List<ProductImage>> result
                 = new LinkedHashMap<>();
 
-        String sql
-                = "SELECT "
-                + "image_id, "
-                + "product_id, "
-                + "sku_id, "
-                + "image_url, "
-                + "is_primary, "
-                + "display_order, "
-                + "alt_text, "
-                + "created_at "
-                + "FROM PRODUCT_IMAGES "
-                + "WHERE product_id = ? "
-                + "AND sku_id IS NOT NULL "
-                + "ORDER BY sku_id, "
-                + "is_primary DESC, "
-                + "display_order ASC, "
-                + "image_id ASC";
+        String sql = IMAGE_SELECT
+                + "WHERE i.product_id = ? "
+                + "ORDER BY s.sku_id, "
+                + "i.is_primary DESC, "
+                + "i.display_order ASC, "
+                + "i.image_id ASC";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
@@ -118,27 +98,9 @@ public class SkuImageService extends DBContext {
 
                     int skuId = rs.getInt("sku_id");
 
-                    ProductImage image = new ProductImage(
-                            rs.getInt("image_id"),
-                            rs.getInt("product_id"),
-                            rs.getString("image_url")
-                    );
+                    ProductImage image = mapImage(rs);
 
-                    image.setSkuId(skuId);
-                    image.setPrimary(
-                            rs.getBoolean("is_primary")
-                    );
-                    image.setDisplayOrder(
-                            rs.getInt("display_order")
-                    );
-                    image.setAltText(
-                            rs.getString("alt_text")
-                    );
-                    image.setCreatedAt(
-                            rs.getTimestamp("created_at")
-                    );
-
-                    imagesBySkuId.computeIfAbsent(
+                    result.computeIfAbsent(
                             skuId,
                             key -> new ArrayList<>()
                     ).add(image);
@@ -146,13 +108,54 @@ public class SkuImageService extends DBContext {
             }
         }
 
-        return imagesBySkuId;
+        return result;
     }
+
+    // =========================================
+    // 3. MAP PRODUCT IMAGE
+    // =========================================
+
+    private ProductImage mapImage(ResultSet rs)
+            throws SQLException {
+
+        ProductImage image = new ProductImage(
+                rs.getInt("image_id"),
+                rs.getInt("product_id"),
+                rs.getString("image_url")
+        );
+
+        image.setSkuId(
+                rs.getInt("sku_id")
+        );
+
+        image.setPrimary(
+                rs.getBoolean("is_primary")
+        );
+
+        image.setDisplayOrder(
+                rs.getInt("display_order")
+        );
+
+        image.setAltText(
+                rs.getString("alt_text")
+        );
+
+        image.setCreatedAt(
+                rs.getTimestamp("created_at")
+        );
+
+        return image;
+    }
+
+    // =========================================
+    // 4. ADD IMAGES
+    // =========================================
 
     public int addImages(
             int productId,
             int skuId,
-            List<String> imageUrls) throws SQLException {
+            List<String> imageUrls)
+            throws SQLException {
 
         validateIds(productId, skuId);
         validateImageUrls(imageUrls);
@@ -161,142 +164,129 @@ public class SkuImageService extends DBContext {
             return 0;
         }
 
-        try (Connection conn = getConnection()) {
+        return withVariant(
+                productId,
+                skuId,
+                (conn, variantId) -> {
 
-            boolean oldAutoCommit = conn.getAutoCommit();
+            int nextOrder = getNextDisplayOrder(
+                    conn,
+                    productId,
+                    variantId
+            );
 
-            try {
-                conn.setAutoCommit(false);
+            if ((long) nextOrder + imageUrls.size() - 1
+                    > Integer.MAX_VALUE) {
 
-                lockSku(conn, productId, skuId);
-
-                int nextOrder = getNextDisplayOrder(
-                        conn, productId, skuId
+                throw new IllegalArgumentException(
+                        "Thứ tự ảnh vượt giới hạn."
                 );
-
-                if ((long) nextOrder + imageUrls.size() - 1
-                        > Integer.MAX_VALUE) {
-                    throw new IllegalArgumentException(
-                            "Thứ tự ảnh vượt giới hạn."
-                    );
-                }
-
-                String sql
-                        = "INSERT INTO PRODUCT_IMAGES "
-                        + "(product_id, sku_id, image_url, "
-                        + "is_primary, display_order) "
-                        + "VALUES (?, ?, ?, 0, ?)";
-
-                try (PreparedStatement ps
-                        = conn.prepareStatement(sql)) {
-
-                    for (String url : imageUrls) {
-
-                        ps.setInt(1, productId);
-                        ps.setInt(2, skuId);
-                        ps.setString(3, url.trim());
-                        ps.setInt(4, nextOrder++);
-
-                        ps.addBatch();
-                    }
-
-                    ps.executeBatch();
-                }
-
-                ensurePrimaryImage(conn, productId, skuId);
-
-                conn.commit();
-
-                return imageUrls.size();
-
-            } catch (SQLException | RuntimeException ex) {
-
-                rollback(conn, ex);
-                throw ex;
-
-            } finally {
-                restoreAutoCommit(conn, oldAutoCommit);
             }
-        }
+
+            String sql
+                    = "INSERT INTO dbo.PRODUCT_IMAGES "
+                    + "(product_id, variant_id, image_url, "
+                    + "is_primary, display_order) "
+                    + "VALUES (?, ?, ?, 0, ?)";
+
+            try (PreparedStatement ps
+                    = conn.prepareStatement(sql)) {
+
+                for (String url : imageUrls) {
+
+                    ps.setInt(1, productId);
+                    ps.setInt(2, variantId);
+                    ps.setString(3, url.trim());
+                    ps.setInt(4, nextOrder++);
+
+                    ps.addBatch();
+                }
+
+                ps.executeBatch();
+            }
+
+            ensurePrimaryImage(
+                    conn,
+                    productId,
+                    variantId
+            );
+
+            return imageUrls.size();
+        });
     }
+
+    // =========================================
+    // 5. SET PRIMARY IMAGE
+    // =========================================
 
     public boolean setPrimaryImage(
             int productId,
             int skuId,
-            int imageId) throws SQLException {
+            int imageId)
+            throws SQLException {
 
         validateIds(productId, skuId);
         validateImageId(imageId);
 
-        try (Connection conn = getConnection()) {
+        return withVariant(
+                productId,
+                skuId,
+                (conn, variantId) -> {
 
-            boolean oldAutoCommit = conn.getAutoCommit();
+            if (!imageExists(
+                    conn,
+                    productId,
+                    variantId,
+                    imageId)) {
 
-            try {
-                conn.setAutoCommit(false);
+                return false;
+            }
 
-                lockSku(conn, productId, skuId);
+            String clearSql
+                    = "UPDATE dbo.PRODUCT_IMAGES "
+                    + "SET is_primary = 0 "
+                    + "WHERE product_id = ? "
+                    + "AND variant_id = ? "
+                    + "AND is_primary = 1";
 
-                if (!imageExists(
-                        conn, productId, skuId, imageId)) {
+            try (PreparedStatement ps
+                    = conn.prepareStatement(clearSql)) {
 
-                    conn.rollback();
-                    return false;
-                }
+                ps.setInt(1, productId);
+                ps.setInt(2, variantId);
 
-                String clearSql
-                        = "UPDATE PRODUCT_IMAGES "
-                        + "SET is_primary = 0 "
-                        + "WHERE product_id = ? "
-                        + "AND sku_id = ? "
-                        + "AND is_primary = 1";
+                ps.executeUpdate();
+            }
 
-                try (PreparedStatement ps
-                        = conn.prepareStatement(clearSql)) {
+            String setSql
+                    = "UPDATE dbo.PRODUCT_IMAGES "
+                    + "SET is_primary = 1 "
+                    + "WHERE image_id = ? "
+                    + "AND product_id = ? "
+                    + "AND variant_id = ?";
 
-                    ps.setInt(1, productId);
-                    ps.setInt(2, skuId);
-                    ps.executeUpdate();
-                }
+            try (PreparedStatement ps
+                    = conn.prepareStatement(setSql)) {
 
-                String setSql
-                        = "UPDATE PRODUCT_IMAGES "
-                        + "SET is_primary = 1 "
-                        + "WHERE image_id = ? "
-                        + "AND product_id = ? "
-                        + "AND sku_id = ?";
+                ps.setInt(1, imageId);
+                ps.setInt(2, productId);
+                ps.setInt(3, variantId);
 
-                int updated;
+                if (ps.executeUpdate() != 1) {
 
-                try (PreparedStatement ps
-                        = conn.prepareStatement(setSql)) {
-
-                    ps.setInt(1, imageId);
-                    ps.setInt(2, productId);
-                    ps.setInt(3, skuId);
-
-                    updated = ps.executeUpdate();
-                }
-
-                if (updated != 1) {
                     throw new SQLException(
-                            "Không thể đặt ảnh chính cho SKU."
+                            "Không thể đặt ảnh chính cho Variant."
                     );
                 }
-
-                conn.commit();
-                return true;
-
-            } catch (SQLException | RuntimeException ex) {
-
-                rollback(conn, ex);
-                throw ex;
-
-            } finally {
-                restoreAutoCommit(conn, oldAutoCommit);
             }
-        }
+
+            return true;
+        });
     }
+
+    // =========================================
+    // 6. REORDER IMAGES
+    // =========================================
 
     public boolean reorderImages(
             int productId,
@@ -307,6 +297,7 @@ public class SkuImageService extends DBContext {
         validateIds(productId, skuId);
 
         if (orderedImageIds == null) {
+
             throw new IllegalArgumentException(
                     "Danh sách ảnh không được null."
             );
@@ -316,7 +307,8 @@ public class SkuImageService extends DBContext {
 
         for (Integer id : orderedImageIds) {
 
-            if (id == null || id <= 0
+            if (id == null
+                    || id <= 0
                     || !submitted.add(id)) {
 
                 throw new IllegalArgumentException(
@@ -326,212 +318,129 @@ public class SkuImageService extends DBContext {
             }
         }
 
-        try (Connection conn = getConnection()) {
+        return withVariant(
+                productId,
+                skuId,
+                (conn, variantId) -> {
 
-            boolean oldAutoCommit = conn.getAutoCommit();
+            Set<Integer> existing = getImageIds(
+                    conn,
+                    productId,
+                    variantId
+            );
 
-            try {
-                conn.setAutoCommit(false);
+            // Danh sách gửi lên phải chứa đúng
+            // toàn bộ ảnh hiện tại của Variant.
 
-                lockSku(conn, productId, skuId);
+            if (!existing.equals(submitted)) {
 
-                Set<Integer> existing
-                        = getImageIds(conn, productId, skuId);
+                return false;
+            }
 
-                if (!existing.equals(submitted)) {
+            String sql
+                    = "UPDATE dbo.PRODUCT_IMAGES "
+                    + "SET display_order = ? "
+                    + "WHERE image_id = ? "
+                    + "AND product_id = ? "
+                    + "AND variant_id = ?";
 
-                    conn.rollback();
-                    return false;
-                }
+            try (PreparedStatement ps
+                    = conn.prepareStatement(sql)) {
 
-                String sql
-                        = "UPDATE PRODUCT_IMAGES "
-                        + "SET display_order = ? "
-                        + "WHERE image_id = ? "
-                        + "AND product_id = ? "
-                        + "AND sku_id = ?";
+                for (int i = 0;
+                        i < orderedImageIds.size(); i++) {
 
-                try (PreparedStatement ps
-                        = conn.prepareStatement(sql)) {
+                    ps.setInt(1, i);
+                    ps.setInt(2, orderedImageIds.get(i));
+                    ps.setInt(3, productId);
+                    ps.setInt(4, variantId);
 
-                    for (int i = 0;
-                            i < orderedImageIds.size(); i++) {
+                    if (ps.executeUpdate() != 1) {
 
-                        ps.setInt(1, i);
-                        ps.setInt(2, orderedImageIds.get(i));
-                        ps.setInt(3, productId);
-                        ps.setInt(4, skuId);
-
-                        if (ps.executeUpdate() != 1) {
-                            throw new SQLException(
-                                    "Không thể sắp xếp ảnh SKU."
-                            );
-                        }
+                        throw new SQLException(
+                                "Không thể sắp xếp ảnh Variant."
+                        );
                     }
                 }
-
-                conn.commit();
-                return true;
-
-            } catch (SQLException | RuntimeException ex) {
-
-                rollback(conn, ex);
-                throw ex;
-
-            } finally {
-                restoreAutoCommit(conn, oldAutoCommit);
             }
-        }
+
+            return true;
+        });
     }
+
+    // =========================================
+    // 7. DELETE IMAGE
+    // =========================================
 
     public boolean deleteImage(
             int productId,
             int skuId,
-            int imageId) throws SQLException {
+            int imageId)
+            throws SQLException {
 
         validateIds(productId, skuId);
         validateImageId(imageId);
 
-        try (Connection conn = getConnection()) {
+        return withVariant(
+                productId,
+                skuId,
+                (conn, variantId) -> {
 
-            boolean oldAutoCommit = conn.getAutoCommit();
+            String sql
+                    = "DELETE FROM dbo.PRODUCT_IMAGES "
+                    + "WHERE image_id = ? "
+                    + "AND product_id = ? "
+                    + "AND variant_id = ?";
 
-            try {
-                conn.setAutoCommit(false);
+            int affected;
 
-                lockSku(conn, productId, skuId);
+            try (PreparedStatement ps
+                    = conn.prepareStatement(sql)) {
 
-                String sql
-                        = "DELETE FROM PRODUCT_IMAGES "
-                        + "WHERE image_id = ? "
-                        + "AND product_id = ? "
-                        + "AND sku_id = ?";
+                ps.setInt(1, imageId);
+                ps.setInt(2, productId);
+                ps.setInt(3, variantId);
 
-                int affected;
-
-                try (PreparedStatement ps
-                        = conn.prepareStatement(sql)) {
-
-                    ps.setInt(1, imageId);
-                    ps.setInt(2, productId);
-                    ps.setInt(3, skuId);
-
-                    affected = ps.executeUpdate();
-                }
-
-                if (affected != 1) {
-
-                    conn.rollback();
-                    return false;
-                }
-
-                ensurePrimaryImage(conn, productId, skuId);
-
-                conn.commit();
-                return true;
-
-            } catch (SQLException | RuntimeException ex) {
-
-                rollback(conn, ex);
-                throw ex;
-
-            } finally {
-                restoreAutoCommit(conn, oldAutoCommit);
+                affected = ps.executeUpdate();
             }
-        }
+
+            if (affected != 1) {
+
+                return false;
+            }
+
+            // Nếu ảnh chính bị xóa,
+            // tự chọn ảnh chính mới.
+
+            ensurePrimaryImage(
+                    conn,
+                    productId,
+                    variantId
+            );
+
+            return true;
+        });
     }
 
-    private void lockSku(
+    // =========================================
+    // 8. RESOLVE AND LOCK VARIANT
+    // =========================================
+
+    private int lockVariantBySku(
             Connection conn,
             int productId,
-            int skuId) throws SQLException {
+            int skuId)
+            throws SQLException {
 
         String sql
-                = "SELECT 1 "
-                + "FROM PRODUCT_SKU WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE sku_id = ? AND product_id = ?";
-
-        try (PreparedStatement ps
-                = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, skuId);
-            ps.setInt(2, productId);
-
-            try (ResultSet rs = ps.executeQuery()) {
-
-                if (!rs.next()) {
-                    throw new IllegalArgumentException(
-                            "SKU không tồn tại hoặc "
-                            + "không thuộc sản phẩm."
-                    );
-                }
-            }
-        }
-    }
-
-    private boolean imageExists(
-            Connection conn,
-            int productId,
-            int skuId,
-            int imageId) throws SQLException {
-
-        String sql
-                = "SELECT 1 FROM PRODUCT_IMAGES "
-                + "WHERE image_id = ? "
-                + "AND product_id = ? "
-                + "AND sku_id = ?";
-
-        try (PreparedStatement ps
-                = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, imageId);
-            ps.setInt(2, productId);
-            ps.setInt(3, skuId);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next();
-            }
-        }
-    }
-
-    private Set<Integer> getImageIds(
-            Connection conn,
-            int productId,
-            int skuId) throws SQLException {
-
-        Set<Integer> ids = new HashSet<>();
-
-        String sql
-                = "SELECT image_id FROM PRODUCT_IMAGES "
-                + "WHERE product_id = ? AND sku_id = ?";
-
-        try (PreparedStatement ps
-                = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, productId);
-            ps.setInt(2, skuId);
-
-            try (ResultSet rs = ps.executeQuery()) {
-
-                while (rs.next()) {
-                    ids.add(rs.getInt("image_id"));
-                }
-            }
-        }
-
-        return ids;
-    }
-
-    private int getNextDisplayOrder(
-            Connection conn,
-            int productId,
-            int skuId) throws SQLException {
-
-        String sql
-                = "SELECT MAX(display_order) AS max_order "
-                + "FROM PRODUCT_IMAGES "
-                + "WHERE product_id = ? "
-                + "AND sku_id = ?";
+                = "SELECT v.variant_id "
+                + "FROM dbo.PRODUCT_VARIANT v "
+                + "WITH (UPDLOCK, HOLDLOCK) "
+                + "INNER JOIN dbo.PRODUCT_SKU s "
+                + "WITH (UPDLOCK, HOLDLOCK) "
+                + "ON s.variant_id = v.variant_id "
+                + "WHERE v.product_id = ? "
+                + "AND s.sku_id = ?";
 
         try (PreparedStatement ps
                 = conn.prepareStatement(sql)) {
@@ -543,13 +452,119 @@ public class SkuImageService extends DBContext {
 
                 if (rs.next()) {
 
+                    return rs.getInt("variant_id");
+                }
+            }
+        }
+
+        throw new IllegalArgumentException(
+                "SKU không tồn tại hoặc không thuộc sản phẩm."
+        );
+    }
+
+    // =========================================
+    // 9. CHECK IMAGE EXISTS
+    // =========================================
+
+    private boolean imageExists(
+            Connection conn,
+            int productId,
+            int variantId,
+            int imageId)
+            throws SQLException {
+
+        String sql
+                = "SELECT 1 "
+                + "FROM dbo.PRODUCT_IMAGES "
+                + "WHERE image_id = ? "
+                + "AND product_id = ? "
+                + "AND variant_id = ?";
+
+        try (PreparedStatement ps
+                = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, imageId);
+            ps.setInt(2, productId);
+            ps.setInt(3, variantId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                return rs.next();
+            }
+        }
+    }
+
+    // =========================================
+    // 10. GET IMAGE IDS
+    // =========================================
+
+    private Set<Integer> getImageIds(
+            Connection conn,
+            int productId,
+            int variantId)
+            throws SQLException {
+
+        Set<Integer> ids = new HashSet<>();
+
+        String sql
+                = "SELECT image_id "
+                + "FROM dbo.PRODUCT_IMAGES "
+                + "WHERE product_id = ? "
+                + "AND variant_id = ?";
+
+        try (PreparedStatement ps
+                = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, productId);
+            ps.setInt(2, variantId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                while (rs.next()) {
+
+                    ids.add(rs.getInt("image_id"));
+                }
+            }
+        }
+
+        return ids;
+    }
+
+    // =========================================
+    // 11. GET NEXT DISPLAY ORDER
+    // =========================================
+
+    private int getNextDisplayOrder(
+            Connection conn,
+            int productId,
+            int variantId)
+            throws SQLException {
+
+        String sql
+                = "SELECT MAX(display_order) AS max_order "
+                + "FROM dbo.PRODUCT_IMAGES "
+                + "WHERE product_id = ? "
+                + "AND variant_id = ?";
+
+        try (PreparedStatement ps
+                = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, productId);
+            ps.setInt(2, variantId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                if (rs.next()) {
+
                     int maxOrder = rs.getInt("max_order");
 
                     if (rs.wasNull()) {
+
                         return 0;
                     }
 
                     if (maxOrder == Integer.MAX_VALUE) {
+
                         throw new IllegalArgumentException(
                                 "Đã đạt giới hạn thứ tự ảnh."
                         );
@@ -563,27 +578,34 @@ public class SkuImageService extends DBContext {
         return 0;
     }
 
+    // =========================================
+    // 12. ENSURE PRIMARY IMAGE
+    // =========================================
+
     private void ensurePrimaryImage(
             Connection conn,
             int productId,
-            int skuId) throws SQLException {
+            int variantId)
+            throws SQLException {
 
         String sql
-                = "SELECT TOP (1) image_id, is_primary "
-                + "FROM PRODUCT_IMAGES "
+                = "SELECT TOP (1) "
+                + "image_id, is_primary "
+                + "FROM dbo.PRODUCT_IMAGES "
                 + "WHERE product_id = ? "
-                + "AND sku_id = ? "
+                + "AND variant_id = ? "
                 + "ORDER BY is_primary DESC, "
                 + "display_order ASC, image_id ASC";
 
         Integer selectedId = null;
+
         boolean hasPrimary = false;
 
         try (PreparedStatement ps
                 = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
-            ps.setInt(2, skuId);
+            ps.setInt(2, variantId);
 
             try (ResultSet rs = ps.executeQuery()) {
 
@@ -591,41 +613,98 @@ public class SkuImageService extends DBContext {
 
                     selectedId = rs.getInt("image_id");
 
-                    hasPrimary
-                            = rs.getBoolean("is_primary");
+                    hasPrimary = rs.getBoolean("is_primary");
                 }
             }
         }
 
         if (selectedId == null || hasPrimary) {
+
             return;
         }
 
         String updateSql
-                = "UPDATE PRODUCT_IMAGES "
+                = "UPDATE dbo.PRODUCT_IMAGES "
                 + "SET is_primary = 1 "
                 + "WHERE image_id = ? "
                 + "AND product_id = ? "
-                + "AND sku_id = ?";
+                + "AND variant_id = ?";
 
         try (PreparedStatement ps
                 = conn.prepareStatement(updateSql)) {
 
             ps.setInt(1, selectedId);
             ps.setInt(2, productId);
-            ps.setInt(3, skuId);
+            ps.setInt(3, variantId);
 
             if (ps.executeUpdate() != 1) {
+
                 throw new SQLException(
-                        "Không thể thiết lập ảnh chính SKU."
+                        "Không thể thiết lập ảnh chính Variant."
                 );
             }
         }
     }
 
-    private void validateIds(int productId, int skuId) {
+    // =========================================
+    // 13. TRANSACTION HELPER
+    // =========================================
+
+    @FunctionalInterface
+    private interface VariantAction<T> {
+
+        T execute(
+                Connection conn,
+                int variantId)
+                throws SQLException;
+    }
+
+    private <T> T withVariant(
+            int productId,
+            int skuId,
+            VariantAction<T> action)
+            throws SQLException {
+
+        try (Connection conn = getConnection()) {
+
+            conn.setAutoCommit(false);
+
+            try {
+
+                int variantId = lockVariantBySku(
+                        conn,
+                        productId,
+                        skuId
+                );
+
+                T result = action.execute(
+                        conn,
+                        variantId
+                );
+
+                conn.commit();
+
+                return result;
+
+            } catch (SQLException | RuntimeException ex) {
+
+                rollback(conn, ex);
+
+                throw ex;
+            }
+        }
+    }
+
+    // =========================================
+    // 14. VALIDATE IDS
+    // =========================================
+
+    private void validateIds(
+            int productId,
+            int skuId) {
 
         if (productId <= 0 || skuId <= 0) {
+
             throw new IllegalArgumentException(
                     "Product ID hoặc SKU ID không hợp lệ."
             );
@@ -635,16 +714,22 @@ public class SkuImageService extends DBContext {
     private void validateImageId(int imageId) {
 
         if (imageId <= 0) {
+
             throw new IllegalArgumentException(
                     "Image ID không hợp lệ."
             );
         }
     }
 
+    // =========================================
+    // 15. VALIDATE IMAGE URLS
+    // =========================================
+
     private void validateImageUrls(
             List<String> imageUrls) {
 
         if (imageUrls == null) {
+
             return;
         }
 
@@ -652,48 +737,30 @@ public class SkuImageService extends DBContext {
 
             if (url == null
                     || url.trim().isEmpty()
-                    || url.length() > 2048) {
+                    || url.trim().length() > 2048) {
 
                 throw new IllegalArgumentException(
-                        "Đường dẫn ảnh SKU không hợp lệ."
+                        "Đường dẫn ảnh Variant không hợp lệ."
                 );
             }
         }
     }
 
+    // =========================================
+    // 16. ROLLBACK
+    // =========================================
+
     private void rollback(
             Connection conn,
-            Exception originalException) {
+            Throwable cause) {
 
         try {
+
             conn.rollback();
 
         } catch (SQLException ex) {
 
-            originalException.addSuppressed(ex);
-
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Rollback SkuImageService thất bại",
-                    ex
-            );
-        }
-    }
-
-    private void restoreAutoCommit(
-            Connection conn,
-            boolean oldAutoCommit) {
-
-        try {
-            conn.setAutoCommit(oldAutoCommit);
-
-        } catch (SQLException ex) {
-
-            LOGGER.log(
-                    Level.WARNING,
-                    "Không khôi phục được autoCommit",
-                    ex
-            );
+            cause.addSuppressed(ex);
         }
     }
 }

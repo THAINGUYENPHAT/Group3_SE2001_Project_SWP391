@@ -1,5 +1,7 @@
 package controller.admin;
 
+import model.User;
+import jakarta.servlet.http.HttpSession;
 import dao.DashboardDAO;
 import model.OrderStatistics;
 import service.ReportService;
@@ -18,6 +20,33 @@ public class AdminDashboardServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        response.setHeader("Cache-Control", "no-store");
+
+        HttpSession session = request.getSession(false);
+
+        Object value = session == null
+                ? null
+                : session.getAttribute("loggedInUser");
+
+        if (!(value instanceof User)) {
+
+            response.sendRedirect(
+                    request.getContextPath() + "/login");
+
+            return;
+        }
+
+        User loggedInUser = (User) value;
+
+        if (!loggedInUser.isActive()
+                || !loggedInUser.isAdmin()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin được phép truy cập báo cáo.");
+
+            return;
+        }
         Range range;
         String dateError = null;
         try {
