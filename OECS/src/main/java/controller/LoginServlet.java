@@ -25,7 +25,7 @@ public class LoginServlet extends HttpServlet {
             throws ServletException, IOException {
 
         try {
-            
+
             HttpSession session = request.getSession(false);
             if (session != null
                     && session.getAttribute("loggedInUser") != null) {
@@ -37,7 +37,6 @@ public class LoginServlet extends HttpServlet {
                 return;
             }
 
-           
             request.getRequestDispatcher("/WEB-INF/login.jsp").forward(request, response);
 
         } catch (Exception e) {
@@ -52,24 +51,29 @@ public class LoginServlet extends HttpServlet {
             throws ServletException, IOException {
 
         request.setCharacterEncoding("UTF-8");
+
         String username = request.getParameter("username");
         String password = request.getParameter("password");
 
+        if (username == null || username.isBlank()
+                || password == null || password.isEmpty()) {
+
+            request.setAttribute(
+                    "errorMessage",
+                    "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu."
+            );
+
+            request.getRequestDispatcher("/WEB-INF/login.jsp")
+                    .forward(request, response);
+            return;
+        }
+
         try {
-            
+
             UserDAO dao = new UserDAO();
             User user = dao.login(username, password);
 
             if (user == null) {
-
-                auditLogService.log(
-                        username,
-                        "LOGIN_FAILED",
-                        "USER",
-                        null,
-                        "Invalid username/email or password",
-                        request
-                );
 
                 request.setAttribute("errorMessage", "Sai tài khoản hoặc mật khẩu.");
                 request.getRequestDispatcher("/WEB-INF/login.jsp")
@@ -79,22 +83,12 @@ public class LoginServlet extends HttpServlet {
 
             if (!user.isActive()) {
 
-                auditLogService.log(
-                        user,
-                        "LOGIN_FAILED",
-                        "USER",
-                        (long) user.getUserId(),
-                        "Login attempt on locked account",
-                        request
-                );
-
                 request.setAttribute("errorMessage", "Tài khoản đã bị khóa.");
                 request.getRequestDispatcher("/WEB-INF/login.jsp")
                         .forward(request, response);
                 return;
             }
 
-          
             HttpSession session = request.getSession();
             session.setAttribute("loggedInUser", user);
             auditLogService.log(
@@ -106,12 +100,19 @@ public class LoginServlet extends HttpServlet {
                     request
             );
 
-            String redirectUrl = (String) session.getAttribute("redirectUrl");
-            if (redirectUrl != null) {
-                session.removeAttribute("redirectUrl"); // Xóa sau khi dùng xong
-                response.sendRedirect(redirectUrl);
-            } else {
-                response.sendRedirect(request.getContextPath() + "/home");
+            String contextPath = request.getContextPath();
+
+            if ("CUSTOMER".equalsIgnoreCase(user.getRoleName())) {
+
+                response.sendRedirect(contextPath + "/home");
+
+            } else if ("STAFF".equalsIgnoreCase(user.getRoleName())) {
+
+                response.sendRedirect(contextPath + "/staff/dashboard");
+
+            } else if ("ADMIN".equalsIgnoreCase(user.getRoleName())) {
+
+                response.sendRedirect(contextPath + "/admin/dashboard");
             }
 
         } catch (Exception e) {
