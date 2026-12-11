@@ -337,29 +337,29 @@ public class CategoryAttributeDAO extends DBContext {
         }
 
         String sql
-                = "DELETE FROM CATEGORY_ATTRIBUTE "
+                = "DELETE FROM dbo.CATEGORY_ATTRIBUTE "
                 + "WHERE category_id = ? "
                 + "AND attribute_id = ? "
-                + "AND NOT EXISTS ("
+                + "AND NOT EXISTS ( "
                 + "SELECT 1 "
-                + "FROM PRODUCT p "
-                + "JOIN PRODUCT_SPECIFICATION ps "
+                + "FROM dbo.PRODUCT p "
+                + "JOIN dbo.PRODUCT_SPECIFICATION ps "
                 + "ON ps.product_id = p.product_id "
                 + "WHERE p.category_id = ? "
-                + "AND ps.attribute_id = ?"
+                + "AND ps.attribute_id = ? "
                 + ") "
-                + "AND NOT EXISTS ("
+                + "AND NOT EXISTS ( "
                 + "SELECT 1 "
-                + "FROM PRODUCT p "
-                + "JOIN PRODUCT_SKU s "
-                + "ON s.product_id = p.product_id "
-                + "JOIN SKU_ATTRIBUTE_VALUE sav "
-                + "ON sav.sku_id = s.sku_id "
+                + "FROM dbo.PRODUCT p "
+                + "JOIN dbo.PRODUCT_VARIANT v "
+                + "ON v.product_id = p.product_id "
+                + "JOIN dbo.VARIANT_ATTRIBUTE_VALUE av "
+                + "ON av.variant_id = v.variant_id "
                 + "WHERE p.category_id = ? "
-                + "AND sav.attribute_id = ?"
+                + "AND av.attribute_id = ? "
                 + ")";
 
-        try (Connection conn = this.getConnection(); PreparedStatement ps
+        try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql)) {
 
             ps.setInt(1, categoryId);
@@ -374,9 +374,10 @@ public class CategoryAttributeDAO extends DBContext {
             return ps.executeUpdate() > 0;
 
         } catch (SQLException ex) {
+
             LOGGER.log(
                     Level.SEVERE,
-                    "Lá»—i xÃ³a cáº¥u hÃ¬nh CategoryAttribute!",
+                    "Lỗi xóa cấu hình CategoryAttribute!",
                     ex
             );
         }
@@ -615,14 +616,29 @@ public class CategoryAttributeDAO extends DBContext {
         return existsForCategoryAttribute(conn, sql, categoryId, attributeId);
     }
 
-    private boolean hasSkuAttributeValue(Connection conn, int categoryId,
-            int attributeId) throws SQLException {
-        String sql = "SELECT TOP 1 1 FROM PRODUCT p "
-                + "JOIN PRODUCT_SKU s ON s.product_id = p.product_id "
-                + "JOIN SKU_ATTRIBUTE_VALUE sav WITH (HOLDLOCK) "
-                + "ON sav.sku_id = s.sku_id "
-                + "WHERE p.category_id = ? AND sav.attribute_id = ?";
-        return existsForCategoryAttribute(conn, sql, categoryId, attributeId);
+    private boolean hasSkuAttributeValue(
+            Connection conn,
+            int categoryId,
+            int attributeId)
+            throws SQLException {
+
+        String sql
+                = "SELECT TOP 1 1 "
+                + "FROM dbo.PRODUCT p "
+                + "JOIN dbo.PRODUCT_VARIANT v "
+                + "ON v.product_id = p.product_id "
+                + "JOIN dbo.VARIANT_ATTRIBUTE_VALUE av "
+                + "WITH (HOLDLOCK) "
+                + "ON av.variant_id = v.variant_id "
+                + "WHERE p.category_id = ? "
+                + "AND av.attribute_id = ?";
+
+        return existsForCategoryAttribute(
+                conn,
+                sql,
+                categoryId,
+                attributeId
+        );
     }
 
     private boolean hasProductMissingSpec(Connection conn, int categoryId,

@@ -495,7 +495,75 @@
                                             style="min-width: 270px;">
 
                                             <c:if test="${sessionScope.loggedInUser.admin}">
+                                                <li>
+                                                    <hr class="dropdown-divider border-secondary my-1">
+                                                </li>
 
+                                                <li>
+                                                    <h6 class="dropdown-header text-uppercase text-muted fw-bold">
+                                                        Quản lý kinh doanh
+                                                    </h6>
+                                                </li>
+
+                                                <li>
+                                                    <a class="dropdown-item rounded-2 py-2"
+                                                       href="${pageContext.request.contextPath}/product">
+
+                                                        <i class="bi bi-box-seam text-success me-2"></i>
+                                                        Quản lý Sản phẩm
+
+                                                    </a>
+                                                </li>
+
+                                                <li>
+                                                    <a class="dropdown-item rounded-2 py-2"
+                                                       href="${pageContext.request.contextPath}/category">
+
+                                                        <i class="bi bi-diagram-3 text-warning me-2"></i>
+                                                        Quản lý Danh mục
+
+                                                    </a>
+                                                </li>
+
+                                                <li>
+                                                    <a class="dropdown-item rounded-2 py-2"
+                                                       href="${pageContext.request.contextPath}/brand">
+
+                                                        <i class="bi bi-tags text-primary me-2"></i>
+                                                        Quản lý Thương hiệu
+
+                                                    </a>
+                                                </li>
+
+                                                <li>
+                                                    <a class="dropdown-item rounded-2 py-2"
+                                                       href="${pageContext.request.contextPath}/inventory">
+
+                                                        <i class="bi bi-boxes text-info me-2"></i>
+                                                        Quản lý Kho hàng
+
+                                                    </a>
+                                                </li>
+
+                                                <li>
+                                                    <a class="dropdown-item rounded-2 py-2"
+                                                       href="${pageContext.request.contextPath}/staff/voucher">
+
+                                                        <i class="bi bi-ticket-perforated text-warning me-2"></i>
+                                                        Quản lý Voucher
+
+                                                    </a>
+                                                </li>
+
+                                                <li>
+                                                    <a class="dropdown-item rounded-2 py-2"
+                                                       href="${pageContext.request.contextPath}/staff/return-exchange">
+
+                                                        <i class="bi bi-arrow-left-right text-warning me-2"></i>
+                                                        Quản lý yêu cầu trả hàng
+
+                                                    </a>
+                                                </li>
                                                 <li>
                                                     <h6 class="dropdown-header text-uppercase text-muted fw-bold"
                                                         style="font-size: 0.7rem;">

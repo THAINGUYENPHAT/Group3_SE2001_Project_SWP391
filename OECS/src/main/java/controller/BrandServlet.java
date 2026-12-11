@@ -1,4 +1,3 @@
-
 package controller;
 
 import dao.BrandDAO;
@@ -148,7 +147,9 @@ public class BrandServlet extends HttpServlet {
             }
 
         } else if ("delete".equals(view)) {
-
+            if (!requireAdmin(request, response)) {
+                return;
+            }
             try {
                 int id = Integer.parseInt(
                         request.getParameter("id")
@@ -384,7 +385,9 @@ public class BrandServlet extends HttpServlet {
             }
 
         } else if ("delete".equals(action)) {
-
+            if (!requireAdmin(request, response)) {
+                return;
+            }
             String idText = request.getParameter("id");
             int id;
 
@@ -459,5 +462,32 @@ public class BrandServlet extends HttpServlet {
     private boolean isValidBrandName(String name) {
         return name != null
                 && name.matches("^[\\p{L}\\p{M}\\p{N} ]+$");
+    }
+
+    private boolean requireAdmin(
+            HttpServletRequest request,
+            HttpServletResponse response)
+            throws IOException {
+
+        jakarta.servlet.http.HttpSession session
+                = request.getSession(false);
+
+        Object value = session == null
+                ? null
+                : session.getAttribute("loggedInUser");
+
+        if (!(value instanceof User)
+                || !((User) value).isActive()
+                || !((User) value).isAdmin()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin mới được phép xóa thương hiệu."
+            );
+
+            return false;
+        }
+
+        return true;
     }
 }

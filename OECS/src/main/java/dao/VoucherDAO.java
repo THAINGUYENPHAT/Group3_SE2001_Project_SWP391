@@ -809,6 +809,10 @@ public class VoucherDAO extends DBContext {
                 + "FROM VOUCHER_USAGE vu "
                 + "INNER JOIN VOUCHER v "
                 + "ON vu.voucher_id = v.voucher_id "
+                + "INNER JOIN dbo.[ORDER] o "
+                + "ON vu.order_id = o.order_id "
+                + "INNER JOIN dbo.CUSTOMER c "
+                + "ON o.customer_id = c.customer_id "
                 + "WHERE vu.used_at >= "
                 + "DATEADD(DAY, -7, GETDATE()) "
                 + "ORDER BY vu.used_at DESC";

@@ -199,11 +199,17 @@
                                            title="Chỉnh sửa">
                                             <i class="bi bi-pencil-square"></i>
                                         </a>
-                                        <a href="${pageContext.request.contextPath}/brand?view=delete&id=${brand.brandId}" 
-                                           class="btn btn-sm btn-light text-danger border rounded-2 px-2 py-1" 
-                                           title="Xóa">
-                                            <i class="bi bi-trash"></i>
-                                        </a>
+                                        <c:if test="${sessionScope.loggedInUser.admin}">
+
+                                            <a href="${pageContext.request.contextPath}/brand?view=delete&id=${brand.brandId}"
+                                               class="btn btn-sm btn-light text-danger border rounded-2 px-2 py-1"
+                                               title="Xóa">
+
+                                                <i class="bi bi-trash"></i>
+
+                                            </a>
+
+                                        </c:if>
                                     </div>
                                 </td>
                             </tr>

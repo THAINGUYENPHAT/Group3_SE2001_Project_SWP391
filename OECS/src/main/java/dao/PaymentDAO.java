@@ -15,7 +15,7 @@ import java.util.UUID;
 
 public class PaymentDAO {
 
-    private static final boolean PAYMENT_ENABLED = false;
+    private static final boolean PAYMENT_ENABLED = true;
 
     public static boolean isPaymentEnabled() {
         return PAYMENT_ENABLED;
@@ -443,7 +443,7 @@ public class PaymentDAO {
                 update(
                         connection,
                         "UPDATE dbo.PAYMENT_TRANSACTION "
-                        + "SET status = 'EXPIRED' "
+                        + "SET status = 'EXPIRED', completed_at = SYSUTCDATETIME() "
                         + "WHERE order_id = ? AND status = 'PENDING'",
                         orderId
                 );
@@ -484,19 +484,41 @@ public class PaymentDAO {
 
     public void saveUrl(
             String ref,
-            String url
-    ) throws SQLException {
+            String url)
+            throws SQLException {
+
         requirePaymentEnabled();
-        try (Connection connection = open()) {
-            update(
-                    connection,
-                    "UPDATE dbo.PAYMENT_TRANSACTION "
-                    + "SET pay_url = ? "
-                    + "WHERE transaction_code = ? "
-                    + "AND status = 'PENDING'",
-                    url,
-                    ref
+
+        if (ref == null || ref.trim().isEmpty()
+                || url == null || url.trim().isEmpty()
+                || url.length() > 2048) {
+
+            throw new IllegalArgumentException(
+                    "Thông tin thanh toán không hợp lệ."
             );
+        }
+
+        String sql
+                = "UPDATE pt "
+                + "SET pt.pay_url = ? "
+                + "FROM dbo.PAYMENT_TRANSACTION pt "
+                + "JOIN dbo.[ORDER] o "
+                + "ON o.order_id = pt.order_id "
+                + "WHERE pt.transaction_code = ? "
+                + "AND pt.status = 'PENDING' "
+                + "AND o.order_status = 'PENDING_PAYMENT' "
+                + "AND o.payment_status <> 'PAID' "
+                + "AND o.payment_method = pt.payment_method "
+                + "AND o.payment_expires_at > SYSUTCDATETIME()";
+
+        try (Connection connection = open()) {
+
+            if (update(connection, sql, url, ref) != 1) {
+
+                throw new SQLException(
+                        "Giao dịch không còn khả dụng."
+                );
+            }
         }
     }
 
@@ -562,7 +584,7 @@ public class PaymentDAO {
                     update(
                             connection,
                             "UPDATE dbo.PAYMENT_TRANSACTION "
-                            + "SET status = 'CANCELLED' "
+                            + "SET status = 'CANCELLED', completed_at = SYSUTCDATETIME() "
                             + "WHERE order_id = ? "
                             + "AND status = 'PENDING'",
                             orderId
@@ -573,6 +595,15 @@ public class PaymentDAO {
                             orderId,
                             "PENDING_CONFIRMATION"
                     );
+                    if (!NotificationDAO.createOrderStatusNotification(
+                            connection,
+                            orderId,
+                            "PENDING_CONFIRMATION")) {
+
+                        throw new SQLException(
+                                "Không tạo được thông báo thanh toán."
+                        );
+                    }
 
                 } else {
                     cancel(connection, order, true);
@@ -683,9 +714,18 @@ public class PaymentDAO {
                     return "99";
                 }
 
-                expire(connection, order);
+                boolean expiredNow = expire(connection, order);
 
                 if (!success) {
+                    // Không ghi đè giao dịch đã hết hạn,
+                    // đã hủy hoặc đã được xử lý trước đó.
+                    if (expiredNow
+                            || !"PENDING".equals(transactionStatus)) {
+
+                        connection.commit();
+                        return "02";
+                    }
+
                     update(
                             connection,
                             "UPDATE dbo.PAYMENT_TRANSACTION "
@@ -693,12 +733,13 @@ public class PaymentDAO {
                             + "provider_response_code = ?, "
                             + "completed_at = SYSUTCDATETIME() "
                             + "WHERE transaction_id = ? "
-                            + "AND status <> 'SUCCESS'",
+                            + "AND status = 'PENDING'",
                             code,
                             transactionId
                     );
 
                     connection.commit();
+
                     return "00";
                 }
 
@@ -716,7 +757,8 @@ public class PaymentDAO {
                 );
 
                 boolean canConfirm
-                        = "PENDING".equals(transactionStatus)
+                        = !expiredNow
+                        && "PENDING".equals(transactionStatus)
                         && "PENDING_PAYMENT".equals(order.status)
                         && !"PAID".equals(order.payment)
                         && !order.restored
@@ -737,7 +779,7 @@ public class PaymentDAO {
                     update(
                             connection,
                             "UPDATE dbo.PAYMENT_TRANSACTION "
-                            + "SET status = 'CANCELLED' "
+                            + "SET status = 'CANCELLED', completed_at = SYSUTCDATETIME() "
                             + "WHERE order_id = ? "
                             + "AND transaction_id <> ? "
                             + "AND status = 'PENDING'",

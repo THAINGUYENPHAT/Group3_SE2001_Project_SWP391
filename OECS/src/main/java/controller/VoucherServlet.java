@@ -92,10 +92,11 @@ public class VoucherServlet extends HttpServlet {
 
             case "delete":
 
-                showDelete(
-                        request,
-                        response
-                );
+                if (!requireAdmin(request, response)) {
+                    return;
+                }
+
+                showDelete(request, response);
 
                 break;
             case "usage":
@@ -176,10 +177,11 @@ public class VoucherServlet extends HttpServlet {
 
             case "delete":
 
-                deleteVoucher(
-                        request,
-                        response
-                );
+                if (!requireAdmin(request, response)) {
+                    return;
+                }
+
+                deleteVoucher(request, response);
 
                 break;
 
@@ -230,11 +232,12 @@ public class VoucherServlet extends HttpServlet {
         User loggedInUser
                 = (User) value;
 
-        if (!loggedInUser.isStaff()) {
+        if (!loggedInUser.isActive()
+                || !loggedInUser.isAdminOrStaff()) {
 
             session.setAttribute(
                     "toastMessage",
-                    "Chỉ Staff mới có quyền quản lý Voucher!"
+                    "Chỉ Admin và Staff mới có quyền quản lý Voucher!"
             );
 
             session.setAttribute(
@@ -1222,5 +1225,31 @@ public class VoucherServlet extends HttpServlet {
                 + "/staff/voucher?view=edit&id="
                 + voucherId
         );
+    }
+
+    private boolean requireAdmin(
+            HttpServletRequest request,
+            HttpServletResponse response)
+            throws IOException {
+
+        HttpSession session = request.getSession(false);
+
+        Object value = session == null
+                ? null
+                : session.getAttribute("loggedInUser");
+
+        if (!(value instanceof User)
+                || !((User) value).isActive()
+                || !((User) value).isAdmin()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin mới được phép xóa Voucher."
+            );
+
+            return false;
+        }
+
+        return true;
     }
 }

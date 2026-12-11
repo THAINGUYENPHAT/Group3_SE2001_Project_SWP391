@@ -18,7 +18,7 @@ import java.util.Set;
 public class CartDAO {
 
     private static final String CART_SELECT
-            = "SELECT ci.cart_item_id, "
+            = "SELECT ci.CART_PRODUCT_id, "
             + "ci.customer_id, "
             + "ci.variant_id, "
             + "v.product_id, "
@@ -63,7 +63,7 @@ public class CartDAO {
             + "    WHERE av.variant_id = v.variant_id "
             + "), N'Phiên bản tiêu chuẩn') AS variant_label "
 
-            + "FROM dbo.CART_ITEM ci "
+            + "FROM dbo.CART_PRODUCT ci "
             + "INNER JOIN dbo.PRODUCT_VARIANT v "
             + "ON ci.variant_id = v.variant_id "
             + "INNER JOIN dbo.PRODUCT p "
@@ -101,7 +101,7 @@ public class CartDAO {
         CartItem item = new CartItem();
 
         item.setCartItemId(
-                rs.getInt("cart_item_id")
+                rs.getInt("CART_PRODUCT_id")
         );
 
         item.setCustomerId(
@@ -161,7 +161,7 @@ public class CartDAO {
 
         String sql = CART_SELECT
                 + "WHERE ci.customer_id = ? "
-                + "ORDER BY ci.cart_item_id DESC";
+                + "ORDER BY ci.CART_PRODUCT_id DESC";
 
         try (Connection conn = getConnection();
                 PreparedStatement ps =
@@ -299,8 +299,8 @@ public class CartDAO {
                 int currentQuantity = 0;
 
                 String findSql
-                        = "SELECT cart_item_id, quantity "
-                        + "FROM dbo.CART_ITEM "
+                        = "SELECT CART_PRODUCT_id, quantity "
+                        + "FROM dbo.CART_PRODUCT "
                         + "WITH (UPDLOCK, HOLDLOCK) "
                         + "WHERE customer_id = ? "
                         + "AND variant_id = ?";
@@ -316,7 +316,7 @@ public class CartDAO {
                         if (rs.next()) {
 
                             cartItemId =
-                                    rs.getInt("cart_item_id");
+                                    rs.getInt("CART_PRODUCT_id");
 
                             currentQuantity =
                                     rs.getInt("quantity");
@@ -336,10 +336,10 @@ public class CartDAO {
                 if (cartItemId > 0) {
 
                     String updateSql
-                            = "UPDATE dbo.CART_ITEM "
+                            = "UPDATE dbo.CART_PRODUCT "
                             + "SET quantity = ?, "
                             + "updated_at = SYSDATETIME() "
-                            + "WHERE cart_item_id = ? "
+                            + "WHERE CART_PRODUCT_id = ? "
                             + "AND customer_id = ?";
 
                     try (PreparedStatement ps =
@@ -358,7 +358,7 @@ public class CartDAO {
                 } else {
 
                     String insertSql
-                            = "INSERT INTO dbo.CART_ITEM "
+                            = "INSERT INTO dbo.CART_PRODUCT "
                             + "(customer_id, variant_id, quantity) "
                             + "VALUES (?, ?, ?)";
 
@@ -421,8 +421,8 @@ public class CartDAO {
 
                 String findSql
                         = "SELECT variant_id "
-                        + "FROM dbo.CART_ITEM "
-                        + "WHERE cart_item_id = ? "
+                        + "FROM dbo.CART_PRODUCT "
+                        + "WHERE CART_PRODUCT_id = ? "
                         + "AND customer_id = ?";
 
                 try (PreparedStatement ps =
@@ -455,10 +455,10 @@ public class CartDAO {
                 }
 
                 String sql
-                        = "UPDATE dbo.CART_ITEM "
+                        = "UPDATE dbo.CART_PRODUCT "
                         + "SET quantity = ?, "
                         + "updated_at = SYSDATETIME() "
-                        + "WHERE cart_item_id = ? "
+                        + "WHERE CART_PRODUCT_id = ? "
                         + "AND customer_id = ? "
                         + "AND variant_id = ?";
 
@@ -505,8 +505,8 @@ public class CartDAO {
             int customerId) {
 
         String sql
-                = "DELETE FROM dbo.CART_ITEM "
-                + "WHERE cart_item_id = ? "
+                = "DELETE FROM dbo.CART_PRODUCT "
+                + "WHERE CART_PRODUCT_id = ? "
                 + "AND customer_id = ?";
 
         try (Connection conn = getConnection();
@@ -538,7 +538,7 @@ public class CartDAO {
         }
 
         String sql
-                = "DELETE FROM dbo.CART_ITEM "
+                = "DELETE FROM dbo.CART_PRODUCT "
                 + "WHERE customer_id = ?";
 
         try (Connection conn = getConnection();

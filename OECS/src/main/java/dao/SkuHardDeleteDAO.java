@@ -176,7 +176,7 @@ public class SkuHardDeleteDAO extends DBContext {
                 if (totalSkus == 1
                         && exists(
                                 conn,
-                                "SELECT 1 FROM dbo.CART_ITEM "
+                                "SELECT 1 FROM dbo.CART_PRODUCT "
                                 + "WHERE variant_id = ?",
                                 variantId)) {
 

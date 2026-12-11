@@ -19,7 +19,6 @@ public final class OrderWorkflowDAO {
     }
 
     // 1. LOCK ORDER
-
     public OrderWorkflowState lockOrder(
             Connection connection,
             int orderId,
@@ -44,8 +43,8 @@ public final class OrderWorkflowDAO {
         int ownerAccountId;
         int customerId;
 
-        try (PreparedStatement ps =
-                connection.prepareStatement(ownerSql)) {
+        try (PreparedStatement ps
+                = connection.prepareStatement(ownerSql)) {
 
             ps.setInt(1, orderId);
 
@@ -59,16 +58,15 @@ public final class OrderWorkflowDAO {
                     throw new OrderNotFoundException();
                 }
 
-                ownerAccountId =
-                        rs.getInt("account_id");
+                ownerAccountId
+                        = rs.getInt("account_id");
 
-                customerId =
-                        rs.getInt("customer_id");
+                customerId
+                        = rs.getInt("customer_id");
             }
         }
 
         // Khóa Customer trước, sau đó khóa Order.
-
         new OrderPolicyDAO().lockCustomer(
                 connection,
                 ownerAccountId
@@ -83,8 +81,8 @@ public final class OrderWorkflowDAO {
                 + "FROM dbo.[ORDER] WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE order_id = ? AND customer_id = ?";
 
-        try (PreparedStatement ps =
-                connection.prepareStatement(orderSql)) {
+        try (PreparedStatement ps
+                = connection.prepareStatement(orderSql)) {
 
             ps.setInt(1, orderId);
             ps.setInt(2, customerId);
@@ -112,7 +110,6 @@ public final class OrderWorkflowDAO {
     }
 
     // 2. CHECK STAFF PERMISSION
-
     public void requireStaff(
             Connection connection,
             int accountId)
@@ -141,8 +138,8 @@ public final class OrderWorkflowDAO {
                 + "OR a.locked_until <= SYSDATETIME()) "
                 + "AND r.role_name = 'STAFF'";
 
-        try (PreparedStatement ps =
-                connection.prepareStatement(sql)) {
+        try (PreparedStatement ps
+                = connection.prepareStatement(sql)) {
 
             ps.setInt(1, accountId);
 
@@ -159,7 +156,6 @@ public final class OrderWorkflowDAO {
     }
 
     // 3. ADD ORDER HISTORY
-
     public void addHistory(
             Connection connection,
             OrderWorkflowState order,
@@ -188,7 +184,6 @@ public final class OrderWorkflowDAO {
     }
 
     // 4. CUSTOMER REQUEST CANCELLATION
-
     public void requestCancellation(
             Connection connection,
             OrderWorkflowState order,
@@ -219,7 +214,6 @@ public final class OrderWorkflowDAO {
     }
 
     // 5. STAFF REVIEW CANCELLATION
-
     public void reviewCancellation(
             Connection connection,
             OrderWorkflowState order,
@@ -259,7 +253,6 @@ public final class OrderWorkflowDAO {
     }
 
     // 6. CANCEL ORDER
-
     public void cancel(
             Connection connection,
             OrderWorkflowState order,
@@ -274,13 +267,17 @@ public final class OrderWorkflowDAO {
                 + "cancelled_at = CASE WHEN ? = 1 "
                 + "THEN NULL ELSE SYSUTCDATETIME() END, "
                 + "stock_restored_at = CASE WHEN ? = 1 "
-                + "THEN SYSDATETIME() ELSE stock_restored_at END, "
+                + "THEN SYSDATETIME() "
+                + "ELSE stock_restored_at END, "
                 + "payment_status = CASE "
-                + "WHEN payment_status = 'PAID' THEN 'PAID' "
-                + "ELSE 'CANCELLED' END, "
+                + "WHEN payment_status = 'PAID' "
+                + "THEN 'PAID' ELSE 'CANCELLED' END, "
                 + "payment_expires_at = NULL "
                 + "WHERE order_id = ? "
-                + "AND order_status = ?";
+                + "AND order_status = ? "
+                + "AND stock_restored_at IS NULL "
+                + "AND COALESCE(cancel_request_status, '') "
+                + "<> 'PENDING'";
 
         requireOne(executeUpdate(
                 connection,
@@ -292,9 +289,11 @@ public final class OrderWorkflowDAO {
                 order.getOrderStatus()
         ));
 
+        // Hủy giao dịch online chưa hoàn tất.
         String paymentSql
                 = "UPDATE dbo.PAYMENT_TRANSACTION "
-                + "SET status = 'CANCELLED' "
+                + "SET status = 'CANCELLED', "
+                + "completed_at = SYSUTCDATETIME() "
                 + "WHERE order_id = ? "
                 + "AND status = 'PENDING'";
 
@@ -304,7 +303,6 @@ public final class OrderWorkflowDAO {
                 order.getOrderId()
         );
     }
-
     // 7. ADVANCE ORDER STATUS
 
     public void advance(
@@ -341,7 +339,6 @@ public final class OrderWorkflowDAO {
     }
 
     // 8. HELPERS
-
     private static void requireOne(int changed)
             throws SQLException {
 
@@ -365,8 +362,8 @@ public final class OrderWorkflowDAO {
             Object... values)
             throws SQLException {
 
-        try (PreparedStatement ps =
-                connection.prepareStatement(sql)) {
+        try (PreparedStatement ps
+                = connection.prepareStatement(sql)) {
 
             for (int i = 0; i < values.length; i++) {
 

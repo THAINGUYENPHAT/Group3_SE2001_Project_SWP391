@@ -13,12 +13,11 @@ import java.time.LocalDate;
 
 public class ReportDAO extends DBContext {
 
-    private static final String SOLD_ORDER =
-            "o.order_status = 'COMPLETED' "
+    private static final String SOLD_ORDER
+            = "o.order_status = 'COMPLETED' "
             + "AND o.payment_status = 'PAID' ";
 
     // 1. TẢI TOÀN BỘ BÁO CÁO
-
     public SalesReport loadFullReport(
             LocalDate start, LocalDate end) {
 
@@ -85,7 +84,6 @@ public class ReportDAO extends DBContext {
     }
 
     // 2. THỐNG KÊ ĐƠN HÀNG
-
     private void loadOrderStatistics(
             Connection conn,
             LocalDate start,
@@ -109,8 +107,8 @@ public class ReportDAO extends DBContext {
 
                 while (rs.next()) {
 
-                    String status =
-                            rs.getString("order_status");
+                    String status
+                            = rs.getString("order_status");
 
                     int total = rs.getInt("total");
 
@@ -130,7 +128,6 @@ public class ReportDAO extends DBContext {
     }
 
     // 3. DOANH THU THEO NGÀY
-
     private void loadRevenueByDate(
             Connection conn,
             LocalDate start,
@@ -140,9 +137,22 @@ public class ReportDAO extends DBContext {
 
         String sql = "SELECT "
                 + "CAST(o.created_at AS DATE) AS sale_date, "
-                + "SUM(o.total_amount) AS revenue, "
+                + "SUM(o.total_amount "
+                + "- COALESCE(refunds.refunded_amount, 0)) "
+                + "AS revenue, "
                 + "COUNT(*) AS order_count "
                 + "FROM dbo.[ORDER] o "
+                + "OUTER APPLY ( "
+                + "SELECT CAST(COALESCE(SUM(f.refund_amount), 0) "
+                + "AS DECIMAL(18,2)) AS refunded_amount "
+                + "FROM dbo.REFUND f "
+                + "JOIN dbo.RETURN_REQUEST_PRODUCT rp "
+                + "ON rp.request_product_id = f.request_product_id "
+                + "JOIN dbo.RETURN_REQUEST r "
+                + "ON r.request_id = rp.request_id "
+                + "WHERE r.order_id = o.order_id "
+                + "AND f.refund_status = 'SUCCESS' "
+                + ") refunds "
                 + "WHERE o.created_at >= ? "
                 + "AND o.created_at < ? "
                 + "AND " + SOLD_ORDER
@@ -157,8 +167,8 @@ public class ReportDAO extends DBContext {
 
                 while (rs.next()) {
 
-                    BigDecimal revenue =
-                            rs.getBigDecimal("revenue");
+                    BigDecimal revenue
+                            = rs.getBigDecimal("revenue");
 
                     int count = rs.getInt("order_count");
 
@@ -178,8 +188,6 @@ public class ReportDAO extends DBContext {
         }
     }
 
-    // 4. THỐNG KÊ SẢN PHẨM BÁN RA
-
     private void loadProductStatistics(
             Connection conn,
             LocalDate start,
@@ -188,7 +196,9 @@ public class ReportDAO extends DBContext {
             throws SQLException {
 
         String sql = "SELECT p.product_name, "
-                + "SUM(CAST(op.quantity AS BIGINT)) AS sold "
+                + "SUM(CAST(op.quantity AS BIGINT) "
+                + "- COALESCE(returns.returned_quantity, 0)) "
+                + "AS sold "
                 + "FROM dbo.ORDER_PRODUCT op "
                 + "JOIN dbo.[ORDER] o "
                 + "ON o.order_id = op.order_id "
@@ -198,13 +208,28 @@ public class ReportDAO extends DBContext {
                 + "ON v.variant_id = s.variant_id "
                 + "JOIN dbo.PRODUCT p "
                 + "ON p.product_id = v.product_id "
+                + "OUTER APPLY ( "
+                + "SELECT SUM(CAST(rp.quantity AS BIGINT)) "
+                + "AS returned_quantity "
+                + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
+                + "JOIN dbo.RETURN_REQUEST r "
+                + "ON r.request_id = rp.request_id "
+                + "JOIN dbo.REFUND f "
+                + "ON f.request_product_id = rp.request_product_id "
+                + "WHERE r.order_id = op.order_id "
+                + "AND rp.sku_id = op.sku_id "
+                + "AND f.refund_status = 'SUCCESS' "
+                + ") returns "
                 + "WHERE o.created_at >= ? "
                 + "AND o.created_at < ? "
                 + "AND " + SOLD_ORDER
                 + "GROUP BY p.product_id, p.product_name "
+                + "HAVING SUM(CAST(op.quantity AS BIGINT) "
+                + "- COALESCE(returns.returned_quantity, 0)) > 0 "
                 + "ORDER BY sold DESC, p.product_id";
 
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps
+                = conn.prepareStatement(sql)) {
 
             setDateRange(ps, start, endExclusive);
 
@@ -213,12 +238,15 @@ public class ReportDAO extends DBContext {
                 while (rs.next()) {
 
                     int sold = Math.toIntExact(
-                            rs.getLong("sold"));
+                            rs.getLong("sold")
+                    );
 
                     report.setProductsSold(
                             Math.addExact(
                                     report.getProductsSold(),
-                                    sold));
+                                    sold
+                            )
+                    );
 
                     if (sold > 0
                             && report.getTopProducts().size() < 5) {
@@ -235,7 +263,6 @@ public class ReportDAO extends DBContext {
 
     // 5. THỐNG KÊ TỒN KHO HIỆN TẠI
     // Mỗi dòng tương ứng một Variant.
-
     private void loadInventory(
             Connection conn,
             SalesReport report)
@@ -251,8 +278,7 @@ public class ReportDAO extends DBContext {
                 + "ON p.product_id = v.product_id "
                 + "ORDER BY p.product_name, v.variant_id";
 
-        try (PreparedStatement ps = conn.prepareStatement(sql);
-                ResultSet rs = ps.executeQuery()) {
+        try (PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
 
             while (rs.next()) {
 
@@ -268,7 +294,6 @@ public class ReportDAO extends DBContext {
     }
 
     // 6. THỐNG KÊ THANH TOÁN
-
     private void loadPayments(
             Connection conn,
             LocalDate start,
@@ -305,7 +330,6 @@ public class ReportDAO extends DBContext {
     }
 
     // 7. GÁN KHOẢNG NGÀY
-
     private void setDateRange(
             PreparedStatement ps,
             LocalDate start,

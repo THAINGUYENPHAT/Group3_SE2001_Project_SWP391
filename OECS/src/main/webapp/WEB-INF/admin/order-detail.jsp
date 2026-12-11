@@ -881,15 +881,13 @@
                                 <c:forEach var="item" items="${items}">
                                     <tr>
                                         <td>
-                                            <strong><c:out value="${item.productName}" /></strong>
-                                            <c:if test="${not empty item.variantDescription}">
-                                                <small>Phiên bản: <c:out value="${item.variantDescription}" /></small>
-                                            </c:if>
-                                            
+                                            <strong>
+                                                <c:out value="${item.productName}" />
+                                            </strong>
                                         </td>
                                         <td>
                                             <c:out value="${item.skuCode}" />
-                                           
+
                                         </td>
                                         <td>${item.quantity}</td>
                                         <td class="price"><fmt:formatNumber value="${item.price}" type="number" /> ₫</td>
@@ -920,7 +918,7 @@
                         <div class="order-price-row">
                             <span>Giảm giá</span>
                             <strong class="discount-value"><c:if test="${order.discountAmount gt 0}">−</c:if><fmt:formatNumber value="${order.discountAmount}" type="number" maxFractionDigits="2" /> ₫</strong>
-                        </div>
+                            </div>
                         <%-- Tổng thanh toán là giá trị đã lưu của đơn, không tính lại để cập nhật DB. --%>
                         <div class="total-box">
                             <span class="total-label">Tổng tiền đơn hàng</span>
@@ -1053,71 +1051,71 @@
 
 
 
-                    <dialog id="cancelModal" class="modal-overlay" aria-labelledby="cancelModalTitle">
-                        <form class="modal-box" method="post"
-                              action="${pageContext.request.contextPath}/admin/orders">
-                            <input type="hidden" name="csrfToken" value="${sessionScope.staffOrderToken}">
-                            <input type="hidden" name="orderId" value="${order.orderId}">
-                            <input type="hidden" name="action" id="cancelAction">
-                            <input type="hidden" name="cancelRequestVersion" value="<c:out value='${order.cancelRequestVersion}' />">
+    <dialog id="cancelModal" class="modal-overlay" aria-labelledby="cancelModalTitle">
+        <form class="modal-box" method="post"
+              action="${pageContext.request.contextPath}/admin/orders">
+            <input type="hidden" name="csrfToken" value="${sessionScope.staffOrderToken}">
+            <input type="hidden" name="orderId" value="${order.orderId}">
+            <input type="hidden" name="action" id="cancelAction">
+            <input type="hidden" name="cancelRequestVersion" value="<c:out value='${order.cancelRequestVersion}' />">
 
-                            <h2 id="cancelModalTitle">Xác nhận hủy đơn hàng</h2>
-                            <p>Đơn hàng <strong>#${order.orderId}</strong></p>
+            <h2 id="cancelModalTitle">Xác nhận hủy đơn hàng</h2>
+            <p>Đơn hàng <strong>#${order.orderId}</strong></p>
 
-                            <label id="cancelReasonLabel" for="staffCancelReason">Lý do hủy đơn</label>
-                            <textarea id="staffCancelReason" name="reason" rows="3"
-                                      maxlength="500" required autofocus></textarea>
+            <label id="cancelReasonLabel" for="staffCancelReason">Lý do hủy đơn</label>
+            <textarea id="staffCancelReason" name="reason" rows="3"
+                      maxlength="500" required autofocus></textarea>
 
-                            <div class="modal-actions">
-                                <button type="button" class="modal-btn modal-btn-secondary"
-                                        onclick="document.getElementById('cancelModal').close()">Quay lại</button>
-                                <button type="submit" id="confirmCancelButton" class="modal-btn modal-btn-danger">
-                                    Xác nhận
-                                </button>
-                            </div>
-                        </form>
-                    </dialog>
+            <div class="modal-actions">
+                <button type="button" class="modal-btn modal-btn-secondary"
+                        onclick="document.getElementById('cancelModal').close()">Quay lại</button>
+                <button type="submit" id="confirmCancelButton" class="modal-btn modal-btn-danger">
+                    Xác nhận
+                </button>
+            </div>
+        </form>
+    </dialog>
 
-                    <script>
-                        document.querySelectorAll(".notification").forEach(function (message) {
-                            setTimeout(function () {
-                                message.classList.add("notification-hide");
+    <script>
+        document.querySelectorAll(".notification").forEach(function (message) {
+            setTimeout(function () {
+                message.classList.add("notification-hide");
 
-                                setTimeout(function () {
-                                    message.remove();
-                                }, 300);
-                            }, 3500);
-                        });
-
-
-                        const cancelDialog = document.getElementById("cancelModal");
-                        const cancelReason = document.getElementById("staffCancelReason");
-
-                        function openCancelDialog(action, title, label) {
-                            const actionInput = document.getElementById("cancelAction");
-                            if (actionInput.value !== action) {
-                                cancelReason.value = "";
-                            }
-                            actionInput.value = action;
-                            document.getElementById("cancelModalTitle").textContent = title;
-                            document.getElementById("cancelReasonLabel").textContent = label;
-                            cancelDialog.showModal();
-                        }
-
-                        cancelDialog.addEventListener("click", function (event) {
-                            if (event.target === cancelDialog) {
-                                cancelDialog.close();
-                            }
-                        });
-
-                        cancelDialog.querySelector("form").addEventListener("submit", function () {
-                            document.getElementById("confirmCancelButton").disabled = true;
-                        });
-                    </script>
+                setTimeout(function () {
+                    message.remove();
+                }, 300);
+            }, 3500);
+        });
 
 
-                    </body>
+        const cancelDialog = document.getElementById("cancelModal");
+        const cancelReason = document.getElementById("staffCancelReason");
 
-                    </html>
+        function openCancelDialog(action, title, label) {
+            const actionInput = document.getElementById("cancelAction");
+            if (actionInput.value !== action) {
+                cancelReason.value = "";
+            }
+            actionInput.value = action;
+            document.getElementById("cancelModalTitle").textContent = title;
+            document.getElementById("cancelReasonLabel").textContent = label;
+            cancelDialog.showModal();
+        }
 
-                    <%@include file="/WEB-INF/include/footer.jsp" %>
+        cancelDialog.addEventListener("click", function (event) {
+            if (event.target === cancelDialog) {
+                cancelDialog.close();
+            }
+        });
+
+        cancelDialog.querySelector("form").addEventListener("submit", function () {
+            document.getElementById("confirmCancelButton").disabled = true;
+        });
+    </script>
+
+
+</body>
+
+</html>
+
+<%@include file="/WEB-INF/include/footer.jsp" %>

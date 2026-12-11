@@ -5,7 +5,7 @@ import dao.CategoryRoleConfigDAO;
 import model.Category;
 import model.User;
 import service.AuditLogService;
-
+import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -187,7 +187,9 @@ public class CategoryServlet extends HttpServlet {
             }
 
         } else if ("delete".equals(view)) {
-
+            if (!requireAdmin(request, response)) {
+                return;
+            }
             try {
                 int id = Integer.parseInt(
                         request.getParameter("id")
@@ -250,6 +252,14 @@ public class CategoryServlet extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
 
         String action = request.getParameter("action");
+        if ("delete".equals(action)
+                || "removeRoleMapping".equals(action)
+                || "hardDeleteAttribute".equals(action)) {
+
+            if (!requireAdmin(request, response)) {
+                return;
+            }
+        }
         CategoryDAO dao = new CategoryDAO();
         String contextPath = request.getContextPath();
 
@@ -1224,5 +1234,31 @@ public class CategoryServlet extends HttpServlet {
                 );
             }
         }
+    }
+
+    private boolean requireAdmin(
+            HttpServletRequest request,
+            HttpServletResponse response)
+            throws IOException {
+
+        HttpSession session = request.getSession(false);
+
+        Object value = session == null
+                ? null
+                : session.getAttribute("loggedInUser");
+
+        if (!(value instanceof User)
+                || !((User) value).isActive()
+                || !((User) value).isAdmin()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin mới được phép xóa dữ liệu danh mục."
+            );
+
+            return false;
+        }
+
+        return true;
     }
 }

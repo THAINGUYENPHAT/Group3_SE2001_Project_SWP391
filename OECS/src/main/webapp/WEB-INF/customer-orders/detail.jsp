@@ -553,16 +553,157 @@
                                 <div class="small mt-1">
 
                                     Số lượng trả:
+
                                     <strong>
                                         <c:out value="${returnItem.quantity}"/>
                                     </strong>
 
                                 </div>
 
+                                <%-- RETURN ITEM STATUS --%>
+
+                                <div class="mt-2">
+
+                                    <c:choose>
+
+                                        <c:when test="${returnItem.itemStatus eq 'PENDING'}">
+
+                                            <span class="badge bg-warning text-dark">
+                                                Đang chờ duyệt
+                                            </span>
+
+                                        </c:when>
+
+                                        <c:when test="${returnItem.itemStatus eq 'APPROVED'
+                                                        or returnItem.itemStatus eq 'WAITING_CUSTOMER_SHIP'}">
+
+                                                <span class="badge bg-info text-dark">
+                                                    Chờ gửi hàng về cửa hàng
+                                                </span>
+
+                                        </c:when>
+
+                                        <c:when test="${returnItem.itemStatus eq 'RECEIVED_PENDING_QC'}">
+
+                                            <span class="badge bg-primary">
+                                                Đã nhận hàng - Chờ kiểm tra
+                                            </span>
+
+                                        </c:when>
+
+                                        <c:when test="${returnItem.itemStatus eq 'REFUND_PENDING'}">
+
+                                            <span class="badge bg-primary">
+                                                Đang xử lý hoàn tiền
+                                            </span>
+
+                                        </c:when>
+
+                                        <c:when test="${returnItem.itemStatus eq 'REFUND_DONE'
+                                                        and returnItem.refundStatus eq 'SUCCESS'}">
+
+                                                <span class="badge bg-success">
+                                                    Đã hoàn tiền
+                                                </span>
+
+                                        </c:when>
+
+                                        <c:when test="${returnItem.itemStatus eq 'REFUND_FAILED'}">
+
+                                            <span class="badge bg-warning text-dark">
+                                                Hoàn tiền chưa thành công
+                                            </span>
+
+                                        </c:when>
+
+                                        <c:when test="${returnItem.itemStatus eq 'QC_FAILED'}">
+
+                                            <span class="badge bg-danger">
+                                                Không đạt điều kiện hoàn tiền
+                                            </span>
+
+                                        </c:when>
+
+                                        <c:when test="${returnItem.itemStatus eq 'REJECTED'}">
+
+                                            <span class="badge bg-danger">
+                                                Đã từ chối
+                                            </span>
+
+                                        </c:when>
+
+                                        <c:otherwise>
+
+                                            <span class="badge bg-secondary">
+                                                Đang xác minh trạng thái
+                                            </span>
+
+                                        </c:otherwise>
+
+                                    </c:choose>
+
+                                </div>
+
+                                <%-- SUCCESSFUL REFUND --%>
+
+                                <c:if test="${returnItem.itemStatus eq 'REFUND_DONE'
+                                              and returnItem.refundStatus eq 'SUCCESS'
+                                              and returnItem.refundAmount ne null}">
+
+                                      <div class="border rounded-3 bg-white p-3 mt-3">
+
+                                          <div class="small text-muted">
+
+                                              Số tiền đã hoàn
+
+                                          </div>
+
+                                          <div class="fw-bold text-success fs-5">
+
+                                              <fmt:formatNumber
+                                                  value="${returnItem.refundAmount}"
+                                                  maxFractionDigits="0"/> đ
+
+                                          </div>
+
+                                      </div>
+
+                                </c:if>
+
+                                <%-- REFUND FAILED --%>
+
+                                <c:if test="${returnItem.itemStatus eq 'REFUND_FAILED'}">
+
+                                    <div class="alert alert-warning small mt-3 mb-0">
+
+                                        Giao dịch hoàn tiền chưa thành công.
+                                        Cửa hàng cần kiểm tra lại kết quả xử lý.
+
+                                        Vui lòng liên hệ nhân viên để được hỗ trợ.
+
+                                    </div>
+
+                                </c:if>
+
+                                <%-- LAST UPDATED --%>
+
+                                <c:if test="${not empty returnItem.updatedAt}">
+
+                                    <div class="purchase-muted small mt-2">
+
+                                        Cập nhật:
+
+                                        <fmt:formatDate
+                                            value="${returnItem.updatedAt}"
+                                            pattern="dd/MM/yyyy HH:mm"/>
+
+                                    </div>
+
+                                </c:if>
+
                             </div>
 
                         </c:forEach>
-
                     </div>
 
                     <%-- Lý do trả hàng --%>
@@ -619,11 +760,16 @@
 
                         <c:when test="${returnRequest.requestStatus eq 'APPROVED'}">
 
-                            <div class="alert alert-success small mt-3 mb-0">
+                            <div class="alert alert-info small mt-3 mb-0">
 
                                 Yêu cầu trả hàng đã được chấp nhận.
-                                Nhân viên sẽ liên hệ để xử lý
-                                việc hoàn tiền ngoài hệ thống.
+
+                                Bạn có thể theo dõi trạng thái tiếp nhận,
+                                kiểm tra chất lượng và hoàn tiền
+                                của từng sản phẩm ở phía trên.
+
+                                Vui lòng liên hệ cửa hàng
+                                nếu cần hỗ trợ thêm.
 
                             </div>
 

@@ -35,6 +35,7 @@ public class CartServlet extends HttpServlet {
     // =========================================
     // 1. DO GET
     // =========================================
+
     @Override
     protected void doGet(
             HttpServletRequest request,
@@ -55,6 +56,7 @@ public class CartServlet extends HttpServlet {
     // =========================================
     // 2. DO POST
     // =========================================
+
     @Override
     protected void doPost(
             HttpServletRequest request,
@@ -62,6 +64,7 @@ public class CartServlet extends HttpServlet {
             throws ServletException, IOException {
 
         request.setCharacterEncoding("UTF-8");
+        response.setHeader("Cache-Control", "no-store");
 
         User user = authorize(request, response);
 
@@ -71,12 +74,21 @@ public class CartServlet extends HttpServlet {
 
         HttpSession session = request.getSession(false);
 
-        String expectedToken = (String) session.getAttribute("cartCsrfToken");
+        if (session == null) {
 
-        String actualToken
-                = request.getParameter("csrfToken");
+            response.sendRedirect(
+                    request.getContextPath() + "/login"
+            );
 
-        if (!validToken(expectedToken, actualToken)) {
+            return;
+        }
+
+        Object expected = session.getAttribute("cartCsrfToken");
+
+        String actualToken = request.getParameter("csrfToken");
+
+        if (!(expected instanceof String)
+                || !validToken((String) expected, actualToken)) {
 
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN,
@@ -99,18 +111,19 @@ public class CartServlet extends HttpServlet {
 
             switch (action == null ? "" : action) {
 
+                // Thêm sản phẩm.
+
                 case "add":
 
-                    success = addItem(
-                            request,
-                            customerId
-                    );
+                    success = addItem(request, customerId);
 
                     if (success) {
 
                         session.removeAttribute(
                                 "checkoutSelectedItemIds"
                         );
+
+                        invalidateCheckout(session);
 
                         session.setAttribute(
                                 "successMessage",
@@ -128,12 +141,15 @@ public class CartServlet extends HttpServlet {
 
                     break;
 
+                // Cập nhật số lượng.
+
                 case "update":
 
-                    success = updateItem(
-                            request,
-                            customerId
-                    );
+                    success = updateItem(request, customerId);
+
+                    if (success) {
+                        invalidateCheckout(session);
+                    }
 
                     session.setAttribute(
                             success
@@ -146,12 +162,15 @@ public class CartServlet extends HttpServlet {
 
                     break;
 
+                // Xóa sản phẩm.
+
                 case "remove":
 
-                    success = removeItem(
-                            request,
-                            customerId
-                    );
+                    success = removeItem(request, customerId);
+
+                    if (success) {
+                        invalidateCheckout(session);
+                    }
 
                     session.setAttribute(
                             success
@@ -164,37 +183,58 @@ public class CartServlet extends HttpServlet {
 
                     break;
 
+                // Xóa toàn bộ giỏ hàng.
+
                 case "clear":
 
-                    cartDAO.clearCart(customerId);
+                    success = cartDAO.clearCart(customerId);
 
-                    session.removeAttribute(
-                            "checkoutSelectedItemIds"
-                    );
+                    if (success) {
 
-                    session.setAttribute(
-                            "successMessage",
-                            "Đã xóa toàn bộ giỏ hàng."
-                    );
+                        session.removeAttribute(
+                                "checkoutSelectedItemIds"
+                        );
+
+                        invalidateCheckout(session);
+
+                        session.setAttribute(
+                                "successMessage",
+                                "Đã xóa toàn bộ giỏ hàng."
+                        );
+
+                    } else {
+
+                        session.setAttribute(
+                                "errorMessage",
+                                "Không thể xóa giỏ hàng."
+                        );
+                    }
 
                     break;
 
+                // Lưu sản phẩm đã chọn để Checkout.
+
                 case "select":
 
-                    saveSelectedItems(
-                            request,
-                            customerId
-                    );
+                    if (!saveSelectedItems(
+                            request, customerId)) {
 
-                    session.removeAttribute("appliedVoucher");
+                        session.setAttribute(
+                                "errorMessage",
+                                "Vui lòng chọn sản phẩm hợp lệ "
+                                + "và còn đủ tồn kho."
+                        );
+
+                        redirectCart(request, response);
+                        return;
+                    }
 
                     if ("checkout".equals(
                             request.getParameter("next"))) {
 
-                        session.removeAttribute("checkoutToken");
-
                         response.sendRedirect(
-                                request.getContextPath() + "/checkout"
+                                request.getContextPath()
+                                + "/checkout"
                         );
 
                         return;
@@ -206,6 +246,7 @@ public class CartServlet extends HttpServlet {
                     );
 
                     break;
+
                 default:
 
                     session.setAttribute(
@@ -216,10 +257,9 @@ public class CartServlet extends HttpServlet {
                     break;
             }
 
-            // Voucher sẽ được áp dụng ở Checkout.
-            session.removeAttribute("appliedVoucher");
-
         } catch (Exception ex) {
+
+            invalidateCheckout(session);
 
             LOGGER.log(
                     Level.SEVERE,
@@ -240,6 +280,7 @@ public class CartServlet extends HttpServlet {
     // =========================================
     // 3. SHOW CART
     // =========================================
+
     private void showCart(
             HttpServletRequest request,
             HttpServletResponse response,
@@ -259,8 +300,7 @@ public class CartServlet extends HttpServlet {
         List<Integer> validSelectedIds
                 = new ArrayList<>();
 
-        BigDecimal selectedTotal
-                = BigDecimal.ZERO;
+        BigDecimal selectedTotal = BigDecimal.ZERO;
 
         boolean firstVisit
                 = session.getAttribute(
@@ -284,15 +324,22 @@ public class CartServlet extends HttpServlet {
             }
         }
 
+        // Nếu danh sách sản phẩm hợp lệ thay đổi,
+        // thông tin Checkout cũ không còn hiệu lực.
+
+        if (!firstVisit
+                && (selectedIds.size() != validSelectedIds.size()
+                || !selectedIds.containsAll(validSelectedIds))) {
+
+            invalidateCheckout(session);
+        }
+
         session.setAttribute(
                 "checkoutSelectedItemIds",
                 validSelectedIds
         );
 
-        request.setAttribute(
-                "cartItems",
-                items
-        );
+        request.setAttribute("cartItems", items);
 
         request.setAttribute(
                 "total",
@@ -335,6 +382,7 @@ public class CartServlet extends HttpServlet {
     // =========================================
     // 4. ADD ITEM
     // =========================================
+
     private boolean addItem(
             HttpServletRequest request,
             int customerId) {
@@ -361,6 +409,7 @@ public class CartServlet extends HttpServlet {
     // =========================================
     // 5. UPDATE ITEM
     // =========================================
+
     private boolean updateItem(
             HttpServletRequest request,
             int customerId) {
@@ -387,6 +436,7 @@ public class CartServlet extends HttpServlet {
     // =========================================
     // 6. REMOVE ITEM
     // =========================================
+
     private boolean removeItem(
             HttpServletRequest request,
             int customerId) {
@@ -408,30 +458,48 @@ public class CartServlet extends HttpServlet {
     // =========================================
     // 7. SAVE SELECTED ITEMS
     // =========================================
-    private void saveSelectedItems(
+
+    private boolean saveSelectedItems(
             HttpServletRequest request,
             int customerId) {
+
+        HttpSession session = request.getSession();
 
         String[] values = request.getParameterValues(
                 "selectedItems"
         );
 
-        List<Integer> submittedIds
-                = new ArrayList<>();
+        List<Integer> submittedIds = new ArrayList<>();
 
-        if (values != null) {
+        // Hủy thông tin Checkout trước đó.
 
-            for (String value : values) {
+        invalidateCheckout(session);
 
-                int id = parsePositiveInt(value);
+        session.setAttribute(
+                "checkoutSelectedItemIds",
+                new ArrayList<Integer>()
+        );
 
-                if (id > 0
-                        && !submittedIds.contains(id)) {
+        // Phải chọn ít nhất một sản phẩm.
 
-                    submittedIds.add(id);
-                }
-            }
+        if (values == null || values.length == 0) {
+            return false;
         }
+
+        // Không chấp nhận ID không hợp lệ hoặc bị trùng.
+
+        for (String value : values) {
+
+            int id = parsePositiveInt(value);
+
+            if (id <= 0 || submittedIds.contains(id)) {
+                return false;
+            }
+
+            submittedIds.add(id);
+        }
+
+        // Chỉ lấy sản phẩm trong giỏ của Customer hiện tại.
 
         List<CartItem> selectedItems
                 = cartDAO.getCartItemsByIds(
@@ -439,24 +507,42 @@ public class CartServlet extends HttpServlet {
                         submittedIds
                 );
 
-        List<Integer> validIds
-                = new ArrayList<>();
+        // Không cho phép tự động bỏ qua sản phẩm không hợp lệ.
+
+        if (selectedItems == null
+                || selectedItems.size() != submittedIds.size()) {
+
+            return false;
+        }
+
+        List<Integer> validIds = new ArrayList<>();
 
         for (CartItem item : selectedItems) {
 
-            if (item.isPurchasable()) {
-
-                validIds.add(
-                        item.getCartItemId()
-                );
+            if (!item.isPurchasable()) {
+                return false;
             }
+
+            validIds.add(item.getCartItemId());
         }
 
-        request.getSession().setAttribute(
+        // Kiểm tra chính xác tập hợp ID trả về từ DAO.
+
+        if (!validIds.containsAll(submittedIds)) {
+            return false;
+        }
+
+        session.setAttribute(
                 "checkoutSelectedItemIds",
                 validIds
         );
+
+        return true;
     }
+
+    // =========================================
+    // 8. GET SELECTED IDS
+    // =========================================
 
     private List<Integer> getSelectedIds(
             HttpSession session) {
@@ -471,7 +557,10 @@ public class CartServlet extends HttpServlet {
 
             for (Object id : (List<?>) value) {
 
-                if (id instanceof Integer) {
+                if (id instanceof Integer
+                        && (Integer) id > 0
+                        && !result.contains((Integer) id)) {
+
                     result.add((Integer) id);
                 }
             }
@@ -481,15 +570,27 @@ public class CartServlet extends HttpServlet {
     }
 
     // =========================================
-    // 8. CHECK CUSTOMER PERMISSION
+    // 9. INVALIDATE CHECKOUT
     // =========================================
+
+    private void invalidateCheckout(HttpSession session) {
+
+        session.removeAttribute("appliedVoucher");
+        session.removeAttribute("checkoutToken");
+        session.removeAttribute("checkoutMessage");
+        session.removeAttribute("checkoutError");
+    }
+
+    // =========================================
+    // 10. CHECK CUSTOMER PERMISSION
+    // =========================================
+
     private User authorize(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException {
 
-        HttpSession session
-                = request.getSession(false);
+        HttpSession session = request.getSession(false);
 
         Object value = session == null
                 ? null
@@ -523,24 +624,28 @@ public class CartServlet extends HttpServlet {
     }
 
     // =========================================
-    // 9. CSRF TOKEN
+    // 11. CSRF TOKEN
     // =========================================
+
     public static String getOrCreateCsrfToken(
             HttpSession session) {
 
         synchronized (session) {
 
-            String token = (String) session.getAttribute("cartCsrfToken");
+            Object value = session.getAttribute(
+                    "cartCsrfToken"
+            );
 
-            if (token == null) {
-
-                token = UUID.randomUUID().toString();
-
-                session.setAttribute(
-                        "cartCsrfToken",
-                        token
-                );
+            if (value instanceof String) {
+                return (String) value;
             }
+
+            String token = UUID.randomUUID().toString();
+
+            session.setAttribute(
+                    "cartCsrfToken",
+                    token
+            );
 
             return token;
         }
@@ -555,24 +660,24 @@ public class CartServlet extends HttpServlet {
         }
 
         return MessageDigest.isEqual(
-                expected.getBytes(
-                        StandardCharsets.UTF_8
-                ),
-                actual.getBytes(
-                        StandardCharsets.UTF_8
-                )
+                expected.getBytes(StandardCharsets.UTF_8),
+                actual.getBytes(StandardCharsets.UTF_8)
         );
     }
 
     // =========================================
-    // 10. HELPERS
+    // 12. HELPERS
     // =========================================
+
     private int parsePositiveInt(String value) {
+
+        if (value == null) {
+            return -1;
+        }
 
         try {
 
-            int result
-                    = Integer.parseInt(value);
+            int result = Integer.parseInt(value.trim());
 
             return result > 0 ? result : -1;
 

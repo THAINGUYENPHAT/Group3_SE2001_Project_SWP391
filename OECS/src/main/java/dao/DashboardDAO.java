@@ -17,7 +17,6 @@ import java.util.Map;
 public class DashboardDAO extends DBContext {
 
     // 1. THỐNG KÊ ĐƠN HÀNG
-
     public OrderStatistics getOrderStatistics(
             LocalDate start,
             LocalDate end,
@@ -76,7 +75,6 @@ public class DashboardDAO extends DBContext {
     }
 
     // 2. ĐẾM ĐƠN HÀNG
-
     private void loadOrderCounts(
             Connection conn,
             LocalDate start,
@@ -113,8 +111,6 @@ public class DashboardDAO extends DBContext {
         }
     }
 
-    // 3. DOANH THU THEO NGÀY / THÁNG
-
     private void loadRevenue(
             Connection conn,
             LocalDate start,
@@ -124,21 +120,35 @@ public class DashboardDAO extends DBContext {
             throws SQLException {
 
         String period = byMonth
-                ? "CONVERT(CHAR(7), created_at, 126)"
-                : "CAST(created_at AS DATE)";
+                ? "CONVERT(CHAR(7), o.created_at, 126)"
+                : "CAST(o.created_at AS DATE)";
 
         String sql = "SELECT " + period
                 + " AS sale_period, "
-                + "SUM(total_amount) AS revenue "
-                + "FROM dbo.[ORDER] "
-                + "WHERE created_at >= ? "
-                + "AND created_at < ? "
-                + "AND order_status = 'COMPLETED' "
-                + "AND payment_status = 'PAID' "
+                + "SUM(o.total_amount "
+                + "- COALESCE(refunds.refunded_amount, 0)) "
+                + "AS revenue "
+                + "FROM dbo.[ORDER] o "
+                + "OUTER APPLY ( "
+                + "SELECT CAST(COALESCE(SUM(f.refund_amount), 0) "
+                + "AS DECIMAL(18,2)) AS refunded_amount "
+                + "FROM dbo.REFUND f "
+                + "JOIN dbo.RETURN_REQUEST_PRODUCT rp "
+                + "ON rp.request_product_id = f.request_product_id "
+                + "JOIN dbo.RETURN_REQUEST r "
+                + "ON r.request_id = rp.request_id "
+                + "WHERE r.order_id = o.order_id "
+                + "AND f.refund_status = 'SUCCESS' "
+                + ") refunds "
+                + "WHERE o.created_at >= ? "
+                + "AND o.created_at < ? "
+                + "AND o.order_status = 'COMPLETED' "
+                + "AND o.payment_status = 'PAID' "
                 + "GROUP BY " + period
                 + " ORDER BY sale_period";
 
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps
+                = conn.prepareStatement(sql)) {
 
             setDateRange(ps, start, endExclusive);
 
@@ -146,8 +156,8 @@ public class DashboardDAO extends DBContext {
 
                 while (rs.next()) {
 
-                    BigDecimal revenue =
-                            rs.getBigDecimal("revenue");
+                    BigDecimal revenue
+                            = rs.getBigDecimal("revenue");
 
                     Object label = byMonth
                             ? rs.getString("sale_period")
@@ -158,13 +168,12 @@ public class DashboardDAO extends DBContext {
                     });
 
                     statistics.setRevenue(
-                            statistics.getRevenue().add(revenue));
+                            statistics.getRevenue().add(revenue)
+                    );
                 }
             }
         }
     }
-
-    // 4. TOP 5 SẢN PHẨM BÁN CHẠY
 
     private void loadTopProducts(
             Connection conn,
@@ -176,7 +185,9 @@ public class DashboardDAO extends DBContext {
         String sql = "SELECT TOP 5 "
                 + "p.product_name, p.image_url, "
                 + "prices.min_price, "
-                + "SUM(CAST(op.quantity AS BIGINT)) AS sold "
+                + "SUM(CAST(op.quantity AS BIGINT) "
+                + "- COALESCE(returns.returned_quantity, 0)) "
+                + "AS sold "
                 + "FROM dbo.ORDER_PRODUCT op "
                 + "JOIN dbo.[ORDER] o "
                 + "ON o.order_id = op.order_id "
@@ -186,24 +197,36 @@ public class DashboardDAO extends DBContext {
                 + "ON v.variant_id = s.variant_id "
                 + "JOIN dbo.PRODUCT p "
                 + "ON p.product_id = v.product_id "
-
                 + "JOIN ( "
                 + "SELECT product_id, MIN(price) AS min_price "
                 + "FROM dbo.PRODUCT_VARIANT "
                 + "GROUP BY product_id "
                 + ") prices "
                 + "ON prices.product_id = p.product_id "
-
+                + "OUTER APPLY ( "
+                + "SELECT SUM(CAST(rp.quantity AS BIGINT)) "
+                + "AS returned_quantity "
+                + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
+                + "JOIN dbo.RETURN_REQUEST r "
+                + "ON r.request_id = rp.request_id "
+                + "JOIN dbo.REFUND f "
+                + "ON f.request_product_id = rp.request_product_id "
+                + "WHERE r.order_id = op.order_id "
+                + "AND rp.sku_id = op.sku_id "
+                + "AND f.refund_status = 'SUCCESS' "
+                + ") returns "
                 + "WHERE o.created_at >= ? "
                 + "AND o.created_at < ? "
                 + "AND o.order_status = 'COMPLETED' "
                 + "AND o.payment_status = 'PAID' "
                 + "GROUP BY p.product_id, p.product_name, "
                 + "p.image_url, prices.min_price "
-                + "HAVING SUM(CAST(op.quantity AS BIGINT)) > 0 "
+                + "HAVING SUM(CAST(op.quantity AS BIGINT) "
+                + "- COALESCE(returns.returned_quantity, 0)) > 0 "
                 + "ORDER BY sold DESC, p.product_id";
 
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps
+                = conn.prepareStatement(sql)) {
 
             setDateRange(ps, start, endExclusive);
 
@@ -224,34 +247,26 @@ public class DashboardDAO extends DBContext {
 
     // 5. THỐNG KÊ TỒN KHO HIỆN TẠI
     // Phân loại dựa trên tồn khả dụng của Variant.
-
     public Map<String, Integer> getCurrentStockStatistics() {
 
         String sql = "SELECT "
                 + "COUNT(CASE WHEN "
                 + "stock_quantity - reserved_quantity > 5 "
                 + "THEN 1 END) AS in_stock, "
-
                 + "COUNT(CASE WHEN "
                 + "stock_quantity - reserved_quantity "
                 + "BETWEEN 1 AND 5 "
                 + "THEN 1 END) AS low_stock, "
-
                 + "COUNT(CASE WHEN "
                 + "stock_quantity - reserved_quantity = 0 "
                 + "THEN 1 END) AS out_stock, "
-
                 + "COALESCE(SUM(CAST(stock_quantity "
                 + "AS BIGINT)), 0) AS total_stock, "
-
                 + "COALESCE(SUM(CAST(reserved_quantity "
                 + "AS BIGINT)), 0) AS total_reserved "
-
                 + "FROM dbo.PRODUCT_VARIANT";
 
-        try (Connection conn = open();
-                PreparedStatement ps = conn.prepareStatement(sql);
-                ResultSet rs = ps.executeQuery()) {
+        try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
 
             if (!rs.next()) {
 
@@ -282,27 +297,21 @@ public class DashboardDAO extends DBContext {
     }
 
     // 6. ĐƠN HÀNG ĐANG XỬ LÝ
-
     public Map<String, Integer> getProcessingOrderStatistics() {
 
         String sql = "SELECT "
                 + "COUNT(CASE WHEN "
                 + "order_status = 'PENDING_CONFIRMATION' "
                 + "THEN 1 END) AS pending, "
-
                 + "COUNT(CASE WHEN "
                 + "order_status = 'CONFIRMED' "
                 + "THEN 1 END) AS confirmed, "
-
                 + "COUNT(CASE WHEN "
                 + "order_status = 'PACKING' "
                 + "THEN 1 END) AS packing "
-
                 + "FROM dbo.[ORDER]";
 
-        try (Connection conn = open();
-                PreparedStatement ps = conn.prepareStatement(sql);
-                ResultSet rs = ps.executeQuery()) {
+        try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
 
             if (!rs.next()) {
 
@@ -330,7 +339,6 @@ public class DashboardDAO extends DBContext {
     }
 
     // 7. DANH SÁCH VARIANT SẮP HẾT HÀNG
-
     public List<Object[]> getLowStockProducts() {
 
         List<Object[]> products = new ArrayList<>();
@@ -347,9 +355,7 @@ public class DashboardDAO extends DBContext {
                 + "ORDER BY available, "
                 + "p.product_name, v.variant_id";
 
-        try (Connection conn = open();
-                PreparedStatement ps = conn.prepareStatement(sql);
-                ResultSet rs = ps.executeQuery()) {
+        try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
 
             while (rs.next()) {
 
@@ -372,7 +378,6 @@ public class DashboardDAO extends DBContext {
     }
 
     // 8. DATABASE CONNECTION
-
     private Connection open() throws SQLException {
 
         Connection conn = getConnection();
@@ -387,7 +392,6 @@ public class DashboardDAO extends DBContext {
     }
 
     // 9. DATE RANGE
-
     private void setDateRange(
             PreparedStatement ps,
             LocalDate start,

@@ -9,11 +9,19 @@
         <c:choose>
             <c:when test="${paymentSuccess}">
                 <svg class="text-success mx-auto" width="88" height="88" viewBox="0 0 88 88" fill="none" aria-hidden="true">
-                    <circle cx="44" cy="44" r="40" fill="currentColor" fill-opacity="0.1"/>
-                    <circle cx="44" cy="44" r="32" stroke="currentColor" stroke-width="3"/>
-                    <path d="M29 44L39 54L59 34" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="44" cy="44" r="40" fill="currentColor" fill-opacity="0.1"/>
+                <circle cx="44" cy="44" r="32" stroke="currentColor" stroke-width="3"/>
+                <path d="M29 44L39 54L59 34" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
                 <h1>Thanh toán thành công!</h1>
+            </c:when>
+            <c:when test="${paymentReportedSuccess}">
+
+                <i class="bi bi-hourglass-split text-primary display-3"
+                   aria-hidden="true"></i>
+
+                <h1>Đang xác nhận thanh toán</h1>
+
             </c:when>
             <c:otherwise>
                 <i class="bi bi-exclamation-circle text-warning display-3" aria-hidden="true"></i>

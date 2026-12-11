@@ -1462,7 +1462,7 @@ public class ProductSkuDAO extends DBContext {
 
         String cartSql
                 = "SELECT 1 "
-                + "FROM dbo.CART_ITEM "
+                + "FROM dbo.CART_PRODUCT "
                 + "WHERE variant_id = ?";
 
         String inventorySql

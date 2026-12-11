@@ -25,13 +25,17 @@ import model.User;
 public class AuthFilter implements Filter {
 
     private static final List<String> PRODUCT_MANAGEMENT_URLS
-        = Arrays.asList(
-                "/product",
-                "/product-sku",
-                "/sku-images",
-                "/sku-bulk",
-                "/inventory"
-        );
+            = Arrays.asList(
+                    "/brand",
+                    "/category",
+                    "/product",
+                    "/product-sku",
+                    "/sku-images",
+                    "/sku-bulk",
+                    "/inventory",
+                    "/staff/voucher",
+                    "/staff/return-exchange"
+            );
     private static final List<String> PUBLIC_URLS = Arrays.asList(
             "",
             "/",
@@ -63,20 +67,12 @@ public class AuthFilter implements Filter {
             "/review/report"
     );
 
-    private static final List<String> STAFF_URLS = Arrays.asList(
-            "/brand",
-            "/category",
-            "/product",
-            "/product-sku",
-            "/sku-images",
-            "/sku-bulk",
-            "/admin/orders",
-            "/staff/voucher",
-            "/staff/banner",
-            "/staff/return-exchange",
-            "/staff/reviews",
-            "/inventory"
-    );
+    private static final List<String> STAFF_URLS
+            = Arrays.asList(
+                    "/admin/orders",
+                    "/staff/banner",
+                    "/staff/reviews"
+            );
 
     private static final List<String> ADMIN_URLS = Arrays.asList(
             "/admin/dashboard",

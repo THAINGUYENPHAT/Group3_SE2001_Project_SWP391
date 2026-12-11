@@ -22,8 +22,8 @@ import java.util.logging.Logger;
 )
 public class OrderSuccessServlet extends HttpServlet {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(OrderSuccessServlet.class.getName());
+    private static final Logger LOGGER
+            = Logger.getLogger(OrderSuccessServlet.class.getName());
 
     private final OrderDAO orderDAO = new OrderDAO();
 
@@ -49,7 +49,18 @@ public class OrderSuccessServlet extends HttpServlet {
         }
 
         User user = (User) loggedInUser;
+        if (!user.isActive()
+                || !user.isCustomer()
+                || user.getCustomerId() == null
+                || user.getCustomerId() <= 0) {
 
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Customer được truy cập đơn hàng."
+            );
+
+            return;
+        }
         int orderId;
 
         try {
@@ -72,7 +83,7 @@ public class OrderSuccessServlet extends HttpServlet {
         try {
             Order order = orderDAO.findByIdAndUser(
                     orderId,
-                    user.getUserId()
+                    user.getAccountId()
             );
 
             if (order == null) {

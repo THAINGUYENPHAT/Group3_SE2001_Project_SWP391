@@ -138,13 +138,13 @@ public final class CheckoutIntegrationChecks {
         execute("DELETE FROM dbo.NOTIFICATION; DELETE FROM dbo.AUDIT_LOG; "
                 + "DELETE FROM dbo.ORDER_STATUS_HISTORY; DELETE FROM dbo.VOUCHER_USAGES; "
                 + "DELETE FROM dbo.PAYMENT_TRANSACTION; DELETE FROM dbo.ORDER_ITEM; DELETE FROM dbo.[ORDER]; "
-                + "DELETE FROM dbo.ORDER_CUSTOMER_POLICY; DELETE FROM dbo.CART_ITEMS; "
+                + "DELETE FROM dbo.ORDER_CUSTOMER_POLICY; DELETE FROM dbo.CART_PRODUCTS; "
                 + "DELETE FROM dbo.INVENTORY_MOVEMENT; "
                 + "UPDATE dbo.PRODUCT_SKU SET stock_quantity=20,reserved_quantity=0 WHERE sku_id=1;");
     }
 
     private int order(int user, int quantity) throws Exception {
-        execute("INSERT INTO dbo.CART_ITEMS(cart_id,sku_id,quantity) VALUES (" + user + ",1," + quantity + ")");
+        execute("INSERT INTO dbo.CART_PRODUCTS(cart_id,sku_id,quantity) VALUES (" + user + ",1," + quantity + ")");
         return checkout.placeCodOrder(user, user, UUID.randomUUID().toString(), null);
     }
 
@@ -170,7 +170,7 @@ public final class CheckoutIntegrationChecks {
 
     private void checkoutChecks() throws Exception {
         System.out.println("\n=== CHECKOUT / RESERVATION ===");
-        execute("INSERT INTO dbo.CART_ITEMS(cart_id,sku_id,quantity) VALUES (1,1,2)");
+        execute("INSERT INTO dbo.CART_PRODUCTS(cart_id,sku_id,quantity) VALUES (1,1,2)");
         String token = UUID.randomUUID().toString();
         Object[] ids = parallel(() -> checkout.placeCodOrder(1,1,token,null),
                 () -> checkout.placeCodOrder(1,1,token,null));
@@ -178,7 +178,7 @@ public final class CheckoutIntegrationChecks {
         int id = (Integer) ids[0];
         check(count("SELECT COUNT(*) FROM dbo.[ORDER]") == 1, "one order inserted");
         inventory(20, 2, "checkout reserves two without deducting stock");
-        check(count("SELECT COUNT(*) FROM dbo.CART_ITEMS WHERE cart_id=1") == 0, "cart cleared");
+        check(count("SELECT COUNT(*) FROM dbo.CART_PRODUCTS WHERE cart_id=1") == 0, "cart cleared");
         check(count("SELECT total_amount FROM dbo.[ORDER] WHERE order_id=" + id) == 230000, "total includes shipping");
         check(new OrderDAO(connections).findByIdAndUser(id, OTHER) == null, "detail scoped to customer");
         expectInvalid(() -> workflow.customerCancel(OTHER,id,REASON), "foreign cancellation rejected");
@@ -334,7 +334,7 @@ public final class CheckoutIntegrationChecks {
     private void cancellationPolicyChecks() throws Exception {
         System.out.println("\n=== CUSTOMER CANCELLATION POLICY ===");
         expectInvalid(() -> order(CUSTOMER,6), "max five products per order");
-        execute("DELETE FROM dbo.CART_ITEMS WHERE cart_id=1");
+        execute("DELETE FROM dbo.CART_PRODUCTS WHERE cart_id=1");
         int five = order(CUSTOMER,5), one = order(CUSTOMER,1);
         workflow.customerCancel(CUSTOMER,five,null);
         check(checkout.orderingRestriction(CUSTOMER)==null,"five cancelled items do not block ordering");
@@ -344,7 +344,7 @@ public final class CheckoutIntegrationChecks {
         expectInvalid(() -> order(CUSTOMER,1),"blocked customer cannot checkout");
         check("UNCHANGED".equals(customerCancel(one)),"duplicate cancellation ignored");
         check(count("SELECT violation_count FROM dbo.ORDER_CUSTOMER_POLICY WHERE user_id=1") == 1,"duplicate cancellation does not escalate policy");
-        execute("DELETE FROM dbo.CART_ITEMS WHERE cart_id=1");
+        execute("DELETE FROM dbo.CART_PRODUCTS WHERE cart_id=1");
         for (int strike = 2; strike <= 3; strike++) {
             execute("UPDATE dbo.[ORDER] SET cancelled_at=DATEADD(DAY,-10,SYSUTCDATETIME()) WHERE cancellation_source='CUSTOMER' AND user_id=1; "
                     + "UPDATE dbo.ORDER_CUSTOMER_POLICY SET blocked_until=DATEADD(SECOND,-1,SYSUTCDATETIME()) WHERE user_id=1;");

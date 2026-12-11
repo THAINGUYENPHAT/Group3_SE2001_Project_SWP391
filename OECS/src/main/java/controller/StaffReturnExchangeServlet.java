@@ -60,7 +60,7 @@ public class StaffReturnExchangeServlet extends HttpServlet {
         User staff = (User) loggedInUser;
 
         if (!staff.isActive()
-                || !staff.isStaff()
+                || !staff.isAdminOrStaff()
                 || staff.getEmployeeId() == null
                 || staff.getEmployeeId() <= 0) {
             response.sendError(
@@ -217,7 +217,18 @@ public class StaffReturnExchangeServlet extends HttpServlet {
         }
         String contextPath = request.getContextPath();
         String action = request.getParameter("action");
+        if (("approve".equals(action)
+                || "reject".equals(action))
+                && !staff.isStaff()) {
 
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Staff mới được phép chấp nhận "
+                    + "hoặc từ chối yêu cầu trả hàng."
+            );
+
+            return;
+        }
         int requestId;
 
         try {
@@ -234,7 +245,48 @@ public class StaffReturnExchangeServlet extends HttpServlet {
 
             return;
         }
+// Xác nhận đã nhận sản phẩm trả lại.
+        if ("receive".equals(action)) {
 
+            receiveProduct(
+                    request,
+                    response,
+                    staff,
+                    requestId
+            );
+
+            return;
+        }
+
+// Kiểm tra chất lượng sản phẩm.
+        if ("qcPass".equals(action)
+                || "qcFail".equals(action)) {
+
+            inspectProduct(
+                    request,
+                    response,
+                    staff,
+                    requestId,
+                    "qcPass".equals(action)
+            );
+
+            return;
+        }
+
+        if ("createRefund".equals(action)
+                || "refundSuccess".equals(action)
+                || "refundFail".equals(action)) {
+
+            processRefund(
+                    request,
+                    response,
+                    staff,
+                    requestId,
+                    action
+            );
+
+            return;
+        }
         // Chi cho phep duyet hoac tu choi Return.
         String newStatus;
 
@@ -379,5 +431,237 @@ public class StaffReturnExchangeServlet extends HttpServlet {
         return contextPath
                 + "/staff/return-exchange?view=detail&id="
                 + requestId;
+    }
+
+    private void receiveProduct(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            User staff,
+            int requestId)
+            throws IOException {
+
+        String contextPath = request.getContextPath();
+
+        try {
+
+            int requestProductId = parseRequestId(
+                    request.getParameter("requestProductId")
+            );
+
+            String note = request.getParameter("staffNote");
+
+            boolean received
+                    = returnExchangeService.receiveReturnProduct(
+                            requestId,
+                            requestProductId,
+                            staff.getAccountId(),
+                            note
+                    );
+
+            if (!received) {
+
+                response.sendRedirect(
+                        detailUrl(contextPath, requestId)
+                        + "&error=invalid"
+                );
+
+                return;
+            }
+
+            response.sendRedirect(
+                    detailUrl(contextPath, requestId)
+                    + "&message=received"
+            );
+
+        } catch (IllegalArgumentException ex) {
+
+            LOGGER.log(
+                    Level.WARNING,
+                    "Invalid receive return product request",
+                    ex
+            );
+
+            response.sendRedirect(
+                    detailUrl(contextPath, requestId)
+                    + "&error=invalid"
+            );
+
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Cannot receive return product",
+                    ex
+            );
+
+            response.sendRedirect(
+                    detailUrl(contextPath, requestId)
+                    + "&error=system"
+            );
+        }
+    }
+
+    private void inspectProduct(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            User staff,
+            int requestId,
+            boolean passed)
+            throws IOException {
+
+        String contextPath = request.getContextPath();
+
+        try {
+
+            int requestProductId = parseRequestId(
+                    request.getParameter("requestProductId")
+            );
+
+            String note = request.getParameter("qcNote");
+
+            boolean restock = "true".equals(
+                    request.getParameter("restock")
+            );
+
+            boolean updated
+                    = returnExchangeService.inspectReturnProduct(
+                            requestId,
+                            requestProductId,
+                            staff.getAccountId(),
+                            passed,
+                            restock,
+                            note
+                    );
+
+            if (!updated) {
+
+                response.sendRedirect(
+                        detailUrl(contextPath, requestId)
+                        + "&error=invalid"
+                );
+
+                return;
+            }
+
+            response.sendRedirect(
+                    detailUrl(contextPath, requestId)
+                    + "&message="
+                    + (passed ? "qcPassed" : "qcFailed")
+            );
+
+        } catch (IllegalArgumentException ex) {
+
+            LOGGER.log(
+                    Level.WARNING,
+                    "Invalid quality control request",
+                    ex
+            );
+
+            response.sendRedirect(
+                    detailUrl(contextPath, requestId)
+                    + "&error=invalid"
+            );
+
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Cannot update quality control result",
+                    ex
+            );
+
+            response.sendRedirect(
+                    detailUrl(contextPath, requestId)
+                    + "&error=system"
+            );
+        }
+    }
+
+    private void processRefund(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            User staff,
+            int requestId,
+            String action)
+            throws IOException {
+
+        String contextPath = request.getContextPath();
+
+        try {
+
+            int requestProductId = parseRequestId(
+                    request.getParameter("requestProductId")
+            );
+
+            String referenceCode = request.getParameter(
+                    "refundReference"
+            );
+
+            String note = request.getParameter(
+                    "refundNote"
+            );
+
+            returnExchangeService.processRefund(
+                    requestId,
+                    requestProductId,
+                    staff.getAccountId(),
+                    action,
+                    referenceCode,
+                    note
+            );
+
+            String message;
+
+            switch (action) {
+
+                case "createRefund":
+                    message = "refundCreated";
+                    break;
+
+                case "refundSuccess":
+                    message = "refundSuccess";
+                    break;
+
+                case "refundFail":
+                    message = "refundFailed";
+                    break;
+
+                default:
+                    throw new IllegalArgumentException(
+                            "Action không hợp lệ."
+                    );
+            }
+
+            response.sendRedirect(
+                    detailUrl(contextPath, requestId)
+                    + "&message=" + message
+            );
+
+        } catch (IllegalArgumentException ex) {
+
+            LOGGER.log(
+                    Level.WARNING,
+                    "Invalid refund request",
+                    ex
+            );
+
+            response.sendRedirect(
+                    detailUrl(contextPath, requestId)
+                    + "&error=invalid"
+            );
+
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Cannot process refund",
+                    ex
+            );
+
+            response.sendRedirect(
+                    detailUrl(contextPath, requestId)
+                    + "&error=system"
+            );
+        }
     }
 }
