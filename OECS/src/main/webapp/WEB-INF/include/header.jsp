@@ -662,6 +662,16 @@
 
                                             <li>
                                                 <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/inventory">
+
+                                                    <i class="bi bi-boxes text-info me-2"></i>
+                                                    Xem tồn kho và lịch sử
+
+                                                </a>
+                                            </li>
+
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
                                                    href="${pageContext.request.contextPath}/category">
                                                     <i class="bi bi-diagram-3 text-warning me-2"></i>
                                                     Quản lý Danh mục
@@ -742,7 +752,7 @@
                                    value="<c:out value='${param.keyword}' />">
                             <span class="search-shortcut-badge">Enter ↵</span>
 
-                            <div id="searchSuggestions" class="search-suggestions d-none"></div>
+                            <div id="searchSuggestions" aria-live="polite" class="search-suggestions d-none"></div>
                         </form>
                         <div class="search-quick-tags">
                             <span class="text-secondary me-1"><i class="bi bi-lightning-charge-fill text-warning"></i> Nhanh:</span>
@@ -858,11 +868,29 @@
             document.addEventListener("DOMContentLoaded", function () {
                 const searchInput = document.getElementById('headerSearchInput');
                 const searchSuggestions = document.getElementById('searchSuggestions');
+                if (!searchInput || !searchSuggestions) return;
                 let timeoutId = null;
+                let revision = 0;
+                function searchNotice(message) {
+                    const notice = document.createElement('div');
+                    notice.className = 'suggestion-empty';
+                    notice.textContent = message;
+                    searchSuggestions.replaceChildren(notice);
+                    searchSuggestions.classList.remove('d-none');
+                }
+                searchInput.form.addEventListener('submit', function (event) {
+                    if (!searchInput.value.trim()) {
+                        event.preventDefault();
+                        searchNotice('Vui lòng nhập từ khóa tìm kiếm.');
+                        searchInput.focus();
+                    }
+                });
 
                 searchInput.addEventListener('input', function () {
                     const keyword = this.value.trim();
+                    const current = ++revision;
                     clearTimeout(timeoutId);
+                    searchSuggestions.classList.add('d-none');
 
                     if (keyword.length < 2) {
                         searchSuggestions.classList.add('d-none');
@@ -871,8 +899,12 @@
 
                     timeoutId = setTimeout(() => {
                         fetch(`${pageContext.request.contextPath}/api/search?q=` + encodeURIComponent(keyword))
-                                .then(response => response.json())
+                                .then(response => {
+                                    if (!response.ok) throw new Error(String(response.status));
+                                    return response.json();
+                                })
                                 .then(data => {
+                                    if (current !== revision) return;
                                     searchSuggestions.innerHTML = '';
 
                                     if (data.length === 0) {
@@ -909,12 +941,19 @@
                                     }
                                     searchSuggestions.classList.remove('d-none');
                                 })
-                                .catch(err => console.error("Lỗi search API:", err));
+                                .catch(err => {
+                                    if (current !== revision) return;
+                                    searchNotice(err.message === '400'
+                                            ? 'Vui lòng nhập từ khóa có chữ hoặc số.'
+                                            : 'Không thể tải gợi ý. Vui lòng thử lại hoặc nhấn Enter để tìm kiếm.');
+                                });
                     }, 300);
                 });
 
                 document.addEventListener('click', function (e) {
                     if (!searchInput.contains(e.target) && !searchSuggestions.contains(e.target)) {
+                        ++revision;
+                        clearTimeout(timeoutId);
                         searchSuggestions.classList.add('d-none');
                     }
                 });

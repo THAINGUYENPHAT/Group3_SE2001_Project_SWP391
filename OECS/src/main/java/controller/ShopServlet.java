@@ -54,6 +54,8 @@ public class ShopServlet extends HttpServlet {
     private static final String DETAIL_JSP
             = "/WEB-INF/shop/detail.jsp";
 
+    private static final int PAGE_SIZE = 12;
+
     private static final int MAX_FEATURED_SPECS = 6;
 
     // =========================================
@@ -69,11 +71,27 @@ public class ShopServlet extends HttpServlet {
 
         String action = request.getParameter("action");
 
-        if ("detail".equals(action)) {
-            showProductDetail(request, response);
-        } else {
-            showCatalog(request, response);
+        try {
+            if ("detail".equals(action)) {
+                showProductDetail(request, response);
+            } else {
+                showCatalog(request, response);
+            }
+        } catch (RuntimeException ex) {
+            if (response.isCommitted()) {
+                throw ex;
+            }
+            LOGGER.log(Level.SEVERE, "Shop retrieval failed", ex);
+            showMessage(request, response, 500, "Không thể tải dữ liệu sản phẩm. Vui lòng thử lại.");
         }
+    }
+
+    private void showMessage(HttpServletRequest request, HttpServletResponse response,
+            int status, String message) throws ServletException, IOException {
+        response.setStatus(status);
+        request.setAttribute("shopMessage", message);
+        request.setAttribute("canRetry", status == 500);
+        request.getRequestDispatcher("/WEB-INF/shop/message.jsp").forward(request, response);
     }
 
     // =========================================
@@ -84,9 +102,12 @@ public class ShopServlet extends HttpServlet {
             HttpServletResponse response)
             throws ServletException, IOException {
 
-        ShopDAO shopDAO = new ShopDAO();
-
         String keyword = request.getParameter("keyword");
+        if (keyword != null && !ShopDAO.isSearchable(keyword)) {
+            showMessage(request, response, 400, "Vui lòng nhập từ khóa có chữ hoặc số để tìm sản phẩm.");
+            return;
+        }
+        ShopDAO shopDAO = new ShopDAO();
 
         String[] categoryIds
                 = request.getParameterValues("categoryId");
@@ -125,18 +146,25 @@ public class ShopServlet extends HttpServlet {
                     ex
             );
 
-            throw new ServletException(
+            throw new IllegalStateException(
                     "Không thể tải danh mục sản phẩm.",
                     ex
             );
         }
 
-        request.setAttribute(
-                "catalog",
-                catalog == null
-                        ? Collections.emptyList()
-                        : catalog
-        );
+        // Slice only after the DAO has applied all filters and relevance ordering.
+        int total = catalog.size();
+        int pages = Math.max(1, (int) ((total + (long) PAGE_SIZE - 1) / PAGE_SIZE));
+        Integer requested = parsePositiveInt(request.getParameter("page"));
+        int page = requested == null ? 1 : Math.min(requested, pages);
+        int start = (page - 1) * PAGE_SIZE;
+        int end = start + Math.min(PAGE_SIZE, total - start);
+        request.setAttribute("catalog", catalog.subList(start, end));
+        request.setAttribute("catalogTotal", total);
+        request.setAttribute("catalogPage", page);
+        request.setAttribute("catalogPages", pages);
+        request.setAttribute("firstProduct", total == 0 ? 0 : start + 1);
+        request.setAttribute("lastProduct", end);
 
         request.setAttribute(
                 "filterCategories",
@@ -189,9 +217,7 @@ public class ShopServlet extends HttpServlet {
 
         if (productId == null) {
 
-            response.sendRedirect(
-                    request.getContextPath() + "/shop"
-            );
+            showMessage(request, response, 404, "Sản phẩm không tồn tại hoặc hiện không có trong danh mục.");
 
             return;
         }
@@ -206,9 +232,7 @@ public class ShopServlet extends HttpServlet {
 
         if (product == null) {
 
-            response.sendRedirect(
-                    request.getContextPath() + "/shop"
-            );
+            showMessage(request, response, 404, "Sản phẩm không tồn tại hoặc hiện không có trong danh mục.");
 
             return;
         }
@@ -476,6 +500,7 @@ public class ShopServlet extends HttpServlet {
                     "Không thể tải nhóm thông số",
                     ex
             );
+            throw new IllegalStateException("Không thể tải nhóm thông số", ex);
         }
 
         for (ProductSpec spec : specs) {

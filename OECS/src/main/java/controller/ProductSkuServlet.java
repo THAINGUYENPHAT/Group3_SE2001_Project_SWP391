@@ -2,6 +2,7 @@ package controller;
 
 import dao.CategoryAttributeDAO;
 import dao.ProductDAO;
+import dao.ShopDAO;
 import dao.ProductSkuDAO;
 
 import model.CategoryAttribute;
@@ -84,6 +85,16 @@ public class ProductSkuServlet extends HttpServlet {
             return;
         }
 
+        String confirmation = request.getParameter("confirm");
+        if (confirmation != null) {
+            if (!user.isAdmin()) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
+            showRemoval(request, response, user, productId, confirmation);
+            return;
+        }
+
         ProductDAO productDAO = new ProductDAO();
 
         Product product = productDAO.getById(productId);
@@ -95,31 +106,43 @@ public class ProductSkuServlet extends HttpServlet {
 
         ProductSkuDAO skuDAO = new ProductSkuDAO();
 
-        List<ProductSku> skuList
-                = skuDAO.getByProductId(productId);
-
-        CategoryAttributeDAO categoryAttributeDAO
-                = new CategoryAttributeDAO();
-
-        List<CategoryAttribute> variantAttributes
-                = categoryAttributeDAO.getVariantAttributes(
-                        product.getCategoryId()
-                );
-
-        /*
-         * Lấy ảnh riêng của từng SKU.
-         *
-         * Key   = skuId
-         * Value = danh sách ProductImage
-         *
-         * JSP sẽ truy cập:
-         * ${skuImagesBySkuId[sku.skuId]}
-         */
-        Map<Integer, List<ProductImage>> skuImagesBySkuId
-                = new HashMap<>();
-
+        List<CategoryAttribute> variantAttributes;
+        Map<Integer, List<ProductImage>> skuImagesBySkuId = new HashMap<>();
+        List<ProductSku> skuList;
+        boolean availableOnly = !"all".equals(request.getParameter("scope"))
+                && (!user.isAdmin() || "available".equals(request.getParameter("scope")));
         try {
+            skuList = new ArrayList<>(skuDAO.getByProductId(productId));
+            Map<Integer, String> states = skuDAO.getOrderStates(productId);
+            for (ProductSku sku : skuList) {
+                states.putIfAbsent(sku.getSkuId(), availability(product, sku));
+            }
+            if (availableOnly) {
+                skuList.removeIf(sku -> !"AVAILABLE".equals(states.get(sku.getSkuId())));
+            }
+            request.setAttribute("skuStates", states);
+            request.setAttribute("availableOnly", availableOnly);
+            request.setAttribute("canManageSku", user.isAdmin());
+            if (user.isAdmin()) {
+                request.setAttribute("variants", new ShopDAO().getProductVariants(productId));
+            }
+            CategoryAttributeDAO categoryAttributeDAO
+                    = new CategoryAttributeDAO();
 
+            variantAttributes
+                    = categoryAttributeDAO.getVariantAttributes(
+                            product.getCategoryId()
+                    );
+
+            /*
+             * Lấy ảnh riêng của từng SKU.
+             *
+             * Key   = skuId
+             * Value = danh sách ProductImage
+             *
+             * JSP sẽ truy cập:
+             * ${skuImagesBySkuId[sku.skuId]}
+             */
             if (!skuList.isEmpty()) {
 
                 // Mot query lay anh cua tat ca SKU theo Product ID.
@@ -137,21 +160,12 @@ public class ProductSkuServlet extends HttpServlet {
                 }
             }
 
-        } catch (SQLException ex) {
-
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Khong tai duoc anh SKU cua Product ID "
-                    + productId,
-                    ex
-            );
-
-            request.getSession().setAttribute(
-                    "errorMsg",
-                    "Khong the tai danh sach anh SKU."
-            );
-
-            redirectToProductList(request, response);
+        } catch (SQLException | RuntimeException ex) {
+            LOGGER.log(Level.SEVERE, "Không thể tải SKU", ex);
+            request.setAttribute("skuLoadError", true);
+            request.setAttribute("product", product);
+            request.setAttribute("availableOnly", availableOnly);
+            request.getRequestDispatcher("/WEB-INF/sku/list.jsp").forward(request, response);
             return;
         }
 
@@ -171,18 +185,16 @@ public class ProductSkuServlet extends HttpServlet {
                 skuImagesBySkuId
         );
 
-        // Token xác nhận xóa vĩnh viễn SKU (giữ ổn định trong phiên).
-        HttpSession session = request.getSession();
-        if (session.getAttribute("skuHardDeleteToken") == null) {
-            session.setAttribute(
-                    "skuHardDeleteToken",
-                    UUID.randomUUID().toString()
-            );
-        }
-
         request.getRequestDispatcher(
                 "/WEB-INF/sku/list.jsp"
         ).forward(request, response);
+    }
+
+    private String availability(Product product, ProductSku sku) {
+        if (!product.isActive() || !sku.isVariantActive() || !sku.isActive()) {
+            return "INACTIVE";
+        }
+        return sku.getStockQuantity() > 0 ? "AVAILABLE" : "NO_STOCK";
     }
 
     // ========================================
@@ -225,44 +237,29 @@ public class ProductSkuServlet extends HttpServlet {
             return;
         }
 
-        Product product
-                = new ProductDAO().getById(productId);
-
-        if (product == null) {
-
-            setError(
-                    request,
-                    "Không tìm thấy sản phẩm."
-            );
-
-            redirectToProductList(request, response);
-            return;
-        }
-
         String action = request.getParameter("action");
-
         try {
+            if ("delete".equals(action) || "hardDelete".equals(action)) {
+                confirmRemoval(request, user, productId, action);
+                redirectToSkuList(request, response, productId);
+                return;
+            }
+            Product product = new ProductDAO().getById(productId);
+            if (product == null) {
+                setError(request, "Không tìm thấy sản phẩm.");
+                redirectToProductList(request, response);
+                return;
+            }
 
             switch (action == null ? "" : action) {
 
                 case "create":
-
-                    createSku(request, product);
-                    break;
-
                 case "update":
-
-                    updateSku(request, product);
+                    savePhysicalSku(request, product, user, "update".equals(action));
                     break;
 
-                case "delete":
-
-                    deactivateSku(request, product);
-                    break;
-
-                case "hardDelete":
-
-                    hardDeleteSku(request, product);
+                case "createVariant":
+                    createVariantWithFirstSku(request, product);
                     break;
 
                 default:
@@ -308,7 +305,7 @@ public class ProductSkuServlet extends HttpServlet {
     // ========================================
     // 3. THÊM SKU
     // ========================================
-    private void createSku(
+    private void createVariantWithFirstSku(
             HttpServletRequest request,
             Product product) {
 
@@ -405,219 +402,90 @@ public class ProductSkuServlet extends HttpServlet {
         );
     }
 
-    // ========================================
-    // 4. CẬP NHẬT SKU
-    // ========================================
-    private void updateSku(
-            HttpServletRequest request,
-            Product product) {
-
-        Integer skuId = parsePositiveInt(
-                request.getParameter("skuId")
-        );
-
-        if (skuId == null) {
-
-            throw new IllegalArgumentException(
-                    "SKU ID không hợp lệ."
-            );
+    private void savePhysicalSku(HttpServletRequest request, Product product,
+            Employee actor, boolean editing) throws SQLException {
+        Integer variantId = parsePositiveInt(request.getParameter("variantId"));
+        Integer skuId = editing ? parsePositiveInt(request.getParameter("skuId")) : null;
+        if (variantId == null || (editing && skuId == null)) {
+            throw new IllegalArgumentException("Vui lòng chọn đúng biến thể và SKU.");
         }
-
-        ProductSkuDAO skuDAO = new ProductSkuDAO();
-
-        ProductSku existing
-                = skuDAO.getBySkuId(skuId);
-
-        if (existing == null
-                || existing.getProductId()
-                != product.getProductId()) {
-
-            throw new IllegalArgumentException(
-                    "SKU không thuộc sản phẩm này."
-            );
-        }
-
-        ProductSku updated = readSkuFromRequest(
-                request,
-                product.getProductId(),
-                existing
-        );
-
-        updated.setSkuId(skuId);
-
-        if (skuDAO.checkSkuCodeExistsForUpdate(
-                updated.getSkuCode(),
-                skuId)) {
-
-            throw new IllegalArgumentException(
-                    "Mã SKU bị trùng với phiên bản khác."
-            );
-        }
-
-        int result;
-
-        if (hasVariantInput(request)) {
-
-            List<CategoryAttribute> configs
-                    = new CategoryAttributeDAO()
-                            .getVariantAttributes(
-                                    product.getCategoryId()
-                            );
-
-            List<SkuAttributeValue> values
-                    = readVariantAttributes(
-                            request,
-                            configs
-                    );
-
-            /*
-             * Form V2 gửi đầy đủ danh sách
-             * thuộc tính cần giữ lại.
-             */
-            result = skuDAO.updateWithAttributes(
-                    updated,
-                    values
-            );
-
-        } else {
-
-            /*
-             * Tương thích form cũ:
-             * sửa thông tin SKU nhưng không
-             * xóa các attribute values đã lưu.
-             */
-            result = skuDAO.update(updated);
-        }
-
-        if (result <= 0) {
-
-            throw new IllegalStateException(
-                    "Không thể cập nhật SKU."
-            );
-        }
-
-        setSuccess(
-                request,
-                "Cập nhật SKU thành công."
-        );
-
-        writeAuditLog(
-                request,
-                "UPDATE_SKU",
-                skuId.longValue(),
-                "Updated SKU: " + updated.getSkuCode()
-        );
+        String code = trimToNull(request.getParameter("skuCode"));
+        boolean active = parseBoolean(request.getParameter("isActive"), "Trạng thái SKU");
+        boolean oldActive = editing && parseBoolean(request.getParameter("oldActive"), "Trạng thái cũ");
+        new ProductSkuDAO().savePhysicalSku(product.getProductId(), variantId, skuId,
+                code, active, request.getParameter("oldCode"), oldActive,
+                actor.getAccountId(), request.getRemoteAddr());
+        setSuccess(request, editing ? "Đã cập nhật SKU." : "Đã thêm SKU vào biến thể.");
     }
 
-    // ========================================
-    // 5A. XÓA VĨNH VIỄN SKU CHƯA CÓ GIAO DỊCH
-    // ========================================
-    private void hardDeleteSku(
-            HttpServletRequest request,
-            Product product) throws SQLException {
+    // UC-20.4. Each confirmation belongs to one account, operation and snapshot.
+    private static final String PENDING = "skuRemoval.";
+    private static final String CURRENT = "currentSkuRemovalToken";
 
-        // Token kiểm tra phải được tạo từ trang GET quản lý SKU.
+    private void showRemoval(HttpServletRequest request, HttpServletResponse response,
+            Employee actor, int productId, String action) throws ServletException, IOException {
+        Integer id = parsePositiveInt(request.getParameter("skuId"));
+        boolean permanent = "hardDelete".equals(action);
+        if (id == null || (!permanent && !"delete".equals(action))) {
+            setError(request, "Yêu cầu xác nhận SKU không hợp lệ.");
+            redirectToSkuList(request, response, productId);
+            return;
+        }
+        ProductSku sku;
+        try {
+            sku = new ProductSkuDAO().getBySkuId(id);
+        } catch (RuntimeException ex) {
+            LOGGER.log(Level.SEVERE, "Cannot load SKU confirmation", ex);
+            setError(request, "Không thể tải SKU để xác nhận. Vui lòng thử lại.");
+            redirectToSkuList(request, response, productId);
+            return;
+        }
+        if (sku == null || sku.getProductId() != productId || (!permanent && !sku.isActive())) {
+            setError(request, "SKU không còn hợp lệ. Hãy kiểm tra danh sách mới nhất.");
+            redirectToSkuList(request, response, productId);
+            return;
+        }
+        String token = UUID.randomUUID().toString();
         HttpSession session = request.getSession(false);
-        String expectedToken = session == null
-                ? null
-                : (String) session.getAttribute("skuHardDeleteToken");
-        String submittedToken = request.getParameter("deleteToken");
-
-        if (expectedToken == null
-                || submittedToken == null
-                || !expectedToken.equals(submittedToken)) {
-            throw new IllegalArgumentException(
-                    "Phiên xác nhận xóa không hợp lệ. Vui lòng tải lại trang."
-            );
+        synchronized (session) {
+            String previous = (String) session.getAttribute(CURRENT);
+            if (previous != null) {
+                session.removeAttribute(PENDING + previous);
+            }
+            session.setAttribute(CURRENT, token);
+            session.setAttribute(PENDING + token,
+                    new SkuHardDeleteDAO.Target(actor.getAccountId(), sku, permanent));
         }
-
-        Integer skuId = parsePositiveInt(request.getParameter("skuId"));
-        if (skuId == null) {
-            throw new IllegalArgumentException("SKU ID không hợp lệ.");
-        }
-
-        String deletedCode = new SkuHardDeleteDAO().deletePermanently(
-                product.getProductId(), skuId
-        );
-
-        // Không xóa lịch sử audit: ghi nhận ID và mã SKU đã bị xóa.
-        writeAuditLog(
-                request,
-                "HARD_DELETE_SKU",
-                skuId.longValue(),
-                "Permanently deleted SKU: " + deletedCode
-        );
-
-        setSuccess(request, "Đã xóa vĩnh viễn SKU: " + deletedCode);
+        request.setAttribute("sku", sku);
+        request.setAttribute("permanent", permanent);
+        request.setAttribute("deleteToken", token);
+        request.getRequestDispatcher("/WEB-INF/sku/confirm.jsp").forward(request, response);
     }
 
-    // ========================================
-    // 5. NGỪNG BÁN SKU
-    // ========================================
-    private void deactivateSku(
-            HttpServletRequest request,
-            Product product) {
-
-        Integer skuId = parsePositiveInt(
-                request.getParameter("skuId")
-        );
-
-        if (skuId == null) {
-
-            throw new IllegalArgumentException(
-                    "SKU ID không hợp lệ."
-            );
+    private void confirmRemoval(HttpServletRequest request, Employee actor,
+            int productId, String action) throws SQLException {
+        Integer id = parsePositiveInt(request.getParameter("skuId"));
+        String token = request.getParameter("deleteToken");
+        if (id == null || token == null || !"yes".equals(request.getParameter("confirmed"))) {
+            throw new IllegalArgumentException("Thiếu mã SKU hoặc xác nhận thao tác.");
         }
-
-        ProductSkuDAO skuDAO = new ProductSkuDAO();
-
-        ProductSku existing
-                = skuDAO.getBySkuId(skuId);
-
-        if (existing == null
-                || existing.getProductId()
-                != product.getProductId()) {
-
-            throw new IllegalArgumentException(
-                    "SKU không thuộc sản phẩm này."
-            );
+        HttpSession session = request.getSession(false);
+        SkuHardDeleteDAO.Target target;
+        synchronized (session) {
+            if (!token.equals(session.getAttribute(CURRENT))) {
+                throw new IllegalArgumentException("Xác nhận đã hết hiệu lực. Vui lòng chọn lại SKU.");
+            }
+            target = (SkuHardDeleteDAO.Target) session.getAttribute(PENDING + token);
+            session.removeAttribute(PENDING + token);
+            session.removeAttribute(CURRENT);
         }
-
-        if (!existing.isActive()) {
-
-            throw new IllegalArgumentException(
-                    "SKU này đã ngừng kinh doanh."
-            );
+        if (target == null || target.productId != productId || target.skuId != id
+                || target.accountId != actor.getAccountId()
+                || target.permanent != "hardDelete".equals(action)) {
+            throw new IllegalArgumentException("Thông tin xác nhận không khớp. Hãy chọn lại SKU.");
         }
-
-        /*
-         * delete() của ProductSkuDAO V2
-         * thực hiện soft delete:
-         * is_active = 0.
-         *
-         * Ảnh SKU vẫn được giữ nguyên.
-         */
-        int result = skuDAO.delete(skuId);
-
-        if (result <= 0) {
-
-            throw new IllegalStateException(
-                    "Không thể ngừng bán SKU."
-            );
-        }
-
-        setSuccess(
-                request,
-                "Đã ngừng kinh doanh SKU."
-        );
-
-        writeAuditLog(
-                request,
-                "DEACTIVATE_SKU",
-                skuId.longValue(),
-                "Deactivated SKU: "
-                + existing.getSkuCode()
-        );
+        new SkuHardDeleteDAO().executeConfirmed(target, actor.getAccountId(), request.getRemoteAddr());
+        setSuccess(request, (target.permanent ? "Đã xóa vĩnh viễn SKU " : "Đã ngừng bán SKU ") + target.code);
     }
 
     // ========================================
@@ -645,10 +513,7 @@ public class ProductSkuServlet extends HttpServlet {
                 "Giá bán"
         );
 
-        int stock = parseNonNegativeInt(
-                request.getParameter("stock"),
-                "Tồn kho"
-        );
+        int stock = 0; // Stock receipts belong to UC-22.3.
 
         ProductSku sku = new ProductSku(
                 existing == null

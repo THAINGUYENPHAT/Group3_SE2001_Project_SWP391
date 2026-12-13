@@ -36,15 +36,20 @@ public class OrderDAO {
             + "WHERE si.order_id = o.order_id "
             + "AND (COALESCE(si.product_name_snapshot, "
             + "sp.product_name) LIKE ? ESCAPE '\\' "
-            + "OR COALESCE(si.sku_code_snapshot, "
-            + "ss.sku_code) LIKE ? ESCAPE '\\'))) ";
+            + "OR (o.order_status NOT IN ('PENDING_PAYMENT','PENDING_CONFIRMATION') "
+            + "AND (si.sku_code_snapshot IS NOT NULL OR o.order_status NOT IN ('CANCELLED','EXPIRED')) "
+            + "AND COALESCE(si.sku_code_snapshot, "
+            + "ss.sku_code) LIKE ? ESCAPE '\\')))) ";
 
     private static final String ITEM_SELECT =
             "SELECT i.order_product_id, i.order_id, "
             + "i.sku_id, s.variant_id, v.product_id, "
             + "i.price, i.quantity, "
-            + "COALESCE(i.sku_code_snapshot, "
-            + "s.sku_code) AS sku_code, "
+            + "CASE WHEN o.order_status IN ('PENDING_PAYMENT','PENDING_CONFIRMATION') "
+            + "THEN N'Chưa gán' WHEN o.order_status IN ('CANCELLED','EXPIRED') "
+            + "AND i.sku_code_snapshot IS NULL THEN N'Không gán' "
+            + "ELSE COALESCE(i.sku_code_snapshot, "
+            + "s.sku_code) END AS sku_code, "
             + "COALESCE(i.product_name_snapshot, "
             + "p.product_name) AS product_name, "
             + "p.image_url "
@@ -347,7 +352,7 @@ public class OrderDAO {
                 + "(order_id, sku_id, price, quantity, "
                 + "product_name_snapshot, sku_code_snapshot) "
                 + "SELECT ?, s.sku_id, ?, ?, "
-                + "p.product_name, s.sku_code "
+                + "p.product_name, NULL "
                 + "FROM dbo.PRODUCT_SKU s "
                 + "INNER JOIN dbo.PRODUCT_VARIANT v "
                 + "ON v.variant_id = s.variant_id "

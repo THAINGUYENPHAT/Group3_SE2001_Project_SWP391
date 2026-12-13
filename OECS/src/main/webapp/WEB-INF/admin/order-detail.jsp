@@ -986,7 +986,97 @@
                                         <input type="hidden" name="orderId" value="${order.orderId}">
                                         <input type="hidden" name="action" value="${status eq 'PENDING_CONFIRMATION' ? 'confirm' : 'nextStep'}">
                                         <input type="hidden" name="expectedStatus" value="<c:out value='${status}' />">
-                                        <button type="submit" class="btn btn-primary">
+                                        <c:set var="skuBlocked" value="${false}"/>
+                                        <c:if test="${status eq 'PENDING_CONFIRMATION'}">
+                                            <c:set var="skuBlocked" value="${empty skuGroups}"/>
+
+                                            <c:if test="${not empty skuProblem}">
+                                                <p class="alert alert-warning" role="alert">
+                                                    <c:out value="${skuProblem}"/>
+                                                </p>
+                                            </c:if>
+
+                                            <c:forEach var="group" items="${skuGroups}">
+
+                                                <fieldset class="border rounded p-3 mb-3">
+
+                                                    <legend class="fs-6 fw-semibold">
+                                                        <c:out value="${group.name}"/>
+                                                        · Biến thể #${group.variantId}
+                                                    </legend>
+
+                                                    <c:choose>
+
+                                                        <c:when test="${group.ready}">
+
+                                                            <p>
+                                                                Chọn đúng
+                                                                <strong>${group.quantity}</strong>
+                                                                SKU khác nhau để giao hàng.
+                                                            </p>
+
+                                                            <div class="d-flex flex-wrap gap-3 overflow-auto"
+                                                                 style="max-height:16rem">
+
+                                                                <c:forEach items="${group.choices}" var="choice">
+
+                                                                    <label class="form-check-label">
+
+                                                                        <input type="checkbox"
+                                                                               class="form-check-input"
+                                                                               name="physicalSku"
+                                                                               value="${group.variantId}:${choice.key}">
+
+                                                                        <c:out value="${choice.value}"/>
+
+                                                                    </label>
+
+                                                                </c:forEach>
+
+                                                            </div>
+
+                                                        </c:when>
+
+                                                        <c:otherwise>
+
+                                                            <c:set var="skuBlocked" value="${true}"/>
+
+                                                            <c:if test="${order.paymentStatus eq 'PAID'
+                                                                          and order.totalAmount gt 0
+                                                                          and order.paymentMethod ne 'COD'}">
+
+                                                                  <p class="alert alert-warning">
+                                                                      Đơn đã thanh toán.
+                                                                      Nếu không thể cấp đủ SKU, hãy chuyển đơn
+                                                                      cho người phụ trách xử lý hoàn tiền.
+                                                                  </p>
+
+                                                            </c:if>
+
+                                                            <p class="text-danger">
+                                                                Cần ${group.quantity} đơn vị.
+                                                                Kiểm tra SKU khả dụng, tồn kho
+                                                                và số lượng giữ chỗ.
+                                                            </p>
+
+                                                        </c:otherwise>
+
+                                                    </c:choose>
+
+                                                </fieldset>
+
+                                            </c:forEach>
+
+                                            <c:if test="${not empty skuGroups}">
+
+                                                <button type="reset"
+                                                        class="btn btn-outline-secondary">
+                                                    Hủy lựa chọn SKU
+                                                </button>
+
+                                            </c:if>
+                                        </c:if>
+                                        <button type="submit" class="btn btn-primary" ${skuBlocked ? 'disabled' : ''}>
                                             <c:choose>
                                                 <c:when test="${status eq 'PENDING_CONFIRMATION'}"><i class="bi bi-check-circle" aria-hidden="true"></i> Xác nhận đơn hàng</c:when>
                                                 <c:when test="${status eq 'CONFIRMED'}"><i class="bi bi-box-seam" aria-hidden="true"></i> Chuyển sang đóng gói</c:when>

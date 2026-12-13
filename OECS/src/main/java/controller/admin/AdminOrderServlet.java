@@ -96,6 +96,18 @@ public class AdminOrderServlet extends HttpServlet {
                     request.setAttribute("successfulPayments", orderDAO.getSuccessfulPayments(orderId));
                 }
 
+                if (workflowEnabled && !pendingCancel && "PENDING_CONFIRMATION".equals(status)) {
+                    Employee actor = (Employee) request.getSession().getAttribute("loggedInUser");
+                    try {
+                        request.setAttribute("skuGroups", new dao.SkuAssignmentDAO().preview(
+                                actor.getAccountId(), orderId));
+                    } catch (IllegalArgumentException ex) {
+                        request.setAttribute("skuProblem", ex.getMessage());
+                    } catch (SQLException ex) {
+                        LOGGER.log(Level.SEVERE, "Cannot load SKU choices", ex);
+                        request.setAttribute("skuProblem", "Không thể tải danh sách SKU. Hãy tải lại đơn.");
+                    }
+                }
                 request.setAttribute("order", order);
                 request.setAttribute("history", orderDAO.getHistory(orderId));
                 request.setAttribute("items", orderDAO.getItemsByOrderId(orderId));
@@ -161,7 +173,8 @@ public class AdminOrderServlet extends HttpServlet {
                 message = cancelOrder(request, staff, orderId, action);
             } else {
                 String nextStatus = orderWorkflow.advanceOrder(
-                        staff.getAccountId(), orderId, action, request.getParameter("expectedStatus"));
+                        staff.getAccountId(), orderId, action, request.getParameter("expectedStatus"),
+                        request.getParameterValues("physicalSku"));
                 message = statusSuccessMessage(nextStatus);
                 auditStaffAction(staff, orderId, "UPDATE_ORDER_STATUS", "Changed order status to " + nextStatus, request);
             }
