@@ -7,7 +7,7 @@ import model.CategoryAttribute;
 import model.Product;
 import model.ProductSku;
 import model.SkuAttributeValue;
-import model.User;
+import model.Account;
 
 import service.AuditLogService;
 import service.SkuBulkService;
@@ -31,6 +31,7 @@ import java.util.UUID;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Employee;
 
 @WebServlet(
         name = "SkuBulkServlet",
@@ -851,7 +852,7 @@ public class SkuBulkServlet extends HttpServlet {
 
     if (session == null
             || !(session.getAttribute("loggedInUser")
-            instanceof User)) {
+            instanceof Employee)) {
 
         response.sendError(
                 HttpServletResponse.SC_UNAUTHORIZED,
@@ -861,7 +862,7 @@ public class SkuBulkServlet extends HttpServlet {
         return false;
     }
 
-    User user = (User) session.getAttribute(
+    Employee user = (Employee) session.getAttribute(
             "loggedInUser"
     );
 
@@ -1082,8 +1083,8 @@ public class SkuBulkServlet extends HttpServlet {
             return;
         }
 
-        User user
-                = (User) session.getAttribute(
+        Account user
+                = (Account) session.getAttribute(
                         "loggedInUser"
                 );
 

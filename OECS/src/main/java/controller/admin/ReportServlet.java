@@ -1,6 +1,6 @@
 package controller.admin;
 
-import model.User;
+import model.Account;
 import jakarta.servlet.http.HttpSession;
 import model.SalesReport;
 import service.ReportService;
@@ -13,6 +13,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Employee;
 
 @WebServlet(name = "ReportServlet", urlPatterns = "/admin/report")
 public class ReportServlet extends HttpServlet {
@@ -31,7 +32,7 @@ public class ReportServlet extends HttpServlet {
                 ? null
                 : session.getAttribute("loggedInUser");
 
-        if (!(value instanceof User)) {
+        if (!(value instanceof Employee)) {
 
             response.sendRedirect(
                     request.getContextPath() + "/login");
@@ -39,7 +40,7 @@ public class ReportServlet extends HttpServlet {
             return;
         }
 
-        User loggedInUser = (User) value;
+        Employee loggedInUser = (Employee) value;
 
         if (!loggedInUser.isActive()
                 || !loggedInUser.isAdmin()) {

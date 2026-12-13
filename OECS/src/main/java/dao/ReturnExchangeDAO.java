@@ -934,10 +934,7 @@ public class ReturnExchangeDAO {
             try {
 
                 // 1. Kiểm tra quyền Staff.
-                int employeeId = requireStaff(
-                        conn,
-                        staffAccountId
-                );
+                int employeeId = requireReturnOperator(conn, staffAccountId);
 
                 // 2. Khóa yêu cầu trả hàng.
                 String requestSql
@@ -1138,39 +1135,6 @@ public class ReturnExchangeDAO {
                 rs.getString("staff_note"));
 
         return request;
-    }
-
-    private int requireStaff(
-            Connection conn,
-            int accountId)
-            throws SQLException {
-
-        String sql
-                = "SELECT e.employee_id "
-                + "FROM dbo.ACCOUNT a "
-                + "JOIN dbo.EMPLOYEE e "
-                + "ON e.account_id = a.account_id "
-                + "JOIN dbo.[ROLE] r "
-                + "ON r.role_id = e.role_id "
-                + "WHERE a.account_id = ? "
-                + "AND a.account_type = 'EMPLOYEE' "
-                + "AND a.is_active = 1 "
-                + "AND a.deleted_at IS NULL "
-                + "AND (a.locked_until IS NULL "
-                + "OR a.locked_until <= SYSDATETIME()) "
-                + "AND r.role_name = 'STAFF'";
-
-        try (PreparedStatement ps = prepare(
-                conn, sql, accountId); ResultSet rs = ps.executeQuery()) {
-
-            if (rs.next()) {
-                return rs.getInt("employee_id");
-            }
-        }
-
-        throw new IllegalArgumentException(
-                "Chỉ Staff được phép duyệt yêu cầu trả hàng."
-        );
     }
 
     // =====================================================

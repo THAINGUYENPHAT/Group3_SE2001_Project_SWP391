@@ -48,20 +48,45 @@
                         <c:remove var="resetPasswordMessage" scope="session"/>
                     </c:if>
 
-                    <form action="${pageContext.request.contextPath}/login" method="post">
+                    <form id="loginForm"
+                          action="${pageContext.request.contextPath}/login"
+                          method="post">
+
                         <div class="mb-3">
-                            <label for="username" class="form-label fw-semibold">Tên đăng nhập / Email</label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-light"><i class="bi bi-person"></i></span>
-                                <input type="text" class="form-control" id="username" name="username" placeholder="Nhập tên đăng nhập" required autofocus>
+                            <label for="username" class="form-label fw-semibold">
+                                Tên đăng nhập / Email
+                            </label>
+                            <div class="input-group has-validation">
+                                <span class="input-group-text bg-light">
+                                    <i class="bi bi-person"></i>
+                                </span>
+                                <input type="text" class="form-control"
+                                       id="username" name="username"
+                                       placeholder="Nhập tên đăng nhập hoặc email"
+                                       required autofocus>
+
+                                <div class="invalid-feedback">
+                                    Vui lòng nhập tên đăng nhập hoặc email.
+                                </div>
                             </div>
                         </div>
 
                         <div class="mb-3">
-                            <label for="password" class="form-label fw-semibold">Mật khẩu</label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-light"><i class="bi bi-lock"></i></span>
-                                <input type="password" class="form-control" id="password" name="password" placeholder="Nhập mật khẩu" required>
+                            <label for="password" class="form-label fw-semibold">
+                                Mật khẩu
+                            </label>
+                            <div class="input-group has-validation">
+                                <span class="input-group-text bg-light">
+                                    <i class="bi bi-lock"></i>
+                                </span>
+                                <input type="password" class="form-control"
+                                       id="password" name="password"
+                                       placeholder="Nhập mật khẩu"
+                                       required minlength="6">
+
+                                <div class="invalid-feedback" id="passwordError">
+                                    Vui lòng nhập mật khẩu.
+                                </div>
                             </div>
                         </div>
 
@@ -93,19 +118,45 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-        const togglePassword = document.getElementById('togglePassword');
+        const form = document.getElementById('loginForm');
+        const username = document.getElementById('username');
         const password = document.getElementById('password');
-        const toggleIcon = document.getElementById('toggleIcon');
+        const passwordError = document.getElementById('passwordError');
 
-        if (togglePassword && password && toggleIcon) {
-            togglePassword.addEventListener('click', function () {
-                const type = password.getAttribute('type') === 'password' ? 'text' : 'password';
-                password.setAttribute('type', type);
+        form.addEventListener('submit', function (event) {
+            let valid = true;
 
-                toggleIcon.classList.toggle('bi-eye');
-                toggleIcon.classList.toggle('bi-eye-slash');
-            });
-        }
+            if (username.value.trim() === '') {
+                username.classList.add('is-invalid');
+                valid = false;
+            } else {
+                username.classList.remove('is-invalid');
+            }
+
+            if (password.value === '') {
+                passwordError.textContent = 'Vui lòng nhập mật khẩu.';
+                password.classList.add('is-invalid');
+                valid = false;
+            } else if (password.value.length < 6) {
+                passwordError.textContent = 'Mật khẩu phải có ít nhất 6 ký tự.';
+                password.classList.add('is-invalid');
+                valid = false;
+            } else {
+                password.classList.remove('is-invalid');
+            }
+
+            if (!valid) {
+                event.preventDefault();
+            }
+        });
+
+        username.addEventListener('input', function () {
+            username.classList.remove('is-invalid');
+        });
+
+        password.addEventListener('input', function () {
+            password.classList.remove('is-invalid');
+        });
     });
 </script>
 

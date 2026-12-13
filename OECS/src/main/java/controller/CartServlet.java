@@ -2,7 +2,7 @@ package controller;
 
 import dao.CartDAO;
 import model.CartItem;
-import model.User;
+import model.Account;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Customer;
 
 @WebServlet(
         name = "CartServlet",
@@ -44,7 +45,7 @@ public class CartServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        User user = authorize(request, response);
+        Customer user = authorize(request, response);
 
         if (user == null) {
             return;
@@ -66,7 +67,7 @@ public class CartServlet extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
 
-        User user = authorize(request, response);
+        Customer user = authorize(request, response);
 
         if (user == null) {
             return;
@@ -284,7 +285,7 @@ public class CartServlet extends HttpServlet {
     private void showCart(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user)
+            Customer user)
             throws ServletException, IOException {
 
         int customerId = user.getCustomerId();
@@ -585,7 +586,7 @@ public class CartServlet extends HttpServlet {
     // 10. CHECK CUSTOMER PERMISSION
     // =========================================
 
-    private User authorize(
+    private Customer authorize(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException {
@@ -596,7 +597,7 @@ public class CartServlet extends HttpServlet {
                 ? null
                 : session.getAttribute("loggedInUser");
 
-        if (!(value instanceof User)) {
+        if (!(value instanceof Customer)) {
 
             response.sendRedirect(
                     request.getContextPath() + "/login"
@@ -605,11 +606,10 @@ public class CartServlet extends HttpServlet {
             return null;
         }
 
-        User user = (User) value;
+        Customer user = (Customer) value;
 
         if (!user.isActive()
                 || !user.isCustomer()
-                || user.getCustomerId() == null
                 || user.getCustomerId() <= 0) {
 
             response.sendError(

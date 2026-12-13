@@ -1,6 +1,6 @@
 package controller.admin;
 
-import dao.UserDAO;
+import dao.AccountDAO;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -9,7 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import model.User;
+import model.Account;
 
 import service.AuditLogService;
 import service.EmailService;
@@ -24,6 +24,7 @@ import java.util.UUID;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Employee;
 
 @WebServlet(
         name = "UserServlet",
@@ -46,44 +47,24 @@ public class UserServlet extends HttpServlet {
     // =====================================================
     // 1. CHECK PERMISSION
     // =====================================================
-
-    private boolean checkPermission(
-            HttpServletRequest request,
-            HttpServletResponse response)
-            throws IOException {
+    private boolean checkPermission(HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
 
         HttpSession session = request.getSession(false);
 
-        if (session == null) {
+        Object value = session == null
+                ? null : session.getAttribute("loggedInUser");
 
-            response.sendRedirect(
-                    request.getContextPath() + "/login"
-            );
-
+        if (!(value instanceof Employee)) {
+            response.sendRedirect(request.getContextPath() + "/login");
             return false;
         }
 
-        User loggedInUser = (User) session.getAttribute(
-                "loggedInUser"
-        );
+        Employee loggedInUser = (Employee) value;
 
-        if (loggedInUser == null) {
-
-            response.sendRedirect(
-                    request.getContextPath() + "/login"
-            );
-
-            return false;
-        }
-
-        if (!loggedInUser.isActive()
-                || !loggedInUser.isAdmin()) {
-
-            response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN,
-                    "Bạn không có quyền quản lý tài khoản."
-            );
-
+        if (!loggedInUser.isActive() || !loggedInUser.isAdmin()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                    "Bạn không có quyền quản lý tài khoản.");
             return false;
         }
 
@@ -93,10 +74,8 @@ public class UserServlet extends HttpServlet {
     // =====================================================
     // 2. DO GET
     // =====================================================
-
     @Override
-    protected void doGet(
-            HttpServletRequest request,
+    protected void doGet(HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
 
@@ -107,110 +86,41 @@ public class UserServlet extends HttpServlet {
         }
 
         String view = request.getParameter("view");
-
-        UserDAO dao = new UserDAO();
-
+        AccountDAO dao = new AccountDAO();
         HttpSession session = request.getSession();
 
         if (view == null || "list".equals(view)) {
 
-            String keyword = trim(
-                    request.getParameter("keyword")
-            );
-
-            String roleIdParam = trim(
-                    request.getParameter("roleId")
-            );
-
-            String status = trim(
-                    request.getParameter("status")
-            );
-
-            String sort = trim(
-                    request.getParameter("sort")
-            );
+            String keyword = trim(request.getParameter("keyword"));
+            String status = trim(request.getParameter("status"));
+            String sort = trim(request.getParameter("sort"));
 
             if (sort.isEmpty()) {
                 sort = "newest";
             }
 
-            Integer roleId = null;
-
-            if (!roleIdParam.isEmpty()) {
-
-                try {
-
-                    roleId = Integer.valueOf(roleIdParam);
-
-                    if (roleId <= 0) {
-
-                        response.sendError(
-                                HttpServletResponse.SC_BAD_REQUEST,
-                                "Role ID không hợp lệ."
-                        );
-
-                        return;
-                    }
-
-                } catch (NumberFormatException ex) {
-
-                    response.sendError(
-                            HttpServletResponse.SC_BAD_REQUEST,
-                            "Role ID không hợp lệ."
-                    );
-
-                    return;
-                }
-            }
-
-            List<User> userList = dao.getAllUsers(
-                    keyword,
-                    roleId,
-                    status,
-                    sort
-            );
-
-            request.setAttribute(
-                    "roleList",
-                    dao.getAllRoles()
-            );
+            List<Employee> userList = dao.getAllStaff(keyword, status, sort);
 
             request.setAttribute("userList", userList);
             request.setAttribute("keyword", keyword);
-            request.setAttribute("roleId", roleId);
             request.setAttribute("status", status);
             request.setAttribute("sort", sort);
 
-            request.setAttribute(
-                    "message",
-                    session.getAttribute("message")
-            );
-
-            request.setAttribute(
-                    "error",
-                    session.getAttribute("error")
-            );
+            request.setAttribute("message", session.getAttribute("message"));
+            request.setAttribute("error", session.getAttribute("error"));
 
             session.removeAttribute("message");
             session.removeAttribute("error");
 
-            request.getRequestDispatcher(
-                    "/WEB-INF/user/list.jsp"
-            ).forward(request, response);
+            request.getRequestDispatcher("/WEB-INF/user/list.jsp")
+                    .forward(request, response);
 
         } else if ("create".equals(view)) {
 
-            request.setAttribute(
-                    "roleList",
-                    dao.getAllRoles()
-            );
-
-            request.getRequestDispatcher(
-                    "/WEB-INF/user/create.jsp"
-            ).forward(request, response);
+            request.getRequestDispatcher("/WEB-INF/user/create.jsp")
+                    .forward(request, response);
 
         } else {
-
             redirectToList(request, response);
         }
     }
@@ -218,7 +128,6 @@ public class UserServlet extends HttpServlet {
     // =====================================================
     // 3. DO POST
     // =====================================================
-
     @Override
     protected void doPost(
             HttpServletRequest request,
@@ -235,7 +144,7 @@ public class UserServlet extends HttpServlet {
 
         if ("create".equals(action)) {
 
-            createUser(request, response);
+            createStaff(request, response);
 
         } else if ("toggleStatus".equals(action)) {
 
@@ -250,13 +159,12 @@ public class UserServlet extends HttpServlet {
     // =====================================================
     // 4. CREATE EMPLOYEE ACCOUNT
     // =====================================================
-
-    private void createUser(
+    private void createStaff(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException {
 
-        UserDAO dao = new UserDAO();
+        AccountDAO dao = new AccountDAO();
 
         HttpSession session = request.getSession();
 
@@ -276,12 +184,7 @@ public class UserServlet extends HttpServlet {
                 request.getParameter("phone")
         );
 
-        String roleIdParam = trim(
-                request.getParameter("roleId")
-        );
-
         // Validate username.
-
         if (!username.matches("[A-Za-z0-9_]{4,20}")) {
 
             session.setAttribute(
@@ -295,7 +198,6 @@ public class UserServlet extends HttpServlet {
         }
 
         // Validate full name.
-
         if (fullName.isEmpty()
                 || fullName.length() > 100) {
 
@@ -309,7 +211,6 @@ public class UserServlet extends HttpServlet {
         }
 
         // Validate email.
-
         if (email.length() > 100
                 || !email.matches(
                         "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
@@ -324,7 +225,6 @@ public class UserServlet extends HttpServlet {
         }
 
         // Validate phone.
-
         if (!phone.isEmpty()
                 && !phone.matches("^0[35789]\\d{8}$")) {
 
@@ -337,35 +237,10 @@ public class UserServlet extends HttpServlet {
             return;
         }
 
-        // Validate role ID.
-
-        int roleId;
-
-        try {
-
-            roleId = Integer.parseInt(roleIdParam);
-
-            if (roleId <= 0) {
-
-                throw new NumberFormatException();
-            }
-
-        } catch (NumberFormatException ex) {
-
-            session.setAttribute(
-                    "error",
-                    "Vui lòng chọn vai trò hợp lệ."
-            );
-
-            redirectToCreate(request, response);
-            return;
-        }
-
         // Create account.
-
         try {
 
-            if (dao.checkUserExist(username, email)) {
+            if (dao.checkAccountExist(username, email)) {
 
                 session.setAttribute(
                         "error",
@@ -376,27 +251,21 @@ public class UserServlet extends HttpServlet {
                 return;
             }
 
-            User newUser = new User();
+            Employee staff = new Employee();
 
-            newUser.setUsername(username);
-            newUser.setFullName(fullName);
-            newUser.setEmail(email);
-
-            newUser.setPhone(
-                    phone.isEmpty() ? null : phone
-            );
-
-            newUser.setRoleId(roleId);
-            newUser.setAccountType("EMPLOYEE");
+            staff.setUsername(username);
+            staff.setFullName(fullName);
+            staff.setEmail(email);
+            staff.setPhone(phone.isEmpty() ? null : phone);
+            staff.setRoleId(2);
 
             // Generate temporary password.
-
             String temporaryPassword
                     = UUID.randomUUID().toString()
                     + UUID.randomUUID().toString();
 
-            boolean success = dao.createUser(
-                    newUser,
+            boolean success = dao.createStaff(
+                    staff,
                     temporaryPassword
             );
 
@@ -430,7 +299,6 @@ public class UserServlet extends HttpServlet {
 
         // Account has already been created.
         // Create password setup token and send email.
-
         boolean emailSent = false;
 
         try {
@@ -484,12 +352,11 @@ public class UserServlet extends HttpServlet {
         }
 
         // Audit log.
-
         try {
 
-            User createdUser = dao.findByEmail(email);
+            Account createdUser = dao.findByEmail(email);
 
-            User loggedInUser = (User) session.getAttribute(
+            Account loggedInUser = (Account) session.getAttribute(
                     "loggedInUser"
             );
 
@@ -521,13 +388,12 @@ public class UserServlet extends HttpServlet {
     // =====================================================
     // 5. LOCK / UNLOCK ACCOUNT
     // =====================================================
-
     private void toggleStatus(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException {
 
-        UserDAO dao = new UserDAO();
+        AccountDAO dao = new AccountDAO();
 
         HttpSession session = request.getSession();
 
@@ -554,12 +420,11 @@ public class UserServlet extends HttpServlet {
                     activeParam
             );
 
-            User loggedInUser = (User) session.getAttribute(
+            Account loggedInUser = (Account) session.getAttribute(
                     "loggedInUser"
             );
 
             // Cannot lock own account.
-
             if (!active
                     && loggedInUser.getAccountId() == accountId) {
 
@@ -573,25 +438,26 @@ public class UserServlet extends HttpServlet {
             }
 
             // Find account.
-
-            User selectedUser = dao.getAccountById(
-                    accountId
-            );
+            Account selectedUser = dao.getAccountById(accountId);
 
             if (selectedUser == null) {
+                session.setAttribute("error", "Không tìm thấy tài khoản!");
+                redirectToList(request, response);
+                return;
+            }
 
-                session.setAttribute(
-                        "error",
-                        "Không tìm thấy tài khoản!"
-                );
+            if (!(selectedUser instanceof Employee)
+                    || !((Employee) selectedUser).isStaff()) {
+
+                session.setAttribute("error",
+                        "Chỉ được phép khóa hoặc mở khóa tài khoản Staff.");
 
                 redirectToList(request, response);
                 return;
             }
 
             // Update account status.
-
-            boolean success = dao.updateUserStatus(
+            boolean success = dao.updateAccountStatus(
                     accountId,
                     active
             );
@@ -662,7 +528,6 @@ public class UserServlet extends HttpServlet {
     // =====================================================
     // 6. BUILD RESET PASSWORD LINK
     // =====================================================
-
     private String buildResetLink(
             HttpServletRequest request,
             String token) {
@@ -703,7 +568,6 @@ public class UserServlet extends HttpServlet {
     // =====================================================
     // 7. REDIRECT HELPERS
     // =====================================================
-
     private void redirectToList(
             HttpServletRequest request,
             HttpServletResponse response)

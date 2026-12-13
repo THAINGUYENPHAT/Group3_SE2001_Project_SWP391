@@ -3,7 +3,7 @@ package controller;
 import dao.BrandDAO;
 import model.Brand;
 import service.AuditLogService;
-import model.User;
+import model.Account;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Employee;
 
 @WebServlet(name = "BrandServlet", urlPatterns = {"/brand"})
 public class BrandServlet extends HttpServlet {
@@ -32,6 +33,15 @@ public class BrandServlet extends HttpServlet {
             throws ServletException, IOException {
 
         String view = request.getParameter("view");
+
+        if ("create".equals(view)
+                || "edit".equals(view)
+                || "delete".equals(view)) {
+            if (!requireAdmin(request, response)) {
+                return;
+            }
+        }
+
         BrandDAO dao = new BrandDAO();
         String contextPath = request.getContextPath();
 
@@ -147,9 +157,7 @@ public class BrandServlet extends HttpServlet {
             }
 
         } else if ("delete".equals(view)) {
-            if (!requireAdmin(request, response)) {
-                return;
-            }
+
             try {
                 int id = Integer.parseInt(
                         request.getParameter("id")
@@ -208,6 +216,10 @@ public class BrandServlet extends HttpServlet {
 
         request.setCharacterEncoding("UTF-8");
 
+        if (!requireAdmin(request, response)) {
+            return;
+        }
+
         String action = request.getParameter("action");
         BrandDAO dao = new BrandDAO();
         String contextPath = request.getContextPath();
@@ -258,8 +270,8 @@ public class BrandServlet extends HttpServlet {
                 int result = dao.insert(brand);
 
                 if (result == 1) {
-                    User loggedInUser
-                            = (User) request.getSession()
+                    Account loggedInUser
+                            = (Account) request.getSession()
                                     .getAttribute("loggedInUser");
 
                     auditLogService.log(
@@ -355,8 +367,8 @@ public class BrandServlet extends HttpServlet {
                 int result = dao.edit(brand);
 
                 if (result == 1) {
-                    User loggedInUser
-                            = (User) request.getSession()
+                    Account loggedInUser
+                            = (Account) request.getSession()
                                     .getAttribute("loggedInUser");
 
                     auditLogService.log(
@@ -385,9 +397,7 @@ public class BrandServlet extends HttpServlet {
             }
 
         } else if ("delete".equals(action)) {
-            if (!requireAdmin(request, response)) {
-                return;
-            }
+            
             String idText = request.getParameter("id");
             int id;
 
@@ -425,8 +435,8 @@ public class BrandServlet extends HttpServlet {
 
                 if (result == 1) {
 
-                    User loggedInUser
-                            = (User) request.getSession()
+                    Account loggedInUser
+                            = (Account) request.getSession()
                                     .getAttribute("loggedInUser");
 
                     auditLogService.log(
@@ -476,13 +486,13 @@ public class BrandServlet extends HttpServlet {
                 ? null
                 : session.getAttribute("loggedInUser");
 
-        if (!(value instanceof User)
-                || !((User) value).isActive()
-                || !((User) value).isAdmin()) {
+        if (!(value instanceof Employee)
+                || !((Employee) value).isActive()
+                || !((Employee) value).isAdmin()) {
 
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN,
-                    "Chỉ Admin mới được phép xóa thương hiệu."
+                    "Chỉ Admin mới được phép thêm, sửa hoặc xóa thương hiệu."
             );
 
             return false;

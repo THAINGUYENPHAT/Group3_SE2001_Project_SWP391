@@ -1,7 +1,7 @@
 package controller;
 
 import dao.InventoryDAO;
-import model.User;
+import model.Account;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -20,6 +20,7 @@ import java.sql.SQLException;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Employee;
 
 @WebServlet(
         name = "InventoryServlet",
@@ -40,7 +41,6 @@ public class InventoryServlet extends HttpServlet {
     // =========================================
     // 1. VIEW INVENTORY
     // =========================================
-
     @Override
     protected void doGet(
             HttpServletRequest request,
@@ -49,7 +49,7 @@ public class InventoryServlet extends HttpServlet {
 
         request.setCharacterEncoding("UTF-8");
 
-        User user = authorize(request, response);
+        Employee user = authorize(request, response);
 
         if (user == null) {
             return;
@@ -157,7 +157,6 @@ public class InventoryServlet extends HttpServlet {
     // =========================================
     // 2. UPDATE INVENTORY
     // =========================================
-
     @Override
     protected void doPost(
             HttpServletRequest request,
@@ -166,10 +165,16 @@ public class InventoryServlet extends HttpServlet {
 
         request.setCharacterEncoding("UTF-8");
 
-        User user = authorize(request, response);
+        Employee user = authorize(request, response);
 
         if (user == null) {
 
+            return;
+        }
+
+        if (!user.isAdmin()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin mới được phép cập nhật tồn kho.");
             return;
         }
 
@@ -279,8 +284,7 @@ public class InventoryServlet extends HttpServlet {
     // =========================================
     // 3. AUTHORIZATION
     // =========================================
-
-    private User authorize(
+    private Employee authorize(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException, ServletException {
@@ -292,7 +296,7 @@ public class InventoryServlet extends HttpServlet {
                 ? null
                 : session.getAttribute("loggedInUser");
 
-        if (!(logged instanceof User)) {
+        if (!(logged instanceof Employee)) {
 
             response.sendRedirect(
                     request.getContextPath() + "/login"
@@ -301,11 +305,10 @@ public class InventoryServlet extends HttpServlet {
             return null;
         }
 
-        User user = (User) logged;
+        Employee user = (Employee) logged;
 
         if (!user.isActive()
                 || !user.isAdminOrStaff()
-                || user.getEmployeeId() == null
                 || user.getEmployeeId() <= 0) {
 
             response.sendError(
@@ -354,7 +357,6 @@ public class InventoryServlet extends HttpServlet {
     // =========================================
     // 4. CSRF TOKEN
     // =========================================
-
     private static String csrfToken(
             HttpSession session) {
 
@@ -393,7 +395,6 @@ public class InventoryServlet extends HttpServlet {
     // =========================================
     // 5. NORMALIZE STATUS
     // =========================================
-
     private static String normalizeStatus(
             String status) {
 
@@ -406,7 +407,6 @@ public class InventoryServlet extends HttpServlet {
     // =========================================
     // 6. INPUT HELPERS
     // =========================================
-
     private static String trim(String value) {
 
         return value == null

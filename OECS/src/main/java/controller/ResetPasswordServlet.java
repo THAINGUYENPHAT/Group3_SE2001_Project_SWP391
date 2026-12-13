@@ -1,6 +1,6 @@
 package controller;
 
-import dao.UserDAO;
+import dao.AccountDAO;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -11,7 +11,7 @@ import java.io.IOException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import model.PasswordResetToken;
-import model.User;
+import model.Account;
 import service.AuditLogService;
 import service.PasswordResetService;
 
@@ -209,9 +209,9 @@ public class ResetPasswordServlet extends HttpServlet {
                     + "Bạn có thể đăng nhập bằng mật khẩu mới."
             );
 
-            UserDAO userDAO = new UserDAO();
+            AccountDAO userDAO = new AccountDAO();
 
-            User user = userDAO.getAccountById(
+            Account user = userDAO.getAccountById(
                     resetToken.getAccountId()
             );
 

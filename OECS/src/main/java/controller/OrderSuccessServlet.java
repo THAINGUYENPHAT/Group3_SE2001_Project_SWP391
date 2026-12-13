@@ -2,7 +2,7 @@ package controller;
 
 import dao.OrderDAO;
 import model.Order;
-import model.User;
+import model.Account;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.sql.SQLException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Customer;
 
 @WebServlet(
         name = "OrderSuccessServlet",
@@ -41,17 +42,16 @@ public class OrderSuccessServlet extends HttpServlet {
                 ? null
                 : session.getAttribute("loggedInUser");
 
-        if (!(loggedInUser instanceof User)) {
+        if (!(loggedInUser instanceof Customer)) {
             response.sendRedirect(
                     request.getContextPath() + "/login"
             );
             return;
         }
 
-        User user = (User) loggedInUser;
+        Customer user = (Customer) loggedInUser;
         if (!user.isActive()
                 || !user.isCustomer()
-                || user.getCustomerId() == null
                 || user.getCustomerId() <= 0) {
 
             response.sendError(

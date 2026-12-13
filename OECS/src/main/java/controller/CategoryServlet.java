@@ -3,7 +3,7 @@ package controller;
 import dao.CategoryDAO;
 import dao.CategoryRoleConfigDAO;
 import model.Category;
-import model.User;
+import model.Account;
 import service.AuditLogService;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.ServletException;
@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Employee;
 
 @WebServlet(name = "CategoryServlet", urlPatterns = {"/category"})
 public class CategoryServlet extends HttpServlet {
@@ -37,6 +38,9 @@ public class CategoryServlet extends HttpServlet {
             HttpServletResponse response)
             throws ServletException, IOException {
 
+        if (!requireAdmin(request, response)) {
+            return;
+        }
         String view = request.getParameter("view");
         CategoryDAO dao = new CategoryDAO();
 
@@ -250,7 +254,9 @@ public class CategoryServlet extends HttpServlet {
             throws ServletException, IOException {
 
         request.setCharacterEncoding("UTF-8");
-
+        if (!requireAdmin(request, response)) {
+            return;
+        }
         String action = request.getParameter("action");
         if ("delete".equals(action)
                 || "removeRoleMapping".equals(action)
@@ -338,8 +344,8 @@ public class CategoryServlet extends HttpServlet {
 
                 if (result > 0) {
 
-                    User loggedInUser
-                            = (User) request.getSession()
+                    Account loggedInUser
+                            = (Account) request.getSession()
                                     .getAttribute("loggedInUser");
 
                     auditLogService.log(
@@ -468,8 +474,8 @@ public class CategoryServlet extends HttpServlet {
 
                 if (result > 0) {
 
-                    User loggedInUser
-                            = (User) request.getSession()
+                    Account loggedInUser
+                            = (Account) request.getSession()
                                     .getAttribute("loggedInUser");
 
                     auditLogService.log(
@@ -570,8 +576,8 @@ public class CategoryServlet extends HttpServlet {
 
                 if (result == 1) {
 
-                    User loggedInUser
-                            = (User) request.getSession()
+                    Account loggedInUser
+                            = (Account) request.getSession()
                                     .getAttribute("loggedInUser");
 
                     auditLogService.log(
@@ -682,7 +688,7 @@ public class CategoryServlet extends HttpServlet {
             String submitted = request.getParameter("categorySpecCsrfToken");
 
             if (session == null
-                    || !(session.getAttribute("loggedInUser") instanceof User)
+                    || !(session.getAttribute("loggedInUser") instanceof Employee)
                     || expected == null || !expected.equals(submitted)) {
                 throw new IllegalArgumentException(
                         "Phiên lưu cấu hình không hợp lệ. Hãy tải lại trang Edit Category.");
@@ -817,7 +823,7 @@ public class CategoryServlet extends HttpServlet {
             // Ghi audit sau commit. Lỗi audit không biến một giao dịch
             // đã commit thành lỗi lưu cấu hình.
             try {
-                User loggedInUser = (User) session.getAttribute("loggedInUser");
+                Account loggedInUser = (Account) session.getAttribute("loggedInUser");
                 auditLogService.log(
                         loggedInUser, "UPDATE_CATEGORY_SPECIFICATIONS",
                         "CATEGORY", null,
@@ -893,7 +899,7 @@ public class CategoryServlet extends HttpServlet {
         }
         // Filter phân quyền /category hiện tại vẫn phải được giữ ở project.
         if (request.getSession(false) == null
-                || !(request.getSession(false).getAttribute("loggedInUser") instanceof User)) {
+                || !(request.getSession(false).getAttribute("loggedInUser") instanceof Employee)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
@@ -970,7 +976,7 @@ public class CategoryServlet extends HttpServlet {
             HttpServletResponse response, CategoryDAO dao, String action)
             throws ServletException, IOException {
         jakarta.servlet.http.HttpSession session = request.getSession(false);
-        if (session == null || !(session.getAttribute("loggedInUser") instanceof User)) {
+        if (session == null || !(session.getAttribute("loggedInUser") instanceof Employee)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
@@ -1040,7 +1046,7 @@ public class CategoryServlet extends HttpServlet {
                 return;
             }
             try {
-                auditLogService.log((User) session.getAttribute("loggedInUser"),
+                auditLogService.log((Account) session.getAttribute("loggedInUser"),
                         action,
                         "hardDeleteAttribute".equals(action) ? "ATTRIBUTE" : "CATEGORY_ATTRIBUTE",
                         null,
@@ -1247,9 +1253,9 @@ public class CategoryServlet extends HttpServlet {
                 ? null
                 : session.getAttribute("loggedInUser");
 
-        if (!(value instanceof User)
-                || !((User) value).isActive()
-                || !((User) value).isAdmin()) {
+        if (!(value instanceof Employee)
+                || !((Account) value).isActive()
+                || !((Employee) value).isAdmin()) {
 
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN,
