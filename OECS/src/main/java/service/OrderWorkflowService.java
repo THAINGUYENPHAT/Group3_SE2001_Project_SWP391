@@ -43,6 +43,11 @@ public final class OrderWorkflowService {
             String expectedStatus)
             throws SQLException {
 
+        return advanceOrder(staffId, orderId, action, expectedStatus, null);
+    }
+
+    public String advanceOrder(int staffId, int orderId, String action, String expectedStatus,
+            String[] physicalSkus) throws SQLException {
         if (!ORDER_WORKFLOW_ENABLED) {
 
             throw new IllegalArgumentException(
@@ -170,6 +175,7 @@ public final class OrderWorkflowService {
 
                 // 8. Trừ kho duy nhất khi xác nhận đơn hàng.
                 if ("CONFIRMED".equals(next)) {
+                    new dao.SkuAssignmentDAO().assign(connection, staffId, orderId, physicalSkus);
 
                     new OrderInventoryDAO().deduct(
                             connection,

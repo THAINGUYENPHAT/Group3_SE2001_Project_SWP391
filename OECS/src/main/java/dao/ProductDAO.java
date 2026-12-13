@@ -102,6 +102,14 @@ public class ProductDAO extends DBContext {
         return product;
     }
 
+    private Connection openReadConnection() throws SQLException {
+        Connection connection = getConnection();
+        if (connection == null) {
+            throw new SQLException("Database connection unavailable");
+        }
+        return connection;
+    }
+
     public List<Product> getList() {
 
         List<Product> list = new ArrayList<>();
@@ -109,7 +117,7 @@ public class ProductDAO extends DBContext {
         String sql = PRODUCT_SELECT
                 + "ORDER BY p.product_id DESC";
 
-        try (Connection conn = this.getConnection(); PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+        try (Connection conn = openReadConnection(); PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
 
             while (rs.next()) {
                 list.add(mapProduct(rs));
@@ -166,11 +174,24 @@ public class ProductDAO extends DBContext {
     }
 
     public Product getById(int id) {
+        try {
+            return readProduct(id);
+        } catch (SQLException ex) {
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lá»—i láº¥y Product theo ID!",
+                    ex
+            );
+            return null;
+        }
+    }
+
+    private Product readProduct(int id) throws SQLException {
 
         String sql = PRODUCT_SELECT
                 + "WHERE p.product_id = ?";
 
-        try (Connection conn = this.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = openReadConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, id);
 
@@ -181,15 +202,38 @@ public class ProductDAO extends DBContext {
                 }
             }
 
-        } catch (SQLException ex) {
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Lỗi lấy Product theo ID!",
-                    ex
-            );
         }
-
         return null;
+    }
+
+    // UC-19.2: no public catalog filter; distinguish missing rows from SQL failures.
+    public Product getStaffDetail(int productId) throws SQLException {
+        Product product = readProduct(productId);
+        if (product != null) {
+            product.setSpecifications(readSpecs(productId));
+        }
+        return product;
+    }
+
+    public Map<Integer, List<ProductImage>> getStaffImages(int productId) throws SQLException {
+        Map<Integer, List<ProductImage>> images = new LinkedHashMap<>();
+        String sql = "SELECT image_id, variant_id, image_url, is_primary, display_order, alt_text, created_at "
+                + "FROM dbo.PRODUCT_IMAGES WHERE product_id = ? "
+                + "ORDER BY variant_id, is_primary DESC, display_order, image_id";
+        try (Connection conn = openReadConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, productId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    // null key = shared product image. A variant ID is not a physical SKU ID.
+                    Integer variantId = (Integer) rs.getObject("variant_id");
+                    ProductImage image = new ProductImage(rs.getInt("image_id"), productId,
+                            null, rs.getString("image_url"), rs.getBoolean("is_primary"),
+                            rs.getInt("display_order"), rs.getString("alt_text"), rs.getTimestamp("created_at"));
+                    images.computeIfAbsent(variantId, key -> new ArrayList<>()).add(image);
+                }
+            }
+        }
+        return images;
     }
 
     public int insertReturnId(Product product) {
@@ -227,7 +271,7 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lỗi thêm Product!",
+                    "Lá»—i thÃªm Product!",
                     ex
             );
         }
@@ -263,10 +307,77 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lỗi cập nhật Product!",
+                    "Lá»—i cáº­p nháº­t Product!",
                     ex
             );
             return 0;
+        }
+    }
+
+    // UC-19.5, BR-28. Existing SKU and order links are protected, not grounds for deletion.
+    public boolean deactivateProduct(int productId, java.sql.Timestamp expectedUpdatedAt,
+            int actorAccountId, String ipAddress) throws SQLException {
+        String update = "UPDATE dbo.PRODUCT SET is_active = 0, updated_at = SYSDATETIME() "
+                + "WHERE product_id = ? AND is_active = 1 AND "
+                + (expectedUpdatedAt == null ? "updated_at IS NULL" : "updated_at = ?");
+        String audit = "INSERT INTO dbo.AUDIT_LOG "
+                + "(actor_account_id, action, entity_type, entity_id, description, ip_address) "
+                + "VALUES (?, 'DEACTIVATE_PRODUCT', 'PRODUCT', ?, ?, ?)";
+
+        try (Connection conn = getConnection()) {
+            if (conn == null) {
+                throw new SQLException("Database connection unavailable");
+            }
+            conn.setAutoCommit(false);
+            try {
+                long[] before = countProtectedReferences(conn, productId);
+                int changed;
+                try (PreparedStatement ps = conn.prepareStatement(update)) {
+                    ps.setInt(1, productId);
+                    if (expectedUpdatedAt != null) {
+                        ps.setTimestamp(2, expectedUpdatedAt);
+                    }
+                    changed = ps.executeUpdate();
+                }
+                if (changed != 1) {
+                    conn.rollback();
+                    return false;
+                }
+                if (!java.util.Arrays.equals(before, countProtectedReferences(conn, productId))) {
+                    throw new SQLException("Product references changed during deactivation");
+                }
+                try (PreparedStatement ps = conn.prepareStatement(audit)) {
+                    ps.setInt(1, actorAccountId);
+                    ps.setInt(2, productId);
+                    ps.setNString(3, "Ngá»«ng hoáº¡t Ä‘á»™ng sáº£n pháº©m #" + productId);
+                    ps.setString(4, ipAddress);
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException("Product audit was not saved");
+                    }
+                }
+                conn.commit();
+                return true;
+            } catch (SQLException | RuntimeException ex) {
+                conn.rollback();
+                throw ex;
+            }
+        }
+    }
+
+    private long[] countProtectedReferences(Connection conn, int productId) throws SQLException {
+        String sql = "SELECT COUNT_BIG(DISTINCT s.sku_id), COUNT_BIG(op.order_product_id) "
+                + "FROM dbo.PRODUCT_VARIANT v WITH (HOLDLOCK) "
+                + "JOIN dbo.PRODUCT_SKU s WITH (HOLDLOCK) ON s.variant_id = v.variant_id "
+                + "LEFT JOIN dbo.ORDER_PRODUCT op WITH (HOLDLOCK) ON op.sku_id = s.sku_id "
+                + "WHERE v.product_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, productId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new SQLException("Cannot verify product references");
+                }
+                return new long[] {rs.getLong(1), rs.getLong(2)};
+            }
         }
     }
 
@@ -282,11 +393,11 @@ public class ProductDAO extends DBContext {
 
         } catch (SQLException ex) {
 
-            LOGGER.log(Level.SEVERE, "Lỗi xóa sản phẩm!", ex);
+            LOGGER.log(Level.SEVERE, "Lá»—i xÃ³a sáº£n pháº©m!", ex);
 
             if (ex.getErrorCode() == 547) {
                 throw new IllegalArgumentException(
-                        "Không thể xóa sản phẩm vì có dữ liệu liên quan."
+                        "KhÃ´ng thá»ƒ xÃ³a sáº£n pháº©m vÃ¬ cÃ³ dá»¯ liá»‡u liÃªn quan."
                 );
             }
 
@@ -312,7 +423,7 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lỗi cập nhật trạng thái Product!",
+                    "Lá»—i cáº­p nháº­t tráº¡ng thÃ¡i Product!",
                     ex
             );
 
@@ -336,7 +447,7 @@ public class ProductDAO extends DBContext {
         String searchPattern
                 = "%" + (keyword == null ? "" : keyword.trim()) + "%";
 
-        try (Connection conn = this.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = openReadConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setNString(1, searchPattern);
             ps.setNString(2, searchPattern);
@@ -353,9 +464,10 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lỗi tìm kiếm Product!",
+                    "Lá»—i tÃ¬m kiáº¿m Product!",
                     ex
             );
+            throw new IllegalStateException("KhÃ´ng thá»ƒ tÃ¬m kiáº¿m sáº£n pháº©m.", ex);
         }
 
         return list;
@@ -378,7 +490,7 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lỗi kiểm tra trùng tên Product!",
+                    "Lá»—i kiá»ƒm tra trÃ¹ng tÃªn Product!",
                     ex
             );
         }
@@ -407,7 +519,7 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lỗi kiểm tra trùng tên khi Edit!",
+                    "Lá»—i kiá»ƒm tra trÃ¹ng tÃªn khi Edit!",
                     ex
             );
         }
@@ -462,7 +574,7 @@ public class ProductDAO extends DBContext {
 
             LOGGER.log(
                     Level.SEVERE,
-                    "Lỗi lưu ảnh Gallery!",
+                    "Lá»—i lÆ°u áº£nh Gallery!",
                     ex
             );
         }
@@ -509,7 +621,7 @@ public class ProductDAO extends DBContext {
 
             LOGGER.log(
                     Level.SEVERE,
-                    "Lỗi lấy ảnh Product!",
+                    "Lá»—i láº¥y áº£nh Product!",
                     ex
             );
         }
@@ -534,7 +646,7 @@ public class ProductDAO extends DBContext {
 
             LOGGER.log(
                     Level.SEVERE,
-                    "Lỗi xóa ảnh Gallery!",
+                    "Lá»—i xÃ³a áº£nh Gallery!",
                     ex
             );
         }
@@ -568,7 +680,7 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lỗi lấy danh sách Attribute!",
+                    "Lá»—i láº¥y danh sÃ¡ch Attribute!",
                     ex
             );
         }
@@ -615,7 +727,7 @@ public class ProductDAO extends DBContext {
                 } catch (NumberFormatException ex) {
                     LOGGER.log(
                             Level.WARNING,
-                            "Attribute ID không hợp lệ: "
+                            "Attribute ID khÃ´ng há»£p lá»‡: "
                             + attributeId,
                             ex
                     );
@@ -678,7 +790,7 @@ public class ProductDAO extends DBContext {
 
                 LOGGER.log(
                         Level.SEVERE,
-                        "Lỗi lưu thông số kỹ thuật!",
+                        "Lá»—i lÆ°u thÃ´ng sá»‘ ká»¹ thuáº­t!",
                         ex
                 );
 
@@ -688,7 +800,7 @@ public class ProductDAO extends DBContext {
                 } catch (SQLException ex) {
                     LOGGER.log(
                             Level.WARNING,
-                            "Không khôi phục được autoCommit!",
+                            "KhÃ´ng khÃ´i phá»¥c Ä‘Æ°á»£c autoCommit!",
                             ex
                     );
                 }
@@ -697,7 +809,7 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lỗi kết nối khi lưu thông số!",
+                    "Lá»—i káº¿t ná»‘i khi lÆ°u thÃ´ng sá»‘!",
                     ex
             );
         }
@@ -705,6 +817,19 @@ public class ProductDAO extends DBContext {
 
     public List<ProductSpec> getProductSpecsForAdmin(
             int productId) {
+        try {
+            return readSpecs(productId);
+        } catch (SQLException ex) {
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Lá»—i láº¥y thÃ´ng sá»‘ Product!",
+                    ex
+            );
+            return new ArrayList<>();
+        }
+    }
+
+    private List<ProductSpec> readSpecs(int productId) throws SQLException {
 
         List<ProductSpec> list = new ArrayList<>();
 
@@ -731,7 +856,7 @@ public class ProductDAO extends DBContext {
                 + "ORDER BY ca.display_order, "
                 + "ps.attribute_id";
 
-        try (Connection conn = this.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = openReadConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
@@ -786,14 +911,9 @@ public class ProductDAO extends DBContext {
                 }
             }
 
-        } catch (SQLException ex) {
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Lỗi lấy thông số Product!",
-                    ex
-            );
         }
-
         return list;
     }
+
+
 }

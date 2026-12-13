@@ -1,4 +1,3 @@
-
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 
@@ -110,8 +109,9 @@
                     <input type="hidden"
                            name="id"
                            value="${product.productId}">
+                    <input type="hidden" name="editVersion" value="<c:out value='${editVersion}'/>">
 
-                    
+
                     <div class="mb-4">
 
                         <label class="form-label fw-semibold">
@@ -146,7 +146,7 @@
                         </div>
                     </div>
 
-                 
+
 
                     <div class="mb-4">
 
@@ -187,7 +187,7 @@
                         </div>
                     </div>
 
-            
+
 
                     <div class="mb-4">
 
@@ -219,7 +219,7 @@
                         </select>
                     </div>
 
-             
+
 
                     <div class="mb-4">
 
@@ -271,7 +271,7 @@
                         </div>
                     </div>
 
-          
+
 
                     <div class="mb-4 p-3 border rounded-3 bg-light">
 
@@ -353,7 +353,7 @@
 
                     </div>
 
-               
+
 
                     <div class="mb-4 border rounded-3 p-3 p-md-4">
 
@@ -469,7 +469,7 @@
 
                     </div>
 
-             
+
 
                     <div class="mb-4 p-3 border rounded-3 bg-light">
 
@@ -594,7 +594,7 @@
         const galleryPreview =
                 document.getElementById("galleryPreview");
 
-        
+
 
         let previewUrl = null;
 
@@ -701,90 +701,90 @@
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
 
 <script>
-document.addEventListener("DOMContentLoaded", function () {
+    document.addEventListener("DOMContentLoaded", function () {
 
-    const editorElement =
-        document.getElementById("descriptionEditor");
+        const editorElement =
+                document.getElementById("descriptionEditor");
 
-    const description =
-        document.getElementById("description");
+        const description =
+                document.getElementById("description");
 
-    if (!editorElement || !description) {
-        return;
-    }
+        if (!editorElement || !description) {
+            return;
+        }
 
-    if (typeof Quill === "undefined") {
-        console.error("Khong tai duoc Quill Editor.");
-        return;
-    }
+        if (typeof Quill === "undefined") {
+            console.error("Khong tai duoc Quill Editor.");
+            return;
+        }
 
-    editorElement.style.display = "block";
+        editorElement.style.display = "block";
 
-    try {
-        const quill = new Quill("#descriptionEditor", {
-            theme: "snow",
-            placeholder: "Nhập mô tả sản phẩm...",
-            modules: {
-                toolbar: [
-                    [{ header: [2, 3, false] }],
-                    ["bold", "italic", "underline"],
-                    [
-                        { list: "ordered" },
-                        { list: "bullet" }
-                    ],
-                    ["link"],
-                    ["clean"]
+        try {
+            const quill = new Quill("#descriptionEditor", {
+                theme: "snow",
+                placeholder: "Nhập mô tả sản phẩm...",
+                modules: {
+                    toolbar: [
+                        [{header: [2, 3, false]}],
+                        ["bold", "italic", "underline"],
+                        [
+                            {list: "ordered"},
+                            {list: "bullet"}
+                        ],
+                        ["link"],
+                        ["clean"]
+                    ]
+                },
+                formats: [
+                    "header",
+                    "bold",
+                    "italic",
+                    "underline",
+                    "list",
+                    "link"
                 ]
-            },
-            formats: [
-                "header",
-                "bold",
-                "italic",
-                "underline",
-                "list",
-                "link"
-            ]
-        });
-
-        if (description.value.trim()) {
-            const delta = quill.clipboard.convert({
-                html: description.value
             });
 
-            quill.setContents(delta, "silent");
+            if (description.value.trim()) {
+                const delta = quill.clipboard.convert({
+                    html: description.value
+                });
+
+                quill.setContents(delta, "silent");
+            }
+
+            description.classList.add("d-none");
+
+            function syncDescription() {
+                const text = quill.getText().trim();
+
+                description.value = text
+                        ? quill.getSemanticHTML()
+                        : "";
+            }
+
+            quill.on("text-change", syncDescription);
+
+            const form = description.closest("form");
+
+            if (form) {
+                form.addEventListener(
+                        "submit",
+                        syncDescription,
+                        true
+                        );
+            }
+
+            syncDescription();
+
+        } catch (error) {
+            console.error("Loi khoi tao Quill:", error);
+
+            editorElement.style.display = "none";
+            description.classList.remove("d-none");
         }
-
-        description.classList.add("d-none");
-
-        function syncDescription() {
-            const text = quill.getText().trim();
-
-            description.value = text
-                ? quill.getSemanticHTML()
-                : "";
-        }
-
-        quill.on("text-change", syncDescription);
-
-        const form = description.closest("form");
-
-        if (form) {
-            form.addEventListener(
-                "submit",
-                syncDescription,
-                true
-            );
-        }
-
-        syncDescription();
-
-    } catch (error) {
-        console.error("Loi khoi tao Quill:", error);
-
-        editorElement.style.display = "none";
-        description.classList.remove("d-none");
-    }
-});
+    });
 </script>
 
 

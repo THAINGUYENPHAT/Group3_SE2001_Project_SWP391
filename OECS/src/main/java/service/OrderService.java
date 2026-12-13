@@ -358,7 +358,7 @@ public class OrderService {
                         + "p.is_active AS product_active, "
                         + "c.is_active AS category_active, "
                         + "b.is_active AS brand_active, "
-                        + "k.sku_id, k.sku_count "
+                        + "k.sku_id "
                         + "FROM dbo.CART_PRODUCT ci "
                         + "WITH (UPDLOCK, HOLDLOCK) "
                         + "INNER JOIN dbo.PRODUCT_VARIANT v "
@@ -371,8 +371,7 @@ public class OrderService {
                         + "INNER JOIN dbo.BRAND b "
                         + "ON b.brand_id = p.brand_id "
                         + "OUTER APPLY ( "
-                        + "SELECT MIN(s.sku_id) AS sku_id, "
-                        + "COUNT_BIG(*) AS sku_count "
+                        + "SELECT MIN(s.sku_id) AS sku_id "
                         + "FROM dbo.PRODUCT_SKU s "
                         + "WITH (UPDLOCK, HOLDLOCK) "
                         + "WHERE s.variant_id = v.variant_id "
@@ -461,18 +460,13 @@ public class OrderService {
                                 );
                             }
 
-                            // Chỉ chấp nhận ánh xạ SKU duy nhất.
-                            // Không tự chọn nếu có nhiều SKU.
-                            if (rs.getLong("sku_count") != 1) {
-
-                                throw new IllegalArgumentException(
-                                        "Variant #" + variantId
-                                        + " cần được xác định SKU phù hợp "
-                                        + "trước khi tạo đơn hàng."
-                                );
-                            }
-
+                            // ORDER_PRODUCT.sku_id is mandatory. This reference locates the
+                            // variant only. A NULL sku_code_snapshot means no delivery SKU yet.
                             int skuId = rs.getInt("sku_id");
+                            if (rs.wasNull() || skuId <= 0) {
+                                throw new IllegalArgumentException("Biến thể #" + variantId
+                                        + " chưa có SKU hoạt động để tạo dòng hàng.");
+                            }
 
                             lines.add(new CartLine(
                                     cartItemId,

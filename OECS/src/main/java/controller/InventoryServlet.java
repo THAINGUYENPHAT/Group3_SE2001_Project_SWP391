@@ -1,7 +1,9 @@
 package controller;
 
 import dao.InventoryDAO;
-import model.Account;
+import model.Employee;
+import model.InventoryMovement;
+import java.util.List;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -20,7 +22,6 @@ import java.sql.SQLException;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import model.Employee;
 
 @WebServlet(
         name = "InventoryServlet",
@@ -101,10 +102,29 @@ public class InventoryServlet extends HttpServlet {
                     )
             );
 
-            request.setAttribute(
-                    "movements",
-                    dao.getRecentMovements(40)
-            );
+            String history = request.getParameter("historyVariantId");
+            try {
+                if (history == null) {
+                    request.setAttribute("movements", dao.getRecentMovements(40));
+                } else {
+                    int variantId = positiveInt(history, -1);
+                    String name = variantId > 0 ? dao.getHistoryProductName(variantId) : null;
+                    if (name == null) {
+                        request.setAttribute("historyUnavailable", true);
+                    } else {
+                        int historyPage = positiveInt(request.getParameter("historyPage"), 1);
+                        request.setAttribute("historyVariantId", variantId);
+                        request.setAttribute("historyProduct", name);
+                        request.setAttribute("historyPage", historyPage);
+                        List<InventoryMovement> rows = dao.getVariantMovements(variantId, historyPage, PAGE_SIZE);
+                        request.setAttribute("moreHistory", rows.size() > PAGE_SIZE);
+                        request.setAttribute("movements", rows.subList(0, Math.min(PAGE_SIZE, rows.size())));
+                    }
+                }
+            } catch (SQLException ex) {
+                LOGGER.log(Level.SEVERE, "Cannot load stock history", ex);
+                request.setAttribute("historyFailed", true);
+            }
 
             request.setAttribute(
                     "keyword",
@@ -131,10 +151,10 @@ public class InventoryServlet extends HttpServlet {
                     total
             );
 
-            request.setAttribute(
-                    "csrfToken",
-                    csrfToken(request.getSession())
-            );
+            request.setAttribute("canAdjustStock", user.isAdmin());
+            if (user.isAdmin()) {
+                request.setAttribute("csrfToken", csrfToken(request.getSession()));
+            }
 
             request.getRequestDispatcher(JSP)
                     .forward(request, response);
@@ -148,7 +168,7 @@ public class InventoryServlet extends HttpServlet {
             );
 
             throw new ServletException(
-                    "Không thể tải dữ liệu tồn kho.",
+                    "KhÃ´ng thá»ƒ táº£i dá»¯ liá»‡u tá»“n kho.",
                     ex
             );
         }
@@ -172,9 +192,10 @@ public class InventoryServlet extends HttpServlet {
             return;
         }
 
+        // BR-33: chá»‰ Admin Ä‘Æ°á»£c Ä‘iá»u chá»‰nh tá»“n kho thá»§ cÃ´ng.
         if (!user.isAdmin()) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN,
-                    "Chỉ Admin mới được phép cập nhật tồn kho.");
+                    "Chá»‰ Admin Ä‘Æ°á»£c phÃ©p cáº­p nháº­t tá»“n kho.");
             return;
         }
 
@@ -193,7 +214,7 @@ public class InventoryServlet extends HttpServlet {
 
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN,
-                    "CSRF token không hợp lệ."
+                    "CSRF token khÃ´ng há»£p lá»‡."
             );
 
             return;
@@ -221,7 +242,7 @@ public class InventoryServlet extends HttpServlet {
             if (variantId <= 0 || quantity < 0) {
 
                 throw new IllegalArgumentException(
-                        "Variant hoặc số lượng không hợp lệ."
+                        "Variant hoáº·c sá»‘ lÆ°á»£ng khÃ´ng há»£p lá»‡."
                 );
             }
 
@@ -231,13 +252,16 @@ public class InventoryServlet extends HttpServlet {
                             action,
                             quantity,
                             note,
-                            user.getEmployeeId()
+                            user.getEmployeeId(),
+                            user.getAccountId(),
+                            request.getParameter("stockVersion"),
+                            request.getRemoteAddr()
                     );
 
             session.setAttribute(
                     "inventorySuccess",
-                    "Cập nhật tồn kho thành công. "
-                    + "Số tồn mới: "
+                    "Cáº­p nháº­t tá»“n kho thÃ nh cÃ´ng. "
+                    + "Sá»‘ tá»“n má»›i: "
                     + newStock + "."
             );
 
@@ -267,8 +291,8 @@ public class InventoryServlet extends HttpServlet {
 
             session.setAttribute(
                     "inventoryError",
-                    "Không thể cập nhật tồn kho. "
-                    + "Vui lòng kiểm tra log và thử lại."
+                    "KhÃ´ng thá»ƒ cáº­p nháº­t tá»“n kho. "
+                    + "Vui lÃ²ng kiá»ƒm tra log vÃ  thá»­ láº¡i."
             );
 
             session.removeAttribute(
@@ -276,9 +300,15 @@ public class InventoryServlet extends HttpServlet {
             );
         }
 
-        response.sendRedirect(
-                request.getContextPath() + "/inventory"
-        );
+        String keyword = trim(request.getParameter("keyword"));
+        if (keyword.length() > 100) {
+            keyword = keyword.substring(0, 100);
+        }
+        String target = request.getContextPath() + "/inventory?keyword="
+                + java.net.URLEncoder.encode(keyword, StandardCharsets.UTF_8)
+                + "&status=" + normalizeStatus(request.getParameter("status"))
+                + "&page=" + Math.min(100000, positiveInt(request.getParameter("page"), 1));
+        response.sendRedirect(target);
     }
 
     // =========================================
@@ -313,7 +343,7 @@ public class InventoryServlet extends HttpServlet {
 
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN,
-                    "Chỉ Staff/Admin có thể quản lý tồn kho."
+                    "Chá»‰ Staff/Admin cÃ³ thá»ƒ quáº£n lÃ½ tá»“n kho."
             );
 
             return null;
@@ -331,7 +361,7 @@ public class InventoryServlet extends HttpServlet {
 
                 response.sendError(
                         HttpServletResponse.SC_FORBIDDEN,
-                        "Bạn không có quyền quản lý kho."
+                        "Báº¡n khÃ´ng cÃ³ quyá»n quáº£n lÃ½ kho."
                 );
 
                 return null;
@@ -346,7 +376,7 @@ public class InventoryServlet extends HttpServlet {
             );
 
             throw new ServletException(
-                    "Không thể kiểm tra quyền truy cập kho.",
+                    "KhÃ´ng thá»ƒ kiá»ƒm tra quyá»n truy cáº­p kho.",
                     ex
             );
         }
