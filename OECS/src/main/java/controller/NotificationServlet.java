@@ -2,7 +2,7 @@ package controller;
 
 import dao.NotificationDAO;
 import model.Notification;
-import model.User;
+import model.Account;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -13,6 +13,7 @@ import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
 import java.util.List;
+import model.Customer;
 
 @WebServlet(
         name = "NotificationServlet",
@@ -33,7 +34,7 @@ public class NotificationServlet extends HttpServlet {
 
         prepareResponse(response);
 
-        User user = authorizeCustomer(request, response);
+        Customer user = authorizeCustomer(request, response);
 
         if (user == null) {
             return;
@@ -116,7 +117,7 @@ public class NotificationServlet extends HttpServlet {
 
         prepareResponse(response);
 
-        User user = authorizeCustomer(request, response);
+        Customer user = authorizeCustomer(request, response);
 
         if (user == null) {
             return;
@@ -179,7 +180,7 @@ public class NotificationServlet extends HttpServlet {
 
     // 3. KIỂM TRA CUSTOMER
 
-    private User authorizeCustomer(
+    private Customer authorizeCustomer(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException {
@@ -190,7 +191,7 @@ public class NotificationServlet extends HttpServlet {
                 ? null
                 : session.getAttribute("loggedInUser");
 
-        if (!(value instanceof User)) {
+        if (!(value instanceof Customer)) {
 
             response.sendError(
                     HttpServletResponse.SC_UNAUTHORIZED);
@@ -198,11 +199,9 @@ public class NotificationServlet extends HttpServlet {
             return null;
         }
 
-        User user = (User) value;
+        Customer user = (Customer) value;
 
         if (!user.isActive()
-                || !user.isCustomer()
-                || user.getCustomerId() == null
                 || user.getCustomerId() <= 0) {
 
             response.sendError(

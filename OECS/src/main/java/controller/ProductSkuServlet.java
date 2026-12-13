@@ -9,7 +9,7 @@ import model.Product;
 import model.ProductImage;
 import model.ProductSku;
 import model.SkuAttributeValue;
-import model.User;
+import model.Account;
 
 import dao.SkuHardDeleteDAO;
 
@@ -40,6 +40,7 @@ import java.util.Set;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Employee;
 
 @WebServlet(
         name = "ProductSkuServlet",
@@ -61,7 +62,7 @@ public class ProductSkuServlet extends HttpServlet {
             HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
-        User user = getLoggedInUser(request);
+        Employee user = getLoggedInUser(request);
 
         if (user == null
                 || !user.isActive()
@@ -195,7 +196,7 @@ public class ProductSkuServlet extends HttpServlet {
 
         request.setCharacterEncoding("UTF-8");
 
-        User user = getLoggedInUser(request);
+        Employee user = getLoggedInUser(request);
 
         if (user == null
                 || !user.isActive()
@@ -1071,7 +1072,7 @@ public class ProductSkuServlet extends HttpServlet {
             Long recordId,
             String description) {
 
-        User user = (User) request.getSession()
+        Account user = (Account) request.getSession()
                 .getAttribute("loggedInUser");
 
         if (user == null) {
@@ -1170,7 +1171,7 @@ public class ProductSkuServlet extends HttpServlet {
         );
     }
 
-    private User getLoggedInUser(
+    private Employee getLoggedInUser(
             HttpServletRequest request) {
 
         HttpSession session = request.getSession(false);
@@ -1181,8 +1182,8 @@ public class ProductSkuServlet extends HttpServlet {
 
         Object value = session.getAttribute("loggedInUser");
 
-        return value instanceof User
-                ? (User) value
+        return value instanceof Employee
+                ? (Employee) value
                 : null;
     }
 }

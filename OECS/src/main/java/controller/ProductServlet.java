@@ -5,7 +5,7 @@ import dao.BrandDAO;
 import dao.CategoryAttributeDAO;
 import dao.CategoryDAO;
 import dao.ProductDAO;
-import model.User;
+import model.Account;
 import jakarta.servlet.http.HttpSession;
 import model.Category;
 import model.CategoryAttribute;
@@ -39,6 +39,7 @@ import java.util.UUID;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Employee;
 
 @WebServlet(
         name = "ProductServlet",
@@ -71,7 +72,7 @@ public class ProductServlet extends HttpServlet {
 
         request.setCharacterEncoding("UTF-8");
 
-        User user = getLoggedInUser(request);
+        Employee user = getLoggedInUser(request);
 
         if (user == null
                 || !user.isActive()
@@ -1117,7 +1118,7 @@ public class ProductServlet extends HttpServlet {
         );
     }
 
-    private User getLoggedInUser(
+    private Employee getLoggedInUser(
             HttpServletRequest request) {
 
         HttpSession session = request.getSession(false);
@@ -1128,8 +1129,8 @@ public class ProductServlet extends HttpServlet {
 
         Object value = session.getAttribute("loggedInUser");
 
-        return value instanceof User
-                ? (User) value
+        return value instanceof Employee
+                ? (Employee) value
                 : null;
     }
 
@@ -1138,7 +1139,7 @@ public class ProductServlet extends HttpServlet {
             HttpServletResponse response)
             throws IOException {
 
-        User user = getLoggedInUser(request);
+        Employee user = getLoggedInUser(request);
 
         if (user == null || !user.isActive()
                 || !user.isAdmin()) {

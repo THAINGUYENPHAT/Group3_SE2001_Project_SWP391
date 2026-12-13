@@ -17,7 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import model.User;
+import model.Account;
+import model.Customer;
 import service.ReturnExchangeService;
 
 @WebServlet(
@@ -44,7 +45,7 @@ public class ReturnExchangeServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        User user = authorizeCustomer(request, response);
+        Customer user = authorizeCustomer(request, response);
 
         if (user == null) {
             return;
@@ -96,7 +97,7 @@ public class ReturnExchangeServlet extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
 
-        User user = authorizeCustomer(request, response);
+        Customer user = authorizeCustomer(request, response);
 
         if (user == null) {
             return;
@@ -349,12 +350,12 @@ public class ReturnExchangeServlet extends HttpServlet {
     // 5. KIỂM TRA QUYỀN CUSTOMER
     // =====================================================
 
-    private User authorizeCustomer(
+    private Customer authorizeCustomer(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException {
 
-        User user = getLoggedInUser(request);
+        Customer user = getLoggedInUser(request);
 
         if (user == null) {
 
@@ -366,8 +367,6 @@ public class ReturnExchangeServlet extends HttpServlet {
         }
 
         if (!user.isActive()
-                || !user.isCustomer()
-                || user.getCustomerId() == null
                 || user.getCustomerId() <= 0) {
 
             response.sendError(
@@ -385,7 +384,7 @@ public class ReturnExchangeServlet extends HttpServlet {
     // 6. LẤY CUSTOMER ĐÃ ĐĂNG NHẬP
     // =====================================================
 
-    private User getLoggedInUser(
+    private Customer getLoggedInUser(
             HttpServletRequest request) {
 
         HttpSession session = request.getSession(false);
@@ -397,8 +396,8 @@ public class ReturnExchangeServlet extends HttpServlet {
         Object loggedInUser
                 = session.getAttribute("loggedInUser");
 
-        return loggedInUser instanceof User
-                ? (User) loggedInUser
+        return loggedInUser instanceof Customer
+                ? (Customer) loggedInUser
                 : null;
     }
 

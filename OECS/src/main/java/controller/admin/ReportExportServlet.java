@@ -1,9 +1,9 @@
 package controller.admin;
 
-import model.User;
+import model.Account;
 import jakarta.servlet.http.HttpSession;
 import model.SalesReport;
-import model.User;
+import model.Account;
 import service.AuditLogService;
 import service.ReportService;
 import service.ReportService.Range;
@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Employee;
 
 @WebServlet(
         name = "ReportExportServlet",
@@ -52,7 +53,7 @@ public class ReportExportServlet extends HttpServlet {
                 ? null
                 : session.getAttribute("loggedInUser");
 
-        if (!(value instanceof User)) {
+        if (!(value instanceof Employee)) {
 
             response.sendRedirect(
                     request.getContextPath() + "/login");
@@ -60,7 +61,7 @@ public class ReportExportServlet extends HttpServlet {
             return;
         }
 
-        User loggedInUser = (User) value;
+        Employee loggedInUser = (Employee) value;
 
         if (!loggedInUser.isActive()
                 || !loggedInUser.isAdmin()) {
@@ -123,7 +124,7 @@ public class ReportExportServlet extends HttpServlet {
 
     private void auditExport(HttpServletRequest request, String format, Range range) {
         try {
-            User user = (User) request.getSession().getAttribute("loggedInUser");
+            Account user = (Account) request.getSession().getAttribute("loggedInUser");
             String description = "Exported revenue report as " + format.toUpperCase(Locale.ROOT)
                     + " from " + range.start + " to " + range.end;
             if (!auditLogService.log(user, "EXPORT_REPORT", "REPORT", null, description, request)) {

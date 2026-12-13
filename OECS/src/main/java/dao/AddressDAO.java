@@ -63,7 +63,6 @@ public class AddressDAO {
     // =========================================
     // 1. GET ADDRESSES BY ACCOUNT
     // =========================================
-
     public List<Address> getAddressesByUser(
             int accountId) {
 
@@ -74,8 +73,7 @@ public class AddressDAO {
                 + "ORDER BY ca.is_default DESC, "
                 + "ca.address_id DESC";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps
+        try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql)) {
 
             ps.setInt(1, accountId);
@@ -100,10 +98,28 @@ public class AddressDAO {
         return addresses;
     }
 
+    public Address getDefaultAddress(int accountId) throws SQLException {
+        String sql = ADDRESS_SELECT
+                + "AND c.account_id = ? "
+                + "AND ca.is_default = 1";
+
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, accountId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return mapAddress(rs);
+                }
+            }
+        }
+
+        return null;
+    }
+
     // =========================================
     // 2. GET ADDRESS BY ID
     // =========================================
-
     public Address getAddressById(
             int addressId,
             int accountId) {
@@ -112,8 +128,7 @@ public class AddressDAO {
                 + "AND ca.address_id = ? "
                 + "AND c.account_id = ?";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps
+        try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql)) {
 
             ps.setInt(1, addressId);
@@ -142,7 +157,6 @@ public class AddressDAO {
     // =========================================
     // 3. INSERT ADDRESS
     // =========================================
-
     public int insertAddress(
             int accountId,
             String recipientName,
@@ -167,8 +181,7 @@ public class AddressDAO {
                 + "FROM dbo.CUSTOMER "
                 + "WHERE account_id = ?";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps
+        try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(
                         sql,
                         Statement.RETURN_GENERATED_KEYS)) {
@@ -204,7 +217,6 @@ public class AddressDAO {
     // =========================================
     // 4. UPDATE ADDRESS
     // =========================================
-
     public boolean updateAddress(
             int addressId,
             int accountId,
@@ -235,8 +247,7 @@ public class AddressDAO {
                 + CUSTOMER_LOOKUP + " "
                 + "AND is_deleted = 0";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps
+        try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql)) {
 
             ps.setNString(1, recipientName.trim());
@@ -252,7 +263,6 @@ public class AddressDAO {
     // =========================================
     // 5. DELETE ADDRESS
     // =========================================
-
     public boolean deleteAddress(
             int addressId,
             int accountId) {
@@ -271,8 +281,7 @@ public class AddressDAO {
                 + CUSTOMER_LOOKUP + " "
                 + "AND is_deleted = 0";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps
+        try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql)) {
 
             ps.setInt(1, addressId);
@@ -295,7 +304,6 @@ public class AddressDAO {
     // =========================================
     // 6. SET DEFAULT ADDRESS
     // =========================================
-
     public boolean setDefaultAddress(
             int addressId,
             int accountId)
@@ -348,7 +356,6 @@ public class AddressDAO {
                 }
 
                 // Bỏ trạng thái mặc định của địa chỉ cũ.
-
                 String clearSql
                         = "UPDATE dbo.CUSTOMER_ADDRESS "
                         + "SET is_default = 0 "
@@ -365,7 +372,6 @@ public class AddressDAO {
                 }
 
                 // Đặt địa chỉ mới làm mặc định.
-
                 String setSql
                         = "UPDATE dbo.CUSTOMER_ADDRESS "
                         + "SET is_default = 1 "
@@ -408,7 +414,6 @@ public class AddressDAO {
     // =========================================
     // 7. LOCK CUSTOMER
     // =========================================
-
     private Integer lockCustomer(
             Connection conn,
             int accountId)
@@ -437,7 +442,6 @@ public class AddressDAO {
     // =========================================
     // 8. MAP ADDRESS
     // =========================================
-
     private Address mapAddress(ResultSet rs)
             throws SQLException {
 
@@ -473,7 +477,6 @@ public class AddressDAO {
     // =========================================
     // 9. VALIDATE ADDRESS
     // =========================================
-
     private boolean validAddress(
             String recipientName,
             String phoneNumber,
@@ -482,10 +485,8 @@ public class AddressDAO {
         return recipientName != null
                 && !recipientName.trim().isEmpty()
                 && recipientName.trim().length() <= 100
-
                 && phoneNumber != null
                 && phoneNumber.trim().matches("[0-9]{9,11}")
-
                 && addressLine != null
                 && !addressLine.trim().isEmpty();
     }

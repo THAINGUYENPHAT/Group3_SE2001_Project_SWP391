@@ -2,7 +2,7 @@ package controller;
 
 import dao.ProductSkuDAO;
 import model.ProductSku;
-import model.User;
+import model.Account;
 import service.SkuImageService;
 
 import jakarta.servlet.ServletException;
@@ -31,6 +31,7 @@ import java.util.UUID;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Employee;
 
 @WebServlet(
         name = "SkuImageServlet",
@@ -90,7 +91,7 @@ public class SkuImageServlet extends HttpServlet {
         HttpSession session = request.getSession(false);
 
         if (session == null
-                || !(session.getAttribute("loggedInUser") instanceof User)) {
+                || !(session.getAttribute("loggedInUser") instanceof Employee)) {
 
             response.sendError(
                     HttpServletResponse.SC_UNAUTHORIZED,
@@ -99,7 +100,7 @@ public class SkuImageServlet extends HttpServlet {
 
             return;
         }
-        User user = (User) session.getAttribute(
+        Employee user = (Employee) session.getAttribute(
                 "loggedInUser"
         );
 

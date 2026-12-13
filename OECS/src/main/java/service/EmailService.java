@@ -1,6 +1,6 @@
 package service;
 
-import dao.UserDAO;
+import dao.AccountDAO;
 import jakarta.mail.Authenticator;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
@@ -13,7 +13,7 @@ import jakarta.mail.internet.MimeMessage;
 import java.util.Properties;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import model.User;
+import model.Account;
 
 public class EmailService {
 
@@ -28,7 +28,7 @@ public class EmailService {
         if (email == null || email.trim().isEmpty()) {
             return false;
         }
-        UserDAO dao = new UserDAO();
+        AccountDAO dao = new AccountDAO();
         return dao.findByEmail(email.trim()) != null;
     }
 

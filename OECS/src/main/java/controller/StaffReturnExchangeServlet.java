@@ -16,7 +16,8 @@ import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import model.User;
+import model.Account;
+import model.Employee;
 import service.ReturnExchangeService;
 
 @WebServlet(
@@ -35,7 +36,7 @@ public class StaffReturnExchangeServlet extends HttpServlet {
     // =====================================================
     // 1. KIEM TRA QUYEN STAFF
     // =====================================================
-    private User getLoggedInStaff(
+    private Employee getLoggedInStaff(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException {
@@ -51,17 +52,16 @@ public class StaffReturnExchangeServlet extends HttpServlet {
         Object loggedInUser
                 = session.getAttribute("loggedInUser");
 
-        if (!(loggedInUser instanceof User)) {
+        if (!(loggedInUser instanceof Employee)) {
             response.sendRedirect(
                     request.getContextPath() + "/login");
             return null;
         }
 
-        User staff = (User) loggedInUser;
+        Employee staff = (Employee) loggedInUser;
 
         if (!staff.isActive()
                 || !staff.isAdminOrStaff()
-                || staff.getEmployeeId() == null
                 || staff.getEmployeeId() <= 0) {
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN,
@@ -83,7 +83,7 @@ public class StaffReturnExchangeServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        User staff = getLoggedInStaff(request, response);
+        Employee staff = getLoggedInStaff(request, response);
 
         if (staff == null) {
             return;
@@ -195,7 +195,7 @@ public class StaffReturnExchangeServlet extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
 
-        User staff = getLoggedInStaff(request, response);
+        Employee staff = getLoggedInStaff(request, response);
 
         if (staff == null) {
             return;
@@ -217,18 +217,7 @@ public class StaffReturnExchangeServlet extends HttpServlet {
         }
         String contextPath = request.getContextPath();
         String action = request.getParameter("action");
-        if (("approve".equals(action)
-                || "reject".equals(action))
-                && !staff.isStaff()) {
-
-            response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN,
-                    "Chỉ Staff mới được phép chấp nhận "
-                    + "hoặc từ chối yêu cầu trả hàng."
-            );
-
-            return;
-        }
+        
         int requestId;
 
         try {
@@ -436,7 +425,7 @@ public class StaffReturnExchangeServlet extends HttpServlet {
     private void receiveProduct(
             HttpServletRequest request,
             HttpServletResponse response,
-            User staff,
+            Employee staff,
             int requestId)
             throws IOException {
 
@@ -504,7 +493,7 @@ public class StaffReturnExchangeServlet extends HttpServlet {
     private void inspectProduct(
             HttpServletRequest request,
             HttpServletResponse response,
-            User staff,
+            Employee staff,
             int requestId,
             boolean passed)
             throws IOException {
@@ -580,7 +569,7 @@ public class StaffReturnExchangeServlet extends HttpServlet {
     private void processRefund(
             HttpServletRequest request,
             HttpServletResponse response,
-            User staff,
+            Employee staff,
             int requestId,
             String action)
             throws IOException {

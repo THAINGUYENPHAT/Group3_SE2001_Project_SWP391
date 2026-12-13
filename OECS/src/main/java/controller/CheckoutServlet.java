@@ -6,7 +6,7 @@ import dao.VoucherDAO;
 
 import model.Address;
 import model.CartItem;
-import model.User;
+import model.Account;
 import model.Voucher;
 import dao.PaymentDAO;
 import payment.PaymentGateway;
@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Customer;
 
 @WebServlet(
         name = "CheckoutServlet",
@@ -55,7 +56,7 @@ public class CheckoutServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        User user = authorizeCustomer(
+        Customer user = authorizeCustomer(
                 request, response, false
         );
 
@@ -85,7 +86,7 @@ public class CheckoutServlet extends HttpServlet {
                 || "editAddress".equals(action)
                 || "deleteAddress".equals(action);
 
-        User user = authorizeCustomer(
+        Customer user = authorizeCustomer(
                 request, response, ajaxAction
         );
 
@@ -165,7 +166,7 @@ public class CheckoutServlet extends HttpServlet {
     private void showCheckout(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user)
+            Customer user)
             throws ServletException, IOException {
 
         int accountId = user.getAccountId();
@@ -449,7 +450,7 @@ public class CheckoutServlet extends HttpServlet {
     private void addAddress(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user)
+            Account user)
             throws IOException {
 
         HttpSession session = request.getSession();
@@ -567,7 +568,7 @@ public class CheckoutServlet extends HttpServlet {
     private void selectAddress(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user)
+            Account user)
             throws IOException {
 
         HttpSession session = request.getSession();
@@ -668,7 +669,7 @@ public class CheckoutServlet extends HttpServlet {
     private void editAddress(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user)
+            Account user)
             throws IOException {
 
         HttpSession session = request.getSession();
@@ -772,7 +773,7 @@ public class CheckoutServlet extends HttpServlet {
     private void deleteAddress(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user)
+            Account user)
             throws IOException {
 
         HttpSession session = request.getSession();
@@ -858,7 +859,7 @@ public class CheckoutServlet extends HttpServlet {
     private void applyVoucher(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user)
+            Customer user)
             throws IOException {
 
         HttpSession session = request.getSession();
@@ -997,7 +998,7 @@ public class CheckoutServlet extends HttpServlet {
     private void placeOrder(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user)
+            Account user)
             throws IOException {
 
         // Chỉ mở khi OrderService và Inventory
@@ -1499,7 +1500,7 @@ public class CheckoutServlet extends HttpServlet {
     // =========================================
     // 22. CHECK CUSTOMER PERMISSION
     // =========================================
-    private User authorizeCustomer(
+    private Customer authorizeCustomer(
             HttpServletRequest request,
             HttpServletResponse response,
             boolean ajaxAction)
@@ -1512,7 +1513,7 @@ public class CheckoutServlet extends HttpServlet {
                 : session.getAttribute("loggedInUser");
 
         // Chưa đăng nhập.
-        if (!(value instanceof User)) {
+        if (!(value instanceof Customer)) {
 
             if (ajaxAction) {
 
@@ -1531,12 +1532,11 @@ public class CheckoutServlet extends HttpServlet {
             return null;
         }
 
-        User user = (User) value;
+        Customer user = (Customer) value;
 
         // Không phải Customer hợp lệ.
         if (!user.isActive()
                 || !user.isCustomer()
-                || user.getCustomerId() == null
                 || user.getCustomerId() <= 0) {
 
             if (ajaxAction) {

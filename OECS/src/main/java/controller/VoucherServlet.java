@@ -11,12 +11,13 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import model.User;
+import model.Account;
 import model.Voucher;
 import java.io.IOException;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import model.Employee;
 
 @WebServlet(
         name = "VoucherServlet", urlPatterns = {"/staff/voucher"}
@@ -70,6 +71,14 @@ public class VoucherServlet extends HttpServlet {
             view = "list";
         }
 
+        if ("create".equals(view)
+                || "edit".equals(view)
+                || "delete".equals(view)) {
+            if (!requireAdmin(request, response)) {
+                return;
+            }
+        }
+
         switch (view) {
 
             case "create":
@@ -91,10 +100,6 @@ public class VoucherServlet extends HttpServlet {
                 break;
 
             case "delete":
-
-                if (!requireAdmin(request, response)) {
-                    return;
-                }
 
                 showDelete(request, response);
 
@@ -131,11 +136,7 @@ public class VoucherServlet extends HttpServlet {
                 "UTF-8"
         );
 
-        if (!checkStaff(
-                request,
-                response
-        )) {
-
+        if (!requireAdmin(request, response)) {
             return;
         }
 
@@ -177,10 +178,6 @@ public class VoucherServlet extends HttpServlet {
 
             case "delete":
 
-                if (!requireAdmin(request, response)) {
-                    return;
-                }
-
                 deleteVoucher(request, response);
 
                 break;
@@ -219,7 +216,7 @@ public class VoucherServlet extends HttpServlet {
                         "loggedInUser"
                 );
 
-        if (!(value instanceof User)) {
+        if (!(value instanceof Employee)) {
 
             response.sendRedirect(
                     request.getContextPath()
@@ -229,8 +226,8 @@ public class VoucherServlet extends HttpServlet {
             return false;
         }
 
-        User loggedInUser
-                = (User) value;
+        Employee loggedInUser
+                = (Employee) value;
 
         if (!loggedInUser.isActive()
                 || !loggedInUser.isAdminOrStaff()) {
@@ -443,8 +440,8 @@ public class VoucherServlet extends HttpServlet {
                         "Tạo Voucher thành công."
                 );
 
-                User loggedInUser
-                        = (User) request.getSession()
+                Account loggedInUser
+                        = (Account) request.getSession()
                                 .getAttribute("loggedInUser");
 
                 auditLogService.log(
@@ -660,8 +657,8 @@ public class VoucherServlet extends HttpServlet {
                         "Cập nhật Voucher thành công."
                 );
 
-                User loggedInUser
-                        = (User) request.getSession()
+                Account loggedInUser
+                        = (Account) request.getSession()
                                 .getAttribute("loggedInUser");
 
                 auditLogService.log(
@@ -828,8 +825,8 @@ public class VoucherServlet extends HttpServlet {
                         "Xóa Voucher thành công."
                 );
 
-                User loggedInUser
-                        = (User) request.getSession()
+                Account loggedInUser
+                        = (Account) request.getSession()
                                 .getAttribute("loggedInUser");
 
                 auditLogService.log(
@@ -1238,13 +1235,13 @@ public class VoucherServlet extends HttpServlet {
                 ? null
                 : session.getAttribute("loggedInUser");
 
-        if (!(value instanceof User)
-                || !((User) value).isActive()
-                || !((User) value).isAdmin()) {
+        if (!(value instanceof Employee)
+                || !((Employee) value).isActive()
+                || !((Employee) value).isAdmin()) {
 
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN,
-                    "Chỉ Admin mới được phép xóa Voucher."
+                    "Chỉ Admin mới được phép thêm, sửa hoặc xóa Voucher."
             );
 
             return false;

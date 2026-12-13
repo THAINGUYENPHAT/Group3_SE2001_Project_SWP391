@@ -136,7 +136,7 @@ public final class OrderWorkflowDAO {
                 + "AND a.deleted_at IS NULL "
                 + "AND (a.locked_until IS NULL "
                 + "OR a.locked_until <= SYSDATETIME()) "
-                + "AND r.role_name = 'STAFF'";
+                + "AND r.role_name IN ('ADMIN', 'STAFF')";
 
         try (PreparedStatement ps
                 = connection.prepareStatement(sql)) {
@@ -152,7 +152,7 @@ public final class OrderWorkflowDAO {
         }
 
         throw new IllegalArgumentException(
-                "Chỉ Staff được phép xử lý đơn hàng.");
+                "Chỉ Admin và Staff được phép xử lý đơn hàng.");
     }
 
     // 3. ADD ORDER HISTORY

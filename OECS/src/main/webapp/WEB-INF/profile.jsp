@@ -81,10 +81,23 @@
                     <i class="bi bi-envelope me-1"></i><c:out value="${requestScope.profileUser.email}"/>
                 </p>
 
-                <span class="badge ${sessionScope.loggedInUser.adminOrStaff ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-success-subtle text-success border border-success-subtle'} rounded-pill px-3 py-2 mb-4">
-                    <i class="bi ${sessionScope.loggedInUser.adminOrStaff ? 'bi-shield-check' : 'bi-person'} me-1"></i>
-                    <c:out value="${sessionScope.loggedInUser.roleName}"/>
-                </span>
+                <c:choose>
+                    <c:when test="${profileUser.accountType eq 'CUSTOMER'}">
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2 mb-4">
+                            <i class="bi bi-person me-1"></i>Customer
+                        </span>
+                    </c:when>
+
+                    <c:when test="${profileUser.accountType eq 'EMPLOYEE'}">
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-2 mb-4">
+                            <i class="bi bi-shield-check me-1"></i>
+                            <c:choose>
+                                <c:when test="${profileUser.admin}">Admin</c:when>
+                                <c:when test="${profileUser.staff}">Staff</c:when>
+                            </c:choose>
+                        </span>
+                    </c:when>
+                </c:choose>
 
                 <hr class="my-3 text-muted">
 
@@ -184,34 +197,23 @@
                                     </div>
                                 </div>
 
-                                <c:if test="${profileUser.customer}">
-
+                                <c:if test="${profileUser.accountType eq 'CUSTOMER'}">
                                     <div class="col-md-12 mb-3">
-
-                                        <label for="address"
-                                               class="form-label fw-bold text-secondary">
-
+                                        <label for="address" class="form-label fw-bold text-secondary">
                                             Địa chỉ giao hàng mặc định
-
                                         </label>
 
                                         <div class="input-group">
-
                                             <span class="input-group-text">
-
                                                 <i class="bi bi-geo-alt text-muted"></i>
-
                                             </span>
 
                                             <textarea id="address"
                                                       name="address"
                                                       class="form-control form-control-with-icon"
-                                                      rows="3"><c:out value="${profileUser.address}"/></textarea>
-
+                                                      rows="3"><c:out value="${defaultAddress.addressLine}"/></textarea>
                                         </div>
-
                                     </div>
-
                                 </c:if>
                             </div>
 
@@ -258,13 +260,13 @@
                                 <div class="input-group">
                                     <span class="input-group-text"><i class="bi bi-lock text-muted"></i></span>
                                     <input type="password"
-       class="form-control form-control-with-icon"
-       id="newPassword"
-       name="newPassword"
-       minlength="6"
-       maxlength="128"
-       required
-       placeholder="Tối thiểu 6 ký tự">
+                                           class="form-control form-control-with-icon"
+                                           id="newPassword"
+                                           name="newPassword"
+                                           minlength="6"
+                                           maxlength="128"
+                                           required
+                                           placeholder="Tối thiểu 6 ký tự">
                                 </div>
                             </div>
 

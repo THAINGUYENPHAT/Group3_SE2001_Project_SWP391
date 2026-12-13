@@ -1,8 +1,14 @@
 package controller;
 
-import dao.UserDAO;
-import model.User;
+import dao.AccountDAO;
+import model.Account;
 import service.AuditLogService;
+
+import dao.AddressDAO;
+import model.Address;
+import model.Customer;
+import model.Employee;
+import java.sql.SQLException;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -27,10 +33,10 @@ public class ProfileServlet extends HttpServlet {
     private static final String PHONE_REGEX
             = "^0[35789]\\d{8}$";
 
-    private final UserDAO dao = new UserDAO();
+    private final AccountDAO dao = new AccountDAO();
 
-    private final AuditLogService auditLogService
-            = new AuditLogService();
+    private final AddressDAO addressDAO = new AddressDAO();
+    private final AuditLogService auditLogService = new AuditLogService();
 
     @Override
     protected void doGet(
@@ -40,7 +46,7 @@ public class ProfileServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        User user = getLoggedInUser(request);
+        Account user = getLoggedInUser(request);
 
         if (user == null) {
 
@@ -63,7 +69,7 @@ public class ProfileServlet extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
 
-        User user = getLoggedInUser(request);
+        Account user = getLoggedInUser(request);
 
         if (user == null) {
 
@@ -111,91 +117,120 @@ public class ProfileServlet extends HttpServlet {
         forwardWithProfile(request, response, user);
     }
 
-    private void updateProfile(
-            HttpServletRequest request,
-            User user) {
+    private void updateProfile(HttpServletRequest request, Account user)
+            throws SQLException {
 
         String email = trim(request.getParameter("email"));
         String phone = trim(request.getParameter("phone"));
+        String address = trim(request.getParameter("address"));
 
-        String address = user.isCustomer()
-                ? trim(request.getParameter("address"))
-                : null;
-
-        if (email.length() > 100
-                || !email.matches(EMAIL_REGEX)) {
-
-            request.setAttribute(
-                    "profileError",
-                    "Email không hợp lệ."
-            );
-
+        if (email.length() > 100 || !email.matches(EMAIL_REGEX)) {
+            request.setAttribute("profileError", "Email không hợp lệ.");
             return;
         }
 
         if (!phone.matches(PHONE_REGEX)) {
-
-            request.setAttribute(
-                    "profileError",
+            request.setAttribute("profileError",
                     "Số điện thoại phải gồm 10 chữ số "
-                    + "và bắt đầu bằng 03, 05, 07, 08 hoặc 09."
-            );
-
+                    + "và bắt đầu bằng 03, 05, 07, 08 hoặc 09.");
             return;
         }
 
         int accountId = user.getAccountId();
-
-        User current = dao.getProfileById(accountId);
+        Account current = dao.getAccountById(accountId);
 
         if (current == null || !current.isActive()) {
-
-            request.setAttribute(
-                    "profileError",
-                    "Tài khoản không còn hợp lệ."
-            );
-
+            request.setAttribute("profileError", "Tài khoản không còn hợp lệ.");
             return;
         }
 
         if (!email.equalsIgnoreCase(current.getEmail())
-                && dao.checkUserExist("", email)) {
-
-            request.setAttribute(
-                    "profileError",
-                    "Email này đã được sử dụng."
-            );
-
+                && dao.checkAccountExist("", email)) {
+            request.setAttribute("profileError", "Email này đã được sử dụng.");
             return;
         }
 
-        boolean updated = dao.updateProfile(
-                accountId,
-                email,
-                phone,
-                address,
-                current.getFullName()
-        );
+        Address defaultAddress = null;
 
-        if (updated) {
+        if (current instanceof Customer && !address.isEmpty()) {
+            defaultAddress = addressDAO.getDefaultAddress(accountId);
+        }
 
-            request.setAttribute(
-                    "profileSuccess",
-                    "Cập nhật thông tin cá nhân thành công."
-            );
+        boolean updated;
+
+        if (current instanceof Customer) {
+            Customer customer = (Customer) current;
+            customer.setEmail(email);
+            customer.setPhone(phone);
+
+            updated = dao.updateCustomerProfile(customer);
+
+        } else if (current instanceof Employee) {
+            Employee employee = (Employee) current;
+            employee.setEmail(email);
+            employee.setPhone(phone);
+
+            updated = dao.updateEmployeeProfile(employee);
 
         } else {
-
-            request.setAttribute(
-                    "profileError",
-                    "Cập nhật thông tin thất bại."
-            );
+            request.setAttribute("profileError", "Loại tài khoản không hợp lệ.");
+            return;
         }
+
+        if (!updated) {
+            request.setAttribute("profileError", "Cập nhật thông tin thất bại.");
+            return;
+        }
+
+        // Chỉ Customer có địa chỉ giao hàng.
+        if (current instanceof Customer && !address.isEmpty()) {
+            Customer customer = (Customer) current;
+
+            try {
+                boolean addressUpdated;
+
+                if (defaultAddress != null) {
+                    addressUpdated = addressDAO.updateAddress(
+                            defaultAddress.getAddressId(),
+                            accountId,
+                            defaultAddress.getRecipientName(),
+                            phone,
+                            address
+                    );
+                } else {
+                    int addressId = addressDAO.insertAddress(
+                            accountId,
+                            customer.getFullName(),
+                            phone,
+                            address
+                    );
+
+                    addressUpdated = addressId > 0
+                            && addressDAO.setDefaultAddress(addressId, accountId);
+                }
+
+                if (!addressUpdated) {
+                    request.setAttribute("profileError",
+                            "Đã cập nhật thông tin cá nhân nhưng chưa lưu được địa chỉ.");
+                    return;
+                }
+
+            } catch (SQLException | RuntimeException ex) {
+                LOGGER.log(Level.SEVERE, "Lỗi cập nhật địa chỉ", ex);
+
+                request.setAttribute("profileError",
+                        "Đã cập nhật thông tin cá nhân nhưng chưa lưu được địa chỉ.");
+                return;
+            }
+        }
+
+        request.setAttribute("profileSuccess",
+                "Cập nhật thông tin cá nhân thành công.");
     }
 
     private void changePassword(
             HttpServletRequest request,
-            User user) {
+            Account user) {
 
         String oldPassword
                 = request.getParameter("oldPassword");
@@ -280,51 +315,49 @@ public class ProfileServlet extends HttpServlet {
         }
     }
 
-    private void forwardWithProfile(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            User sessionUser)
+    private void forwardWithProfile(HttpServletRequest request,
+            HttpServletResponse response, Account sessionUser)
             throws ServletException, IOException {
 
-        User profile = dao.getProfileById(
-                sessionUser.getAccountId()
-        );
+        Account profile = dao.getAccountById(sessionUser.getAccountId());
 
         if (profile == null || !profile.isActive()) {
-
             HttpSession session = request.getSession(false);
 
             if (session != null) {
                 session.invalidate();
             }
 
-            response.sendRedirect(
-                    request.getContextPath() + "/login"
-            );
-
+            response.sendRedirect(request.getContextPath() + "/login");
             return;
         }
 
         HttpSession session = request.getSession(false);
 
         if (session != null) {
-
-            session.setAttribute(
-                    "loggedInUser",
-                    profile
-            );
+            session.setAttribute("loggedInUser", profile);
         }
 
-        request.setAttribute(
-                "profileUser",
-                profile
-        );
+        request.setAttribute("profileUser", profile);
+
+        if (profile instanceof Customer) {
+            try {
+                Address defaultAddress = addressDAO.getDefaultAddress(
+                        profile.getAccountId());
+
+                request.setAttribute("defaultAddress", defaultAddress);
+
+            } catch (SQLException ex) {
+                LOGGER.log(Level.SEVERE, "Lỗi lấy địa chỉ mặc định", ex);
+                throw new ServletException("Không thể tải địa chỉ mặc định.", ex);
+            }
+        }
 
         request.getRequestDispatcher("/WEB-INF/profile.jsp")
                 .forward(request, response);
     }
 
-    private User getLoggedInUser(
+    private Account getLoggedInUser(
             HttpServletRequest request) {
 
         HttpSession session = request.getSession(false);
@@ -335,11 +368,11 @@ public class ProfileServlet extends HttpServlet {
 
         Object value = session.getAttribute("loggedInUser");
 
-        if (!(value instanceof User)) {
+        if (!(value instanceof Account)) {
             return null;
         }
 
-        User user = (User) value;
+        Account user = (Account) value;
 
         return user.isActive() ? user : null;
     }

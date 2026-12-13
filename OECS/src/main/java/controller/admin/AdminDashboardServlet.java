@@ -1,6 +1,6 @@
 package controller.admin;
 
-import model.User;
+import model.Account;
 import jakarta.servlet.http.HttpSession;
 import dao.DashboardDAO;
 import model.OrderStatistics;
@@ -13,6 +13,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Map;
+import model.Employee;
 
 @WebServlet(name = "DashboardServlet", urlPatterns = "/admin/dashboard")
 public class AdminDashboardServlet extends HttpServlet {
@@ -28,7 +29,7 @@ public class AdminDashboardServlet extends HttpServlet {
                 ? null
                 : session.getAttribute("loggedInUser");
 
-        if (!(value instanceof User)) {
+        if (!(value instanceof Employee)) {
 
             response.sendRedirect(
                     request.getContextPath() + "/login");
@@ -36,7 +37,7 @@ public class AdminDashboardServlet extends HttpServlet {
             return;
         }
 
-        User loggedInUser = (User) value;
+        Employee loggedInUser = (Employee) value;
 
         if (!loggedInUser.isActive()
                 || !loggedInUser.isAdmin()) {
