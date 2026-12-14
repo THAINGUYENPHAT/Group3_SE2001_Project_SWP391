@@ -49,6 +49,7 @@ public class OrderDAO {
             "SELECT i.order_product_id, i.order_id, i.sku_id, v.variant_id, v.product_id, "
             + "i.price, i.quantity, o.order_status, "
             + VISIBLE_SKU + " AS sku_code, "
+            + CartDAO.VARIANT_LABEL_SQL + ", "
             + "COALESCE(i.product_name_snapshot, p.product_name) AS product_name, "
             + "COALESCE((SELECT TOP (1) img.image_url FROM dbo.PRODUCT_IMAGES img "
             + "WHERE img.variant_id = v.variant_id AND img.product_id = p.product_id "
@@ -552,6 +553,7 @@ public class OrderDAO {
         item.put("orderProductId", rs.getInt("order_product_id"));
         item.put("skuId", rs.getInt("sku_id"));
         item.put("variantId", rs.getInt("variant_id"));
+        item.put("variantLabel", rs.getString("variant_label"));
         item.put("productId", rs.getInt("product_id"));
         item.put("imageUrl", rs.getString("image_url"));
         item.put("skuCode", sku);

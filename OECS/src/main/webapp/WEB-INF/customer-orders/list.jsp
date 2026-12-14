@@ -77,18 +77,40 @@
     }
 
     #my-orders .state {
-        padding: 5px 10px;
-        border-radius: 8px;
-        font-size: 13px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-size: 14px;
         font-weight: 600;
         color: #194bb8;
         background: #edf4ff;
     }
 
-    #my-orders .PENDING_PAYMENT,
+    #my-orders .state::before {
+        content: "";
+        width: 8px;
+        height: 8px;
+        background: currentColor;
+        border-radius: 50%;
+    }
+
+    #my-orders .PENDING_CONFIRMATION,
+    #my-orders .PENDING,
     #my-orders .review {
         color: #874500;
         background: #fff2d7;
+    }
+
+    #my-orders .PENDING_PAYMENT {
+        color: #a33710;
+        background: #fff0e8;
+    }
+
+    #my-orders .SHIPPING {
+        color: #6635a4;
+        background: #f2ecff;
     }
 
     #my-orders .COMPLETED,
@@ -134,6 +156,53 @@
         font-variant-numeric: tabular-nums;
     }
 
+    /* Keep per-item quantities and unit prices distinct from the order total. */
+    #my-orders .item-pricing {
+        display: flex;
+        align-items: center;
+        text-align: center;
+        margin: 0;
+    }
+
+    #my-orders .item-pricing dt {
+        color: #52617a;
+        font-size: 14px;
+        font-weight: 500;
+    }
+
+    #my-orders .item-pricing dd {
+        margin: 3px 0 0;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    #my-orders .unit-price {
+        min-width: 155px;
+        padding-left: 24px;
+        margin-left: 24px;
+        border-left: 1px solid var(--line);
+        text-align: right;
+    }
+
+    #my-orders .order-total strong {
+        font-size: 1.3rem;
+        color: #1749bc;
+        white-space: nowrap;
+    }
+
+    #my-orders .actions .btn {
+        padding: 10px 18px;
+        gap: 10px;
+        font-size: 15px;
+    }
+
+    #my-orders .actions .btn-outline-primary {
+        --bs-btn-color: #1749bc;
+        --bs-btn-border-color: #aac1eb;
+        --bs-btn-hover-bg: #eff5ff;
+        --bs-btn-hover-color: #1749bc;
+    }
+
     #my-orders :focus-visible {
         outline: 3px solid var(--blue);
         outline-offset: 2px;
@@ -145,15 +214,36 @@
         }
     }
 
-    @media (max-width: 575px) {
+    @media (max-width: 767px) {
+        #my-orders .state {
+            font-size: 13px;
+            padding: 6px 9px;
+            gap: 6px;
+        }
 
         #my-orders .product {
             grid-template-columns: 56px minmax(0, 1fr);
-            gap: 4px 12px;
+            gap: 12px;
         }
 
-        #my-orders .photo {
-            grid-row: span 2;
+        #my-orders .item-pricing {
+            grid-column: 1 / -1;
+            justify-content: space-between;
+            text-align: left;
+        }
+
+        #my-orders .unit-price {
+            min-width: 0;
+            margin-left: 8px;
+            padding: 0;
+            border: 0;
+        }
+
+        #my-orders .order-total {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
         }
 
         #my-orders .photo,
@@ -167,6 +257,10 @@
 
         #my-orders .actions a {
             flex: 1;
+        }
+
+        #my-orders .actions .btn {
+            padding-inline: 6px;
         }
     }
 </style>
@@ -353,7 +447,7 @@
 
             <div class="bar py-3 border-bottom">
 
-                <div class="d-flex gap-2 flex-wrap align-items-center">
+                <div class="d-flex flex-column flex-sm-row gap-1 gap-sm-2 align-items-sm-center">
 
                     <h2 class="h6 fw-bold mb-0"
                         id="order-${order.orderId}">
@@ -450,7 +544,7 @@
 
                         <small class="d-block text-secondary mt-1">
 
-                            SKU · <c:out value="${item.skuCode}"/>
+                            <c:out value="${item.variantLabel}"/>
 
                         </small>
 
@@ -458,17 +552,16 @@
 
                     <%-- Quantity and unit price --%>
 
-                    <div class="price">
-
-                        <span class="text-secondary">
-                            ${item.quantity} ×
-                        </span>
-
-                        <fmt:formatNumber
-                            value="${item.price}"
-                            pattern="#,##0"/> ₫
-
-                    </div>
+                    <dl class="item-pricing price">
+                        <div>
+                            <dt>Số lượng</dt>
+                            <dd>${item.quantity}</dd>
+                        </div>
+                        <div class="unit-price">
+                            <dt>Đơn giá</dt>
+                            <dd><fmt:formatNumber value="${item.price}" pattern="#,##0"/> ₫</dd>
+                        </div>
+                    </dl>
 
                 </div>
 
@@ -478,13 +571,13 @@
 
             <div class="bar py-3">
 
-                <div class="price">
+                <div class="order-total price">
 
                     <span class="text-secondary me-2">
                         Tổng tiền
                     </span>
 
-                    <strong class="fs-5">
+                    <strong>
 
                         <fmt:formatNumber
                             value="${order.totalAmount}"
@@ -498,16 +591,22 @@
 
                     <%-- UC-8.3: View My Order Detail --%>
 
-                    <a class="btn btn-outline-primary"
-                       href="${ctx}/my-orders/detail?id=${order.orderId}">
-
+                    <c:set var="awaitingPayment" value="${order.orderStatus eq 'PENDING_PAYMENT'}"/>
+                    <a class="btn ${awaitingPayment ? 'btn-outline-primary' : 'btn-primary'}"
+                       href="${ctx}/my-orders/detail?id=${order.orderId}"
+                       aria-label="Xem chi tiết đơn #${order.orderId}">
                         Xem chi tiết
-
+                        <c:if test="${not awaitingPayment}">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M5 12h14m-6-6 6 6-6 6"/>
+                            </svg>
+                        </c:if>
                     </a>
 
                     <%-- UC-10: Resume pending payment --%>
 
-                    <c:if test="${order.orderStatus eq 'PENDING_PAYMENT'}">
+                    <c:if test="${awaitingPayment}">
 
                         <a class="btn btn-primary"
                            href="${ctx}/payment?id=${order.orderId}">
