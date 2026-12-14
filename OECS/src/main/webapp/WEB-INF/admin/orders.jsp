@@ -37,7 +37,7 @@
         <table class="so-table so-list">
             <thead>
                 <tr><th>Đơn hàng</th><th>Người nhận</th><th>Trạng thái</th>
-                    <th>Thanh toán</th><th class="text-end">Tổng tiền</th><th><span class="visually-hidden">Chi tiết</span></th></tr>
+                    <th>Thanh toán</th><th class="text-end">Tổng tiền</th><th class="text-end">Thao tác</th></tr>
             </thead>
             <tbody>
                 <c:forEach var="order" items="${orders}">
@@ -66,7 +66,7 @@
                             <strong><fmt:formatNumber value="${order.totalAmount}" maxFractionDigits="0"/> ₫</strong>
                             <small>Phí giao <fmt:formatNumber value="${order.shippingFee}" maxFractionDigits="0"/> ₫</small>
                         </td>
-                        <td><a class="so-open" href="${detailUrl}" aria-label="Xem đơn #${order.orderId}"><i class="bi bi-chevron-right" aria-hidden="true"></i></a></td>
+                        <td class="text-end"><a class="so-open" href="${detailUrl}" title="Chi tiết" aria-label="Xem chi tiết đơn #${order.orderId}"><i class="bi bi-eye" aria-hidden="true"></i></a></td>
                     </tr>
                 </c:forEach>
             </tbody>

@@ -5,7 +5,7 @@
 <c:url var="cancelSkuUrl" value="/product-sku"><c:if test="${not returnToSkuIndex}"><c:param name="productId" value="${sku.productId}"/></c:if></c:url>
 <div class="container py-5">
     <section class="card mx-auto shadow-sm p-4" style="max-width:38rem">
-        <h1 class="h4 mb-3">${permanent ? 'Xóa vĩnh viễn mã vật lý?' : 'Ngừng sử dụng mã vật lý?'}</h1>
+        <h1 class="h4 mb-3">${permanent ? 'Xóa SKU' : 'Ngừng sử dụng SKU'}</h1>
         <p class="fs-5 text-break"><strong><c:out value="${sku.skuCode}"/></strong> · ID nội bộ #${sku.skuId}</p>
         <p>Sản phẩm #${sku.productId} · Biến thể #${sku.variantId}<br>
             Trạng thái mã vật lý hiện tại — ${sku.active ? 'Đang hoạt động' : 'Đã ngừng bán'}</p>
@@ -26,7 +26,7 @@
             <input type="hidden" name="deleteToken" value="<c:out value='${deleteToken}'/>">
             <a class="btn btn-outline-secondary" href="${cancelSkuUrl}">Hủy</a>
             <button class="btn btn-danger" type="submit" name="confirmed" value="yes">
-                ${permanent ? 'Xác nhận xóa vĩnh viễn' : 'Xác nhận ngừng sử dụng mã'}
+                ${permanent ? 'Xác nhận xóa' : 'Xác nhận ngừng sử dụng'}
             </button>
         </form>
     </section>
