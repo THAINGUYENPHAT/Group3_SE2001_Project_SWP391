@@ -284,10 +284,7 @@ public class ReturnExchangeService {
             );
         }
 
-        if (!"createRefund".equals(action)
-                && !"refundSuccess".equals(action)
-                && !"refundFail".equals(action)) {
-
+        if (!"createRefund".equals(action)) {
             throw new IllegalArgumentException(
                     "Thao tác hoàn tiền không hợp lệ."
             );

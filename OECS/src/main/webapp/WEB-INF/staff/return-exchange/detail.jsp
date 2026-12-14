@@ -1681,122 +1681,39 @@
 
                                                       <%-- Đang chờ kết quả Refund --%>
 
-                                                      <c:when test="${item.refundStatus eq 'PENDING'}">
+                                                      <c:when test="${item.refundStatus eq 'PENDING'
+                                                                      or item.refundStatus eq 'PROCESSING'}">
 
-                                                          <span class="badge bg-warning text-dark mb-3">
-
-                                                              Chờ xác nhận hoàn tiền
-
-                                                          </span>
-
-                                                          <div class="mb-3">
-
-                                                              <span class="text-muted small">
-                                                                  Số tiền đã ghi nhận
-                                                              </span>
-
-                                                              <div class="text-success fw-bold fs-5">
-
-                                                                  <fmt:formatNumber
-                                                                      value="${item.storedRefundAmount}"
-                                                                      maxFractionDigits="0"/> đ
-
-                                                              </div>
-
-                                                          </div>
-
-                                                          <form method="post"
-                                                                action="${pageContext.request.contextPath}/staff/return-exchange">
-
-                                                              <input type="hidden"
-                                                                     name="id"
-                                                                     value="${selectedRequest.requestId}">
-
-                                                              <input type="hidden"
-                                                                     name="requestProductId"
-                                                                     value="${item.requestProductId}">
-
-                                                              <input type="hidden"
-                                                                     name="csrfToken"
-                                                                     value="<c:out value='${sessionScope.returnCsrfToken}'/>">
+                                                              <c:choose>
+                                                                  <c:when test="${item.refundStatus eq 'PENDING'}">
+                                                                      <span class="badge bg-warning text-dark mb-3">
+                                                                          Chờ xử lý hoàn tiền
+                                                                      </span>
+                                                                  </c:when>
+                                                                  <c:otherwise>
+                                                                      <span class="badge bg-primary mb-3">
+                                                                          Đang xử lý hoàn tiền
+                                                                      </span>
+                                                                  </c:otherwise>
+                                                              </c:choose>
 
                                                               <div class="mb-3">
-
-                                                                  <label class="form-label small fw-semibold">
-
-                                                                      Mã đối soát hoàn tiền
-
-                                                                  </label>
-
-                                                                  <input type="text"
-                                                                         name="refundReference"
-                                                                         class="form-control"
-                                                                         maxlength="150"
-                                                                         placeholder="Nhập mã giao dịch đã xác minh">
-
-                                                                  <div class="form-text">
-
-                                                                      Bắt buộc khi xác nhận thành công
-                                                                      với khoản hoàn lớn hơn 0.
-
+                                                                  <span class="text-muted small">Số tiền hoàn</span>
+                                                                  <div class="text-success fw-bold fs-5">
+                                                                      <fmt:formatNumber value="${item.storedRefundAmount}"
+                                                                                        maxFractionDigits="0"/> đ
                                                                   </div>
-
                                                               </div>
 
-                                                              <div class="mb-3">
+                                                              <a class="btn btn-outline-primary btn-sm"
+                                                                 href="${pageContext.request.contextPath}/staff/refunds?view=detail&amp;refundId=${item.refundId}">
+                                                                  <i class="bi bi-wallet2 me-1"></i>
+                                                                  Xem hồ sơ hoàn tiền
+                                                              </a>
 
-                                                                  <label class="form-label small fw-semibold">
-
-                                                                      Ghi chú xử lý
-
-                                                                  </label>
-
-                                                                  <textarea name="refundNote"
-                                                                            class="form-control"
-                                                                            maxlength="900"
-                                                                            rows="3"
-                                                                            required
-                                                                            placeholder="Nhập kết quả đối soát hoàn tiền..."></textarea>
-
+                                                              <div class="form-text mt-2">
+                                                                  Việc cập nhật trạng thái được thực hiện tại chức năng quản lý hoàn tiền.
                                                               </div>
-
-                                                              <div class="alert alert-warning small">
-
-                                                                  Chỉ xác nhận thành công khi đã
-                                                                  kiểm tra khoản tiền thực tế được hoàn.
-
-                                                                  Không xác nhận thất bại nếu giao dịch
-                                                                  vẫn đang chờ kết quả hoặc chưa đối soát.
-
-                                                              </div>
-
-                                                              <div class="d-flex flex-wrap gap-2">
-
-                                                                  <button type="submit"
-                                                                          name="action"
-                                                                          value="refundSuccess"
-                                                                          class="btn btn-success btn-sm"
-                                                                          onclick="return confirm('Xác nhận khoản hoàn đã được xử lý đúng số tiền?');">
-
-                                                                      <i class="bi bi-check-circle me-1"></i>
-                                                                      Thành công
-
-                                                                  </button>
-
-                                                                  <button type="submit"
-                                                                          name="action"
-                                                                          value="refundFail"
-                                                                          class="btn btn-outline-danger btn-sm"
-                                                                          onclick="return confirm('Xác nhận giao dịch đã thất bại và chưa chuyển tiền?');">
-
-                                                                      <i class="bi bi-x-circle me-1"></i>
-                                                                      Thất bại
-
-                                                                  </button>
-
-                                                              </div>
-
-                                                          </form>
 
                                                       </c:when>
 
@@ -1892,6 +1809,13 @@
                                                              </div>
 
                                                          </c:if>
+                                                         <div class="mt-3">
+                                                             <a class="btn btn-outline-primary btn-sm"
+                                                                href="${pageContext.request.contextPath}/staff/refunds?view=detail&amp;refundId=${item.refundId}">
+                                                                 <i class="bi bi-wallet2 me-1"></i>
+                                                                 Xem hồ sơ hoàn tiền
+                                                             </a>
+                                                         </div>
 
                                                      </div>
 
@@ -2112,13 +2036,6 @@
 
                             </div>
 
-                            <div class="mt-2">
-
-                                Chấp nhận yêu cầu không tự động
-                                thực hiện hoàn tiền.
-
-                            </div>
-
                         </div>
 
                         <form method="post"
@@ -2252,14 +2169,6 @@
                                         kiểm tra chất lượng sẽ
                                         xuất hiện theo trạng thái
                                         hiện tại của sản phẩm.
-
-                                    </div>
-
-                                    <div class="mt-2">
-
-                                        Yêu cầu được chấp nhận không
-                                        đồng nghĩa với đã hoàn tất
-                                        việc trả hàng hoặc hoàn tiền.
 
                                     </div>
 
