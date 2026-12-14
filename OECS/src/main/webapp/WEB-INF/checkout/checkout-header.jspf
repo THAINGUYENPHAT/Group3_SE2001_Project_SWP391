@@ -1,0 +1,18 @@
+<%@ page pageEncoding="UTF-8" %>
+<header>
+    <div class="wrap bar">
+        <a class="brand" href="${ctx}/home" aria-label="Trang chủ OECS">
+            <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+                <path fill="#1a54da" d="m1 24 17-9 17 9-17 9z"/>
+                <path fill="#6398ff" stroke="white" stroke-width="2" d="m0 18 18-9 18 9-18 9z"/>
+                <path fill="#265ff0" stroke="white" stroke-width="2" d="m-1 11 19-9.5L37 11 18 21z"/>
+            </svg>OECS
+        </a>
+        <nav aria-label="Tiến trình đặt hàng">
+            <a class="step" href="${ctx}/cart"><b><i class="bi bi-check-lg"></i></b>Giỏ hàng</a>
+            <span class="step" aria-current="step"><b>2</b>Thanh toán</span>
+            <span class="step"><b>3</b>Hoàn tất</span>
+        </nav>
+        <a class="orders" href="${ctx}/my-orders"><i class="bi bi-box-seam"></i> Đơn hàng của tôi</a>
+    </div>
+</header>

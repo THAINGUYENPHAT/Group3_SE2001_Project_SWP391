@@ -44,6 +44,7 @@ public class CheckoutServlet extends HttpServlet {
     private final AddressDAO addressDAO = new AddressDAO();
     private final VoucherDAO voucherDAO = new VoucherDAO();
     private final OrderService orderService = new OrderService();
+    private final PaymentDAO payments = new PaymentDAO();
     // =========================================
     // 1. DO GET
     // =========================================
@@ -1134,24 +1135,7 @@ public class CheckoutServlet extends HttpServlet {
                 session.removeAttribute("checkoutError");
                 session.removeAttribute("checkoutMessage");
 
-                // POST - REDIRECT - GET.
-                response.setStatus(
-                        HttpServletResponse.SC_SEE_OTHER
-                );
-
-                String destination
-                        = "VNPAY".equals(paymentMethod)
-                        ? "/payment?id="
-                        : "/order-success?id=";
-
-                response.setHeader(
-                        "Location",
-                        response.encodeRedirectURL(
-                                request.getContextPath()
-                                + destination
-                                + orderId
-                        )
-                );
+                redirectAfterOrder(request, response, accountId, orderId, paymentMethod);
 
             } catch (IllegalArgumentException
                     | IllegalStateException ex) {
@@ -1181,6 +1165,31 @@ public class CheckoutServlet extends HttpServlet {
                 redirectToCheckout(request, response);
             }
         }
+    }
+
+    /**
+     * UC-8.1 / UC-10: Redirect only after the order transaction has committed.
+     * If VNPay cannot start, keep the same order available for retry.
+     */
+    private void redirectAfterOrder(HttpServletRequest request, HttpServletResponse response,
+            int accountId, int orderId, String paymentMethod) {
+        String destination;
+        if ("VNPAY".equals(paymentMethod)) {
+            try {
+                destination = payments.getOrCreatePaymentUrl(
+                        accountId, orderId, request.getRemoteAddr());
+            } catch (SQLException | RuntimeException ex) {
+                LOGGER.log(Level.WARNING, "Không mở được VNPay cho đơn " + orderId, ex);
+                request.getSession().setAttribute("paymentError",
+                        "Đơn đã được tạo nhưng chưa mở được VNPay. Vui lòng thử lại sau 30 giây.");
+                destination = request.getContextPath() + "/payment?id=" + orderId;
+            }
+        } else {
+            destination = request.getContextPath() + "/order-success?id=" + orderId;
+        }
+
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", destination);
     }
 
     // =========================================
