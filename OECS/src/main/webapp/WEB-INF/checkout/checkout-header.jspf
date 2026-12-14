@@ -11,8 +11,16 @@
         </a>
         <nav aria-label="Tiến trình đặt hàng">
             <a class="step" href="${ctx}/cart"><b><i class="bi bi-check-lg"></i></b>Giỏ hàng</a>
-            <span class="step" aria-current="step"><b>2</b>Thanh toán</span>
-            <span class="step"><b>3</b>Hoàn tất</span>
+            <c:choose>
+                <c:when test="${checkoutComplete}">
+                    <span class="step"><b><i class="bi bi-check-lg" aria-hidden="true"></i></b>Thanh toán</span>
+                    <span class="step" aria-current="step"><b>3</b>Hoàn tất</span>
+                </c:when>
+                <c:otherwise>
+                    <span class="step" aria-current="step"><b>2</b>Thanh toán</span>
+                    <span class="step"><b>3</b>Hoàn tất</span>
+                </c:otherwise>
+            </c:choose>
         </nav>
         <a class="orders" href="${ctx}/my-orders"><i class="bi bi-box-seam"></i> Đơn hàng của tôi</a>
     </div>
