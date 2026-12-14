@@ -423,10 +423,9 @@
 
                             </strong>
 
-                            <small class="d-block text-secondary">
-
-                                SKU · <c:out value="${item.skuCode}"/>
-
+                            <small class="d-block text-secondary mt-1">
+                                <c:out value="${item.variantLabel}"
+                                       default="Phiên bản tiêu chuẩn"/>
                             </small>
 
                             <small>
