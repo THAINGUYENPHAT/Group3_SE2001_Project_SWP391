@@ -77,7 +77,9 @@ public class AuthFilter implements Filter {
             "/staff/voucher",
             "/inventory",
             "/staff/return-exchange",
-            "/staff/reviews"
+            "/staff/reviews",
+            "/staff/dashboard",
+            "/staff/refunds"
     );
 
     private static final List<String> ADMIN_URLS = Arrays.asList(
@@ -110,7 +112,8 @@ public class AuthFilter implements Filter {
 
         String relativePath = httpRequest.getRequestURI().substring(contextPath.length());
 
-        Account user = session == null ? null : (Account) session.getAttribute("loggedInUser");
+        Object sessionUser = session == null ? null : session.getAttribute("loggedInUser");
+        Account user = sessionUser instanceof Account ? (Account) sessionUser : null;
 
         boolean isPublicUrl = PUBLIC_URLS.contains(relativePath);
 
@@ -185,6 +188,11 @@ public class AuthFilter implements Filter {
 
                             if (isAdminUrl || isStaffAdminUrl) {
 
+                                if ("/staff/dashboard".equals(relativePath) && !employee.isStaff()) {
+                                    httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+                                    return;
+                                }
+
                                 if (employee.isAdmin()) {
 
                                     chain.doFilter(request, response);
@@ -208,8 +216,11 @@ public class AuthFilter implements Filter {
 
                                     switch (relativePath) {
                                         case "/brand":
-                                        case "/product":
                                             allowed = isGet && (view == null || "list".equals(view));
+                                            break;
+
+                                        case "/product":
+                                            allowed = isGet && (view == null || "list".equals(view) || "detail".equals(view));
                                             break;
 
                                         case "/staff/voucher":
@@ -220,6 +231,8 @@ public class AuthFilter implements Filter {
                                         case "/product-sku":
                                         case "/inventory":
                                         case "/staff/reviews":
+                                        case "/staff/dashboard":
+                                        case "/staff/refunds":
                                             allowed = isGet;
                                             break;
 

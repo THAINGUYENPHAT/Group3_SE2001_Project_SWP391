@@ -3100,8 +3100,16 @@ BEGIN TRY
     CLOSE physical_lines;
     DEALLOCATE physical_lines;
 
-    -- Give each unit of the demo stock a real code, without increasing stock quantities.
-    DECLARE @Stock INT, @Free INT, @Number INT;
+    -- Keep used identifiers intact; name the unused Garmin demo unit consistently.
+    IF NOT EXISTS (SELECT 1 FROM dbo.PRODUCT_SKU WHERE sku_code='GARMIN-165-001')
+        UPDATE s SET sku_code='GARMIN-165-001' FROM dbo.PRODUCT_SKU s
+        WHERE s.sku_code='WATCH-GARMIN-165'
+          AND NOT EXISTS (SELECT 1 FROM @UsedPhysicalSku u WHERE u.sku_id=s.sku_id)
+          AND NOT EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW r WHERE r.sku_id=s.sku_id)
+          AND NOT EXISTS (SELECT 1 FROM dbo.RETURN_REQUEST_PRODUCT r WHERE r.sku_id=s.sku_id);
+
+    -- Bootstrap at most five available internal codes per variant; add more through SKU CRUD.
+    DECLARE @Stock INT, @Free INT, @Number INT, @Target INT, @Prefix VARCHAR(90);
     DECLARE physical_stock CURSOR LOCAL FAST_FORWARD FOR
         SELECT v.variant_id,v.stock_quantity FROM dbo.PRODUCT_VARIANT v
         JOIN dbo.PRODUCT p ON p.product_id=v.product_id WHERE v.is_active=1 AND p.is_active=1;
@@ -3114,10 +3122,19 @@ BEGIN TRY
           AND NOT EXISTS (SELECT 1 FROM @UsedPhysicalSku u WHERE u.sku_id=s.sku_id)
           AND NOT EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW r WHERE r.sku_id=s.sku_id)
           AND NOT EXISTS (SELECT 1 FROM dbo.RETURN_REQUEST_PRODUCT r WHERE r.sku_id=s.sku_id);
+        SET @Prefix=NULL;
+        SELECT TOP 1 @Prefix=CASE
+            WHEN sku_code='WATCH-GARMIN-165' OR sku_code LIKE 'GARMIN-165-[0-9]%' THEN 'GARMIN-165'
+            WHEN sku_code LIKE 'WATCH-GARMIN-165-%' THEN SUBSTRING(sku_code,7,90)
+            WHEN sku_code LIKE 'SEED-%' THEN CONCAT('SKU-V',@Variant)
+            ELSE LEFT(sku_code,90) END
+        FROM dbo.PRODUCT_SKU WHERE variant_id=@Variant ORDER BY sku_id;
+        SET @Prefix=COALESCE(@Prefix,CONCAT('SKU-V',@Variant));
         SET @Number=1;
-        WHILE @Free<@Stock
+        SET @Target=CASE WHEN @Stock<5 THEN @Stock ELSE 5 END;
+        WHILE @Free<@Target
         BEGIN
-            SET @Code=CONCAT('SEED-STOCK-V',@Variant,'-N',@Number);
+            SET @Code=CONCAT(@Prefix,'-',CASE WHEN @Number<1000 THEN RIGHT(CONCAT('000',@Number),3) ELSE CONVERT(VARCHAR(10),@Number) END);
             IF NOT EXISTS (SELECT 1 FROM dbo.PRODUCT_SKU WHERE sku_code=@Code)
             BEGIN
                 INSERT INTO dbo.PRODUCT_SKU(variant_id,sku_code) VALUES (@Variant,@Code);

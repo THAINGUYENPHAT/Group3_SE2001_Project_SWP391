@@ -1017,7 +1017,7 @@
                                                 <c:set var="requiredSkuCount" value="${requiredSkuCount + group.quantity}"/>
                                                 <fieldset class="sku-assignment-group">
                                                     <legend><c:out value="${group.name}"/> · Biến thể #${group.variantId}</legend>
-                                                    <p class="sku-availability">Cần giao: <strong>${group.quantity}</strong> chiếc · SKU khả dụng: <strong>${group.availableCount}</strong> · Tồn kho: ${group.stock} · Giữ chỗ: ${group.reserved}</p>
+                                                    <p class="sku-availability">Cần giao: <strong>${group.quantity}</strong> chiếc · SKU khả dụng: <strong>${group.availableCount}</strong></p>
                                                     <c:choose>
                                                         <c:when test="${group.ready}">
                                                             <div class="sku-unit-grid">
@@ -1036,7 +1036,18 @@
                                                         </c:when>
                                                         <c:otherwise>
                                                             <c:set var="skuBlocked" value="${true}"/>
-                                                            <p class="sku-assignment-error" role="alert"><c:out value="${group.blockReason}"/></p>
+                                                            <p class="sku-assignment-error" role="alert">
+                                                                <c:choose>
+                                                                    <c:when test="${group.availableCount lt group.quantity}">Chưa đủ mã vật lý khả dụng để gán cho ${group.quantity} chiếc hàng.</c:when>
+                                                                    <c:otherwise>Biến thể chưa đủ điều kiện cấp hàng. Vui lòng kiểm tra trước khi xác nhận.</c:otherwise>
+                                                                </c:choose>
+                                                            </p>
+                                                            <c:url var="managePhysicalSkus" value="/product-sku">
+                                                                <c:param name="productId" value="${group.productId}"/>
+                                                                <c:param name="variantId" value="${group.variantId}"/>
+                                                                <c:param name="scope" value="all"/>
+                                                            </c:url>
+                                                            <a class="btn btn-outline-primary btn-sm mt-2" href="${managePhysicalSkus}">${sessionScope.loggedInUser.admin ? 'Bổ sung mã vật lý cho biến thể này' : 'Tra cứu mã vật lý của biến thể này'}</a>
                                                             <c:if test="${order.paymentStatus eq 'PAID' and order.totalAmount gt 0 and order.paymentMethod ne 'COD'}">
                                                                 <p class="small mb-0">Đơn đã thanh toán. Nếu không thể cấp đủ SKU, chuyển cho người phụ trách đối soát và xử lý hoàn tiền.</p>
                                                             </c:if>

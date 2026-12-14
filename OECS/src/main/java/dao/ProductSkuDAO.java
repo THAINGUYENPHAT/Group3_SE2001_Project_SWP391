@@ -163,6 +163,10 @@ public class ProductSkuDAO extends DBContext {
     // =========================================
     // 4. GET SKU BY PRODUCT ID
     // =========================================
+    public List<ProductSku> getAll() {
+        return querySkuList(SKU_SELECT + "ORDER BY s.sku_id DESC, av.attribute_id ASC", null);
+    }
+
     public List<ProductSku> getByProductId(
             int productId) {
 
@@ -209,11 +213,11 @@ public class ProductSkuDAO extends DBContext {
 
     private List<ProductSku> querySkuList(
             String sql,
-            int id) {
+            Integer id) {
 
         try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            ps.setInt(1, id);
+            if (id != null) ps.setInt(1, id);
 
             try (ResultSet rs = ps.executeQuery()) {
 
@@ -1770,10 +1774,11 @@ public class ProductSkuDAO extends DBContext {
                 + " FROM dbo.PRODUCT_VARIANT v JOIN dbo.PRODUCT_SKU s ON s.variant_id=v.variant_id "
                 + "JOIN dbo.ORDER_PRODUCT op ON op.sku_id=s.sku_id "
                 + "JOIN dbo.[ORDER] o ON o.order_id=op.order_id "
-                + "WHERE v.product_id=? GROUP BY s.sku_id";
+                + "WHERE (?=0 OR v.product_id=?) GROUP BY s.sku_id";
         Map<Integer, String> states = new LinkedHashMap<>();
         try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, productId);
+            ps.setInt(2, productId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     int state = rs.getInt(2);
@@ -1785,15 +1790,34 @@ public class ProductSkuDAO extends DBContext {
         }
         String history = "SELECT s.sku_id FROM dbo.PRODUCT_SKU s "
                 + "JOIN dbo.PRODUCT_VARIANT v ON v.variant_id=s.variant_id "
-                + "WHERE v.product_id=? AND (EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW r WHERE r.sku_id=s.sku_id) "
+                + "WHERE (?=0 OR v.product_id=?) AND (EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW r WHERE r.sku_id=s.sku_id) "
                 + "OR EXISTS (SELECT 1 FROM dbo.RETURN_REQUEST_PRODUCT t WHERE t.sku_id=s.sku_id))";
         try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(history)) {
             ps.setInt(1, productId);
+            ps.setInt(2, productId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) states.putIfAbsent(rs.getInt(1), "HISTORY");
             }
         }
         return states;
+    }
+
+    public Map<Integer, Boolean> getReferencedSkus(int productId) throws SQLException {
+        String sql = "SELECT s.sku_id FROM dbo.PRODUCT_SKU s "
+                + "JOIN dbo.PRODUCT_VARIANT v ON v.variant_id=s.variant_id "
+                + "WHERE (?=0 OR v.product_id=?) AND ("
+                + "EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT op WHERE op.sku_id=s.sku_id) "
+                + "OR EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW r WHERE r.sku_id=s.sku_id) "
+                + "OR EXISTS (SELECT 1 FROM dbo.RETURN_REQUEST_PRODUCT r WHERE r.sku_id=s.sku_id))";
+        Map<Integer, Boolean> referenced = new LinkedHashMap<>();
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, productId);
+            ps.setInt(2, productId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) referenced.put(rs.getInt(1), true);
+            }
+        }
+        return referenced;
     }
 
     public List<Integer> createPhysicalSkus(int productId, int variantId, List<String> codes,
@@ -1852,9 +1876,8 @@ public class ProductSkuDAO extends DBContext {
                 int reserved = checkVariant(conn, productId, variantId, skuId == null || active);
                 if (skuId != null) {
                     checkPhysicalChange(conn, variantId, skuId, oldCode, oldActive);
-                    if (oldActive && !active && reserved > 0
-                            && countOtherActiveSkus(conn, variantId, skuId) == 0) {
-                        throw new IllegalArgumentException("Biến thể đang có hàng giữ chỗ.");
+                    if (oldActive && !active) {
+                        requireReservationCoverage(conn, variantId, skuId, reserved);
                     }
                 }
                 int id = writePhysicalSku(conn, variantId, skuId, code, active);
@@ -1933,6 +1956,32 @@ public class ProductSkuDAO extends DBContext {
             }
         }
         checkOrderProtection(conn, skuId);
+    }
+
+    static void requireReservationCoverage(Connection conn, int variantId, int excludedSku,
+            int reserved) throws SQLException {
+        if (reserved <= 0) return;
+        String sql = "SELECT COUNT(*) FROM dbo.PRODUCT_SKU s WITH (HOLDLOCK) "
+                + "WHERE s.variant_id=? AND s.sku_id<>? AND s.is_active=1 "
+                + "AND NOT EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT op WITH (HOLDLOCK) "
+                + "JOIN dbo.[ORDER] o WITH (HOLDLOCK) ON o.order_id=op.order_id "
+                + "WHERE op.sku_id=s.sku_id AND o.order_status NOT IN ('CANCELLED','EXPIRED') "
+                + "AND NOT (o.order_status IN ('PENDING_PAYMENT','PENDING_CONFIRMATION') "
+                + "AND op.sku_code_snapshot IS NULL)) "
+                + "AND NOT EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW r WITH (HOLDLOCK) WHERE r.sku_id=s.sku_id) "
+                + "AND NOT EXISTS (SELECT 1 FROM dbo.RETURN_REQUEST_PRODUCT r WITH (HOLDLOCK) WHERE r.sku_id=s.sku_id)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, variantId);
+            ps.setInt(2, excludedSku);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                int remaining = rs.getInt(1);
+                if (remaining < reserved) {
+                    throw new IllegalArgumentException("Không thể ngừng mã này: chỉ còn " + remaining
+                            + " mã vật lý chưa gán, trong khi có " + reserved + " chiếc đang giữ chỗ.");
+                }
+            }
+        }
     }
 
     static void checkOrderProtection(Connection conn, int skuId) throws SQLException {

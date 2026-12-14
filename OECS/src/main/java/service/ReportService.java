@@ -2,13 +2,14 @@ package service;
 
 import dao.ReportDAO;
 import model.SalesReport;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
+import java.time.format.DateTimeFormatter;
 
 public final class ReportService {
+    public static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
     public static final class Range {
         public final LocalDate start;
         public final LocalDate end;
@@ -40,9 +41,9 @@ public final class ReportService {
         }
     }
 
-    public SalesReport loadFullReport(LocalDate start, LocalDate end) {
+    public SalesReport loadRevenueReport(LocalDate start, LocalDate end) {
         validateDateRange(start, end);
-        return new ReportDAO().loadFullReport(start, end);
+        return new ReportDAO().loadRevenueReport(start, end);
     }
 
     // Kiểm tra ngày lọc.
@@ -56,11 +57,4 @@ public final class ReportService {
         }
     }
 
-    // Giá trị trung bình của đơn được ghi nhận doanh thu.
-    public static BigDecimal calculateAverageOrderValue(BigDecimal revenue, int revenueOrders) {
-        if (revenueOrders <= 0) {
-            return BigDecimal.ZERO;
-        }
-        return revenue.divide(BigDecimal.valueOf(revenueOrders), 2, RoundingMode.HALF_UP);
-    }
 }

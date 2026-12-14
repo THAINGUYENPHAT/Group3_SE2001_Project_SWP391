@@ -12,6 +12,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class DashboardDAO extends DBContext {
@@ -119,60 +120,14 @@ public class DashboardDAO extends DBContext {
             OrderStatistics statistics)
             throws SQLException {
 
-        String period = byMonth
-                ? "CONVERT(CHAR(7), o.created_at, 126)"
-                : "CAST(o.created_at AS DATE)";
-
-        String sql = "SELECT " + period
-                + " AS sale_period, "
-                + "SUM(o.total_amount "
-                + "- COALESCE(refunds.refunded_amount, 0)) "
-                + "AS revenue "
-                + "FROM dbo.[ORDER] o "
-                + "OUTER APPLY ( "
-                + "SELECT CAST(COALESCE(SUM(f.refund_amount), 0) "
-                + "AS DECIMAL(18,2)) AS refunded_amount "
-                + "FROM dbo.REFUND f "
-                + "JOIN dbo.RETURN_REQUEST_PRODUCT rp "
-                + "ON rp.request_product_id = f.request_product_id "
-                + "JOIN dbo.RETURN_REQUEST r "
-                + "ON r.request_id = rp.request_id "
-                + "WHERE r.order_id = o.order_id "
-                + "AND f.refund_status = 'SUCCESS' "
-                + ") refunds "
-                + "WHERE o.created_at >= ? "
-                + "AND o.created_at < ? "
-                + "AND o.order_status = 'COMPLETED' "
-                + "AND o.payment_status = 'PAID' "
-                + "GROUP BY " + period
-                + " ORDER BY sale_period";
-
-        try (PreparedStatement ps
-                = conn.prepareStatement(sql)) {
-
-            setDateRange(ps, start, endExclusive);
-
-            try (ResultSet rs = ps.executeQuery()) {
-
-                while (rs.next()) {
-
-                    BigDecimal revenue
-                            = rs.getBigDecimal("revenue");
-
-                    Object label = byMonth
-                            ? rs.getString("sale_period")
-                            : rs.getDate("sale_period");
-
-                    statistics.addRevenueRow(new Object[]{
-                        label, revenue
-                    });
-
-                    statistics.setRevenue(
-                            statistics.getRevenue().add(revenue)
-                    );
-                }
-            }
+        model.SalesReport revenue = ReportDAO.loadRevenue(conn, start, endExclusive);
+        Map<Object, BigDecimal> periods = new LinkedHashMap<>();
+        for (Object[] row : revenue.getRevenueByDate()) {
+            Object period = byMonth ? row[0].toString().substring(0, 7) : row[0];
+            periods.merge(period, (BigDecimal) row[3], BigDecimal::add);
         }
+        periods.forEach((period, amount) -> statistics.addRevenueRow(new Object[]{period, amount}));
+        statistics.setRevenue(revenue.getRevenue());
     }
 
     private void loadTopProducts(
@@ -374,6 +329,78 @@ public class DashboardDAO extends DBContext {
 
             throw new IllegalStateException(
                     "Không thể tải danh sách tồn kho thấp.", ex);
+        }
+    }
+
+    /** Read-only work queue for Staff; all counters use the current database state. */
+    public Map<String, Object> getStaffDashboard(String filter) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        String counts = "SELECT "
+                + "COUNT(CASE WHEN order_status = 'PENDING_CONFIRMATION' THEN 1 END) AS pending, "
+                + "COUNT(CASE WHEN cancel_request_status = 'PENDING' THEN 1 END) AS cancellations, "
+                + "COUNT(CASE WHEN order_status = 'SHIPPING' THEN 1 END) AS shipping, "
+                + "(SELECT COUNT(*) FROM dbo.RETURN_REQUEST WHERE request_status = 'PENDING') AS pending_returns "
+                + "FROM dbo.[ORDER]";
+        String condition = "CANCEL_REQUEST".equals(filter)
+                ? "o.cancel_request_status = 'PENDING'"
+                : "PENDING_CONFIRMATION".equals(filter)
+                        ? "o.order_status = 'PENDING_CONFIRMATION'"
+                        : "(o.order_status = 'PENDING_CONFIRMATION' OR o.cancel_request_status = 'PENDING')";
+        String orders = "SELECT TOP (8) o.order_id, "
+                + "COALESCE(NULLIF(LTRIM(RTRIM(o.recipient_name)), N''), N'Khách hàng') AS customer_name, "
+                + "o.payment_method, o.payment_status, o.total_amount, o.order_status, o.cancel_request_status "
+                + "FROM dbo.[ORDER] o WHERE " + condition
+                + " ORDER BY CASE WHEN o.cancel_request_status = 'PENDING' THEN 0 ELSE 1 END, "
+                + "o.created_at, o.order_id";
+        String returns = "SELECT TOP (8) r.request_id, r.order_id, r.reason "
+                + "FROM dbo.RETURN_REQUEST r WHERE r.request_status = 'PENDING' "
+                + "ORDER BY r.created_at, r.request_id";
+        try (Connection conn = open()) {
+            try (PreparedStatement ps = conn.prepareStatement(counts)) {
+                ps.setQueryTimeout(30);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) throw new SQLException("Không đọc được số lượng công việc.");
+                    data.put("pendingOrders", rs.getInt("pending"));
+                    data.put("pendingCancelOrders", rs.getInt("cancellations"));
+                    data.put("shippingOrders", rs.getInt("shipping"));
+                    data.put("pendingReturnRequests", rs.getInt("pending_returns"));
+                }
+            }
+            List<Map<String, Object>> workOrders = new ArrayList<>();
+            try (PreparedStatement ps = conn.prepareStatement(orders)) {
+                ps.setQueryTimeout(30);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        row.put("orderId", rs.getInt("order_id"));
+                        row.put("customerName", rs.getString("customer_name"));
+                        row.put("paymentMethod", rs.getString("payment_method"));
+                        row.put("paymentStatus", rs.getString("payment_status"));
+                        row.put("totalAmount", rs.getBigDecimal("total_amount"));
+                        row.put("orderStatus", rs.getString("order_status"));
+                        row.put("cancelPending", "PENDING".equals(rs.getString("cancel_request_status")));
+                        workOrders.add(row);
+                    }
+                }
+            }
+            data.put("workOrders", workOrders);
+            List<Map<String, Object>> returnRequests = new ArrayList<>();
+            try (PreparedStatement ps = conn.prepareStatement(returns)) {
+                ps.setQueryTimeout(30);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        row.put("requestId", rs.getInt("request_id"));
+                        row.put("orderId", rs.getInt("order_id"));
+                        row.put("reason", rs.getString("reason"));
+                        returnRequests.add(row);
+                    }
+                }
+            }
+            data.put("returnRequests", returnRequests);
+            return data;
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Không thể tải công việc Staff.", ex);
         }
     }
 

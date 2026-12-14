@@ -192,10 +192,10 @@ public class InventoryServlet extends HttpServlet {
             return;
         }
 
-        // BR-33: chá»‰ Admin Ä‘Æ°á»£c Ä‘iá»u chá»‰nh tá»“n kho thá»§ cÃ´ng.
+        // BR-33: Chỉ Admin được điều chỉnh tồn kho thủ công.
         if (!user.isAdmin()) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN,
-                    "Chá»‰ Admin Ä‘Æ°á»£c phÃ©p cáº­p nháº­t tá»“n kho.");
+                    "Chỉ Admin được phép cập nhật tồn kho.");
             return;
         }
 

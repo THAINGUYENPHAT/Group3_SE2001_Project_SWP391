@@ -397,7 +397,7 @@ public class BrandServlet extends HttpServlet {
             }
 
         } else if ("delete".equals(action)) {
-            
+
             String idText = request.getParameter("id");
             int id;
 

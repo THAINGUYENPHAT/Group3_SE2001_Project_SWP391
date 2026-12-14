@@ -340,7 +340,7 @@
                                         <i class="bi bi-eye"></i>
                                     </button>
 
-                                    <form method="post"
+                                    <c:if test="${sessionScope.loggedInUser.admin}"><form method="post"
                                           action="${pageContext.request.contextPath}/staff/reviews"
                                           class="m-0">
 
@@ -380,7 +380,7 @@
                                                 </button>
                                             </c:otherwise>
                                         </c:choose>
-                                    </form>
+                                    </form></c:if>
 
                                 </div>
                             </td>
@@ -514,7 +514,7 @@
                             Đóng
                         </button>
 
-                        <form method="post"
+                        <c:if test="${sessionScope.loggedInUser.admin}"><form method="post"
                               action="${pageContext.request.contextPath}/staff/reviews"
                               class="m-0">
 
@@ -553,7 +553,7 @@
                                 </c:otherwise>
                             </c:choose>
 
-                        </form>
+                        </form></c:if>
                     </div>
 
                 </div>
@@ -665,7 +665,7 @@
 
                                         <c:if test="${report.status eq 'PENDING'}">
 
-                                            <form method="post"
+                                            <c:if test="${sessionScope.loggedInUser.admin}"><form method="post"
                                                   action="${pageContext.request.contextPath}/staff/reviews"
                                                   class="d-flex gap-2 m-0">
 
@@ -701,7 +701,7 @@
                                                     <i class="bi bi-x-lg"></i>
                                                 </button>
 
-                                            </form>
+                                            </form></c:if>
                                         </c:if>
                                     </div>
                                 </td>
@@ -832,7 +832,7 @@
 
                         <c:if test="${report.status eq 'PENDING'}">
 
-                            <form method="post"
+                            <c:if test="${sessionScope.loggedInUser.admin}"><form method="post"
                                   action="${pageContext.request.contextPath}/staff/reviews"
                                   class="d-flex gap-2 m-0">
 
@@ -866,7 +866,7 @@
                                     Từ chối
                                 </button>
 
-                            </form>
+                            </form></c:if>
                         </c:if>
                     </div>
 

@@ -13,9 +13,9 @@
     <a href="${pageContext.request.contextPath}/inventory" class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3">
         <i class="bi bi"></i> Tồn Kho
     </a>
-    <a href="${pageContext.request.contextPath}/product?view=create" class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3">
+    <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/product?view=create" class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3">
         <i class="bi bi-plus-lg me-1"></i> Thêm sản phẩm
-    </a>
+    </a></c:if>
 </div>
 
 <div class="row g-3 mb-4">
@@ -58,12 +58,13 @@
                 </span>
             </div>
             <div class="mt-2">
-                <span class="fs-3 fw-bold text-dark">Admin</span>
-                <span class="text-muted fs-7 ms-2">Toàn quyền</span>
+                <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
+                <span class="text-muted fs-7 ms-2">${sessionScope.loggedInUser.admin ? 'Quản lý sản phẩm' : 'Chỉ xem thông tin'}</span>
             </div>
         </div>
     </div>
 </div>
+
 
 <div class="card-custom overflow-hidden">
 
@@ -147,15 +148,15 @@
 
                                 <td class="text-end">
                                     <div class="d-inline-flex gap-1">
-                                        <a href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}" class="btn btn-sm btn-light text-success border rounded-2" title="Quản lý SKU (Giá & Tồn kho)">
+                                        <a href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}" class="btn btn-sm btn-light text-success border rounded-2" title="Xem mã SKU vật lý">
                                             <i class="bi bi-tags"></i>
                                         </a>
-                                        <a href="${pageContext.request.contextPath}/product?view=edit&id=${product.productId}" class="btn btn-sm btn-light text-primary border rounded-2" title="Chỉnh sửa">
+                                        <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/product?view=edit&id=${product.productId}" class="btn btn-sm btn-light text-primary border rounded-2" title="Chỉnh sửa">
                                             <i class="bi bi-pencil-square"></i>
-                                        </a>
-                                        <a href="${pageContext.request.contextPath}/product?view=delete&id=${product.productId}" class="btn btn-sm btn-light text-danger border rounded-2" title="Xóa">
+                                        </a></c:if>
+                                        <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/product?view=delete&id=${product.productId}" class="btn btn-sm btn-light text-danger border rounded-2" title="Xóa">
                                             <i class="bi bi-trash"></i>
-                                        </a>
+                                        </a></c:if>
                                     </div>
                                 </td>
                             </tr>

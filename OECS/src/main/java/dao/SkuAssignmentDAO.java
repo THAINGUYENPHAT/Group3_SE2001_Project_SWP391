@@ -19,6 +19,7 @@ public final class SkuAssignmentDAO {
 
     public static final class Group {
         private final int variantId;
+        private final int productId;
         private final String name;
         private final BigDecimal price;
         private final int stock, reserved;
@@ -28,12 +29,14 @@ public final class SkuAssignmentDAO {
 
         private Group(ResultSet rs) throws SQLException {
             variantId = rs.getInt("variant_id");
+            productId = rs.getInt("product_id");
             name = rs.getString("product_name_snapshot");
             price = rs.getBigDecimal("price");
             stock = rs.getInt("stock_quantity");
             reserved = rs.getInt("reserved_quantity");
         }
         public int getVariantId() { return variantId; }
+        public int getProductId() { return productId; }
         public String getName() { return name; }
         public int getQuantity() { return quantity; }
         public int getStock() { return stock; }
@@ -150,7 +153,7 @@ public final class SkuAssignmentDAO {
             }
         }
         String sql = "SELECT op.order_product_id,op.sku_id,op.price,op.quantity,COALESCE(op.product_name_snapshot,p.product_name) AS product_name_snapshot,"
-                + "v.variant_id,v.stock_quantity,v.reserved_quantity FROM dbo.ORDER_PRODUCT op" + update
+                + "p.product_id,v.variant_id,v.stock_quantity,v.reserved_quantity FROM dbo.ORDER_PRODUCT op" + update
                 + "JOIN dbo.PRODUCT_SKU currentSku" + hold + "ON currentSku.sku_id=op.sku_id "
                 + "JOIN dbo.PRODUCT_VARIANT v" + update + "ON v.variant_id=currentSku.variant_id "
                 + "JOIN dbo.PRODUCT p" + hold + "ON p.product_id=v.product_id "
