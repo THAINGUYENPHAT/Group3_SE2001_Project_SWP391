@@ -11,7 +11,7 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Map;
-import model.User;
+import model.Employee;
 import service.OrderService;
 
 @WebServlet(name = "StaffDashboardServlet", urlPatterns = "/staff/dashboard")
@@ -23,12 +23,16 @@ public class StaffDashboardServlet extends HttpServlet {
         response.setHeader("Cache-Control", "no-store");
         HttpSession session = request.getSession(false);
         Object value = session == null ? null : session.getAttribute("loggedInUser");
-        if (!(value instanceof User)) {
+        if (value == null) {
             response.sendRedirect(request.getContextPath() + "/login");
             return;
         }
-        User user = (User) value;
-        if (!user.isActive() || !user.isStaff() || user.getEmployeeId() == null) {
+        if (!(value instanceof Employee)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        Employee user = (Employee) value;
+        if (!user.isActive() || !user.isStaff() || user.getEmployeeId() <= 0) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN,
                     "Chỉ Staff được truy cập bảng công việc.");
             return;

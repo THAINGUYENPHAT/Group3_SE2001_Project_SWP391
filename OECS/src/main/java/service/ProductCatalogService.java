@@ -34,18 +34,27 @@ public class ProductCatalogService extends DBContext {
     public int createProduct(
             Product product,
             List<ProductSpec> specifications,
-            List<String> galleryUrls)
+            List<String> galleryUrls,
+            int actorAccountId,
+            String ipAddress)
             throws SQLException {
 
         validateProduct(product);
+        if (product.getImageUrl() == null || product.getImageUrl().isBlank()) {
+            throw new IllegalArgumentException("Vui lòng chọn ảnh đại diện.");
+        }
         validateGalleryUrls(galleryUrls);
 
         try (Connection conn = getConnection()) {
 
+            if (conn == null) {
+                throw new SQLException("Không thể kết nối cơ sở dữ liệu.");
+            }
             boolean oldAutoCommit = conn.getAutoCommit();
 
             try {
                 conn.setAutoCommit(false);
+                requireUniqueName(conn, product.getProductName(), null);
 
                 validateReferences(
                         conn,
@@ -75,6 +84,7 @@ public class ProductCatalogService extends DBContext {
                         galleryUrls
                 );
 
+                auditProduct(conn, actorAccountId, productId, "CREATE_PRODUCT", ipAddress);
                 conn.commit();
 
                 product.setProductId(productId);
@@ -100,7 +110,10 @@ public class ProductCatalogService extends DBContext {
             Product product,
             List<ProductSpec> specifications,
             List<String> newGalleryUrls,
-            List<Integer> deleteImageIds)
+            List<Integer> deleteImageIds,
+            String expectedVersion,
+            int actorAccountId,
+            String ipAddress)
             throws SQLException {
 
         validateProduct(product);
@@ -116,10 +129,14 @@ public class ProductCatalogService extends DBContext {
 
         try (Connection conn = getConnection()) {
 
+            if (conn == null) {
+                throw new SQLException("Không thể kết nối cơ sở dữ liệu.");
+            }
             boolean oldAutoCommit = conn.getAutoCommit();
 
             try {
                 conn.setAutoCommit(false);
+                requireUniqueName(conn, product.getProductName(), product.getProductId());
 
                 ProductIdentity existing
                         = lockProduct(
@@ -127,8 +144,8 @@ public class ProductCatalogService extends DBContext {
                                 product.getProductId()
                         );
 
-                if (existing == null) {
-
+                if (existing == null || !editVersion(product.getProductId(), existing.updatedAt)
+                        .equals(expectedVersion)) {
                     conn.rollback();
                     return false;
                 }
@@ -195,6 +212,7 @@ public class ProductCatalogService extends DBContext {
                         newGalleryUrls
                 );
 
+                auditProduct(conn, actorAccountId, product.getProductId(), "UPDATE_PRODUCT", ipAddress);
                 conn.commit();
 
                 return true;
@@ -210,6 +228,47 @@ public class ProductCatalogService extends DBContext {
                         conn,
                         oldAutoCommit
                 );
+            }
+        }
+    }
+
+    // SQL Server DATETIME2 may be NULL until the first edit.
+    public static String editVersion(int productId, java.sql.Timestamp updatedAt) {
+        return productId + ":" + (updatedAt == null ? "initial" : updatedAt.toString());
+    }
+
+    private void requireUniqueName(Connection conn, String name, Integer excludedId)
+            throws SQLException {
+        // Keep the key range locked until commit, including when no matching row exists.
+        String sql = "SELECT TOP (1) product_id FROM dbo.PRODUCT WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE product_name = ?" + (excludedId == null ? "" : " AND product_id <> ?");
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setNString(1, name.trim());
+            if (excludedId != null) {
+                ps.setInt(2, excludedId);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    throw new IllegalArgumentException("Tên sản phẩm đã tồn tại.");
+                }
+            }
+        }
+    }
+
+    private void auditProduct(Connection conn, int actorAccountId, int productId,
+            String action, String ipAddress) throws SQLException {
+        String sql = "INSERT INTO dbo.AUDIT_LOG "
+                + "(actor_account_id, action, entity_type, entity_id, description, ip_address) "
+                + "VALUES (?, ?, 'PRODUCT', ?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, actorAccountId);
+            ps.setString(2, action);
+            ps.setInt(3, productId);
+            ps.setNString(4, ("CREATE_PRODUCT".equals(action) ? "Thêm" : "Cập nhật")
+                    + " sản phẩm #" + productId);
+            ps.setString(5, ipAddress);
+            if (ps.executeUpdate() != 1) {
+                throw new SQLException("Không thể ghi nhật ký sản phẩm.");
             }
         }
     }
@@ -300,7 +359,8 @@ public class ProductCatalogService extends DBContext {
                 + "model_code = ?, "
                 + "description = ?, "
                 + "image_url = COALESCE(?, image_url), "
-                + "updated_at = SYSDATETIME() "
+                + "updated_at = CASE WHEN updated_at >= SYSDATETIME() "
+                + "THEN DATEADD(NANOSECOND, 100, updated_at) ELSE SYSDATETIME() END "
                 + "WHERE product_id = ? "
                 + "AND category_id = ?";
 
@@ -348,7 +408,7 @@ public class ProductCatalogService extends DBContext {
             throws SQLException {
 
         String sql
-                = "SELECT category_id, brand_id "
+                = "SELECT category_id, brand_id, updated_at "
                 + "FROM PRODUCT WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE product_id = ?";
 
@@ -363,7 +423,8 @@ public class ProductCatalogService extends DBContext {
 
                     return new ProductIdentity(
                             rs.getInt("category_id"),
-                            rs.getInt("brand_id")
+                            rs.getInt("brand_id"),
+                            rs.getTimestamp("updated_at")
                     );
                 }
             }
@@ -1069,9 +1130,13 @@ public class ProductCatalogService extends DBContext {
         private final int categoryId;
         private final int brandId;
 
+        private final java.sql.Timestamp updatedAt;
+
         private ProductIdentity(
                 int categoryId,
-                int brandId) {
+                int brandId,
+                java.sql.Timestamp updatedAt) {
+            this.updatedAt = updatedAt;
 
             this.categoryId = categoryId;
             this.brandId = brandId;

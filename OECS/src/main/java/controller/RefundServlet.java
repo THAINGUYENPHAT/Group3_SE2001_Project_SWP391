@@ -9,7 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Map;
-import model.User;
+import model.Employee;
 import service.OrderService;
 
 @WebServlet(name = "RefundServlet", urlPatterns = "/staff/refunds")
@@ -20,13 +20,17 @@ public class RefundServlet extends HttpServlet {
         response.setHeader("Cache-Control", "no-store");
         HttpSession session = request.getSession(false);
         Object value = session == null ? null : session.getAttribute("loggedInUser");
-        if (!(value instanceof User)) {
+        if (value == null) {
             response.sendRedirect(request.getContextPath() + "/login");
             return;
         }
-        User user = (User) value;
+        if (!(value instanceof Employee)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        Employee user = (Employee) value;
         if (!user.isActive() || !user.isAdminOrStaff()
-                || user.getEmployeeId() == null || user.getEmployeeId() <= 0) {
+                || user.getEmployeeId() <= 0) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "Chỉ Staff/Admin được đối soát hoàn tiền.");
             return;
         }

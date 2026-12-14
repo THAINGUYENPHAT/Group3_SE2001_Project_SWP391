@@ -2,8 +2,6 @@ package controller;
 
 import dao.ReviewReportDAO;
 import dao.StaffReviewDAO;
-import model.User;
-
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -18,26 +16,26 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import model.Employee;
 
 @WebServlet(name = "StaffReviewServlet", urlPatterns = {"/staff/reviews"})
 public class StaffReviewServlet extends HttpServlet {
 
-    private User getStaff(HttpServletRequest request,
+    private Employee getStaff(HttpServletRequest request,
             HttpServletResponse response) throws IOException {
 
         HttpSession session = request.getSession(false);
 
         if (session == null
-                || !(session.getAttribute("loggedInUser") instanceof User)) {
+                || !(session.getAttribute("loggedInUser") instanceof Employee)) {
             response.sendRedirect(request.getContextPath() + "/login");
             return null;
         }
 
-        User user = (User) session.getAttribute("loggedInUser");
+        Employee user = (Employee) session.getAttribute("loggedInUser");
 
         if (!user.isActive()
                 || !user.isAdminOrStaff()
-                || user.getEmployeeId() == null
                 || user.getEmployeeId() <= 0) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return null;
@@ -195,16 +193,18 @@ public class StaffReviewServlet extends HttpServlet {
             HttpServletResponse response)
             throws ServletException, IOException {
 
-        User user = getStaff(request, response);
+        Employee user = getStaff(request, response);
 
         if (user == null) {
             return;
         }
 
         if (!user.isAdmin()) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Chỉ Admin được kiểm duyệt đánh giá.");
+            response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin mới được phép kiểm duyệt đánh giá.");
             return;
         }
+
         if (!validToken(request)) {
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN,

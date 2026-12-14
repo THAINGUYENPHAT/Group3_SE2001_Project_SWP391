@@ -23,7 +23,7 @@ import java.util.Map;
 
 public class OrderService {
 
-    private static final boolean ORDER_WRITE_ENABLED = false;
+    private static final boolean ORDER_WRITE_ENABLED = true;
     private static final BigDecimal SHIPPING_FEE = new BigDecimal("30000");
     private static final BigDecimal FREE_SHIPPING_THRESHOLD = new BigDecimal("5000000");
 
@@ -176,6 +176,22 @@ public class OrderService {
             );
         }
 
+        if (!"COD".equals(paymentMethod)
+                && !"VNPAY".equals(paymentMethod)) {
+
+            throw new IllegalArgumentException(
+                    "Phương thức thanh toán không hợp lệ."
+            );
+        }
+
+        if ("VNPAY".equals(paymentMethod)
+                && !dao.PaymentDAO.isPaymentEnabled()) {
+
+            throw new IllegalArgumentException(
+                    "Thanh toán VNPay đang được cập nhật."
+            );
+        }
+
         PaymentGateway.requireConfigured(paymentMethod);
 
         if (userId <= 0
@@ -196,11 +212,16 @@ public class OrderService {
 
             for (Integer id : selectedCartItemIds) {
 
-                if (id != null && id > 0
-                        && !selectedIds.contains(id)) {
+                if (id == null
+                        || id <= 0
+                        || selectedIds.contains(id)) {
 
-                    selectedIds.add(id);
+                    throw new IllegalArgumentException(
+                            "Danh sách sản phẩm đặt hàng không hợp lệ."
+                    );
                 }
+
+                selectedIds.add(id);
             }
 
             if (selectedIds.isEmpty()) {
@@ -330,15 +351,15 @@ public class OrderService {
                 BigDecimal subtotal = BigDecimal.ZERO;
 
                 StringBuilder itemsSql = new StringBuilder(
-                        "SELECT ci.cart_item_id, ci.variant_id, "
+                        "SELECT ci.CART_PRODUCT_id, ci.variant_id, "
                         + "ci.quantity, v.price, "
                         + "v.stock_quantity, v.reserved_quantity, "
                         + "v.is_active AS variant_active, "
                         + "p.is_active AS product_active, "
                         + "c.is_active AS category_active, "
                         + "b.is_active AS brand_active, "
-                        + "k.sku_id, k.sku_count "
-                        + "FROM dbo.CART_ITEM ci "
+                        + "k.sku_id "
+                        + "FROM dbo.CART_PRODUCT ci "
                         + "WITH (UPDLOCK, HOLDLOCK) "
                         + "INNER JOIN dbo.PRODUCT_VARIANT v "
                         + "WITH (UPDLOCK, HOLDLOCK) "
@@ -350,8 +371,7 @@ public class OrderService {
                         + "INNER JOIN dbo.BRAND b "
                         + "ON b.brand_id = p.brand_id "
                         + "OUTER APPLY ( "
-                        + "SELECT MIN(s.sku_id) AS sku_id, "
-                        + "COUNT_BIG(*) AS sku_count "
+                        + "SELECT MIN(s.sku_id) AS sku_id "
                         + "FROM dbo.PRODUCT_SKU s "
                         + "WITH (UPDLOCK, HOLDLOCK) "
                         + "WHERE s.variant_id = v.variant_id "
@@ -363,7 +383,7 @@ public class OrderService {
                 if (selectedMode) {
 
                     itemsSql.append(
-                            "AND ci.cart_item_id IN ("
+                            "AND ci.CART_PRODUCT_id IN ("
                     );
 
                     itemsSql.append(
@@ -377,7 +397,7 @@ public class OrderService {
                 }
 
                 itemsSql.append(
-                        "ORDER BY v.variant_id, ci.cart_item_id"
+                        "ORDER BY v.variant_id, ci.CART_PRODUCT_id"
                 );
 
                 long totalQuantity = 0;
@@ -401,7 +421,7 @@ public class OrderService {
                         while (rs.next()) {
 
                             int cartItemId
-                                    = rs.getInt("cart_item_id");
+                                    = rs.getInt("CART_PRODUCT_id");
 
                             int variantId
                                     = rs.getInt("variant_id");
@@ -440,18 +460,13 @@ public class OrderService {
                                 );
                             }
 
-                            // Chỉ chấp nhận ánh xạ SKU duy nhất.
-                            // Không tự chọn nếu có nhiều SKU.
-                            if (rs.getLong("sku_count") != 1) {
-
-                                throw new IllegalArgumentException(
-                                        "Variant #" + variantId
-                                        + " cần được xác định SKU phù hợp "
-                                        + "trước khi tạo đơn hàng."
-                                );
-                            }
-
+                            // ORDER_PRODUCT.sku_id is mandatory. This reference locates the
+                            // variant only. A NULL sku_code_snapshot means no delivery SKU yet.
                             int skuId = rs.getInt("sku_id");
+                            if (rs.wasNull() || skuId <= 0) {
+                                throw new IllegalArgumentException("Biến thể #" + variantId
+                                        + " chưa có SKU hoạt động để tạo dòng hàng.");
+                            }
 
                             lines.add(new CartLine(
                                     cartItemId,
@@ -634,9 +649,9 @@ public class OrderService {
                 // =====================================
                 // 14. REMOVE PURCHASED CART ITEMS
                 // =====================================
-                sql = "DELETE FROM dbo.CART_ITEM "
+                sql = "DELETE FROM dbo.CART_PRODUCT "
                         + "WHERE customer_id = ? "
-                        + "AND cart_item_id = ?";
+                        + "AND CART_PRODUCT_id = ?";
 
                 try (PreparedStatement ps
                         = conn.prepareStatement(sql)) {

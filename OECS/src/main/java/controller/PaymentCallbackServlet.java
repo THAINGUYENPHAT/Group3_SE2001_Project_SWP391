@@ -93,9 +93,34 @@ public class PaymentCallbackServlet extends HttpServlet {
                             params.get("vnp_TransactionStatus")
                     );
 
+            String rawAmount = params.get("vnp_Amount");
+
+            String transactionRef = params.get("vnp_TxnRef");
+
+            if (transactionRef == null
+                    || transactionRef.trim().isEmpty()
+                    || transactionRef.length() > 100) {
+
+                sendVnpResponse(response, "01");
+                return;
+            }
+
+            if (rawAmount == null
+                    || !rawAmount.matches("[0-9]{1,20}")) {
+
+                sendVnpResponse(response, "04");
+                return;
+            }
+
             BigDecimal amount = new BigDecimal(
-                    params.get("vnp_Amount")
+                    rawAmount
             ).movePointLeft(2);
+
+            if (amount.signum() <= 0) {
+
+                sendVnpResponse(response, "04");
+                return;
+            }
 
             String result = payments.settle(
                     "VNPAY",
@@ -121,39 +146,86 @@ public class PaymentCallbackServlet extends HttpServlet {
 
     private void showReturnResult(
             HttpServletRequest request,
-            HttpServletResponse response
-    ) throws ServletException, IOException {
-        boolean success = false;
-        String message = "Chưa xác minh được kết quả thanh toán. "
-                + "Vui lòng kiểm tra trạng thái trong Đơn mua trước khi thử lại.";
+            HttpServletResponse response)
+            throws ServletException, IOException {
+
+        boolean reportedSuccess = false;
+
+        String message
+                = "Chưa xác minh được kết quả thanh toán. "
+                + "Vui lòng kiểm tra trạng thái trong Đơn mua.";
 
         try {
+
             Map<String, String> params = new HashMap<>();
+
             for (Map.Entry<String, String[]> entry
                     : request.getParameterMap().entrySet()) {
+
                 if (entry.getValue().length != 1) {
-                    throw new IllegalArgumentException("Tham số callback bị trùng.");
+
+                    throw new IllegalArgumentException(
+                            "Tham số callback bị trùng."
+                    );
                 }
-                params.put(entry.getKey(), entry.getValue()[0]);
+
+                params.put(
+                        entry.getKey(),
+                        entry.getValue()[0]
+                );
             }
 
             if (PaymentGateway.verifyVnp(params)) {
-                success = "00".equals(params.get("vnp_ResponseCode"))
-                        && "00".equals(params.get("vnp_TransactionStatus"));
-                message = success
-                        ? "Cổng thanh toán thông báo giao dịch thành công. "
-                        + "Vui lòng kiểm tra trạng thái đơn hàng "
-                        + "sau khi hệ thống xác nhận kết quả thanh toán."
-                        : "Thanh toán chưa hoàn tất hoặc đã bị hủy. "
-                        + "Vui lòng kiểm tra trạng thái đơn hàng.";
+
+                reportedSuccess
+                        = "00".equals(
+                                params.get("vnp_ResponseCode"))
+                        && "00".equals(
+                                params.get("vnp_TransactionStatus"));
+
+                if (reportedSuccess) {
+
+                    message
+                            = "VNPay thông báo giao dịch thành công. "
+                            + "Vui lòng kiểm tra trạng thái đơn hàng "
+                            + "sau khi hệ thống xác nhận thanh toán.";
+
+                } else {
+
+                    message
+                            = "Thanh toán chưa hoàn tất hoặc đã bị hủy. "
+                            + "Vui lòng kiểm tra lại đơn hàng.";
+                }
             }
-        } catch (IllegalArgumentException e) {
-            LOGGER.warning("Không xác minh được kết quả thanh toán trả về.");
+
+        } catch (IllegalArgumentException ex) {
+
+            LOGGER.warning(
+                    "Không xác minh được kết quả thanh toán trả về."
+            );
         }
 
-        response.setHeader("Referrer-Policy", "no-referrer");
-        request.setAttribute("paymentSuccess", success);
-        request.setAttribute("paymentResultMessage", message);
+        response.setHeader(
+                "Referrer-Policy",
+                "no-referrer"
+        );
+
+        // Return URL chưa xác nhận trạng thái trong Database.
+        request.setAttribute(
+                "paymentSuccess",
+                false
+        );
+
+        request.setAttribute(
+                "paymentReportedSuccess",
+                reportedSuccess
+        );
+
+        request.setAttribute(
+                "paymentResultMessage",
+                message
+        );
+
         request.getRequestDispatcher(
                 "/WEB-INF/checkout/payment-result.jsp"
         ).forward(request, response);

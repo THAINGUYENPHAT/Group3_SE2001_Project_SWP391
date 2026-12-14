@@ -14,6 +14,10 @@ import java.util.List;
 
 public class InventoryDAO extends DBContext {
 
+    private static final String LAST_MOVEMENT =
+            "COALESCE((SELECT MAX(mv.movement_id) FROM dbo.INVENTORY_MOVEMENT mv "
+            + "WHERE mv.variant_id = v.variant_id), 0) AS last_movement_id ";
+
     private static final String EMPLOYEE_AUTH
             = "SELECT 1 "
             + "FROM dbo.ACCOUNT a "
@@ -25,8 +29,7 @@ public class InventoryDAO extends DBContext {
             + "AND a.is_active = 1 "
             + "AND a.deleted_at IS NULL "
             + "AND (a.locked_until IS NULL "
-            + "OR a.locked_until <= SYSDATETIME()) "
-            + "AND r.role_name IN ('STAFF', 'ADMIN') ";
+            + "OR a.locked_until <= SYSDATETIME()) ";
 
     // =========================================
     // 1. DATABASE CONNECTION
@@ -55,6 +58,7 @@ public class InventoryDAO extends DBContext {
             throws SQLException {
 
         String sql = EMPLOYEE_AUTH
+                + "AND r.role_name IN ('STAFF', 'ADMIN') "
                 + "AND a.account_id = ?";
 
         try (Connection conn = openConnection();
@@ -70,18 +74,20 @@ public class InventoryDAO extends DBContext {
         }
     }
 
-    private boolean isAuthorizedEmployee(
+    private boolean isAuthorizedStockAdmin(
             Connection conn,
-            int employeeId)
+            int employeeId, int accountId)
             throws SQLException {
 
         String sql = EMPLOYEE_AUTH
-                + "AND r.role_name = 'ADMIN' AND e.employee_id = ?";
+                + "AND r.role_name = 'ADMIN' "
+                + "AND e.employee_id = ? AND a.account_id = ?";
 
         try (PreparedStatement ps
                 = conn.prepareStatement(sql)) {
 
             ps.setInt(1, employeeId);
+            ps.setInt(2, accountId);
 
             try (ResultSet rs = ps.executeQuery()) {
 
@@ -150,6 +156,7 @@ public class InventoryDAO extends DBContext {
                 + "v.reserved_quantity, "
                 + "v.is_active AS variant_active, "
                 + "p.is_active AS product_active, "
+                + LAST_MOVEMENT + ", "
 
                 + "COALESCE(( "
                 + "    SELECT STRING_AGG( "
@@ -214,7 +221,8 @@ public class InventoryDAO extends DBContext {
                             rs.getInt("stock_quantity"),
                             rs.getInt("reserved_quantity"),
                             rs.getBoolean("variant_active"),
-                            rs.getBoolean("product_active")
+                            rs.getBoolean("product_active"),
+                            rs.getLong("last_movement_id")
                     );
 
                     result.add(item);
@@ -233,8 +241,32 @@ public class InventoryDAO extends DBContext {
             int limit)
             throws SQLException {
 
-        String sql
-                = "SELECT TOP (?) "
+        return readMovements(null, 0L, Math.max(1, Math.min(100, limit)));
+    }
+
+    public String getHistoryProductName(int variantId) throws SQLException {
+        String sql = "SELECT p.product_name FROM dbo.PRODUCT_VARIANT v "
+                + "JOIN dbo.PRODUCT p ON p.product_id = v.product_id WHERE v.variant_id = ?";
+        try (Connection conn = openConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, variantId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString("product_name") : null;
+            }
+        }
+    }
+
+    public List<InventoryMovement> getVariantMovements(int variantId, int page, int pageSize)
+            throws SQLException {
+        if (variantId <= 0 || page <= 0 || pageSize <= 0 || pageSize > 100) {
+            throw new IllegalArgumentException("Thông tin lịch sử kho không hợp lệ.");
+        }
+        // One extra row tells the controller whether another page exists.
+        return readMovements(variantId, (page - 1L) * pageSize, pageSize + 1);
+    }
+
+    private List<InventoryMovement> readMovements(Integer variantId, long offset, int limit)
+            throws SQLException {
+        String sql = "SELECT "
                 + "m.movement_id, "
                 + "m.variant_id, "
                 + "p.product_name, "
@@ -252,7 +284,8 @@ public class InventoryDAO extends DBContext {
                 + "ON v.product_id = p.product_id "
                 + "LEFT JOIN dbo.EMPLOYEE e "
                 + "ON m.actor_employee_id = e.employee_id "
-                + "ORDER BY m.movement_id DESC";
+                + (variantId == null ? "" : "WHERE m.variant_id = ? ")
+                + "ORDER BY m.movement_id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
 
         List<InventoryMovement> result
                 = new ArrayList<>();
@@ -261,10 +294,12 @@ public class InventoryDAO extends DBContext {
                 PreparedStatement ps
                 = conn.prepareStatement(sql)) {
 
-            ps.setInt(
-                    1,
-                    Math.max(1, Math.min(100, limit))
-            );
+            int index = 1;
+            if (variantId != null) {
+                ps.setInt(index++, variantId);
+            }
+            ps.setLong(index++, offset);
+            ps.setInt(index, limit);
 
             try (ResultSet rs = ps.executeQuery()) {
 
@@ -301,7 +336,10 @@ public class InventoryDAO extends DBContext {
             String action,
             int quantity,
             String note,
-            int actorEmployeeId)
+            int actorEmployeeId,
+            int actorAccountId,
+            String expectedVersion,
+            String ipAddress)
             throws SQLException {
 
         validateStockInput(
@@ -318,12 +356,12 @@ public class InventoryDAO extends DBContext {
 
             try {
 
-                if (!isAuthorizedEmployee(
+                if (!isAuthorizedStockAdmin(
                         conn,
-                        actorEmployeeId)) {
+                        actorEmployeeId, actorAccountId)) {
 
                     throw new IllegalArgumentException(
-                            "Nhân viên không có quyền cập nhật kho."
+                            "Chỉ Admin được phép cập nhật tồn kho."
                     );
                 }
 
@@ -336,7 +374,8 @@ public class InventoryDAO extends DBContext {
                 String readSql
                         = "SELECT "
                         + "v.stock_quantity, "
-                        + "v.reserved_quantity "
+                        + "v.reserved_quantity, "
+                        + LAST_MOVEMENT
                         + "FROM dbo.PRODUCT_VARIANT v "
                         + "WITH (UPDLOCK, HOLDLOCK) "
                         + "INNER JOIN dbo.PRODUCT p "
@@ -365,6 +404,12 @@ public class InventoryDAO extends DBContext {
 
                         reservedQuantity
                                 = rs.getInt("reserved_quantity");
+                        String currentVersion = InventoryItem.versionOf(variantId, oldQuantity,
+                                reservedQuantity, rs.getLong("last_movement_id"));
+                        if (!currentVersion.equals(expectedVersion)) {
+                            throw new IllegalStateException("Tồn kho đã thay đổi hoặc biểu mẫu đã cũ. "
+                                    + "Vui lòng kiểm tra số lượng mới trước khi lưu lại.");
+                        }
                     }
                 }
 
@@ -470,6 +515,8 @@ public class InventoryDAO extends DBContext {
                         actorEmployeeId
                 );
 
+                recordStockAudit(conn, actorAccountId, variantId, action,
+                        oldQuantity, newQuantity, ipAddress);
                 conn.commit();
 
                 return newQuantity;
@@ -493,6 +540,22 @@ public class InventoryDAO extends DBContext {
     // =========================================
     // 7. RECORD INVENTORY MOVEMENT
     // =========================================
+
+    private void recordStockAudit(Connection conn, int accountId, int variantId,
+            String action, int before, int after, String ipAddress) throws SQLException {
+        String sql = "INSERT INTO dbo.AUDIT_LOG "
+                + "(actor_account_id, action, entity_type, entity_id, description, ip_address) "
+                + "VALUES (?, 'UPDATE_STOCK_QUANTITY', 'PRODUCT_VARIANT', ?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, accountId);
+            ps.setInt(2, variantId);
+            ps.setNString(3, action + " | Tồn kho: " + before + " → " + after);
+            ps.setString(4, ipAddress);
+            if (ps.executeUpdate() != 1) {
+                throw new SQLException("Không thể ghi nhật ký cập nhật tồn kho.");
+            }
+        }
+    }
 
     private void recordMovement(
             Connection conn,

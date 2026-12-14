@@ -23,7 +23,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import model.Order;
-import model.User;
+import model.Account;
+import model.Customer;
 
 import service.OrderService;
 import service.OrderWorkflowService;
@@ -69,7 +70,7 @@ public class CustomerOrderServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        User user = customer(request, response);
+        Customer user = customer(request, response);
 
         if (user == null) {
             return;
@@ -477,7 +478,7 @@ public class CustomerOrderServlet extends HttpServlet {
                 "no-store"
         );
 
-        User user = customer(request, response);
+        Customer user = customer(request, response);
 
         if (user == null) {
             return;
@@ -671,7 +672,7 @@ public class CustomerOrderServlet extends HttpServlet {
     // 5. CHECK CUSTOMER AUTHORIZATION
     // =====================================================
 
-    private User customer(
+    private Customer customer(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException {
@@ -683,7 +684,7 @@ public class CustomerOrderServlet extends HttpServlet {
                 ? null
                 : session.getAttribute("loggedInUser");
 
-        if (!(value instanceof User)) {
+        if (!(value instanceof Customer)) {
 
             request.getSession().setAttribute(
                     "redirectUrl",
@@ -699,11 +700,9 @@ public class CustomerOrderServlet extends HttpServlet {
             return null;
         }
 
-        User user = (User) value;
+        Customer user = (Customer) value;
 
         if (!user.isActive()
-                || !user.isCustomer()
-                || user.getCustomerId() == null
                 || user.getCustomerId() <= 0) {
 
             response.sendError(

@@ -17,7 +17,7 @@
 <c:if test="${not empty dateError}"><div class="alert alert-warning"><c:out value="${dateError}"/> Đang hiển thị 30 ngày gần nhất.</div></c:if>
 <a class="refund-summary" href="${pageContext.request.contextPath}/staff/refunds"><span><i class="bi bi-cash-coin me-2" aria-hidden="true"></i><strong><fmt:formatNumber value="${refundCaseCount}"/></strong> đơn cần đối soát hoàn tiền</span><span>Xem danh sách <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></span></a>
 <div class="dashboard-kpis">
-    <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-cash-stack" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Tổng doanh thu</div><div class="dashboard-kpi-value money"><fmt:formatNumber value="${totalRevenue}" pattern="#,##0"/> đ</div><div class="dashboard-kpi-small">Đơn hoàn thành, đã thanh toán trong kỳ</div></div></div>
+    <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-cash-stack" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Tổng doanh thu</div><div class="dashboard-kpi-value money"><fmt:formatNumber value="${totalRevenue}" pattern="#,##0"/> đ</div><div class="dashboard-kpi-small">Đơn hoàn thành, đã thanh toán; đã trừ hoàn tiền thành công</div></div></div>
     <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-cart3" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Tổng đơn hàng</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${totalOrders}"/></div><div class="dashboard-kpi-small">Đơn được tạo trong kỳ</div></div></div>
     <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-check-circle" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Đơn hoàn thành</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${completedOrders}"/></div><div class="dashboard-kpi-small">Trong khoảng ngày đã chọn</div></div></div>
     <div class="dashboard-kpi"><span class="dashboard-kpi-icon warning"><i class="bi bi-x-circle" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Đơn đã hủy</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${cancelledOrders}"/></div><div class="dashboard-kpi-small">Trong khoảng ngày đã chọn</div></div></div>
@@ -52,7 +52,7 @@
             <c:forEach var="product" items="${topSellingProducts}"><tr><td><div class="dashboard-product"><c:if test="${not empty product[1]}"><c:url var="dashboardProductImage" value="/${product[1]}"/><img src="<c:out value='${dashboardProductImage}'/>" alt="" loading="lazy"></c:if><c:out value="${product[0]}"/></div></td><td class="text-end"><fmt:formatNumber value="${product[3]}"/></td></tr></c:forEach>
             <c:if test="${empty topSellingProducts}"><tr><td colspan="2" class="dashboard-empty">Chưa có sản phẩm bán trong kỳ.</td></tr></c:if>
             </tbody></table>
-            <p class="small text-muted mt-3 mb-0">Top 5 từ đơn hoàn thành đã thanh toán trong kỳ; số lượng chưa điều chỉnh đổi trả.</p>
+            <p class="small text-muted mt-3 mb-0">Top 5 từ đơn hoàn thành đã thanh toán trong kỳ; đã trừ số lượng trả hàng được hoàn tiền thành công.</p>
         </div>
     </section>
     <section class="dashboard-panel" aria-labelledby="low-stock-heading">

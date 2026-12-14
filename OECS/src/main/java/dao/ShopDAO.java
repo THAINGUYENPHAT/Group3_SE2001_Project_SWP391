@@ -103,6 +103,8 @@ public class ShopDAO extends DBContext {
                     "Lỗi lấy chi tiết sản phẩm",
                     ex
             );
+            throw new IllegalStateException("Không thể tải dữ liệu sản phẩm.", ex);
+
         }
 
         return null;
@@ -346,6 +348,8 @@ public class ShopDAO extends DBContext {
                     "Lỗi lấy thông số kỹ thuật",
                     ex
             );
+            throw new IllegalStateException("Không thể tải dữ liệu sản phẩm.", ex);
+
         }
 
         return specs;
@@ -395,6 +399,8 @@ public class ShopDAO extends DBContext {
                     "Lỗi lấy gallery sản phẩm",
                     ex
             );
+            throw new IllegalStateException("Không thể tải dữ liệu sản phẩm.", ex);
+
         }
 
         return images;
@@ -458,6 +464,8 @@ public class ShopDAO extends DBContext {
                     "Lỗi lấy ảnh riêng của phiên bản",
                     ex
             );
+            throw new IllegalStateException("Không thể tải dữ liệu sản phẩm.", ex);
+
         }
 
         return result;
@@ -491,7 +499,7 @@ public class ShopDAO extends DBContext {
     // 8. REMOVE ACCENTS
     // =====================================================
 
-    private String removeAccents(String text) {
+    private static String removeAccents(String text) {
 
         if (text == null) {
             return "";
@@ -517,7 +525,7 @@ public class ShopDAO extends DBContext {
     // 9. NORMALIZE SEARCH QUERY
     // =====================================================
 
-    private String normalizeUserQuery(
+    private static String normalizeUserQuery(
             String rawKeyword) {
 
         String keyword = removeAccents(rawKeyword);
@@ -723,6 +731,10 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 12. SEARCH PRODUCTS
     // =====================================================
+
+    public static boolean isSearchable(String keyword) {
+        return keyword != null && !normalizeUserQuery(keyword).isEmpty();
+    }
 
     public List<Product> searchProducts(
             String keyword) {
@@ -1154,6 +1166,8 @@ public class ShopDAO extends DBContext {
                     + categoryId,
                     ex
             );
+            throw new IllegalStateException("Không thể tải dữ liệu sản phẩm.", ex);
+
         }
 
         return relatedProducts;

@@ -1,4 +1,3 @@
-
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
@@ -878,7 +877,7 @@
                                 Hiển thị
 
                                 <strong>
-                                    ${fn:length(catalog)}
+                                    ${firstProduct}–${lastProduct} / ${catalogTotal}
                                 </strong>
 
                                 sản phẩm
@@ -1331,6 +1330,27 @@
 
                     </div>
 
+                    <c:if test="${catalogPages gt 1}">
+                        <c:url var="shopPageUrl" value="/shop">
+                            <c:if test="${not empty searchKeyword}"><c:param name="keyword" value="${searchKeyword}"/></c:if>
+                            <c:forEach items="${selectedCats}" var="catId">
+                                <c:param name="categoryId" value="${catId}"/>
+                            </c:forEach>
+                            <c:if test="${not empty selectedPrice}"><c:param name="priceRange" value="${selectedPrice}"/></c:if>
+                            <c:if test="${not empty selectedRating}"><c:param name="minRating" value="${selectedRating}"/></c:if>
+                            <c:if test="${not empty selectedSort}"><c:param name="sort" value="${selectedSort}"/></c:if>
+                        </c:url>
+                        <c:set var="pagePrefix" value="${fn:contains(shopPageUrl, '?') ? '&' : '?'}"/>
+                        <nav class="d-flex align-items-center justify-content-center gap-3 my-4" aria-label="Trang sản phẩm">
+                            <c:if test="${catalogPage gt 1}">
+                                <a class="btn btn-outline-primary rounded-pill" rel="prev" href="${fn:escapeXml(shopPageUrl)}${fn:escapeXml(pagePrefix)}page=${catalogPage - 1}">Trang trước</a>
+                            </c:if>
+                            <span>Trang ${catalogPage} / ${catalogPages}</span>
+                            <c:if test="${catalogPage lt catalogPages}">
+                                <a class="btn btn-outline-primary rounded-pill" rel="next" href="${fn:escapeXml(shopPageUrl)}${fn:escapeXml(pagePrefix)}page=${catalogPage + 1}">Trang sau</a>
+                            </c:if>
+                        </nav>
+                    </c:if>
                 </div>
 
             </div>
@@ -1535,6 +1555,7 @@
                             params.delete(key);
                         }
 
+                        params.delete("page");
                         const query =
                                 params.toString();
 

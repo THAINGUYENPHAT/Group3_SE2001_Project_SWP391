@@ -552,6 +552,11 @@
                                     name="action"
                                     value="removeVoucher">
 
+                                <input
+                                    type="hidden"
+                                    name="checkoutToken"
+                                    value="<c:out value='${sessionScope.checkoutToken}'/>">
+
 
                                 <button
                                     type="submit"
@@ -607,8 +612,7 @@
                                     <input
                                         type="hidden"
                                         name="voucherCode"
-                                        value="${voucher.code}">
-
+                                        value="<c:out value='${voucher.code}'/>">
 
                                     <button
                                         type="submit"
@@ -777,7 +781,7 @@
                                 Chọn ngân hàng hoặc quét mã QR tại VNPay.
                             </c:when>
                             <c:otherwise>
-                                Chưa cấu hình tài khoản VNPay Sandbox.
+                                Thanh toán VNPay đang được cập nhật.
                             </c:otherwise>
                         </c:choose>
                     </div>
@@ -866,14 +870,16 @@
                         value="${selectedAddress.addressId}">
 
 
-                    <button type="button"
+                    <button type="submit"
                             id="placeOrderButton"
                             class="btn btn-primary w-100 py-3 fw-semibold"
-                            disabled>
+                            data-order-enabled="${placeOrderEnabled}"
+                            ${not placeOrderEnabled or empty selectedAddress
+                              ? 'disabled' : ''}>
 
                         <i class="bi bi-bag-check me-1"></i>
 
-                        Đặt hàng đang được cập nhật
+                        Đặt hàng
 
                     </button>
 
@@ -1793,8 +1799,14 @@
 
                     if (placeOrderButton) {
 
-                        placeOrderButton.disabled = true;
-                               
+                        const orderEnabled =
+                                placeOrderButton.dataset.orderEnabled === "true";
+
+                        const hasAddress =
+                                Number(address.addressId) > 0;
+
+                        placeOrderButton.disabled =
+                                !orderEnabled || !hasAddress;
                     }
 
 

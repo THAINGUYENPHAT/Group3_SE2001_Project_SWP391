@@ -150,8 +150,8 @@
                                         <div class="brand-logo-box">
                                             <c:choose>
                                                 <c:when test="${not empty brand.logoUrl}">
-                                                    <img src="${brand.logoUrl}" 
-                                                         alt="<c:out value='${brand.brandName}'/>" 
+                                                    <img src="${brand.logoUrl}"
+                                                         alt="<c:out value='${brand.brandName}'/>"
                                                          class="brand-logo-img"
                                                          onerror="this.onerror=null; this.src='https://cdn.simpleicons.org/${brandSlug}'; this.onerror=function(){ this.style.display='none'; this.nextElementSibling.style.display='flex'; };">
                                                     <div class="avatar-initial" style="display: none;">
@@ -159,8 +159,8 @@
                                                     </div>
                                                 </c:when>
                                                 <c:otherwise>
-                                                    <img src="https://cdn.simpleicons.org/${brandSlug}" 
-                                                         alt="<c:out value='${brand.brandName}'/>" 
+                                                    <img src="https://cdn.simpleicons.org/${brandSlug}"
+                                                         alt="<c:out value='${brand.brandName}'/>"
                                                          class="brand-logo-img"
                                                          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                                                     <div class="avatar-initial" style="display: none;">
@@ -195,15 +195,21 @@
                                 <td class="text-end">
                                     <div class="d-inline-flex gap-1">
                                         <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/brand?view=edit&id=${brand.brandId}"
-                                           class="btn btn-sm btn-light text-primary border rounded-2 px-2 py-1" 
+                                           class="btn btn-sm btn-light text-primary border rounded-2 px-2 py-1"
                                            title="Chỉnh sửa">
                                             <i class="bi bi-pencil-square"></i>
                                         </a></c:if>
-                                        <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/brand?view=delete&id=${brand.brandId}"
-                                           class="btn btn-sm btn-light text-danger border rounded-2 px-2 py-1" 
-                                           title="Xóa">
-                                            <i class="bi bi-trash"></i>
-                                        </a></c:if>
+                                        <c:if test="${sessionScope.loggedInUser.admin}">
+
+                                            <a href="${pageContext.request.contextPath}/brand?view=delete&id=${brand.brandId}"
+                                               class="btn btn-sm btn-light text-danger border rounded-2 px-2 py-1"
+                                               title="Xóa">
+
+                                                <i class="bi bi-trash"></i>
+
+                                            </a>
+
+                                        </c:if>
                                     </div>
                                 </td>
                             </tr>

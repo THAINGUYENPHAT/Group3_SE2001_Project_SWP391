@@ -29,7 +29,7 @@
                 <c:if test="${refundCase.excess}"><div>Tổng giao dịch online thành công ghi nhận vượt tổng tiền đơn.</div></c:if>
                 <c:if test="${refundCase.approvedReturns gt 0}"><div>Có yêu cầu trả hàng được duyệt; cần xác minh nhận hàng và chính sách hoàn.</div></c:if>
             </dd>
-            <dt class="col-sm-3">Trạng thái hoàn tiền</dt><dd class="col-sm-9">Chưa được hệ thống theo dõi. Đối chiếu chứng từ xử lý bên ngoài.</dd>
+            <dt class="col-sm-3">Trạng thái hoàn tiền</dt><dd class="col-sm-9">Đối chiếu tại chi tiết yêu cầu trả hàng và chứng từ/cổng thanh toán.</dd>
         </dl>
     </div>
 </section>

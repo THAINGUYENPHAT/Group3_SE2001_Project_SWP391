@@ -17,6 +17,12 @@
     <c:param name="page" value="${pageNumber + 1}"/>
 </c:url>
 
+<c:url var="stockListUrl" value="/inventory">
+    <c:param name="keyword" value="${keyword}"/>
+    <c:param name="status" value="${status}"/>
+    <c:param name="page" value="${pageNumber}"/>
+</c:url>
+
 <style>
 
     .inventory-page {
@@ -153,8 +159,7 @@
 
                 <p class="text-muted mb-0">
 
-                    Nhập kho, xuất kho, kiểm kê
-                    và xem lịch sử biến động tồn kho.
+                    ${canAdjustStock ? 'Nhập kho, xuất kho, kiểm kê và xem lịch sử biến động tồn kho.' : 'Xem tồn kho và lịch sử biến động theo từng phiên bản.'}
 
                 </p>
 
@@ -328,7 +333,9 @@
 
                             <th>Trạng thái</th>
 
-                            <th>Nhập / Xuất / Kiểm kê</th>
+                            <c:if test="${canAdjustStock}">
+                                <th>Nhập / Xuất / Kiểm kê</th>
+                            </c:if>
 
                         </tr>
 
@@ -372,7 +379,10 @@
                                                href="${pageContext.request.contextPath}/product-sku?productId=${item.productId}">
 
                                                 Xem quản lý SKU
-
+                                            </a>
+                                            <span class="text-muted mx-1">·</span>
+                                            <a class="small" href="${fn:escapeXml(stockListUrl)}&amp;historyVariantId=${item.variantId}#stockHistory">
+                                                Lịch sử kho
                                             </a>
 
                                         </td>
@@ -471,6 +481,7 @@
 
                                         </td>
 
+                                        <c:if test="${canAdjustStock}">
                                         <!-- STOCK UPDATE FORM -->
 
                                         <td>
@@ -481,7 +492,7 @@
 
                                                     <form method="POST"
                                                           class="inventory-form"
-                                                          action="${pageContext.request.contextPath}/inventory">
+                                                          action="${fn:escapeXml(stockListUrl)}">
 
                                                         <input type="hidden"
                                                                name="csrfToken"
@@ -491,6 +502,8 @@
                                                                name="variantId"
                                                                value="${item.variantId}">
 
+                                                        <input type="hidden" name="stockVersion"
+                                                               value="${item.stockVersion}">
                                                         <select name="action"
                                                                 class="form-select form-select-sm"
                                                                 aria-label="Thao tác tồn kho"
@@ -565,6 +578,7 @@
 
                                         </td>
 
+                                        </c:if>
                                     </tr>
 
                                 </c:forEach>
@@ -575,7 +589,7 @@
 
                                 <tr>
 
-                                    <td colspan="6"
+                                    <td colspan="${canAdjustStock ? 6 : 5}"
                                         class="text-center text-muted py-5">
 
                                         Không tìm thấy phiên bản phù hợp.
@@ -633,24 +647,31 @@
 
         <!-- INVENTORY HISTORY -->
 
-        <section class="inventory-panel">
-
+        <section class="inventory-panel" id="stockHistory" style="scroll-margin-top: 6rem">
             <div class="inventory-panel-header">
-
-                <h2 class="h5 fw-bold mb-1">
-
-                    Lịch sử biến động kho gần đây
-
-                </h2>
-
-                <p class="text-muted mb-0">
-
-                    Theo dõi thay đổi tồn kho của từng phiên bản.
-
-                </p>
-
+                <c:choose>
+                    <c:when test="${not empty historyVariantId}">
+                        <h2 class="h5 fw-bold mb-1">Lịch sử kho · Variant #${historyVariantId}</h2>
+                        <p class="text-muted mb-1"><c:out value="${historyProduct}"/></p>
+                    </c:when>
+                    <c:otherwise>
+                        <h2 class="h5 fw-bold mb-1">Lịch sử biến động kho gần đây</h2>
+                    </c:otherwise>
+                </c:choose>
+                <c:if test="${not empty historyVariantId or historyUnavailable or historyFailed}">
+                    <a href="${fn:escapeXml(stockListUrl)}">Trở về danh sách tồn kho</a>
+                </c:if>
             </div>
-
+            <c:choose>
+                <c:when test="${historyFailed}">
+                    <div class="alert alert-danger" role="alert">
+                        Không thể tải lịch sử kho. Vui lòng tải lại trang để thử lại.
+                    </div>
+                </c:when>
+                <c:when test="${historyUnavailable}">
+                    <div class="alert alert-warning" role="alert">Phiên bản không tồn tại. Vui lòng chọn lại trong danh sách.</div>
+                </c:when>
+                <c:otherwise>
             <div class="table-responsive">
 
                 <table class="table table-striped inventory-history mb-0">
@@ -800,7 +821,7 @@
                                     <td colspan="7"
                                         class="text-center text-muted py-4">
 
-                                        Chưa có lịch sử biến động tồn kho.
+                                        ${historyPage gt 1 ? 'Không còn biến động trên trang này.' : 'Chưa có lịch sử biến động tồn kho.'}
 
                                     </td>
 
@@ -816,6 +837,19 @@
 
             </div>
 
+                <c:if test="${not empty historyVariantId and (historyPage gt 1 or moreHistory)}">
+                    <nav class="d-flex align-items-center justify-content-end gap-3 p-3" aria-label="Trang lịch sử kho">
+                        <c:if test="${historyPage gt 1}">
+                            <a href="${fn:escapeXml(stockListUrl)}&amp;historyVariantId=${historyVariantId}&amp;historyPage=${historyPage - 1}#stockHistory">Trang trước</a>
+                        </c:if>
+                        <span>Trang ${historyPage}</span>
+                        <c:if test="${moreHistory}">
+                            <a href="${fn:escapeXml(stockListUrl)}&amp;historyVariantId=${historyVariantId}&amp;historyPage=${historyPage + 1}#stockHistory">Trang sau</a>
+                        </c:if>
+                    </nav>
+                </c:if>
+                </c:otherwise>
+            </c:choose>
         </section>
 
     </div>
@@ -823,3 +857,4 @@
 </div>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>
+

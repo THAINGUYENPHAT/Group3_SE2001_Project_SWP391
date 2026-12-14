@@ -11,12 +11,13 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import model.User;
+import model.Account;
 import model.Voucher;
 import java.io.IOException;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import model.Employee;
 
 @WebServlet(
         name = "VoucherServlet", urlPatterns = {"/staff/voucher"}
@@ -51,7 +52,7 @@ public class VoucherServlet extends HttpServlet {
                 "UTF-8"
         );
 
-        if (!checkEmployee(
+        if (!checkStaff(
                 request,
                 response
         )) {
@@ -70,8 +71,13 @@ public class VoucherServlet extends HttpServlet {
             view = "list";
         }
 
-        if (("create".equals(view) || "edit".equals(view) || "delete".equals(view))
-                && !requireAdmin(request, response)) return;
+        if ("create".equals(view)
+                || "edit".equals(view)
+                || "delete".equals(view)) {
+            if (!requireAdmin(request, response)) {
+                return;
+            }
+        }
 
         switch (view) {
 
@@ -95,10 +101,7 @@ public class VoucherServlet extends HttpServlet {
 
             case "delete":
 
-                showDelete(
-                        request,
-                        response
-                );
+                showDelete(request, response);
 
                 break;
             case "usage":
@@ -133,15 +136,9 @@ public class VoucherServlet extends HttpServlet {
                 "UTF-8"
         );
 
-        if (!checkEmployee(
-                request,
-                response
-        )) {
-
+        if (!requireAdmin(request, response)) {
             return;
         }
-
-        if (!requireAdmin(request, response)) return;
 
         String action
                 = request.getParameter(
@@ -181,10 +178,7 @@ public class VoucherServlet extends HttpServlet {
 
             case "delete":
 
-                deleteVoucher(
-                        request,
-                        response
-                );
+                deleteVoucher(request, response);
 
                 break;
 
@@ -199,7 +193,7 @@ public class VoucherServlet extends HttpServlet {
         }
     }
 
-    private boolean checkEmployee(
+    private boolean checkStaff(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException {
@@ -222,7 +216,7 @@ public class VoucherServlet extends HttpServlet {
                         "loggedInUser"
                 );
 
-        if (!(value instanceof User)) {
+        if (!(value instanceof Employee)) {
 
             response.sendRedirect(
                     request.getContextPath()
@@ -232,14 +226,15 @@ public class VoucherServlet extends HttpServlet {
             return false;
         }
 
-        User loggedInUser
-                = (User) value;
+        Employee loggedInUser
+                = (Employee) value;
 
-        if (!loggedInUser.isActive() || !loggedInUser.isAdminOrStaff()) {
+        if (!loggedInUser.isActive()
+                || !loggedInUser.isAdminOrStaff()) {
 
             session.setAttribute(
                     "toastMessage",
-                    "Chỉ Staff/Admin được xem Voucher!"
+                    "Chỉ Admin và Staff mới có quyền quản lý Voucher!"
             );
 
             session.setAttribute(
@@ -445,8 +440,8 @@ public class VoucherServlet extends HttpServlet {
                         "Tạo Voucher thành công."
                 );
 
-                User loggedInUser
-                        = (User) request.getSession()
+                Account loggedInUser
+                        = (Account) request.getSession()
                                 .getAttribute("loggedInUser");
 
                 auditLogService.log(
@@ -662,8 +657,8 @@ public class VoucherServlet extends HttpServlet {
                         "Cập nhật Voucher thành công."
                 );
 
-                User loggedInUser
-                        = (User) request.getSession()
+                Account loggedInUser
+                        = (Account) request.getSession()
                                 .getAttribute("loggedInUser");
 
                 auditLogService.log(
@@ -830,8 +825,8 @@ public class VoucherServlet extends HttpServlet {
                         "Xóa Voucher thành công."
                 );
 
-                User loggedInUser
-                        = (User) request.getSession()
+                Account loggedInUser
+                        = (Account) request.getSession()
                                 .getAttribute("loggedInUser");
 
                 auditLogService.log(
@@ -1228,15 +1223,30 @@ public class VoucherServlet extends HttpServlet {
                 + voucherId
         );
     }
-    private boolean requireAdmin(HttpServletRequest request,
-            HttpServletResponse response) throws IOException {
-        Object value = request.getSession(false) == null ? null
-                : request.getSession(false).getAttribute("loggedInUser");
-        if (!(value instanceof User) || !((User) value).isActive()
-                || !((User) value).isAdmin()) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Chỉ Admin được thay đổi Voucher.");
+
+    private boolean requireAdmin(
+            HttpServletRequest request,
+            HttpServletResponse response)
+            throws IOException {
+
+        HttpSession session = request.getSession(false);
+
+        Object value = session == null
+                ? null
+                : session.getAttribute("loggedInUser");
+
+        if (!(value instanceof Employee)
+                || !((Employee) value).isActive()
+                || !((Employee) value).isAdmin()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin mới được phép thêm, sửa hoặc xóa Voucher."
+            );
+
             return false;
         }
+
         return true;
     }
 }

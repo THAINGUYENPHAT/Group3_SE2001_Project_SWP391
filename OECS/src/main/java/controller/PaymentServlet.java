@@ -4,7 +4,7 @@ import dao.OrderDAO;
 import dao.PaymentDAO;
 
 import model.Order;
-import model.User;
+import model.Account;
 
 import payment.PaymentGateway;
 
@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Customer;
 
 @WebServlet(
         name = "PaymentServlet",
@@ -36,7 +37,7 @@ public class PaymentServlet extends HttpServlet {
     private final OrderDAO orders = new OrderDAO();
 
     // Kiem tra dang nhap va quyen Customer
-    private User customer(
+    private Customer customer(
             HttpServletRequest request,
             HttpServletResponse response
     ) throws IOException {
@@ -47,7 +48,7 @@ public class PaymentServlet extends HttpServlet {
                 ? null
                 : session.getAttribute("loggedInUser");
 
-        if (!(value instanceof User)) {
+        if (!(value instanceof Customer)) {
             request.getSession().setAttribute(
                     "redirectUrl",
                     request.getContextPath() + "/my-orders"
@@ -60,11 +61,10 @@ public class PaymentServlet extends HttpServlet {
             return null;
         }
 
-        User user = (User) value;
+        Customer user = (Customer) value;
 
         if (!user.isActive()
                 || !user.isCustomer()
-                || user.getCustomerId() == null
                 || user.getCustomerId() <= 0) {
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN
@@ -102,7 +102,7 @@ public class PaymentServlet extends HttpServlet {
         }
         response.setHeader("Cache-Control", "no-store");
 
-        User user = customer(request, response);
+        Customer user = customer(request, response);
 
         if (user == null) {
             return;
@@ -216,7 +216,7 @@ public class PaymentServlet extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
 
-        User user = customer(request, response);
+        Customer user = customer(request, response);
 
         if (user == null) {
             return;

@@ -724,7 +724,8 @@
         
         <section class="home-section">
 
-            <c:if test="${not empty sessionScope.loggedInUser and sessionScope.loggedInUser.staff}">
+            <c:if test="${sessionScope.loggedInUser.accountType eq 'EMPLOYEE'
+              and sessionScope.loggedInUser.roleId eq 2}">
                 <div class="d-flex justify-content-end mb-3">
                     <a href="${pageContext.request.contextPath}/staff/banner"
                        class="btn btn-primary fw-semibold rounded-3 px-4 py-2">

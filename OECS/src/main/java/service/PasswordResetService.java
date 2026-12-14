@@ -1,20 +1,21 @@
 package service;
 
 import dao.PasswordResetDAO;
-import dao.UserDAO;
+import dao.AccountDAO;
 
 import model.PasswordResetToken;
-import model.User;
+import model.Account;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.util.Base64;
+import model.Account;
 
 public class PasswordResetService {
 
-    private final UserDAO userDAO = new UserDAO();
+    private final AccountDAO userDAO = new AccountDAO();
 
     private final PasswordResetDAO passwordResetDAO
             = new PasswordResetDAO();
@@ -36,7 +37,7 @@ public class PasswordResetService {
             return null;
         }
 
-        User user = userDAO.findByEmail(email.trim());
+        Account user = userDAO.findByEmail(email.trim());
 
         if (user == null) {
 
@@ -95,9 +96,7 @@ public class PasswordResetService {
 
         return passwordResetDAO.resetPasswordAtomically(
                 hashToken(rawToken),
-                newPassword,
-                userDAO
-        );
+                newPassword);
     }
 
     private boolean isTokenFormatValid(

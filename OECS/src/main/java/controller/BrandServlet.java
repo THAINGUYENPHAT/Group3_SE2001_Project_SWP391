@@ -1,10 +1,9 @@
-
 package controller;
 
 import dao.BrandDAO;
 import model.Brand;
 import service.AuditLogService;
-import model.User;
+import model.Account;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -17,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Employee;
 
 @WebServlet(name = "BrandServlet", urlPatterns = {"/brand"})
 public class BrandServlet extends HttpServlet {
@@ -33,8 +33,15 @@ public class BrandServlet extends HttpServlet {
             throws ServletException, IOException {
 
         String view = request.getParameter("view");
-        if (!authorize(request, response,
-                view != null && !"list".equals(view))) return;
+
+        if ("create".equals(view)
+                || "edit".equals(view)
+                || "delete".equals(view)) {
+            if (!requireAdmin(request, response)) {
+                return;
+            }
+        }
+
         BrandDAO dao = new BrandDAO();
         String contextPath = request.getContextPath();
 
@@ -209,7 +216,9 @@ public class BrandServlet extends HttpServlet {
 
         request.setCharacterEncoding("UTF-8");
 
-        if (!authorize(request, response, true)) return;
+        if (!requireAdmin(request, response)) {
+            return;
+        }
 
         String action = request.getParameter("action");
         BrandDAO dao = new BrandDAO();
@@ -261,8 +270,8 @@ public class BrandServlet extends HttpServlet {
                 int result = dao.insert(brand);
 
                 if (result == 1) {
-                    User loggedInUser
-                            = (User) request.getSession()
+                    Account loggedInUser
+                            = (Account) request.getSession()
                                     .getAttribute("loggedInUser");
 
                     auditLogService.log(
@@ -358,8 +367,8 @@ public class BrandServlet extends HttpServlet {
                 int result = dao.edit(brand);
 
                 if (result == 1) {
-                    User loggedInUser
-                            = (User) request.getSession()
+                    Account loggedInUser
+                            = (Account) request.getSession()
                                     .getAttribute("loggedInUser");
 
                     auditLogService.log(
@@ -426,8 +435,8 @@ public class BrandServlet extends HttpServlet {
 
                 if (result == 1) {
 
-                    User loggedInUser
-                            = (User) request.getSession()
+                    Account loggedInUser
+                            = (Account) request.getSession()
                                     .getAttribute("loggedInUser");
 
                     auditLogService.log(
@@ -464,19 +473,31 @@ public class BrandServlet extends HttpServlet {
         return name != null
                 && name.matches("^[\\p{L}\\p{M}\\p{N} ]+$");
     }
-    private boolean authorize(HttpServletRequest request,
-            HttpServletResponse response, boolean write) throws IOException {
-        Object value = request.getSession(false) == null ? null
-                : request.getSession(false).getAttribute("loggedInUser");
-        if (!(value instanceof User)) {
-            response.sendRedirect(request.getContextPath() + "/login");
+
+    private boolean requireAdmin(
+            HttpServletRequest request,
+            HttpServletResponse response)
+            throws IOException {
+
+        jakarta.servlet.http.HttpSession session
+                = request.getSession(false);
+
+        Object value = session == null
+                ? null
+                : session.getAttribute("loggedInUser");
+
+        if (!(value instanceof Employee)
+                || !((Employee) value).isActive()
+                || !((Employee) value).isAdmin()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin mới được phép thêm, sửa hoặc xóa thương hiệu."
+            );
+
             return false;
         }
-        User user = (User) value;
-        if (!user.isActive() || !(write ? user.isAdmin() : user.isAdminOrStaff())) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền thực hiện thao tác này.");
-            return false;
-        }
+
         return true;
     }
 }

@@ -24,11 +24,11 @@ CREATE INDEX IX_OrderCustomerCancellation_UserTime
     ON ORDER_CUSTOMER_CANCELLATION(user_id, cancelled_at) INCLUDE (quantity);
 
 END;
-IF COL_LENGTH('dbo.PAYMENT_REFUND','processed_by') IS NULL
-    ALTER TABLE dbo.PAYMENT_REFUND ADD processed_by INT NULL REFERENCES dbo.[USER](user_id);
-IF COL_LENGTH('dbo.PAYMENT_REFUND','updated_at') IS NULL
-    ALTER TABLE dbo.PAYMENT_REFUND ADD updated_at DATETIME2 NULL;
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.PAYMENT_REFUND') AND name = 'UX_Payment_Refund_Transaction')
-    CREATE UNIQUE INDEX UX_Payment_Refund_Transaction ON dbo.PAYMENT_REFUND(transaction_id);
+IF COL_LENGTH('dbo.REFUND','processed_by') IS NULL
+    ALTER TABLE dbo.REFUND ADD processed_by INT NULL REFERENCES dbo.[USER](user_id);
+IF COL_LENGTH('dbo.REFUND','updated_at') IS NULL
+    ALTER TABLE dbo.REFUND ADD updated_at DATETIME2 NULL;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.REFUND') AND name = 'UX_Payment_Refund_Transaction')
+    CREATE UNIQUE INDEX UX_Payment_Refund_Transaction ON dbo.REFUND(transaction_id);
 COMMIT;
 GO

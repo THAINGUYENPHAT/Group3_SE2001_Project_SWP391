@@ -1,10 +1,12 @@
-<%@page import="model.User"%>
+<%@page import="model.Account"%>
+<%@page import="model.Customer"%>
+<%@page import="model.Employee"%>
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core" %>
 
-<% User loggedInUser = (User) session.getAttribute("loggedInUser");%>
+<% Account loggedInUser = (Account) session.getAttribute("loggedInUser");%>
 
-<% if (loggedInUser != null && loggedInUser.isAdminOrStaff()) { %>
+<% if (loggedInUser instanceof Employee && ((Employee) loggedInUser).isAdminOrStaff()) { %>
 <%@include file="/WEB-INF/slidebar/management-header.jsp"%>
 <% } else { %>
 <!DOCTYPE html>
@@ -71,169 +73,116 @@
                         <c:choose>
 
 
-                            <c:when test="${sessionScope.loggedInUser.staff
-                                            or sessionScope.loggedInUser.admin}">
+                            <c:when test="${sessionScope.loggedInUser.accountType eq 'EMPLOYEE'}">
 
-                                    <div class="dropdown d-none d-lg-block ms-2">
+                                <div class="dropdown d-none d-lg-block ms-2">
 
-                                        <button class="btn btn-menu-category d-flex align-items-center gap-2"
-                                                type="button"
-                                                data-bs-toggle="dropdown"
-                                                aria-expanded="false">
+                                    <button class="btn btn-menu-category d-flex align-items-center gap-2"
+                                            type="button"
+                                            data-bs-toggle="dropdown"
+                                            aria-expanded="false">
 
-                                            <i class="bi bi-grid-3x3-gap-fill text-primary"></i>
-                                            <span>Phân hệ Quản trị</span>
-                                            <i class="bi bi-chevron-down fs-8 text-secondary"></i>
+                                        <i class="bi bi-grid-3x3-gap-fill text-primary"></i>
+                                        <span>Phân hệ Quản trị</span>
+                                        <i class="bi bi-chevron-down fs-8 text-secondary"></i>
 
-                                        </button>
+                                    </button>
 
-                                        <ul class="dropdown-menu dropdown-menu-dark shadow-lg border-secondary mt-2 p-2"
-                                            style="min-width: 270px;">
+                                    <ul class="dropdown-menu dropdown-menu-dark shadow-lg border-secondary mt-2 p-2"
+                                        style="min-width: 270px;">
 
-                                            <c:if test="${sessionScope.loggedInUser.admin}">
+                                       <c:if test="${sessionScope.loggedInUser.roleId eq 1}">
+                                            <li>
+                                                <hr class="dropdown-divider border-secondary my-1">
+                                            </li>
 
-                                                <li>
-                                                    <h6 class="dropdown-header text-uppercase text-muted fw-bold"
-                                                        style="font-size: 0.7rem;">
-                                                        Tổng quan
-                                                    </h6>
-                                                </li>
+                                            <li>
+                                                <h6 class="dropdown-header text-uppercase text-muted fw-bold">
+                                                    Quản lý kinh doanh
+                                                </h6>
+                                            </li>
 
-                                                <li>
-                                                    <a class="dropdown-item rounded-2 py-2"
-                                                       href="${pageContext.request.contextPath}/admin/dashboard">
-                                                        <i class="bi bi-speedometer2 text-primary me-2"></i>
-                                                        Dashboard Báo cáo
-                                                    </a>
-                                                </li>
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/product">
 
-                                                <li>
-                                                    <a class="dropdown-item rounded-2 py-2"
-                                                       href="${pageContext.request.contextPath}/admin/report">
-                                                        <i class="bi bi-file-earmark-bar-graph text-info me-2"></i>
-                                                        Thống kê & Báo cáo
-                                                    </a>
-                                                </li>
+                                                    <i class="bi bi-box-seam text-success me-2"></i>
+                                                    Quản lý Sản phẩm
 
-                                                <li>
-                                                    <hr class="dropdown-divider border-secondary my-1">
-                                                </li>
+                                                </a>
+                                            </li>
 
-                                                <li>
-                                                    <h6 class="dropdown-header text-uppercase text-muted fw-bold"
-                                                        style="font-size: 0.7rem;">
-                                                        Quản trị hệ thống
-                                                    </h6>
-                                                </li>
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/category">
 
-                                                <li>
-                                                    <a class="dropdown-item rounded-2 py-2"
-                                                       href="${pageContext.request.contextPath}/user">
-                                                        <i class="bi bi-people text-info me-2"></i>
-                                                        Quản lý Người dùng
-                                                    </a>
-                                                </li>
+                                                    <i class="bi bi-diagram-3 text-warning me-2"></i>
+                                                    Quản lý Danh mục
 
-                                                <li>
-                                                    <a class="dropdown-item rounded-2 py-2"
-                                                       href="${pageContext.request.contextPath}/admin/audit-log">
-                                                        <i class="bi bi-journal-text text-warning me-2"></i>
-                                                        Audit Log
-                                                    </a>
-                                                </li>
+                                                </a>
+                                            </li>
 
-                                            </c:if>
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/brand">
 
+                                                    <i class="bi bi-tags text-primary me-2"></i>
+                                                    Quản lý Thương hiệu
 
-                                            <c:if test="${sessionScope.loggedInUser.staff}">
+                                                </a>
+                                            </li>
 
-                                                <li>
-                                                    <h6 class="dropdown-header text-uppercase text-muted fw-bold"
-                                                        style="font-size: 0.7rem;">
-                                                        Kinh doanh
-                                                    </h6>
-                                                </li>
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/inventory">
 
-                                                <li>
-                                                    <a class="dropdown-item rounded-2 py-2"
-                                                       href="${pageContext.request.contextPath}/admin/orders">
-                                                        <i class="bi bi-receipt text-danger me-2"></i>
-                                                        Quản lý Đơn hàng
-                                                    </a>
-                                                </li>
+                                                    <i class="bi bi-boxes text-info me-2"></i>
+                                                    Quản lý Kho hàng
 
-                                                <li>
-                                                    <a class="dropdown-item rounded-2 py-2"
-                                                       href="${pageContext.request.contextPath}/staff/voucher">
-                                                        <i class="bi bi-ticket-perforated text-warning me-2"></i>
-                                                        Quản lý Voucher / Mã giảm giá
-                                                    </a>
-                                                </li>
+                                                </a>
+                                            </li>
 
-                                                <li>
-                                                    <hr class="dropdown-divider border-secondary my-1">
-                                                </li>
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/staff/voucher">
 
-                                                <li>
-                                                    <h6 class="dropdown-header text-uppercase text-muted fw-bold"
-                                                        style="font-size: 0.7rem;">
-                                                        Sản phẩm
-                                                    </h6>
-                                                </li>
+                                                    <i class="bi bi-ticket-perforated text-warning me-2"></i>
+                                                    Quản lý Voucher
 
-                                                <li>
-                                                    <a class="dropdown-item rounded-2 py-2"
-                                                       href="${pageContext.request.contextPath}/product">
-                                                        <i class="bi bi-box-seam text-success me-2"></i>
-                                                        Quản lý Sản phẩm
-                                                    </a>
-                                                </li>
+                                                </a>
+                                            </li>
 
-                                                <li>
-                                                    <a class="dropdown-item rounded-2 py-2"
-                                                       href="${pageContext.request.contextPath}/category">
-                                                        <i class="bi bi-diagram-3 text-warning me-2"></i>
-                                                        Quản lý Danh mục
-                                                    </a>
-                                                </li>
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/staff/return-exchange">
 
-                                                <li>
-                                                    <a class="dropdown-item rounded-2 py-2"
-                                                       href="${pageContext.request.contextPath}/brand">
-                                                        <i class="bi bi-tags text-primary me-2"></i>
-                                                        Quản lý Thương hiệu
-                                                    </a>
-                                                </li>
+                                                    <i class="bi bi-arrow-left-right text-warning me-2"></i>
+                                                    Quản lý yêu cầu trả hàng
 
-                                                <li>
-                                                    <a class="dropdown-item rounded-2 py-2"
-                                                       href="${pageContext.request.contextPath}/staff/banner">
-                                                        <i class="bi bi-images text-info me-2"></i>
-                                                        Quản lý Banner
-                                                    </a>
-                                                </li>
+                                                </a>
+                                            </li>
+                                            <li>
+                                                <h6 class="dropdown-header text-uppercase text-muted fw-bold"
+                                                    style="font-size: 0.7rem;">
+                                                    Tổng quan
+                                                </h6>
+                                            </li>
 
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/admin/dashboard">
+                                                    <i class="bi bi-speedometer2 text-primary me-2"></i>
+                                                    Dashboard Báo cáo
+                                                </a>
+                                            </li>
 
-                                                <li>
-                                                    <a class="dropdown-item rounded-2 py-2"
-                                                       href="${pageContext.request.contextPath}/staff/reviews">
-                                                        <i class="bi bi-chat-square-text text-info me-2"></i>
-                                                        Quản lý đánh giá &amp; bình luận
-                                                    </a>
-                                                </li>
-
-
-                                                <li>
-                                                    <a class="dropdown-item rounded-2 py-2"
-                                                       href="${pageContext.request.contextPath}/staff/return-exchange">
-                                                        <i class="bi bi-arrow-left-right text-warning me-2"></i>
-                                                        Quản lý yêu cầu trả hàng
-                                                    </a>
-                                                </li>
-
-
-
-                                            </c:if>
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/admin/report">
+                                                    <i class="bi bi-file-earmark-bar-graph text-info me-2"></i>
+                                                    Thống kê & Báo cáo
+                                                </a>
+                                            </li>
 
                                             <li>
                                                 <hr class="dropdown-divider border-secondary my-1">
@@ -242,21 +191,151 @@
                                             <li>
                                                 <h6 class="dropdown-header text-uppercase text-muted fw-bold"
                                                     style="font-size: 0.7rem;">
-                                                    Xem giao diện Web
+                                                    Quản trị hệ thống
                                                 </h6>
                                             </li>
 
                                             <li>
                                                 <a class="dropdown-item rounded-2 py-2"
-                                                   href="${pageContext.request.contextPath}/shop">
-                                                    <i class="bi bi-shop text-light me-2"></i>
-                                                    Cửa hàng (Shop)
+                                                   href="${pageContext.request.contextPath}/user">
+                                                    <i class="bi bi-people text-info me-2"></i>
+                                                    Quản lý Người dùng
                                                 </a>
                                             </li>
 
-                                        </ul>
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/admin/audit-log">
+                                                    <i class="bi bi-journal-text text-warning me-2"></i>
+                                                    Audit Log
+                                                </a>
+                                            </li>
 
-                                    </div>
+                                        </c:if>
+
+
+                                        <c:if test="${sessionScope.loggedInUser.roleId eq 2}">
+
+                                            <li>
+                                                <h6 class="dropdown-header text-uppercase text-muted fw-bold"
+                                                    style="font-size: 0.7rem;">
+                                                    Kinh doanh
+                                                </h6>
+                                            </li>
+
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/admin/orders">
+                                                    <i class="bi bi-receipt text-danger me-2"></i>
+                                                    Quản lý Đơn hàng
+                                                </a>
+                                            </li>
+
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/staff/voucher">
+                                                    <i class="bi bi-ticket-perforated text-warning me-2"></i>
+                                                    Quản lý Voucher / Mã giảm giá
+                                                </a>
+                                            </li>
+
+                                            <li>
+                                                <hr class="dropdown-divider border-secondary my-1">
+                                            </li>
+
+                                            <li>
+                                                <h6 class="dropdown-header text-uppercase text-muted fw-bold"
+                                                    style="font-size: 0.7rem;">
+                                                    Sản phẩm
+                                                </h6>
+                                            </li>
+
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/product">
+                                                    <i class="bi bi-box-seam text-success me-2"></i>
+                                                    Quản lý Sản phẩm
+                                                </a>
+                                            </li>
+
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/inventory">
+
+                                                    <i class="bi bi-boxes text-info me-2"></i>
+                                                    Xem tồn kho và lịch sử
+
+                                                </a>
+                                            </li>
+
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/category">
+                                                    <i class="bi bi-diagram-3 text-warning me-2"></i>
+                                                    Quản lý Danh mục
+                                                </a>
+                                            </li>
+
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/brand">
+                                                    <i class="bi bi-tags text-primary me-2"></i>
+                                                    Quản lý Thương hiệu
+                                                </a>
+                                            </li>
+
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/staff/banner">
+                                                    <i class="bi bi-images text-info me-2"></i>
+                                                    Quản lý Banner
+                                                </a>
+                                            </li>
+
+
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/staff/reviews">
+                                                    <i class="bi bi-chat-square-text text-info me-2"></i>
+                                                    Quản lý đánh giá &amp; bình luận
+                                                </a>
+                                            </li>
+
+
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/staff/return-exchange">
+                                                    <i class="bi bi-arrow-left-right text-warning me-2"></i>
+                                                    Quản lý yêu cầu trả hàng
+                                                </a>
+                                            </li>
+
+
+
+                                        </c:if>
+
+                                        <li>
+                                            <hr class="dropdown-divider border-secondary my-1">
+                                        </li>
+
+                                        <li>
+                                            <h6 class="dropdown-header text-uppercase text-muted fw-bold"
+                                                style="font-size: 0.7rem;">
+                                                Xem giao diện Web
+                                            </h6>
+                                        </li>
+
+                                        <li>
+                                            <a class="dropdown-item rounded-2 py-2"
+                                               href="${pageContext.request.contextPath}/shop">
+                                                <i class="bi bi-shop text-light me-2"></i>
+                                                Cửa hàng (Shop)
+                                            </a>
+                                        </li>
+
+                                    </ul>
+
+                                </div>
 
                             </c:when>
 
@@ -271,7 +350,7 @@
                                    value="<c:out value='${param.keyword}' />">
                             <span class="search-shortcut-badge">Enter ↵</span>
 
-                            <div id="searchSuggestions" class="search-suggestions d-none"></div>
+                            <div id="searchSuggestions" aria-live="polite" class="search-suggestions d-none"></div>
                         </form>
                         <div class="search-quick-tags">
                             <span class="text-secondary me-1"><i class="bi bi-lightning-charge-fill text-warning"></i> Nhanh:</span>
@@ -330,7 +409,7 @@
                         <div class="vr bg-secondary opacity-25 mx-1" style="height: 28px;"></div>
 
                         <c:choose>
-                            <c:when test="${empty loggedInUser}">
+                            <c:when test="${empty sessionScope.loggedInUser}">
                                 <a class="text-white text-decoration-none fs-6 fw-medium me-1 ms-1" href="${pageContext.request.contextPath}/login">Đăng nhập</a>
                             </c:when>
                             <c:otherwise>
@@ -338,12 +417,12 @@
                                     <a href="#" class="d-flex align-items-center gap-2.5 text-decoration-none text-white p-1 rounded-3" data-bs-toggle="dropdown">
                                         <div class="position-relative">
                                             <div class="bg-primary text-white fw-bold rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 38px; height: 38px; font-size: 0.95rem;">
-                                                ${loggedInUser.username.substring(0, 1).toUpperCase()}
+                                                ${sessionScope.loggedInUser.username.substring(0, 1).toUpperCase()}
                                             </div>
                                             <span class="position-absolute bottom-0 end-0 p-1 bg-success border border-2 border-dark rounded-circle"></span>
                                         </div>
                                         <div class="d-none d-sm-block text-start" style="line-height: 1.2;">
-                                            <div class="fw-semibold fs-7">${loggedInUser.username}</div>
+                                            <div class="fw-semibold fs-7">${sessionScope.loggedInUser.username}</div>
                                         </div>
                                         <i class="bi bi-chevron-down text-secondary fs-8 d-none d-sm-inline ms-1"></i>
                                     </a>
@@ -387,11 +466,29 @@
             document.addEventListener("DOMContentLoaded", function () {
                 const searchInput = document.getElementById('headerSearchInput');
                 const searchSuggestions = document.getElementById('searchSuggestions');
+                if (!searchInput || !searchSuggestions) return;
                 let timeoutId = null;
+                let revision = 0;
+                function searchNotice(message) {
+                    const notice = document.createElement('div');
+                    notice.className = 'suggestion-empty';
+                    notice.textContent = message;
+                    searchSuggestions.replaceChildren(notice);
+                    searchSuggestions.classList.remove('d-none');
+                }
+                searchInput.form.addEventListener('submit', function (event) {
+                    if (!searchInput.value.trim()) {
+                        event.preventDefault();
+                        searchNotice('Vui lòng nhập từ khóa tìm kiếm.');
+                        searchInput.focus();
+                    }
+                });
 
                 searchInput.addEventListener('input', function () {
                     const keyword = this.value.trim();
+                    const current = ++revision;
                     clearTimeout(timeoutId);
+                    searchSuggestions.classList.add('d-none');
 
                     if (keyword.length < 2) {
                         searchSuggestions.classList.add('d-none');
@@ -400,8 +497,12 @@
 
                     timeoutId = setTimeout(() => {
                         fetch(`${pageContext.request.contextPath}/api/search?q=` + encodeURIComponent(keyword))
-                                .then(response => response.json())
+                                .then(response => {
+                                    if (!response.ok) throw new Error(String(response.status));
+                                    return response.json();
+                                })
                                 .then(data => {
+                                    if (current !== revision) return;
                                     searchSuggestions.innerHTML = '';
 
                                     if (data.length === 0) {
@@ -438,12 +539,19 @@
                                     }
                                     searchSuggestions.classList.remove('d-none');
                                 })
-                                .catch(err => console.error("Lỗi search API:", err));
+                                .catch(err => {
+                                    if (current !== revision) return;
+                                    searchNotice(err.message === '400'
+                                            ? 'Vui lòng nhập từ khóa có chữ hoặc số.'
+                                            : 'Không thể tải gợi ý. Vui lòng thử lại hoặc nhấn Enter để tìm kiếm.');
+                                });
                     }, 300);
                 });
 
                 document.addEventListener('click', function (e) {
                     if (!searchInput.contains(e.target) && !searchSuggestions.contains(e.target)) {
+                        ++revision;
+                        clearTimeout(timeoutId);
                         searchSuggestions.classList.add('d-none');
                     }
                 });

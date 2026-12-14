@@ -1,7 +1,9 @@
 package controller;
 
-import dao.UserDAO;
-import model.User;
+import dao.AccountDAO;
+import model.Account;
+import model.Customer;
+import model.Employee;
 import service.AuditLogService;
 
 import jakarta.servlet.ServletException;
@@ -33,9 +35,9 @@ public class LoginServlet extends HttpServlet {
         HttpSession session = request.getSession(false);
 
         if (session != null
-                && session.getAttribute("loggedInUser") instanceof User) {
+                && session.getAttribute("loggedInUser") instanceof Account) {
 
-            User user = (User) session.getAttribute("loggedInUser");
+            Account user = (Account) session.getAttribute("loggedInUser");
 
             response.sendRedirect(
                     request.getContextPath() + destination(user)
@@ -82,11 +84,16 @@ public class LoginServlet extends HttpServlet {
             return;
         }
 
+        if (password.length() < 6) {
+            showError(request, response, "Mật khẩu phải có ít nhất 6 ký tự.");
+            return;
+        }
+
         try {
 
-            UserDAO dao = new UserDAO();
+            AccountDAO dao = new AccountDAO();
 
-            User user = dao.login(username, password);
+            Account user = dao.login(username, password);
 
             if (user == null) {
 
@@ -110,7 +117,8 @@ public class LoginServlet extends HttpServlet {
                 return;
             }
 
-            if (!user.isCustomer() && !user.isAdminOrStaff()) {
+            if (!(user instanceof Customer)
+                    && (!(user instanceof Employee) || !((Employee) user).isAdminOrStaff())) {
 
                 showError(
                         request,
@@ -155,13 +163,13 @@ public class LoginServlet extends HttpServlet {
         }
     }
 
-    private String destination(User user) {
+    private String destination(Account user) {
 
-        if (user.isAdmin()) {
+        if (user instanceof Employee && ((Employee) user).isAdmin()) {
             return "/admin/dashboard";
         }
 
-        if (user.isStaff()) {
+        if (user instanceof Employee && ((Employee) user).isStaff()) {
             return "/staff/dashboard";
         }
 

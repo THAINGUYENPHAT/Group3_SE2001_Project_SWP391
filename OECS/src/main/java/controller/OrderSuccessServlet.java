@@ -2,7 +2,7 @@ package controller;
 
 import dao.OrderDAO;
 import model.Order;
-import model.User;
+import model.Account;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.sql.SQLException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Customer;
 
 @WebServlet(
         name = "OrderSuccessServlet",
@@ -22,8 +23,8 @@ import java.util.logging.Logger;
 )
 public class OrderSuccessServlet extends HttpServlet {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(OrderSuccessServlet.class.getName());
+    private static final Logger LOGGER
+            = Logger.getLogger(OrderSuccessServlet.class.getName());
 
     private final OrderDAO orderDAO = new OrderDAO();
 
@@ -41,15 +42,25 @@ public class OrderSuccessServlet extends HttpServlet {
                 ? null
                 : session.getAttribute("loggedInUser");
 
-        if (!(loggedInUser instanceof User)) {
+        if (!(loggedInUser instanceof Customer)) {
             response.sendRedirect(
                     request.getContextPath() + "/login"
             );
             return;
         }
 
-        User user = (User) loggedInUser;
+        Customer user = (Customer) loggedInUser;
+        if (!user.isActive()
+                || !user.isCustomer()
+                || user.getCustomerId() <= 0) {
 
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Customer được truy cập đơn hàng."
+            );
+
+            return;
+        }
         int orderId;
 
         try {
@@ -72,7 +83,7 @@ public class OrderSuccessServlet extends HttpServlet {
         try {
             Order order = orderDAO.findByIdAndUser(
                     orderId,
-                    user.getUserId()
+                    user.getAccountId()
             );
 
             if (order == null) {

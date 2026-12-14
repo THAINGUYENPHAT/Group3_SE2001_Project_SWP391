@@ -209,19 +209,19 @@ CREATE TABLE dbo.PRODUCT_IMAGES (
    4. CART, VOUCHER, ORDER & PAYMENT
    ========================================================= */
 
-CREATE TABLE dbo.CART_ITEM (
-    cart_item_id INT IDENTITY(1,1) CONSTRAINT PK_CART_ITEM PRIMARY KEY,
+CREATE TABLE dbo.CART_PRODUCT (
+    CART_PRODUCT_id INT IDENTITY(1,1) CONSTRAINT PK_CART_PRODUCT PRIMARY KEY,
     customer_id INT NOT NULL,
     variant_id INT NOT NULL,
-    quantity INT NOT NULL CONSTRAINT DF_CART_ITEM_Quantity DEFAULT (1),
-    created_at DATETIME2 NOT NULL CONSTRAINT DF_CART_ITEM_CreatedAt DEFAULT (SYSDATETIME()),
+    quantity INT NOT NULL CONSTRAINT DF_CART_PRODUCT_Quantity DEFAULT (1),
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_CART_PRODUCT_CreatedAt DEFAULT (SYSDATETIME()),
     updated_at DATETIME2 NULL,
-    CONSTRAINT FK_CART_ITEM_CUSTOMER FOREIGN KEY (customer_id)
+    CONSTRAINT FK_CART_PRODUCT_CUSTOMER FOREIGN KEY (customer_id)
         REFERENCES dbo.CUSTOMER(customer_id) ON DELETE CASCADE,
-    CONSTRAINT FK_CART_ITEM_VARIANT FOREIGN KEY (variant_id)
+    CONSTRAINT FK_CART_PRODUCT_VARIANT FOREIGN KEY (variant_id)
         REFERENCES dbo.PRODUCT_VARIANT(variant_id),
-    CONSTRAINT UQ_CART_ITEM_Customer_Variant UNIQUE (customer_id, variant_id),
-    CONSTRAINT CK_CART_ITEM_Quantity CHECK (quantity > 0)
+    CONSTRAINT UQ_CART_PRODUCT_Customer_Variant UNIQUE (customer_id, variant_id),
+    CONSTRAINT CK_CART_PRODUCT_Quantity CHECK (quantity > 0)
 );
 
 CREATE TABLE dbo.VOUCHER (
@@ -374,15 +374,26 @@ CREATE TABLE dbo.ORDER_STATUS_HISTORY (
 );
 
 CREATE TABLE dbo.VOUCHER_USAGE (
-    usage_id INT IDENTITY(1,1) CONSTRAINT PK_VOUCHER_USAGE PRIMARY KEY,
+    usage_id INT IDENTITY(1,1)
+        CONSTRAINT PK_VOUCHER_USAGE PRIMARY KEY,
+
     voucher_id INT NOT NULL,
     order_id INT NOT NULL,
-    used_at DATETIME2 NOT NULL CONSTRAINT DF_VOUCHER_USAGE_UsedAt DEFAULT (SYSDATETIME()),
-    CONSTRAINT FK_VOUCHER_USAGE_VOUCHER FOREIGN KEY (voucher_id)
+
+    used_at DATETIME2 NOT NULL
+        CONSTRAINT DF_VOUCHER_USAGE_UsedAt
+        DEFAULT (SYSDATETIME()),
+
+    CONSTRAINT FK_VOUCHER_USAGE_VOUCHER
+        FOREIGN KEY (voucher_id)
         REFERENCES dbo.VOUCHER(voucher_id),
-    CONSTRAINT FK_VOUCHER_USAGE_ORDER FOREIGN KEY (order_id)
+
+    CONSTRAINT FK_VOUCHER_USAGE_ORDER
+        FOREIGN KEY (order_id)
         REFERENCES dbo.[ORDER](order_id),
-    CONSTRAINT UQ_VOUCHER_USAGE_Voucher_Order UNIQUE (voucher_id, order_id)
+
+    CONSTRAINT UQ_VOUCHER_USAGE_Order
+        UNIQUE (order_id)
 );
 
 CREATE TABLE dbo.NOTIFICATION (
@@ -535,18 +546,118 @@ CREATE TABLE dbo.RETURN_REQUEST_PRODUCT (
 );
 
 CREATE TABLE dbo.RETURN_REQUEST_HISTORY (
-    history_id INT IDENTITY(1,1) CONSTRAINT PK_RETURN_REQUEST_HISTORY PRIMARY KEY,
+    history_id INT IDENTITY(1,1)
+        CONSTRAINT PK_RETURN_REQUEST_HISTORY PRIMARY KEY,
+
     request_product_id INT NOT NULL,
-    status VARCHAR(20) NOT NULL,
+    status VARCHAR(30) NOT NULL,
     updated_by_employee_id INT NULL,
     note NVARCHAR(1000) NULL,
-    updated_at DATETIME2 NOT NULL CONSTRAINT DF_RETURN_REQUEST_HISTORY_UpdatedAt DEFAULT (SYSDATETIME()),
-    CONSTRAINT FK_RETURN_REQUEST_HISTORY_PRODUCT FOREIGN KEY (request_product_id)
+
+    updated_at DATETIME2 NOT NULL
+        CONSTRAINT DF_RETURN_REQUEST_HISTORY_UpdatedAt
+        DEFAULT (SYSDATETIME()),
+
+    CONSTRAINT FK_RETURN_REQUEST_HISTORY_PRODUCT
+        FOREIGN KEY (request_product_id)
         REFERENCES dbo.RETURN_REQUEST_PRODUCT(request_product_id),
-    CONSTRAINT FK_RETURN_REQUEST_HISTORY_EMPLOYEE FOREIGN KEY (updated_by_employee_id)
-        REFERENCES dbo.EMPLOYEE(employee_id)
+
+    CONSTRAINT FK_RETURN_REQUEST_HISTORY_EMPLOYEE
+        FOREIGN KEY (updated_by_employee_id)
+        REFERENCES dbo.EMPLOYEE(employee_id),
+
+    CONSTRAINT CK_RETURN_REQUEST_HISTORY_Status
+        CHECK (status IN (
+            'PENDING',
+            'APPROVED',
+            'REJECTED',
+            'WAITING_CUSTOMER_SHIP',
+            'RECEIVED_PENDING_QC',
+            'QC_FAILED',
+            'REFUND_PENDING',
+            'REFUND_DONE',
+            'REFUND_FAILED'
+        ))
 );
 
+
+CREATE TABLE dbo.REFUND (
+    refund_id BIGINT IDENTITY(1,1) NOT NULL,
+    request_product_id INT NOT NULL,
+    transaction_id BIGINT NULL,
+    refund_amount DECIMAL(18,2) NOT NULL,
+    refund_method VARCHAR(20) NOT NULL,
+    refund_status VARCHAR(20) NOT NULL
+        CONSTRAINT DF_REFUND_Status DEFAULT ('PENDING'),
+    reference_code VARCHAR(150) NULL,
+    created_by_employee_id INT NOT NULL,
+    processed_by_employee_id INT NULL,
+    created_at DATETIME2 NOT NULL
+        CONSTRAINT DF_REFUND_CreatedAt DEFAULT (SYSUTCDATETIME()),
+    processed_at DATETIME2 NULL,
+    note NVARCHAR(1000) NULL,
+
+    CONSTRAINT PK_REFUND
+        PRIMARY KEY (refund_id),
+
+    CONSTRAINT UQ_REFUND_Product
+        UNIQUE (request_product_id),
+
+    CONSTRAINT FK_REFUND_Product
+        FOREIGN KEY (request_product_id)
+        REFERENCES dbo.RETURN_REQUEST_PRODUCT(request_product_id),
+
+    CONSTRAINT FK_REFUND_Transaction
+        FOREIGN KEY (transaction_id)
+        REFERENCES dbo.PAYMENT_TRANSACTION(transaction_id),
+
+    CONSTRAINT FK_REFUND_Creator
+        FOREIGN KEY (created_by_employee_id)
+        REFERENCES dbo.EMPLOYEE(employee_id),
+
+    CONSTRAINT FK_REFUND_Processor
+        FOREIGN KEY (processed_by_employee_id)
+        REFERENCES dbo.EMPLOYEE(employee_id),
+
+    CONSTRAINT CK_REFUND_Amount
+        CHECK (refund_amount >= 0),
+
+    CONSTRAINT CK_REFUND_Method
+        CHECK (refund_method IN ('COD', 'VNPAY')),
+
+    CONSTRAINT CK_REFUND_Status
+        CHECK (refund_status IN ('PENDING', 'SUCCESS', 'FAILED')),
+
+    CONSTRAINT CK_REFUND_Transaction
+        CHECK (
+            (refund_method = 'COD'
+                AND transaction_id IS NULL)
+            OR
+            (refund_method = 'VNPAY'
+                AND (transaction_id IS NOT NULL
+                     OR refund_amount = 0))
+        ),
+
+    CONSTRAINT CK_REFUND_Processing
+        CHECK (
+            (refund_status = 'PENDING'
+                AND processed_at IS NULL
+                AND processed_by_employee_id IS NULL
+                AND reference_code IS NULL)
+            OR
+            (refund_status IN ('SUCCESS', 'FAILED')
+                AND processed_at IS NOT NULL
+                AND processed_by_employee_id IS NOT NULL
+                AND LEN(LTRIM(RTRIM(ISNULL(note, N'')))) > 0)
+        ),
+
+    CONSTRAINT CK_REFUND_Reference
+        CHECK (
+            refund_status <> 'SUCCESS'
+            OR refund_amount = 0
+            OR LEN(LTRIM(RTRIM(ISNULL(reference_code, '')))) > 0
+        )
+);
 /* =========================================================
    7. CATEGORY ATTRIBUTES, VARIANT VALUES & INVENTORY
    ========================================================= */
@@ -679,7 +790,12 @@ CREATE INDEX IX_RETURN_REQUEST_PRODUCT_SKU
 
 CREATE INDEX IX_RETURN_REQUEST_HISTORY_Product_Time
     ON dbo.RETURN_REQUEST_HISTORY(request_product_id, updated_at DESC);
+    CREATE UNIQUE INDEX UX_REFUND_Reference
+    ON dbo.REFUND(refund_method, reference_code)
+    WHERE reference_code IS NOT NULL;
 
+CREATE INDEX IX_REFUND_Status
+    ON dbo.REFUND(refund_status, created_at);
 CREATE INDEX IX_PRODUCT_VARIANT_Product_Active
     ON dbo.PRODUCT_VARIANT(product_id, is_active);
 GO
@@ -705,7 +821,7 @@ IF EXISTS (SELECT 1 FROM dbo.[ROLE])
  OR EXISTS (SELECT 1 FROM dbo.PRODUCT_VARIANT)
  OR EXISTS (SELECT 1 FROM dbo.PRODUCT_SKU)
  OR EXISTS (SELECT 1 FROM dbo.PRODUCT_IMAGES)
- OR EXISTS (SELECT 1 FROM dbo.CART_ITEM)
+ OR EXISTS (SELECT 1 FROM dbo.CART_PRODUCT)
  OR EXISTS (SELECT 1 FROM dbo.VOUCHER)
  OR EXISTS (SELECT 1 FROM dbo.[ORDER])
  OR EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT)
@@ -721,6 +837,7 @@ IF EXISTS (SELECT 1 FROM dbo.[ROLE])
  OR EXISTS (SELECT 1 FROM dbo.RETURN_REQUEST)
  OR EXISTS (SELECT 1 FROM dbo.RETURN_REQUEST_PRODUCT)
  OR EXISTS (SELECT 1 FROM dbo.RETURN_REQUEST_HISTORY)
+ OR EXISTS (SELECT 1 FROM dbo.REFUND)
  OR EXISTS (SELECT 1 FROM dbo.CATEGORY_ATTRIBUTE)
  OR EXISTS (SELECT 1 FROM dbo.VARIANT_ATTRIBUTE_VALUE)
  OR EXISTS (SELECT 1 FROM dbo.INVENTORY_MOVEMENT)
@@ -1106,7 +1223,7 @@ FROM (VALUES
 
 SET IDENTITY_INSERT dbo.PRODUCT_SKU OFF;
 
-INSERT INTO dbo.CART_ITEM (customer_id, variant_id, quantity)
+INSERT INTO dbo.CART_PRODUCT (customer_id, variant_id, quantity)
 VALUES (1, 2, 1), (2, 4, 1);
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
@@ -3194,7 +3311,7 @@ UNION ALL SELECT N'AUDIT_LOG', COUNT_BIG(*) FROM dbo.AUDIT_LOG
 UNION ALL SELECT N'PASSWORD_RESET_TOKEN', COUNT_BIG(*) FROM dbo.PASSWORD_RESET_TOKEN
 UNION ALL SELECT N'ORDER_STATUS_HISTORY', COUNT_BIG(*) FROM dbo.ORDER_STATUS_HISTORY
 UNION ALL SELECT N'NOTIFICATION', COUNT_BIG(*) FROM dbo.NOTIFICATION
-UNION ALL SELECT N'CART_ITEM', COUNT_BIG(*) FROM dbo.CART_ITEM
+UNION ALL SELECT N'CART_PRODUCT', COUNT_BIG(*) FROM dbo.CART_PRODUCT
 UNION ALL SELECT N'VOUCHER', COUNT_BIG(*) FROM dbo.VOUCHER
 UNION ALL SELECT N'VOUCHER_USAGE', COUNT_BIG(*) FROM dbo.VOUCHER_USAGE
 UNION ALL SELECT N'ORDER', COUNT_BIG(*) FROM dbo.[ORDER]
@@ -3203,6 +3320,7 @@ UNION ALL SELECT N'PAYMENT_TRANSACTION', COUNT_BIG(*) FROM dbo.PAYMENT_TRANSACTI
 UNION ALL SELECT N'RETURN_REQUEST', COUNT_BIG(*) FROM dbo.RETURN_REQUEST
 UNION ALL SELECT N'RETURN_REQUEST_PRODUCT', COUNT_BIG(*) FROM dbo.RETURN_REQUEST_PRODUCT
 UNION ALL SELECT N'RETURN_REQUEST_HISTORY', COUNT_BIG(*) FROM dbo.RETURN_REQUEST_HISTORY
+UNION ALL SELECT N'REFUND', COUNT_BIG(*) FROM dbo.REFUND
 UNION ALL SELECT N'PRODUCT_REVIEW', COUNT_BIG(*) FROM dbo.PRODUCT_REVIEW
 UNION ALL SELECT N'REVIEW_IMAGES', COUNT_BIG(*) FROM dbo.REVIEW_IMAGES
 UNION ALL SELECT N'PRODUCT', COUNT_BIG(*) FROM dbo.PRODUCT

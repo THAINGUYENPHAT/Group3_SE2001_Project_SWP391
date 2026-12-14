@@ -11,7 +11,7 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.Part;
 
 import model.ProductReview;
-import model.User;
+import model.Account;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import model.Customer;
 
 @WebServlet(name = "ReviewServlet", urlPatterns = {"/review"})
 @MultipartConfig(
@@ -57,7 +58,7 @@ public class ReviewServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        User user = authorizeCustomer(request, response);
+        Customer  user = authorizeCustomer(request, response);
 
         if (user == null) {
             return;
@@ -104,7 +105,7 @@ public class ReviewServlet extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
 
-        User user = authorizeCustomer(request, response);
+        Customer  user = authorizeCustomer(request, response);
 
         if (user == null) {
             return;
@@ -149,7 +150,7 @@ public class ReviewServlet extends HttpServlet {
     // 4. AUTHORIZATION
     // =====================================================
 
-    private User getLoggedInUser(
+    private Customer getLoggedInUser(
             HttpServletRequest request) {
 
         HttpSession session = request.getSession(false);
@@ -160,17 +161,17 @@ public class ReviewServlet extends HttpServlet {
 
         Object value = session.getAttribute("loggedInUser");
 
-        return value instanceof User
-                ? (User) value
+        return value instanceof Customer
+                ? (Customer) value
                 : null;
     }
 
-    private User authorizeCustomer(
+    private Customer authorizeCustomer(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException {
 
-        User user = getLoggedInUser(request);
+        Customer user = getLoggedInUser(request);
 
         if (user == null) {
 
@@ -182,8 +183,6 @@ public class ReviewServlet extends HttpServlet {
         }
 
         if (!user.isActive()
-                || !user.isCustomer()
-                || user.getCustomerId() == null
                 || user.getCustomerId() <= 0) {
 
             response.sendError(
@@ -242,7 +241,7 @@ public class ReviewServlet extends HttpServlet {
     private void showCreate(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user)
+            Account user)
             throws ServletException, IOException {
 
         try {
@@ -333,7 +332,7 @@ public class ReviewServlet extends HttpServlet {
     private void createReview(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user)
+            Account user)
             throws IOException, ServletException {
 
         try {
@@ -567,7 +566,7 @@ public class ReviewServlet extends HttpServlet {
     private void showEdit(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user)
+            Account user)
             throws ServletException, IOException {
 
         try {
@@ -618,7 +617,7 @@ public class ReviewServlet extends HttpServlet {
     private void updateReview(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user)
+            Account user)
             throws IOException {
 
         int reviewId;
@@ -839,7 +838,7 @@ public class ReviewServlet extends HttpServlet {
     private void showDelete(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user)
+            Account user)
             throws ServletException, IOException {
 
         try {
@@ -890,7 +889,7 @@ public class ReviewServlet extends HttpServlet {
     private void deleteReview(
             HttpServletRequest request,
             HttpServletResponse response,
-            User user)
+            Account user)
             throws IOException {
 
         try {

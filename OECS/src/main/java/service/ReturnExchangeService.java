@@ -186,4 +186,120 @@ public class ReturnExchangeService {
                 normalizedNote
         );
     }
+
+    public boolean receiveReturnProduct(
+            int requestId,
+            int requestProductId,
+            int staffAccountId,
+            String note)
+            throws SQLException {
+
+        if (requestId <= 0
+                || requestProductId <= 0
+                || staffAccountId <= 0) {
+
+            throw new IllegalArgumentException(
+                    "Thông tin tiếp nhận hàng không hợp lệ."
+            );
+        }
+
+        String normalizedNote = note == null
+                ? ""
+                : note.trim();
+
+        if (normalizedNote.length() > 1000) {
+
+            throw new IllegalArgumentException(
+                    "Ghi chú không được vượt quá 1000 ký tự."
+            );
+        }
+
+        return returnExchangeDAO.receiveReturnProduct(
+                requestId,
+                requestProductId,
+                staffAccountId,
+                normalizedNote
+        );
+    }
+
+    public boolean inspectReturnProduct(
+            int requestId,
+            int requestProductId,
+            int staffAccountId,
+            boolean passed,
+            boolean restock,
+            String note)
+            throws SQLException {
+
+        if (requestId <= 0
+                || requestProductId <= 0
+                || staffAccountId <= 0) {
+
+            throw new IllegalArgumentException(
+                    "Thông tin kiểm tra sản phẩm không hợp lệ."
+            );
+        }
+
+        if (note == null
+                || note.trim().isEmpty()
+                || note.trim().length() > 900) {
+
+            throw new IllegalArgumentException(
+                    "Ghi chú QC phải từ 1 đến 900 ký tự."
+            );
+        }
+
+        if (!passed && restock) {
+
+            throw new IllegalArgumentException(
+                    "Sản phẩm không đạt QC không được nhập kho."
+            );
+        }
+
+        return returnExchangeDAO.inspectReturnProduct(
+                requestId,
+                requestProductId,
+                staffAccountId,
+                passed,
+                restock,
+                note.trim()
+        );
+    }
+
+    public void processRefund(
+            int requestId,
+            int requestProductId,
+            int staffAccountId,
+            String action,
+            String referenceCode,
+            String note)
+            throws SQLException {
+
+        if (requestId <= 0
+                || requestProductId <= 0
+                || staffAccountId <= 0) {
+
+            throw new IllegalArgumentException(
+                    "Thông tin hoàn tiền không hợp lệ."
+            );
+        }
+
+        if (!"createRefund".equals(action)
+                && !"refundSuccess".equals(action)
+                && !"refundFail".equals(action)) {
+
+            throw new IllegalArgumentException(
+                    "Thao tác hoàn tiền không hợp lệ."
+            );
+        }
+
+        returnExchangeDAO.processRefund(
+                requestId,
+                requestProductId,
+                staffAccountId,
+                action,
+                referenceCode,
+                note
+        );
+    }
 }
