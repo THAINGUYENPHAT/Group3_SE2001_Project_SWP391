@@ -424,8 +424,7 @@
                             </strong>
 
                             <small class="d-block text-secondary mt-1">
-                                <c:out value="${item.variantLabel}"
-                                       default="Phiên bản tiêu chuẩn"/>
+                                <c:out value="${item.variantLabel}"/>
                             </small>
 
                             <small>

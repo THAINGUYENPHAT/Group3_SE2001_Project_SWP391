@@ -19,7 +19,7 @@ public class CartDAO {
 
     // Shared by cart and order history. Both queries use v for PRODUCT_VARIANT.
     static final String VARIANT_LABEL_SQL =
-            "COALESCE(( "
+            "( "
             + "    SELECT STRING_AGG( "
             + "        CAST(CONCAT( "
             + "            a.attribute_name, N': ', "
@@ -42,7 +42,7 @@ public class CartDAO {
             + "    INNER JOIN dbo.ATTRIBUTE a "
             + "    ON av.attribute_id = a.attribute_id "
             + "    WHERE av.variant_id = v.variant_id "
-            + "), N'Phiên bản tiêu chuẩn') AS variant_label ";
+            + ") AS variant_label ";
 
     private static final String CART_SELECT
             = "SELECT ci.CART_PRODUCT_id, "
