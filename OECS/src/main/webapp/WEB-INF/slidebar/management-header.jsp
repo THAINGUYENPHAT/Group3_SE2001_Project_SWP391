@@ -62,7 +62,6 @@
                 <a class="${managementPath eq '/inventory' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/inventory"><i class="bi bi-box2" aria-hidden="true"></i>Quản lý tồn kho</a>
             </c:when>
             <c:when test="${managementUser.admin}">
-                <a class="${fn:startsWith(managementPath, '/admin/orders') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/orders"><i class="bi bi-receipt" aria-hidden="true"></i>Quản lý đơn hàng</a>
                 <a class="${managementPath eq '/user' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/user"><i class="bi bi-people" aria-hidden="true"></i>Quản lý tài khoản nhân viên</a>
                 <a class="${managementPath eq '/product' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product?view=list"><i class="bi bi-box-seam" aria-hidden="true"></i>Quản lý sản phẩm</a>
                 <a class="${managementPath eq '/product-sku' or managementPath eq '/sku-bulk' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product-sku"><i class="bi bi-upc" aria-hidden="true"></i>Quản lý SKU</a>
