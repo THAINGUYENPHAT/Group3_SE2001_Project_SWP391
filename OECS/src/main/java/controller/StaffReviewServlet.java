@@ -1,10 +1,7 @@
-
 package controller;
 
 import dao.ReviewReportDAO;
 import dao.StaffReviewDAO;
-import model.User;
-
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -19,24 +16,27 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import model.Employee;
 
 @WebServlet(name = "StaffReviewServlet", urlPatterns = {"/staff/reviews"})
 public class StaffReviewServlet extends HttpServlet {
 
-    private User getStaff(HttpServletRequest request,
+    private Employee getStaff(HttpServletRequest request,
             HttpServletResponse response) throws IOException {
 
         HttpSession session = request.getSession(false);
 
         if (session == null
-                || !(session.getAttribute("loggedInUser") instanceof User)) {
+                || !(session.getAttribute("loggedInUser") instanceof Employee)) {
             response.sendRedirect(request.getContextPath() + "/login");
             return null;
         }
 
-        User user = (User) session.getAttribute("loggedInUser");
+        Employee user = (Employee) session.getAttribute("loggedInUser");
 
-        if (!user.isStaff()) {
+        if (!user.isActive()
+                || !user.isAdminOrStaff()
+                || user.getEmployeeId() <= 0) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return null;
         }
@@ -103,18 +103,23 @@ public class StaffReviewServlet extends HttpServlet {
 
         ensureToken(request.getSession());
 
-        String reviewStatus =
-                reviewFilter(request.getParameter("reviewStatus"));
+        String reviewStatus
+                = reviewFilter(request.getParameter("reviewStatus"));
 
-        String reportStatus =
-                reportFilter(request.getParameter("reportStatus"));
+        String reportStatus
+                = reportFilter(request.getParameter("reportStatus"));
 
         try {
-            List<Map<String, Object>> allReviews =
-                    new StaffReviewDAO().getAllReviewsForStaff();
+            List<Map<String, Object>> allReviews
+                    = new StaffReviewDAO().getAllReviewsForStaff();
 
-            List<Map<String, Object>> allReports =
-                    new ReviewReportDAO().getAllReports();
+            List<Map<String, Object>> allReports
+                    = new ArrayList<>();
+
+            request.setAttribute(
+                    "reviewReportsEnabled",
+                    false
+            );
 
             List<Map<String, Object>> filteredReviews = new ArrayList<>();
             List<Map<String, Object>> filteredReports = new ArrayList<>();
@@ -123,8 +128,8 @@ public class StaffReviewServlet extends HttpServlet {
             int hiddenCount = 0;
 
             for (Map<String, Object> review : allReviews) {
-                boolean hidden =
-                        Boolean.TRUE.equals(review.get("isHidden"));
+                boolean hidden
+                        = Boolean.TRUE.equals(review.get("isHidden"));
 
                 if (hidden) {
                     hiddenCount++;
@@ -188,9 +193,15 @@ public class StaffReviewServlet extends HttpServlet {
             HttpServletResponse response)
             throws ServletException, IOException {
 
-        User user = getStaff(request, response);
+        Employee user = getStaff(request, response);
 
         if (user == null) {
+            return;
+        }
+
+        if (!user.isAdmin()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin mới được phép kiểm duyệt đánh giá.");
             return;
         }
 
@@ -206,8 +217,8 @@ public class StaffReviewServlet extends HttpServlet {
 
         try {
             if ("visibility".equals(action)) {
-                int reviewId =
-                        Integer.parseInt(request.getParameter("reviewId"));
+                int reviewId
+                        = Integer.parseInt(request.getParameter("reviewId"));
 
                 String hiddenParam = request.getParameter("hidden");
 
@@ -222,21 +233,13 @@ public class StaffReviewServlet extends HttpServlet {
                         Boolean.parseBoolean(hiddenParam));
 
             } else if ("resolveReport".equals(action)) {
-                int reportId =
-                        Integer.parseInt(request.getParameter("reportId"));
 
-                String decision = request.getParameter("decision");
+                response.sendError(
+                        HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                        "Chức năng xử lý báo cáo chưa được hỗ trợ."
+                );
 
-                if (!"HIDE".equals(decision)
-                        && !"DISMISS".equals(decision)) {
-                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                    return;
-                }
-
-                success = new ReviewReportDAO().resolveReport(
-                        reportId,
-                        user.getUserId(),
-                        decision);
+                return;
 
             } else {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);

@@ -6,7 +6,7 @@ import model.Brand;
 import model.Category;
 import model.Product;
 import model.ProductImage;
-import model.ProductSku;
+import model.ProductVariant;
 import model.ProductSpec;
 import model.SkuAttributeValue;
 
@@ -34,9 +34,10 @@ public class ShopDAO extends DBContext {
     private static final Logger LOGGER
             = Logger.getLogger(ShopDAO.class.getName());
 
-    // ========================================
-    // 1. DANH SÁCH SẢN PHẨM
-    // ========================================
+    // =====================================================
+    // 1. GET CATALOG PRODUCTS
+    // =====================================================
+
     public List<Product> getCatalogProducts() {
 
         return getFilteredCatalog(
@@ -48,9 +49,10 @@ public class ShopDAO extends DBContext {
         );
     }
 
-    // ========================================
-    // 2. CHI TIẾT SẢN PHẨM
-    // ========================================
+    // =====================================================
+    // 2. GET PRODUCT DETAIL
+    // =====================================================
+
     public Product getProductDetail(int productId) {
 
         String sql
@@ -71,9 +73,12 @@ public class ShopDAO extends DBContext {
                 + "INNER JOIN BRAND b "
                 + "ON p.brand_id = b.brand_id "
                 + "WHERE p.product_id = ? "
-                + "AND p.is_active = 1";
+                + "AND p.is_active = 1 "
+                + "AND c.is_active = 1 "
+                + "AND b.is_active = 1";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
@@ -98,49 +103,60 @@ public class ShopDAO extends DBContext {
                     "Lỗi lấy chi tiết sản phẩm",
                     ex
             );
+            throw new IllegalStateException("Không thể tải dữ liệu sản phẩm.", ex);
+
         }
 
         return null;
     }
 
-    // ========================================
-    // 3. LẤY TẤT CẢ SKU ĐỂ HIỂN THỊ TRẠNG THÁI NGỪNG KINH DOANH
-    // ========================================
-    public List<ProductSku> getProductSkus(
+    // =====================================================
+    // 3. GET PRODUCT VARIANTS
+    // =====================================================
+
+    public List<ProductVariant> getProductVariants(
             int productId) {
 
-        List<ProductSku> skus = new ArrayList<>();
+        List<ProductVariant> variants = new ArrayList<>();
 
         String sql
                 = "SELECT "
-                + "sku_id, "
+                + "variant_id, "
                 + "product_id, "
-                + "sku_code, "
                 + "price, "
                 + "original_price, "
                 + "stock_quantity, "
+                + "reserved_quantity, "
                 + "is_active "
-                + "FROM PRODUCT_SKU "
+                + "FROM PRODUCT_VARIANT "
                 + "WHERE product_id = ? "
-                + "ORDER BY is_active DESC, price ASC, sku_id ASC";
+                + "ORDER BY is_active DESC, "
+                + "price ASC, variant_id ASC";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
-            Map<Integer, ProductSku> skuMap
+            Map<Integer, ProductVariant> variantMap
                     = new LinkedHashMap<>();
 
             try (ResultSet rs = ps.executeQuery()) {
 
                 while (rs.next()) {
 
-                    ProductSku sku = new ProductSku(
-                            rs.getInt("sku_id"),
-                            rs.getInt("product_id"),
-                            rs.getString("sku_code"),
-                            rs.getDouble("price"),
-                            rs.getInt("stock_quantity")
+                    ProductVariant variant = new ProductVariant();
+
+                    variant.setVariantId(
+                            rs.getInt("variant_id")
+                    );
+
+                    variant.setProductId(
+                            rs.getInt("product_id")
+                    );
+
+                    variant.setPrice(
+                            rs.getDouble("price")
                     );
 
                     BigDecimal originalPrice
@@ -148,30 +164,38 @@ public class ShopDAO extends DBContext {
 
                     if (originalPrice != null) {
 
-                        sku.setOriginalPrice(
+                        variant.setOriginalPrice(
                                 originalPrice.doubleValue()
                         );
                     }
 
-                    sku.setActive(
+                    variant.setStockQuantity(
+                            rs.getInt("stock_quantity")
+                    );
+
+                    variant.setReservedQuantity(
+                            rs.getInt("reserved_quantity")
+                    );
+
+                    variant.setActive(
                             rs.getBoolean("is_active")
                     );
 
-                    skus.add(sku);
+                    variants.add(variant);
 
-                    skuMap.put(
-                            sku.getSkuId(),
-                            sku
+                    variantMap.put(
+                            variant.getVariantId(),
+                            variant
                     );
                 }
             }
 
-            if (!skuMap.isEmpty()) {
+            if (!variantMap.isEmpty()) {
 
-                loadSkuAttributeValues(
+                loadVariantAttributeValues(
                         conn,
                         productId,
-                        skuMap
+                        variantMap
                 );
             }
 
@@ -179,38 +203,46 @@ public class ShopDAO extends DBContext {
 
             LOGGER.log(
                     Level.SEVERE,
-                    "Lỗi lấy danh sách SKU",
+                    "Lỗi lấy danh sách phiên bản sản phẩm",
+                    ex
+            );
+
+            throw new IllegalStateException(
+                    "Không thể tải phiên bản sản phẩm",
                     ex
             );
         }
 
-        return skus;
+        return variants;
     }
 
-    // ========================================
-    // 4. LẤY BIẾN THỂ CỦA SKU
-    // ========================================
-    private void loadSkuAttributeValues(
+    // =====================================================
+    // 4. LOAD VARIANT ATTRIBUTE VALUES
+    // =====================================================
+
+    private void loadVariantAttributeValues(
             Connection conn,
             int productId,
-            Map<Integer, ProductSku> skuMap)
+            Map<Integer, ProductVariant> variantMap)
             throws SQLException {
 
         String sql
                 = "SELECT "
-                + "v.sku_id, "
+                + "v.variant_id, "
                 + "v.attribute_id, "
                 + "a.attribute_name, "
+                + "a.data_type, "
+                + "a.unit, "
                 + "v.text_value, "
                 + "v.numeric_value, "
                 + "v.boolean_value "
-                + "FROM SKU_ATTRIBUTE_VALUE v "
-                + "INNER JOIN PRODUCT_SKU s "
-                + "ON v.sku_id = s.sku_id "
+                + "FROM VARIANT_ATTRIBUTE_VALUE v "
+                + "INNER JOIN PRODUCT_VARIANT pv "
+                + "ON v.variant_id = pv.variant_id "
                 + "INNER JOIN ATTRIBUTE a "
                 + "ON v.attribute_id = a.attribute_id "
-                + "WHERE s.product_id = ? "
-                + "ORDER BY v.sku_id, v.attribute_id";
+                + "WHERE pv.product_id = ? "
+                + "ORDER BY v.variant_id, v.attribute_id";
 
         try (PreparedStatement ps
                 = conn.prepareStatement(sql)) {
@@ -221,11 +253,13 @@ public class ShopDAO extends DBContext {
 
                 while (rs.next()) {
 
-                    int skuId = rs.getInt("sku_id");
+                    int variantId
+                            = rs.getInt("variant_id");
 
-                    ProductSku sku = skuMap.get(skuId);
+                    ProductVariant variant
+                            = variantMap.get(variantId);
 
-                    if (sku == null) {
+                    if (variant == null) {
                         continue;
                     }
 
@@ -240,6 +274,14 @@ public class ShopDAO extends DBContext {
                             rs.getString("attribute_name")
                     );
 
+                    value.setDataType(
+                            rs.getString("data_type")
+                    );
+
+                    value.setUnit(
+                            rs.getString("unit")
+                    );
+
                     value.setTextValue(
                             rs.getString("text_value")
                     );
@@ -252,18 +294,20 @@ public class ShopDAO extends DBContext {
                             = rs.getBoolean("boolean_value");
 
                     if (!rs.wasNull()) {
+
                         value.setBooleanValue(bit);
                     }
 
-                    sku.getAttributeValues().add(value);
+                    variant.getAttributeValues().add(value);
                 }
             }
         }
     }
 
-    // ========================================
-    // 5. THÔNG SỐ KỸ THUẬT
-    // ========================================
+    // =====================================================
+    // 5. GET PRODUCT SPECIFICATIONS
+    // =====================================================
+
     public List<ProductSpec> getProductSpecs(
             int productId) {
 
@@ -279,7 +323,8 @@ public class ShopDAO extends DBContext {
                 + "WHERE ps.product_id = ? "
                 + "ORDER BY a.attribute_name";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
@@ -303,25 +348,22 @@ public class ShopDAO extends DBContext {
                     "Lỗi lấy thông số kỹ thuật",
                     ex
             );
+            throw new IllegalStateException("Không thể tải dữ liệu sản phẩm.", ex);
+
         }
 
         return specs;
     }
 
-    // ========================================
-    // 6. GALLERY CHUNG CỦA SẢN PHẨM
-    // ========================================
+    // =====================================================
+    // 6. GET PRODUCT IMAGES
+    // =====================================================
+
     public List<ProductImage> getProductImages(
             int productId) {
 
         List<ProductImage> images = new ArrayList<>();
 
-        /*
-         * Chỉ lấy ảnh chung của Product.
-         *
-         * Ảnh riêng của SKU được truy vấn
-         * trong getSkuImagesByProduct().
-         */
         String sql
                 = "SELECT "
                 + "image_id, "
@@ -332,12 +374,13 @@ public class ShopDAO extends DBContext {
                 + "alt_text "
                 + "FROM PRODUCT_IMAGES "
                 + "WHERE product_id = ? "
-                + "AND sku_id IS NULL "
+                + "AND variant_id IS NULL "
                 + "ORDER BY is_primary DESC, "
                 + "display_order ASC, "
                 + "image_id ASC";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
@@ -345,25 +388,7 @@ public class ShopDAO extends DBContext {
 
                 while (rs.next()) {
 
-                    ProductImage image = new ProductImage(
-                            rs.getInt("image_id"),
-                            rs.getInt("product_id"),
-                            rs.getString("image_url")
-                    );
-
-                    image.setPrimary(
-                            rs.getBoolean("is_primary")
-                    );
-
-                    image.setDisplayOrder(
-                            rs.getInt("display_order")
-                    );
-
-                    image.setAltText(
-                            rs.getString("alt_text")
-                    );
-
-                    images.add(image);
+                    images.add(mapProductImage(rs));
                 }
             }
 
@@ -374,78 +399,59 @@ public class ShopDAO extends DBContext {
                     "Lỗi lấy gallery sản phẩm",
                     ex
             );
+            throw new IllegalStateException("Không thể tải dữ liệu sản phẩm.", ex);
+
         }
 
         return images;
     }
 
-    // ========================================
-    // 7. GALLERY RIÊNG CỦA SKU
-    // ========================================
+    // =====================================================
+    // 7. GET VARIANT IMAGES BY PRODUCT
+    // =====================================================
+
     public Map<Integer, List<ProductImage>>
-            getSkuImagesByProduct(int productId) {
+            getVariantImagesByProduct(int productId) {
 
         Map<Integer, List<ProductImage>> result
                 = new LinkedHashMap<>();
 
-        /*
-         * Truy vấn một lần cho tất cả SKU.
-         *
-         * Key   = sku_id
-         * Value = danh sách ảnh của SKU
-         */
         String sql
                 = "SELECT "
                 + "pi.image_id, "
                 + "pi.product_id, "
-                + "pi.sku_id, "
+                + "pi.variant_id, "
                 + "pi.image_url, "
                 + "pi.is_primary, "
                 + "pi.display_order, "
                 + "pi.alt_text "
                 + "FROM PRODUCT_IMAGES pi "
-                + "INNER JOIN PRODUCT_SKU s "
-                + "ON pi.sku_id = s.sku_id "
+                + "INNER JOIN PRODUCT_VARIANT v "
+                + "ON pi.variant_id = v.variant_id "
+                + "AND pi.product_id = v.product_id "
                 + "WHERE pi.product_id = ? "
-                + "AND s.product_id = ? "
-                + "ORDER BY pi.sku_id, "
+                + "ORDER BY pi.variant_id, "
                 + "pi.is_primary DESC, "
                 + "pi.display_order ASC, "
                 + "pi.image_id ASC";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
-            ps.setInt(2, productId);
 
             try (ResultSet rs = ps.executeQuery()) {
 
                 while (rs.next()) {
 
-                    int skuId = rs.getInt("sku_id");
+                    int variantId
+                            = rs.getInt("variant_id");
 
-                    ProductImage image = new ProductImage(
-                            rs.getInt("image_id"),
-                            rs.getInt("product_id"),
-                            rs.getString("image_url")
-                    );
-
-                    image.setSkuId(skuId);
-
-                    image.setPrimary(
-                            rs.getBoolean("is_primary")
-                    );
-
-                    image.setDisplayOrder(
-                            rs.getInt("display_order")
-                    );
-
-                    image.setAltText(
-                            rs.getString("alt_text")
-                    );
+                    ProductImage image
+                            = mapProductImage(rs);
 
                     result.computeIfAbsent(
-                            skuId,
+                            variantId,
                             key -> new ArrayList<>()
                     ).add(image);
                 }
@@ -455,18 +461,45 @@ public class ShopDAO extends DBContext {
 
             LOGGER.log(
                     Level.SEVERE,
-                    "Lỗi lấy ảnh riêng của SKU",
+                    "Lỗi lấy ảnh riêng của phiên bản",
                     ex
             );
+            throw new IllegalStateException("Không thể tải dữ liệu sản phẩm.", ex);
+
         }
 
         return result;
     }
 
-    // ========================================
-    // 8. CHUẨN HÓA TỪ KHÓA TÌM KIẾM
-    // ========================================
-    private String removeAccents(String text) {
+    private ProductImage mapProductImage(ResultSet rs)
+            throws SQLException {
+
+        ProductImage image = new ProductImage(
+                rs.getInt("image_id"),
+                rs.getInt("product_id"),
+                rs.getString("image_url")
+        );
+
+        image.setPrimary(
+                rs.getBoolean("is_primary")
+        );
+
+        image.setDisplayOrder(
+                rs.getInt("display_order")
+        );
+
+        image.setAltText(
+                rs.getString("alt_text")
+        );
+
+        return image;
+    }
+
+    // =====================================================
+    // 8. REMOVE ACCENTS
+    // =====================================================
+
+    private static String removeAccents(String text) {
 
         if (text == null) {
             return "";
@@ -488,7 +521,11 @@ public class ShopDAO extends DBContext {
                 .trim();
     }
 
-    private String normalizeUserQuery(
+    // =====================================================
+    // 9. NORMALIZE SEARCH QUERY
+    // =====================================================
+
+    private static String normalizeUserQuery(
             String rawKeyword) {
 
         String keyword = removeAccents(rawKeyword);
@@ -518,9 +555,10 @@ public class ShopDAO extends DBContext {
                 .trim();
     }
 
-    // ========================================
-    // 9. TỪ ĐỒNG NGHĨA DANH MỤC
-    // ========================================
+    // =====================================================
+    // 10. CATEGORY SYNONYMS
+    // =====================================================
+
     private String getCategorySynonyms(
             String categoryName) {
 
@@ -575,9 +613,10 @@ public class ShopDAO extends DBContext {
         }
     }
 
-    // ========================================
-    // 10. CHẤM ĐIỂM KẾT QUẢ TÌM KIẾM
-    // ========================================
+    // =====================================================
+    // 11. CALCULATE SEARCH MATCH SCORE
+    // =====================================================
+
     private int calculateMatchScore(
             Product product,
             String normalizedQuery) {
@@ -689,9 +728,14 @@ public class ShopDAO extends DBContext {
         return score;
     }
 
-    // ========================================
-    // 11. SEARCH GỢI Ý
-    // ========================================
+    // =====================================================
+    // 12. SEARCH PRODUCTS
+    // =====================================================
+
+    public static boolean isSearchable(String keyword) {
+        return keyword != null && !normalizeUserQuery(keyword).isEmpty();
+    }
+
     public List<Product> searchProducts(
             String keyword) {
 
@@ -719,9 +763,10 @@ public class ShopDAO extends DBContext {
         );
     }
 
-    // ========================================
-    // 12. LỌC CATALOG
-    // ========================================
+    // =====================================================
+    // 13. GET FILTERED CATALOG
+    // =====================================================
+
     public List<Product> getFilteredCatalog(
             String keyword,
             String[] categoryIds,
@@ -750,35 +795,39 @@ public class ShopDAO extends DBContext {
                 + "ON p.category_id = c.category_id "
                 + "INNER JOIN BRAND b "
                 + "ON p.brand_id = b.brand_id "
+
                 + "LEFT JOIN ( "
                 + "    SELECT product_id, "
                 + "           MIN(price) AS min_price "
-                + "    FROM PRODUCT_SKU "
+                + "    FROM PRODUCT_VARIANT "
                 + "    WHERE is_active = 1 "
                 + "    GROUP BY product_id "
                 + ") mp "
                 + "ON p.product_id = mp.product_id "
+
                 + "LEFT JOIN ( "
-                + "    SELECT s.product_id, "
+                + "    SELECT v.product_id, "
                 + "           AVG(CAST(r.rating AS FLOAT)) "
                 + "               AS avg_rating, "
                 + "           COUNT(r.review_id) "
                 + "               AS review_count "
-                + "    FROM PRODUCT_REVIEWS r "
+                + "    FROM PRODUCT_REVIEW r "
                 + "    INNER JOIN PRODUCT_SKU s "
                 + "    ON r.sku_id = s.sku_id "
+                + "    INNER JOIN PRODUCT_VARIANT v "
+                + "    ON s.variant_id = v.variant_id "
                 + "    WHERE r.is_hidden = 0 "
-                + "    GROUP BY s.product_id "
+                + "    GROUP BY v.product_id "
                 + ") rv "
                 + "ON p.product_id = rv.product_id "
+
                 + "WHERE p.is_active = 1 "
+                + "AND c.is_active = 1 "
+                + "AND b.is_active = 1 "
         );
 
         List<Integer> parameters = new ArrayList<>();
 
-        // ====================================
-        // 12.1. LỌC DANH MỤC
-        // ====================================
         List<Integer> validCategoryIds
                 = new ArrayList<>();
 
@@ -789,9 +838,7 @@ public class ShopDAO extends DBContext {
                 try {
 
                     int id
-                            = Integer.parseInt(
-                                    rawId.trim()
-                            );
+                            = Integer.parseInt(rawId.trim());
 
                     if (id > 0
                             && !validCategoryIds.contains(id)) {
@@ -802,11 +849,12 @@ public class ShopDAO extends DBContext {
                 } catch (NumberFormatException
                         | NullPointerException ex) {
 
-                    // Bỏ qua ID không hợp lệ.
+                    // Bỏ qua category ID không hợp lệ.
                 }
             }
         }
 
+        // Filter by category
         if (!validCategoryIds.isEmpty()) {
 
             StringBuilder placeholders
@@ -822,10 +870,6 @@ public class ShopDAO extends DBContext {
                 placeholders.append("?");
             }
 
-            /*
-             * Lọc danh mục được chọn
-             * và danh mục con trực tiếp.
-             */
             sql.append(
                     "AND (c.category_id IN ("
             ).append(
@@ -842,9 +886,7 @@ public class ShopDAO extends DBContext {
             parameters.addAll(validCategoryIds);
         }
 
-        // ====================================
-        // 12.2. LỌC THEO GIÁ
-        // ====================================
+        // Filter by price
         if ("under5".equals(priceRange)) {
 
             sql.append(
@@ -866,18 +908,14 @@ public class ShopDAO extends DBContext {
             );
         }
 
-        // ====================================
-        // 12.3. LỌC THEO ĐÁNH GIÁ
-        // ====================================
+        // Filter by rating
         if (minRating != null
                 && !minRating.trim().isEmpty()) {
 
             try {
 
                 int rating
-                        = Integer.parseInt(
-                                minRating.trim()
-                        );
+                        = Integer.parseInt(minRating.trim());
 
                 if (rating >= 1 && rating <= 5) {
 
@@ -895,9 +933,7 @@ public class ShopDAO extends DBContext {
             }
         }
 
-        // ====================================
-        // 12.4. SẮP XẾP
-        // ====================================
+        // Sort products
         if ("priceAsc".equals(sort)) {
 
             sql.append(
@@ -934,13 +970,9 @@ public class ShopDAO extends DBContext {
             );
         }
 
-        // ====================================
-        // 12.5. TRUY VẤN DATABASE
-        // ====================================
-        try (Connection conn = getConnection(); PreparedStatement ps
-                = conn.prepareStatement(
-                        sql.toString()
-                )) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps
+                = conn.prepareStatement(sql.toString())) {
 
             for (int i = 0;
                     i < parameters.size(); i++) {
@@ -980,11 +1012,14 @@ public class ShopDAO extends DBContext {
                     "Lỗi lọc catalog",
                     ex
             );
+
+            throw new IllegalStateException(
+                    "Không thể tải danh sách sản phẩm",
+                    ex
+            );
         }
 
-        // ====================================
-        // 12.6. SEARCH THEO TỪ KHÓA
-        // ====================================
+        // Search by keyword
         if (keyword != null
                 && !keyword.trim().isEmpty()) {
 
@@ -1031,21 +1066,10 @@ public class ShopDAO extends DBContext {
         return products;
     }
 
-    // ========================================
-    // 13. SẢN PHẨM TƯƠNG TỰ - OECS V2
-    // ========================================
-    /**
-     * Lấy tối đa 8 sản phẩm tương tự.
-     *
-     * Quy tắc:
-     *
-     * 1. Cùng danh mục với sản phẩm đang xem. 2. Không lấy chính sản phẩm đó.
-     * 3. PRODUCT phải đang hoạt động. 4. Phải có ít nhất một SKU đang hoạt
-     * động. 5. Ưu tiên sản phẩm còn hàng. 6. Giá lấy từ SKU còn hàng nếu có. 7.
-     * Nếu tất cả SKU hết hàng thì dùng giá thấp nhất của SKU đang hoạt động.
-     *
-     * Kết quả trả về có thể dùng trực tiếp với related-products.jsp.
-     */
+    // =====================================================
+    // 14. GET RELATED PRODUCTS
+    // =====================================================
+
     public List<Product> getRelatedProducts(
             int productId,
             int categoryId) {
@@ -1074,27 +1098,34 @@ public class ShopDAO extends DBContext {
                 + "ON p.category_id = c.category_id "
                 + "INNER JOIN BRAND b "
                 + "ON p.brand_id = b.brand_id "
+
                 + "INNER JOIN ( "
                 + "    SELECT "
                 + "        product_id, "
                 + "        COALESCE( "
                 + "            MIN( "
                 + "                CASE "
-                + "                    WHEN stock_quantity > 0 "
+                + "                    WHEN "
+                + "                    stock_quantity "
+                + "                    - reserved_quantity > 0 "
                 + "                    THEN price "
                 + "                END "
                 + "            ), "
                 + "            MIN(price) "
                 + "        ) AS min_price, "
-                + "        SUM(stock_quantity) AS total_stock "
-                + "    FROM PRODUCT_SKU "
+                + "        SUM(stock_quantity "
+                + "            - reserved_quantity) AS total_stock "
+                + "    FROM PRODUCT_VARIANT "
                 + "    WHERE is_active = 1 "
                 + "    GROUP BY product_id "
                 + ") s "
                 + "ON p.product_id = s.product_id "
+
                 + "WHERE p.category_id = ? "
                 + "AND p.product_id <> ? "
                 + "AND p.is_active = 1 "
+                + "AND c.is_active = 1 "
+                + "AND b.is_active = 1 "
                 + "ORDER BY "
                 + "CASE "
                 + "    WHEN s.total_stock > 0 "
@@ -1104,7 +1135,8 @@ public class ShopDAO extends DBContext {
                 + "p.created_at DESC, "
                 + "p.product_id DESC";
 
-        try (Connection conn = getConnection(); PreparedStatement ps
+        try (Connection conn = getConnection();
+                PreparedStatement ps
                 = conn.prepareStatement(sql)) {
 
             ps.setInt(1, categoryId);
@@ -1134,14 +1166,17 @@ public class ShopDAO extends DBContext {
                     + categoryId,
                     ex
             );
+            throw new IllegalStateException("Không thể tải dữ liệu sản phẩm.", ex);
+
         }
 
         return relatedProducts;
     }
 
-    // ========================================
-    // 14. MAPPING PRODUCT
-    // ========================================
+    // =====================================================
+    // 15. MAP PRODUCT
+    // =====================================================
+
     private Product mapProduct(ResultSet rs)
             throws SQLException {
 
@@ -1175,8 +1210,12 @@ public class ShopDAO extends DBContext {
         return product;
     }
 
-    public Map<String, List<ProductSpec>> getProductSpecGroups(
-            int productId) {
+    // =====================================================
+    // 16. GET PRODUCT SPECIFICATION GROUPS
+    // =====================================================
+
+    public Map<String, List<ProductSpec>>
+            getProductSpecGroups(int productId) {
 
         Map<String, List<ProductSpec>> groups
                 = new LinkedHashMap<>();
@@ -1201,7 +1240,9 @@ public class ShopDAO extends DBContext {
                 + "COALESCE(ca.display_order, 9999), "
                 + "a.attribute_name";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+                PreparedStatement ps
+                = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
@@ -1225,6 +1266,7 @@ public class ShopDAO extends DBContext {
             }
 
         } catch (SQLException ex) {
+
             LOGGER.log(
                     Level.SEVERE,
                     "Không thể tải nhóm thông số sản phẩm",
@@ -1234,5 +1276,4 @@ public class ShopDAO extends DBContext {
 
         return groups;
     }
-
 }

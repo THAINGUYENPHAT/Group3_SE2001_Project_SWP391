@@ -1,11 +1,12 @@
-
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
+
 <%@include file="/WEB-INF/include/header.jsp"%>
 
 <style>
+
     .detail-page {
         background: #fff;
         min-height: 100vh;
@@ -31,6 +32,7 @@
     }
 
     .gallery-main {
+        position: relative;
         width: 100%;
         aspect-ratio: 1 / 1;
         background: #f8fafc;
@@ -40,7 +42,6 @@
         align-items: center;
         justify-content: center;
         overflow: hidden;
-        position: relative;
     }
 
     .gallery-main img {
@@ -48,6 +49,7 @@
         height: 100%;
         object-fit: contain;
         padding: 16px;
+        cursor: zoom-in;
     }
 
     .gallery-placeholder-icon {
@@ -59,7 +61,7 @@
         position: absolute;
         bottom: 14px;
         right: 14px;
-        background: rgba(15, 23, 42, 0.75);
+        background: rgba(15, 23, 42, .75);
         color: #fff;
         border-radius: 30px;
         font-size: 12px;
@@ -71,7 +73,6 @@
         gap: 10px;
         overflow-x: auto;
         padding: 12px 2px;
-        scrollbar-width: thin;
     }
 
     .gallery-thumb-button {
@@ -83,16 +84,11 @@
         border-radius: 12px;
         padding: 5px;
         cursor: pointer;
-        transition: border-color .2s, box-shadow .2s;
     }
 
-    .gallery-thumb-button:hover {
-        border-color: #93c5fd;
-    }
-
+    .gallery-thumb-button:hover,
     .gallery-thumb-button.active {
         border-color: #0d6efd;
-        box-shadow: 0 0 0 2px rgba(13, 110, 253, .08);
     }
 
     .gallery-thumb-button img {
@@ -101,11 +97,47 @@
         object-fit: contain;
     }
 
+    .gallery-nav {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 42px;
+        height: 42px;
+        border: 1px solid #e2e8f0;
+        border-radius: 50%;
+        background: #fff;
+        color: #334155;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        z-index: 5;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, .1);
+    }
+
+    .gallery-nav:hover {
+        background: #0d6efd;
+        color: #fff;
+    }
+
+    .gallery-prev {
+        left: 10px;
+    }
+
+    .gallery-next {
+        right: 10px;
+    }
+
+    .detail-page [hidden],
+    .product-lightbox [hidden] {
+        display: none !important;
+    }
+
     .product-title {
         font-size: clamp(24px, 3vw, 32px);
         font-weight: 800;
-        line-height: 1.3;
         color: #142b4a;
+        line-height: 1.3;
     }
 
     .product-subtitle {
@@ -124,7 +156,6 @@
         font-size: clamp(28px, 3.5vw, 38px);
         font-weight: 800;
         color: #e53935;
-        line-height: 1.2;
     }
 
     .product-original-price {
@@ -142,14 +173,14 @@
         font-weight: 700;
     }
 
-    .sku-radio {
+    .variant-radio {
         position: absolute;
         opacity: 0;
         width: 1px;
         height: 1px;
     }
 
-    .sku-label {
+    .variant-label {
         display: block;
         width: 100%;
         min-height: 88px;
@@ -158,59 +189,45 @@
         border-radius: 12px;
         cursor: pointer;
         background: #fff;
-        transition: border-color .2s, background .2s;
     }
 
-    .sku-label:hover {
-        border-color: #93c5fd;
-    }
-
-    .sku-radio:checked + .sku-label {
+    .variant-radio:checked + .variant-label {
         border-color: #0d6efd;
         background: #eff6ff;
     }
 
-    .sku-radio:focus-visible + .sku-label {
-        outline: 3px solid rgba(13, 110, 253, .35);
+    .variant-radio:focus-visible + .variant-label {
+        outline: 3px solid #93c5fd;
         outline-offset: 2px;
     }
 
-    .sku-radio:disabled + .sku-label {
+    .variant-radio:disabled + .variant-label {
         opacity: .5;
-        background: #f8fafc;
         cursor: not-allowed;
+        background: #f8fafc;
     }
 
-    .sku-label-name {
+    .variant-label-name {
         display: block;
         font-size: 14px;
         font-weight: 700;
         color: #1e293b;
-        margin-bottom: 5px;
         overflow-wrap: anywhere;
     }
 
-    .sku-label-price {
+    .variant-label-price {
         display: block;
+        margin-top: 5px;
         font-size: 13px;
-        color: #dc2626;
         font-weight: 600;
+        color: #dc2626;
     }
 
-    .sku-label-stock {
+    .variant-label-stock {
         display: block;
-        font-size: 11px;
+        font-size: 12px;
         color: #64748b;
         margin-top: 4px;
-    }
-
-    /* ========================================
-       SKU VARIANT GROUPS - OECS V2
-       Tao nut theo ATTRIBUTE, nhung luon chon SKU thuc co
-       ======================================== */
-    .variant-selector[hidden],
-    #skuFallback[hidden] {
-        display: none !important;
     }
 
     .variant-selector {
@@ -227,10 +244,10 @@
     }
 
     .variant-group-title {
-        margin: 10px 0 0;
-        color: #475569;
-        font-weight: 650;
         font-size: 14px;
+        font-weight: 650;
+        color: #475569;
+        padding-top: 10px;
     }
 
     .variant-options {
@@ -244,7 +261,7 @@
         align-items: center;
         justify-content: center;
         gap: 8px;
-        min-height: 49px;
+        min-height: 45px;
         padding: 10px 15px;
         border: 1.5px solid #d1d5db;
         background: #fff;
@@ -252,8 +269,7 @@
         border-radius: 10px;
         font-size: 14px;
         font-weight: 650;
-        line-height: 1.35;
-        transition: background .18s ease, border-color .18s ease;
+        cursor: pointer;
     }
 
     .variant-option:hover:not(:disabled) {
@@ -268,11 +284,6 @@
         box-shadow: inset 0 0 0 1px #2563eb;
     }
 
-    .variant-option:focus-visible {
-        outline: 3px solid #93c5fd;
-        outline-offset: 3px;
-    }
-
     .variant-option:disabled {
         opacity: .45;
         cursor: not-allowed;
@@ -280,8 +291,6 @@
     }
 
     .variant-color-thumb {
-        display: block;
-        flex: 0 0 auto;
         width: 34px;
         height: 34px;
         object-fit: contain;
@@ -289,46 +298,10 @@
         background: #fff;
     }
 
-    .variant-color-dot {
-        display: inline-block;
-        flex: 0 0 auto;
-        width: 18px;
-        height: 18px;
-        border-radius: 50%;
-        border: 1px solid rgba(15, 23, 42, .18);
-    }
-
     .variant-selection-summary {
         color: #64748b;
         font-size: 13px;
         line-height: 1.6;
-    }
-
-    .variant-selection-summary strong {
-        color: #1e293b;
-        font-weight: 650;
-    }
-
-    .variant-change-notice {
-        margin: -8px 0 16px;
-        color: #475569;
-        font-size: 13px;
-    }
-
-    @media (max-width: 575.98px) {
-        .variant-group {
-            grid-template-columns: 1fr;
-            gap: 8px;
-        }
-
-        .variant-group-title {
-            margin-top: 0;
-        }
-
-        .variant-option {
-            min-height: 44px;
-            padding: 9px 12px;
-        }
     }
 
     .purchase-button {
@@ -347,36 +320,28 @@
         margin-bottom: 24px;
     }
 
-    .specs-table th {
-        width: 38%;
-        background: #f8fafc;
-        color: #475569;
-        font-weight: 600;
-    }
-
-    .specs-table td {
-        color: #1e293b;
-        overflow-wrap: anywhere;
-    }
-
-    .specs-table th,
-    .specs-table td {
-        padding: 14px 16px;
-    }
-
     .description-container {
         position: relative;
     }
 
     .product-description-content {
         white-space: normal;
-        line-height: 1.8;
+        line-height: 1.9;
         color: #334155;
         overflow: hidden;
     }
 
     .product-description-content.collapsed {
         max-height: 250px;
+    }
+
+    .product-description-content img {
+        display: block;
+        max-width: 100%;
+        max-height: 420px;
+        object-fit: contain;
+        margin: 20px auto;
+        border-radius: 14px;
     }
 
     .description-overlay {
@@ -388,13 +353,9 @@
         background: linear-gradient(
             to bottom,
             rgba(255, 255, 255, 0),
-            rgba(255, 255, 255, 1)
+            #fff
             );
         pointer-events: none;
-    }
-
-    .description-overlay.hidden {
-        display: none;
     }
 
     .review-card {
@@ -412,16 +373,77 @@
         border: 1px solid #dee2e6;
     }
 
+    .related-card {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        border: 1px solid #e5e7eb;
+        border-radius: 14px;
+        padding: 16px;
+        text-decoration: none;
+        color: #1e293b;
+        transition: box-shadow .2s;
+    }
+
+    .related-card:hover {
+        box-shadow: 0 6px 20px rgba(0, 0, 0, .08);
+    }
+
+    .related-image {
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        object-fit: contain;
+    }
+
+    .related-card-name {
+        font-size: 15px;
+        font-weight: 700;
+        line-height: 1.5;
+        margin: 8px 0;
+    }
+
+    .product-lightbox {
+        width: min(94vw, 1100px);
+        max-width: none;
+        max-height: 95vh;
+        margin: auto;
+        padding: 16px;
+        border: none;
+        border-radius: 18px;
+        background: #fff;
+    }
+
+    .product-lightbox::backdrop {
+        background: rgba(0, 0, 0, .85);
+    }
+
+    .lightbox-stage {
+        position: relative;
+        width: 100%;
+        height: min(75vh, 750px);
+    }
+
+    .lightbox-stage img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
+
     @media (max-width: 991.98px) {
+
         .detail-gallery {
             position: static;
         }
     }
 
     @media (max-width: 575.98px) {
-        .sku-label {
-            min-height: 78px;
-            padding: 10px;
+
+        .variant-group {
+            grid-template-columns: 1fr;
+        }
+
+        .variant-group-title {
+            padding-top: 0;
         }
 
         .gallery-thumb-button {
@@ -432,15 +454,29 @@
         .product-price-panel {
             padding: 18px;
         }
+
+        .gallery-nav {
+            width: 34px;
+            height: 34px;
+        }
+
+        .lightbox-stage {
+            height: 65vh;
+        }
     }
+
 </style>
 
-<div class="detail-page">
+<div class="detail-page"
+     id="productDetailPage"
+     data-context-path="<c:out value='${pageContext.request.contextPath}'/>"
+     data-selected-variant="${selectedVariantId}">
+
     <div class="container">
 
-        <%-- ======================================== --%>
-        <%-- 1. BREADCRUMB                          --%>
-        <%-- ======================================== --%>
+        <%-- =========================================
+             1. BREADCRUMB
+             ========================================= --%>
 
         <nav aria-label="breadcrumb"
              class="detail-breadcrumb mb-4">
@@ -448,35 +484,39 @@
             <ol class="breadcrumb">
 
                 <li class="breadcrumb-item">
+
                     <a href="${pageContext.request.contextPath}/shop">
                         Sản phẩm
                     </a>
+
                 </li>
 
                 <li class="breadcrumb-item">
+
                     <a href="${pageContext.request.contextPath}/shop?categoryId=${product.categoryId}">
+
                         <c:out value="${product.category.categoryName}"/>
+
                     </a>
+
                 </li>
 
                 <li class="breadcrumb-item active"
                     aria-current="page">
 
                     <c:out value="${product.productName}"/>
+
                 </li>
 
             </ol>
-        </nav>
 
-        <%-- ======================================== --%>
-        <%-- 2. THÔNG TIN SẢN PHẨM                   --%>
-        <%-- ======================================== --%>
+        </nav>
 
         <div class="row g-4 g-lg-5 mb-5">
 
-            <%-- ==================================== --%>
-            <%-- 2.1. THƯ VIỆN ẢNH                  --%>
-            <%-- ==================================== --%>
+            <%-- =====================================
+                 2. PRODUCT GALLERY
+                 ===================================== --%>
 
             <div class="col-lg-5">
 
@@ -485,16 +525,41 @@
                     <div class="gallery-main mb-2">
 
                         <img id="mainProductImage"
-                             src=""
                              alt="Ảnh sản phẩm"
-                             style="display:none;">
+                             role="button"
+                             tabindex="0"
+                             aria-label="Phóng to ảnh sản phẩm"
+                             aria-haspopup="dialog"
+                             hidden>
 
                         <i id="galleryPlaceholder"
-                           class="bi bi-image gallery-placeholder-icon"></i>
+                           class="bi bi-image gallery-placeholder-icon">
+                        </i>
+
+                        <button type="button"
+                                id="galleryPrev"
+                                class="gallery-nav gallery-prev"
+                                aria-label="Ảnh trước"
+                                hidden>
+
+                            <i class="bi bi-chevron-left"></i>
+
+                        </button>
+
+                        <button type="button"
+                                id="galleryNext"
+                                class="gallery-nav gallery-next"
+                                aria-label="Ảnh tiếp theo"
+                                hidden>
+
+                            <i class="bi bi-chevron-right"></i>
+
+                        </button>
 
                         <span id="galleryCount"
                               class="gallery-count"
-                              style="display:none;"></span>
+                              hidden>
+                        </span>
 
                     </div>
 
@@ -511,57 +576,72 @@
 
             </div>
 
-            <%-- ==================================== --%>
-            <%-- 2.2. THÔNG TIN VÀ MUA HÀNG         --%>
-            <%-- ==================================== --%>
+            <%-- =====================================
+                 3. THÔNG TIN SẢN PHẨM
+                 ===================================== --%>
 
             <div class="col-lg-7">
 
                 <div class="mb-3">
 
                     <span class="badge bg-primary-subtle
-                          text-primary rounded-pill
-                          px-3 py-2">
+                          text-primary rounded-pill px-3 py-2">
 
                         <i class="bi bi-patch-check-fill me-1"></i>
+
                         <c:out value="${product.brand.brandName}"/>
+
                     </span>
 
                     <c:if test="${not empty product.modelCode}">
 
-                        <span class="badge bg-light text-secondary
-                              border rounded-pill px-3 py-2 ms-1">
+                        <span class="badge bg-light
+                              text-secondary border
+                              rounded-pill px-3 py-2 ms-1">
 
                             Model:
+
                             <c:out value="${product.modelCode}"/>
+
                         </span>
 
                     </c:if>
+
                 </div>
 
                 <h1 class="product-title mb-3">
+
                     <c:out value="${product.productName}"/>
+
                 </h1>
 
                 <div class="d-flex flex-wrap align-items-center
                      gap-3 product-subtitle mb-4">
 
                     <span>
+
                         <i class="bi bi-tag me-1"></i>
+
                         <c:out value="${product.category.categoryName}"/>
+
                     </span>
 
                     <span>
-                        <i class="bi bi-star-fill text-warning me-1"></i>
+
+                        <i class="bi bi-star-fill
+                           text-warning me-1"></i>
 
                         <c:choose>
+
                             <c:when test="${totalReviews > 0}">
 
                                 <strong>
+
                                     <fmt:formatNumber
                                         value="${averageRating}"
                                         minFractionDigits="1"
                                         maxFractionDigits="1"/>
+
                                 </strong>
 
                                 (${totalReviews} đánh giá)
@@ -569,50 +649,68 @@
                             </c:when>
 
                             <c:otherwise>
+
                                 Chưa có đánh giá
+
                             </c:otherwise>
+
                         </c:choose>
+
                     </span>
 
                     <span>
+
                         <i class="bi bi-bag-check me-1"></i>
-                        <fmt:formatNumber value="${purchaseCount}"
-                                          pattern="#,##0"/>
+
+                        <fmt:formatNumber
+                            value="${purchaseCount}"
+                            pattern="#,##0"/>
+
                         lượt mua
+
                     </span>
 
                 </div>
 
-                <%-- ================================ --%>
-                <%-- GIÁ VÀ TỒN KHO                 --%>
-                <%-- ================================ --%>
+                <%-- =================================
+                     4. GIÁ VÀ TỒN KHO
+                     ================================= --%>
 
                 <div class="product-price-panel mb-4">
 
                     <div class="small text-muted mb-2">
+
                         Giá bán
+
                     </div>
 
                     <div id="displayPrice"
                          class="product-price-display">
 
                         <c:choose>
-                            <c:when test="${not empty selectedSku and not selectedSku.active}">
-                                Ngừng kinh doanh
+
+                            <c:when test="${empty selectedVariant}">
+
+                                Liên hệ
+
                             </c:when>
 
-                            <c:when test="${not empty selectedSku}">
+                            <c:when test="${not selectedVariant.active}">
 
-                                <fmt:formatNumber
-                                    value="${selectedSku.price}"
-                                    pattern="#,##0"/>
-                                ₫
+                                Ngừng kinh doanh
 
                             </c:when>
 
                             <c:otherwise>
-                                Liên hệ
+
+                                <fmt:formatNumber
+                                    value="${selectedVariant.price}"
+                                    pattern="#,##0"/>
+
+                                ₫
+
                             </c:otherwise>
+
                         </c:choose>
 
                     </div>
@@ -622,19 +720,12 @@
 
                         <span id="displayOriginalPrice"
                               class="product-original-price"
-                              style="${not empty selectedSku and selectedSku.active and selectedSku.originalPrice ne null and selectedSku.originalPrice > selectedSku.price ? '' : 'display:none;'}">
-
-                            <c:if test="${not empty selectedSku and selectedSku.active and selectedSku.originalPrice ne null and selectedSku.originalPrice > selectedSku.price}">
-                                <fmt:formatNumber
-                                    value="${selectedSku.originalPrice}"
-                                    pattern="#,##0"/>
-                                ₫
-                            </c:if>
+                              hidden>
                         </span>
 
                         <span id="displayDiscount"
                               class="product-discount"
-                              style="display:none;">
+                              hidden>
                         </span>
 
                     </div>
@@ -643,26 +734,34 @@
                          class="mt-3 fw-medium">
 
                         <c:choose>
-                            <c:when test="${empty skus}">
+
+                            <c:when test="${empty variants}">
 
                                 <span class="text-muted">
+
                                     Chưa có phiên bản kinh doanh
+
                                 </span>
 
                             </c:when>
 
-                            <c:when test="${not empty selectedSku and not selectedSku.active}">
+                            <c:when test="${not selectedVariant.active}">
+
                                 <span class="text-secondary">
-                                    <i class="bi bi-pause-circle me-1"></i>
+
                                     Phiên bản này đã ngừng kinh doanh
+
                                 </span>
+
                             </c:when>
 
-                            <c:when test="${selectedSku.stockQuantity > 0}">
+                            <c:when test="${selectedVariant.availableQuantity > 0}">
 
                                 <span class="text-success">
-                                    <i class="bi bi-box-seam me-1"></i>
-                                    Còn ${selectedSku.stockQuantity} sản phẩm
+
+                                    Còn ${selectedVariant.availableQuantity}
+                                    sản phẩm
+
                                 </span>
 
                             </c:when>
@@ -670,192 +769,238 @@
                             <c:otherwise>
 
                                 <span class="text-danger">
-                                    <i class="bi bi-x-circle me-1"></i>
+
                                     Hết hàng
+
                                 </span>
 
                             </c:otherwise>
+
                         </c:choose>
 
                     </div>
 
                 </div>
 
-                <%-- ================================ --%>
-                <%-- FORM THÊM GIỎ HÀNG             --%>
-                <%-- ================================ --%>
+                <%-- =================================
+                     5. CHỌN PRODUCT VARIANT
+                     ================================= --%>
+
+                <c:choose>
+
+                    <c:when test="${not empty variants}">
+
+                        <div class="d-flex justify-content-between
+                             align-items-center gap-2 mb-3">
+
+                            <h5 class="fw-bold mb-0">
+
+                                Chọn phiên bản
+
+                            </h5>
+
+                            <small class="text-muted">
+
+                                ${fn:length(variants)} phiên bản
+
+                            </small>
+
+                        </div>
+
+                        <div id="variantGroups"
+                             class="variant-selector mb-3"
+                             aria-label="Chọn cấu hình và màu sắc"
+                             hidden>
+                        </div>
+
+                        <p id="variantSelectionSummary"
+                           class="variant-selection-summary"
+                           aria-live="polite"
+                           hidden>
+                        </p>
+
+                        <p id="variantNotice"
+                           class="small text-primary"
+                           role="status"
+                           hidden>
+                        </p>
+
+                        <%-- Danh sách phiên bản dự phòng --%>
+
+                        <div id="variantFallback"
+                             class="row g-2 mb-4">
+
+                            <c:forEach items="${variants}"
+                                       var="variant">
+
+                                <div class="col-6 col-md-4">
+
+                                    <input type="radio"
+                                           name="variantId"
+                                           id="variant_${variant.variantId}"
+                                           value="${variant.variantId}"
+                                           class="variant-radio"
+
+                                           data-price="${variant.price}"
+
+                                           data-original-price="${variant.originalPrice}"
+
+                                           data-stock="${variant.availableQuantity}"
+
+                                           data-active="${variant.active}"
+
+                                           ${variant.variantId eq selectedVariantId ? 'checked' : ''}
+
+                                           ${not variant.active or variant.availableQuantity le 0 ? 'disabled' : ''}>
+
+                                    <label class="variant-label"
+                                           for="variant_${variant.variantId}">
+
+                                        <span class="variant-label-name">
+
+                                            <c:choose>
+
+                                                <c:when test="${not empty variant.attributeValues}">
+
+                                                    <c:forEach
+                                                        items="${variant.attributeValues}"
+                                                        var="attr"
+                                                        varStatus="st">
+
+                                                        <c:if test="${not st.first}">
+                                                            ·
+                                                        </c:if>
+
+                                                        <c:out value="${attr.displayValue}"/>
+
+                                                    </c:forEach>
+
+                                                </c:when>
+
+                                                <c:otherwise>
+
+                                                    Phiên bản
+                                                    #${variant.variantId}
+
+                                                </c:otherwise>
+
+                                            </c:choose>
+
+                                        </span>
+
+                                        <span class="variant-label-price">
+
+                                            <c:choose>
+
+                                                <c:when test="${not variant.active}">
+
+                                                    Ngừng kinh doanh
+
+                                                </c:when>
+
+                                                <c:otherwise>
+
+                                                    <fmt:formatNumber
+                                                        value="${variant.price}"
+                                                        pattern="#,##0"/>
+
+                                                    ₫
+
+                                                </c:otherwise>
+
+                                            </c:choose>
+
+                                        </span>
+
+                                        <span class="variant-label-stock">
+
+                                            <c:choose>
+
+                                                <c:when test="${not variant.active}">
+
+                                                    Ngừng kinh doanh
+
+                                                </c:when>
+
+                                                <c:when test="${variant.availableQuantity > 0}">
+
+                                                    Còn ${variant.availableQuantity}
+
+                                                </c:when>
+
+                                                <c:otherwise>
+
+                                                    Hết hàng
+
+                                                </c:otherwise>
+
+                                            </c:choose>
+
+                                        </span>
+
+                                    </label>
+
+                                </div>
+
+                            </c:forEach>
+
+                        </div>
+
+                    </c:when>
+
+                    <c:otherwise>
+
+                        <div class="alert alert-warning">
+
+                            Sản phẩm hiện chưa có
+                            phiên bản để đặt mua.
+
+                        </div>
+
+                    </c:otherwise>
+
+                </c:choose>
+
+                <%-- =================================
+                     6. ADD TO CART
+                     Tạm khóa trong giai đoạn migration
+                     ================================= --%>
 
                 <form id="addToCartForm"
+                      method="post"
                       action="${pageContext.request.contextPath}/cart"
-                      method="POST">
+                      data-can-buy="${not empty sessionScope.loggedInUser and sessionScope.loggedInUser.customer}">
 
                     <input type="hidden"
                            name="action"
                            value="add">
 
                     <input type="hidden"
-                           name="productId"
-                           value="${product.productId}">
+                           name="csrfToken"
+                           value="<c:out value='${cartCsrfToken}'/>">
 
-                    <c:choose>
+                    <input type="hidden"
+                           id="cartVariantId"
+                           name="variantId"
+                           value="${selectedVariantId}">
 
-                        <c:when test="${not empty skus}">
+                    <input type="hidden"
+                           name="quantity"
+                           value="1">
 
-                            <div class="d-flex justify-content-between
-                                 align-items-center gap-2 mb-3">
-
-                                <h5 class="fw-bold mb-0">
-                                    Chọn phiên bản
-                                </h5>
-
-                                <small class="text-muted">
-                                    ${fn:length(skus)} phiên bản
-                                </small>
-
-                            </div>
-
-                            <%-- UI nhóm biến thể được JS dựng từ thuộc tính SKU thực tế. --%>
-                            <div id="skuVariantGroups"
-                                 class="variant-selector mb-3"
-                                 aria-label="Chọn cấu hình và màu sắc"
-                                 hidden></div>
-
-                            <p id="skuVariantNotice"
-                               class="variant-change-notice"
-                               role="status"
-                               aria-live="polite"
-                               hidden></p>
-
-                            <%-- Fallback khi không có JS hoặc thuộc tính SKU không đồng nhất. --%>
-                            <div id="skuFallback" class="row g-2 mb-4">
-
-                                <c:forEach items="${skus}"
-                                           var="sku">
-
-                                    <div class="col-6 col-md-4">
-
-                                        <input type="radio"
-                                               name="skuId"
-                                               id="sku_${sku.skuId}"
-                                               value="${sku.skuId}"
-                                               class="sku-radio"
-
-                                               data-price="${sku.price}"
-                                               data-original-price="${sku.originalPrice}"
-                                               data-stock="${sku.stockQuantity}"
-                                               data-active="${sku.active}"
-
-                                               ${sku.skuId eq selectedSkuId and sku.active and sku.stockQuantity > 0 ? 'checked' : ''}
-                                               ${not sku.active or sku.stockQuantity <= 0 ? 'disabled' : ''}>
-
-                                        <label class="sku-label"
-                                               for="sku_${sku.skuId}">
-
-                                            <span class="sku-label-name">
-
-                                                <c:choose>
-
-                                                    <c:when test="${not empty sku.attributeValues}">
-
-                                                        <c:forEach items="${sku.attributeValues}"
-                                                                   var="attr"
-                                                                   varStatus="st">
-
-                                                            <c:if test="${not st.first}">
-                                                                ·
-                                                            </c:if>
-
-                                                            <c:choose>
-                                                                <c:when test="${attr.textValue ne null}">
-                                                                    <c:out value="${attr.textValue}"/>
-                                                                </c:when>
-
-                                                                <c:when test="${attr.numericValue ne null}">
-                                                                    <fmt:formatNumber value="${attr.numericValue}"
-                                                                                      pattern="0.####"
-                                                                                      groupingUsed="false"/><c:if test="${attr.attributeName eq 'Dung lượng lưu trữ' or attr.attributeName eq 'RAM'}">GB</c:if>
-                                                                </c:when>
-
-                                                                <c:when test="${attr.booleanValue ne null}">
-                                                                    <c:out value="${attr.booleanValue ? 'Có' : 'Không'}"/>
-                                                                </c:when>
-                                                            </c:choose>
-
-                                                        </c:forEach>
-
-                                                    </c:when>
-
-                                                    <c:otherwise>
-                                                        <c:out value="${sku.skuCode}"/>
-                                                    </c:otherwise>
-
-                                                </c:choose>
-
-                                            </span>
-
-                                            <span class="sku-label-price">
-                                                <c:choose>
-                                                    <c:when test="${not sku.active}">
-                                                        Ngừng kinh doanh
-                                                    </c:when>
-                                                    <c:otherwise>
-                                                        <fmt:formatNumber
-                                                            value="${sku.price}"
-                                                            pattern="#,##0"/>
-                                                        ₫
-                                                    </c:otherwise>
-                                                </c:choose>
-                                            </span>
-
-                                            <span class="sku-label-stock">
-
-                                                <c:choose>
-                                                    <c:when test="${not sku.active}">
-                                                        Ngừng kinh doanh
-                                                    </c:when>
-                                                    <c:when test="${sku.stockQuantity > 0}">
-                                                        Còn ${sku.stockQuantity}
-                                                    </c:when>
-
-                                                    <c:otherwise>
-                                                        Hết hàng
-                                                    </c:otherwise>
-                                                </c:choose>
-
-                                            </span>
-
-                                        </label>
-                                    </div>
-
-                                </c:forEach>
-
-                            </div>
-
-                        </c:when>
-
-                        <c:otherwise>
-
-                            <div class="alert alert-warning">
-                                Sản phẩm này hiện chưa có
-                                phiên bản để đặt mua.
-                            </div>
-
-                        </c:otherwise>
-
-                    </c:choose>
-
-                    <div class="d-grid">
+                    <div class="d-grid mt-4">
 
                         <button type="submit"
-                                class="btn btn-primary btn-lg
-                                purchase-button"
+                                class="btn btn-primary btn-lg purchase-button"
                                 id="btnAddToCart"
-                                ${not hasAvailableSku ? 'disabled' : ''}>
+                                disabled>
 
                             <i class="bi bi-cart-plus me-2"></i>
 
                             <span id="addToCartText">
-                                ${hasAvailableSku ? 'THÊM VÀO GIỎ HÀNG' : (not empty skus and not hasActiveSku ? 'NGỪNG KINH DOANH' : 'TẠM HẾT HÀNG')}
+
+                                THÊM VÀO GIỎ HÀNG
+
                             </span>
 
                         </button>
@@ -864,34 +1009,37 @@
 
                 </form>
 
-                <%-- Dữ liệu SKU cho bộ chọn biến thể động. Không tự sinh tổ hợp ảo. --%>
-                <div id="skuVariantData" hidden>
-                    <c:forEach items="${skus}" var="sku">
-                        <div class="sku-variant-record"
-                             data-sku-id="${sku.skuId}">
-                            <c:forEach items="${sku.attributeValues}" var="attr">
-                                <span class="sku-attribute-record"
-                                      data-attribute-id="${attr.attributeId}"
-                                      data-name="<c:out value='${attr.attributeName}'/>"
-                                      data-text="<c:out value='${attr.textValue}'/>"
-                                      data-number="<c:out value='${attr.numericValue}'/>"
-                                      data-boolean="<c:out value='${attr.booleanValue}'/>"></span>
-                            </c:forEach>
-                        </div>
-                    </c:forEach>
-                </div>
+                <c:if test="${empty sessionScope.loggedInUser}">
+
+                    <div class="text-center mt-3">
+
+                        <a href="${pageContext.request.contextPath}/login">
+
+                            Đăng nhập để mua hàng
+
+                        </a>
+
+                    </div>
+
+                </c:if>
 
                 <div class="d-flex flex-wrap gap-3
                      text-muted small mt-4">
 
                     <span>
+
                         <i class="bi bi-shield-check me-1"></i>
+
                         Thông tin theo từng phiên bản
+
                     </span>
 
                     <span>
+
                         <i class="bi bi-images me-1"></i>
-                        Hình ảnh thay đổi khi chọn SKU
+
+                        Hình ảnh thay đổi khi chọn phiên bản
+
                     </span>
 
                 </div>
@@ -900,356 +1048,230 @@
 
         </div>
 
-        <%-- ======================================== --%>
-        <%-- 3. THÔNG SỐ KỸ THUẬT                    --%>
-        <%-- ======================================== --%>
-
-        <div class="row mt-5">
-            <div class="col-12">
-                <jsp:include page="/WEB-INF/shop/specifications.jsp"/>
-            </div>
-        </div>
-
-        <%-- ======================================== --%>
-        <%-- 4. MÔ TẢ SẢN PHẨM                       --%>
-        <%-- ======================================== --%>
-
-
-
         <%-- =========================================
-             4. MÔ TẢ SẢN PHẨM - OECS V2
+             7. THÔNG SỐ KỸ THUẬT
              ========================================= --%>
 
-        <style>
-            .product-description-section {
-                margin-top: 48px;
-            }
+        <div class="row mt-5">
 
-            .product-description-box {
-                background: #fff;
-                border: 1px solid #e8edf3;
-                border-radius: 18px;
-                padding: 28px;
-            }
+            <div class="col-12">
 
-            .product-description-intro {
-                color: #475569;
-                line-height: 1.9;
-                font-size: 15px;
-                white-space: pre-line;
-            }
+                <jsp:include page="/WEB-INF/shop/specifications.jsp"/>
 
-            .product-description-item {
-                padding: 24px 0;
-                border-top: 1px solid #edf0f4;
-            }
+            </div>
 
-            .product-description-item:first-child {
-                border-top: none;
-            }
+        </div>
 
-            .product-description-item h4 {
-                font-size: 20px;
-                font-weight: 750;
-                color: #172033;
-                margin-bottom: 14px;
-            }
+        <%-- =========================================
+             8. MÔ TẢ SẢN PHẨM
+             ========================================= --%>
 
-            .product-description-item p {
-                color: #475569;
-                font-size: 15px;
-                line-height: 1.9;
-                white-space: pre-line;
-                margin-bottom: 0;
-            }
-
-            .product-description-image {
-                display: block;
-                width: 100%;
-                max-height: 420px;
-                object-fit: contain;
-                border-radius: 14px;
-                margin-top: 20px;
-                background: #f8fafc;
-            }
-
-            @media (max-width: 575.98px) {
-                .product-description-box {
-                    padding: 18px;
-                }
-
-                .product-description-item h4 {
-                    font-size: 18px;
-                }
-            }
-            /* OECS_DB(6): HTML đã lọc an toàn từ PRODUCT.description. */
-            .product-description-intro {
-                line-height: 1.9;
-                color: #475569;
-            }
-            .product-description-intro h2,
-            .product-description-intro h3,
-            .product-description-intro h4 {
-                color: #172033;
-                font-weight: 750;
-                line-height: 1.45;
-                margin: 24px 0 12px;
-            }
-            .product-description-intro h2 {
-                font-size: 23px;
-            }
-            .product-description-intro h3 {
-                font-size: 19px;
-            }
-            .product-description-intro h4 {
-                font-size: 16px;
-            }
-            .product-description-intro p {
-                margin: 0 0 13px;
-            }
-            .product-description-intro ul,
-            .product-description-intro ol {
-                padding-left: 28px;
-                margin: 0 0 18px;
-            }
-            .product-description-intro li {
-                margin-bottom: 6px;
-            }
-        </style>
-
-        <div class="row mt-5 product-description-section">
+        <section class="row mt-5">
 
             <div class="col-lg-10 mx-auto">
 
                 <h3 class="detail-section-title">
+
                     Mô tả sản phẩm
+
                 </h3>
 
-                <div class="product-description-box">
+                <c:choose>
 
-                    <c:choose>
+                    <c:when test="${not empty product.description}">
 
-                        <c:when test="${not empty product.description}">
+                        <div class="border rounded-4 p-4">
 
                             <div id="descContainer"
                                  class="description-container">
 
                                 <div id="descContent"
-                                     class="product-description-content collapsed">
+                                     class="product-description-content">
 
-                                    <%-- ===========================
-                                         MÔ TẢ CHÍNH
-                                         =========================== --%>
-
-                                    <c:if test="${not empty product.description}">
-
-                                        <div class="product-description-intro">
-
-                                            <%-- SafeHtml đã được mã hóa/allowlist trong Servlet --%>
-                                            <c:out value="${productDescriptionHtml}" escapeXml="false"/>
-
-                                        </div>
-
-                                    </c:if>
+                                    <c:out
+                                        value="${productDescriptionHtml}"
+                                        escapeXml="false"/>
 
                                 </div>
 
-                                <%-- ===========================
-                                     GRADIENT THU GỌN
-                                     =========================== --%>
-
                                 <div id="descOverlay"
-                                     class="description-overlay">
+                                     class="description-overlay"
+                                     hidden>
                                 </div>
 
                             </div>
 
-                            <%-- ===========================
-                                 NÚT XEM THÊM / THU GỌN
-                                 =========================== --%>
-
-                            <div class="text-center mt-4">
+                            <div class="text-center mt-3">
 
                                 <button type="button"
-                                        class="btn btn-outline-primary rounded-pill px-4"
                                         id="btnToggleDesc"
-                                        style="display:none;">
+                                        class="btn btn-outline-primary"
+                                        aria-expanded="true"
+                                        aria-controls="descContent"
+                                        hidden>
 
-                                    Xem thêm mô tả
-
-                                    <i class="bi bi-chevron-down ms-1"></i>
+                                    Xem thêm
 
                                 </button>
 
                             </div>
 
-                        </c:when>
+                        </div>
 
-                        <c:otherwise>
+                    </c:when>
 
-                            <p class="text-muted mb-0">
+                    <c:otherwise>
 
-                                Mô tả sản phẩm đang được cập nhật.
+                        <p class="text-muted">
 
-                            </p>
+                            Sản phẩm chưa có mô tả chi tiết.
 
-                        </c:otherwise>
+                        </p>
 
-                    </c:choose>
+                    </c:otherwise>
 
-                </div>
+                </c:choose>
 
             </div>
 
-        </div>
+        </section>
 
+        <%-- =========================================
+             9. ĐÁNH GIÁ SẢN PHẨM
+             ========================================= --%>
 
-        <%-- ======================================== --%>
-        <%-- 5. ĐÁNH GIÁ VÀ BÌNH LUẬN                 --%>
-        <%-- ======================================== --%>
+        <section class="row mt-5">
 
-        <div class="row mt-5">
-
-            <div class="col-lg-9 mx-auto">
+            <div class="col-lg-10 mx-auto">
 
                 <h3 class="detail-section-title">
-                    Đánh giá &amp; bình luận
+
+                    Đánh giá sản phẩm
+
                 </h3>
 
                 <div class="border rounded-4 p-4 mb-4">
 
-                    <div class="row g-4 text-center">
+                    <div class="row align-items-center">
 
-                        <div class="col-4">
+                        <div class="col-md-4 text-center mb-3 mb-md-0">
 
-                            <div class="fs-3 fw-bold text-primary">
-
-                                <fmt:formatNumber
-                                    value="${purchaseCount}"
-                                    pattern="#,##0"/>
-
-                            </div>
-
-                            <div class="small text-muted">
-                                Lượt mua
-                            </div>
-
-                        </div>
-
-                        <div class="col-4">
-
-                            <div class="fs-3 fw-bold text-primary">
-                                ${totalReviews}
-                            </div>
-
-                            <div class="small text-muted">
-                                Đánh giá
-                            </div>
-
-                        </div>
-
-                        <div class="col-4">
-
-                            <div class="fs-3 fw-bold text-warning">
+                            <div class="display-4 fw-bold text-warning">
 
                                 <fmt:formatNumber
                                     value="${averageRating}"
                                     minFractionDigits="1"
                                     maxFractionDigits="1"/>
-                                /5
+
+                                <span class="fs-4 text-muted">
+                                    /5
+                                </span>
 
                             </div>
 
-                            <div class="small text-muted">
-                                Điểm trung bình
+                            <div class="text-warning fs-4">
+
+                                <c:forEach begin="1"
+                                           end="5"
+                                           var="star">
+
+                                    <c:choose>
+
+                                        <c:when test="${star le averageRating}">
+
+                                            <i class="bi bi-star-fill"></i>
+
+                                        </c:when>
+
+                                        <c:otherwise>
+
+                                            <i class="bi bi-star"></i>
+
+                                        </c:otherwise>
+
+                                    </c:choose>
+
+                                </c:forEach>
+
                             </div>
+
+                            <div class="text-muted">
+
+                                ${totalReviews} đánh giá
+
+                            </div>
+
+                        </div>
+
+                        <div class="col-md-8">
+
+                            <c:forEach begin="1"
+                                       end="5"
+                                       var="index">
+
+                                <c:set var="ratingLevel"
+                                       value="${6 - index}"/>
+
+                                <c:set var="ratingCount"
+                                       value="${0}"/>
+
+                                <c:forEach items="${reviews}"
+                                           var="item">
+
+                                    <c:if test="${item.rating eq ratingLevel}">
+
+                                        <c:set var="ratingCount"
+                                               value="${ratingCount + 1}"/>
+
+                                    </c:if>
+
+                                </c:forEach>
+
+                                <c:set var="ratingPercent"
+                                       value="${totalReviews gt 0 ? ratingCount * 100.0 / totalReviews : 0}"/>
+
+                                <div class="d-flex align-items-center
+                                     gap-2 mb-2">
+
+                                    <span>
+
+                                        ${ratingLevel}
+
+                                        <i class="bi bi-star-fill
+                                           text-warning"></i>
+
+                                    </span>
+
+                                    <div class="progress flex-grow-1"
+                                         style="height: 8px;">
+
+                                        <div class="progress-bar bg-warning"
+                                             style="width: ${ratingPercent}%;"
+                                             role="progressbar"
+                                             aria-label="${ratingLevel} sao"
+                                             aria-valuenow="${ratingPercent}"
+                                             aria-valuemin="0"
+                                             aria-valuemax="100">
+
+                                        </div>
+
+                                    </div>
+
+                                    <small class="text-muted">
+
+                                        ${ratingCount}
+
+                                    </small>
+
+                                </div>
+
+                            </c:forEach>
 
                         </div>
 
                     </div>
 
-                    <c:if test="${totalReviews == 0}">
-
-                        <p class="text-center text-muted mt-3 mb-0">
-                            Sản phẩm chưa có đánh giá.
-                        </p>
-
-                    </c:if>
-
                 </div>
-
-                <%-- ================================ --%>
-                <%-- THÔNG BÁO BÁO CÁO ĐÁNH GIÁ      --%>
-                <%-- ================================ --%>
-
-                <c:choose>
-
-                    <c:when test="${param.report eq 'SUCCESS'}">
-
-                        <div class="alert alert-success">
-                            Báo cáo của bạn đã được gửi
-                            để nhân viên xem xét.
-                        </div>
-
-                    </c:when>
-
-                    <c:when test="${param.report eq 'RATE_LIMIT'}">
-
-                        <div class="alert alert-warning">
-                            Bạn đã gửi quá 5 báo cáo trong 24 giờ.
-                            Vui lòng thử lại sau.
-                        </div>
-
-                    </c:when>
-
-                    <c:when test="${param.report eq 'NOT_FOUND'}">
-
-                        <div class="alert alert-warning">
-                            Đánh giá không tồn tại hoặc đã bị ẩn.
-                        </div>
-
-                    </c:when>
-
-                    <c:when test="${param.report eq 'FAILED'}">
-
-                        <div class="alert alert-danger">
-                            Không thể gửi báo cáo.
-                            Vui lòng thử lại.
-                        </div>
-
-                    </c:when>
-
-                    <c:when test="${param.report eq 'DUPLICATE'}">
-
-                        <div class="alert alert-warning">
-                            Bạn đã có báo cáo đang chờ xử lý
-                            cho đánh giá này.
-                        </div>
-
-                    </c:when>
-
-                    <c:when test="${param.report eq 'OWN_REVIEW'}">
-
-                        <div class="alert alert-warning">
-                            Bạn không thể báo cáo đánh giá
-                            của chính mình.
-                        </div>
-
-                    </c:when>
-
-                    <c:when test="${param.report eq 'INVALID'}">
-
-                        <div class="alert alert-danger">
-                            Vui lòng nhập lý do báo cáo hợp lệ.
-                        </div>
-
-                    </c:when>
-
-                </c:choose>
-
-                <%-- ================================ --%>
-                <%-- DANH SÁCH ĐÁNH GIÁ             --%>
-                <%-- ================================ --%>
 
                 <c:choose>
 
@@ -1268,7 +1290,9 @@
                                     <div>
 
                                         <div class="fw-bold mb-1">
+
                                             Khách hàng
+
                                         </div>
 
                                         <div class="text-warning">
@@ -1279,7 +1303,7 @@
 
                                                 <c:choose>
 
-                                                    <c:when test="${star <= review.rating}">
+                                                    <c:when test="${star le review.rating}">
 
                                                         <i class="bi bi-star-fill"></i>
 
@@ -1296,7 +1320,9 @@
                                             </c:forEach>
 
                                             <span class="text-muted ms-1">
+
                                                 (${review.rating}/5)
+
                                             </span>
 
                                         </div>
@@ -1314,76 +1340,28 @@
                                 </div>
 
                                 <p class="mb-3"
-                                   style="white-space:pre-line;">
-                                    <c:out value="${review.comment}"/>
-                                </p>
+                                   style="white-space: pre-line;">
 
-                                <%-- ẢNH ĐÁNH GIÁ --%>
+                                    <c:out value="${review.comment}"/>
+
+                                </p>
 
                                 <c:if test="${not empty review.images}">
 
-                                    <div class="d-flex flex-wrap
-                                         gap-2 mb-3">
+                                    <div class="d-flex flex-wrap gap-2">
 
                                         <c:forEach items="${review.images}"
                                                    var="image">
 
-                                            <img src="${pageContext.request.contextPath}<c:out value='${image}'/>"
-                                                 alt="Ảnh đánh giá sản phẩm"
-                                                 class="review-image"
-                                                 loading="lazy">
+                                            <img class="review-image"
+                                                 data-resolve-image="<c:out value='${image}'/>"
+                                                 alt="Ảnh đánh giá"
+                                                 loading="lazy"
+                                                 hidden>
 
                                         </c:forEach>
 
                                     </div>
-
-                                </c:if>
-
-                                <%-- BÁO CÁO ĐÁNH GIÁ --%>
-
-                                <c:if test="${sessionScope.loggedInUser.customer
-                                              and sessionScope.loggedInUser.userId ne review.userId}">
-
-                                      <form action="${pageContext.request.contextPath}/review/report"
-                                            method="POST"
-                                            class="mt-3">
-
-                                          <input type="hidden"
-                                                 name="csrfToken"
-                                                 value="<c:out value='${sessionScope.reviewCsrfToken}'/>">
-
-                                          <input type="hidden"
-                                                 name="reviewId"
-                                                 value="${review.reviewId}">
-
-                                          <input type="hidden"
-                                                 name="productId"
-                                                 value="${product.productId}">
-
-                                          <label class="form-label
-                                                 small fw-semibold">
-                                              Báo cáo đánh giá
-                                          </label>
-
-                                          <div class="input-group">
-
-                                              <input type="text"
-                                                     name="reason"
-                                                     class="form-control"
-                                                     maxlength="500"
-                                                     placeholder="Nhập lý do báo cáo..."
-                                                     required>
-
-                                              <button type="submit"
-                                                      class="btn btn-outline-danger">
-
-                                                  <i class="bi bi-flag me-1"></i>
-                                                  Báo cáo
-                                              </button>
-
-                                          </div>
-
-                                      </form>
 
                                 </c:if>
 
@@ -1395,14 +1373,9 @@
 
                     <c:otherwise>
 
-                        <div class="text-center text-muted py-4">
+                        <div class="alert alert-light border">
 
-                            <i class="bi bi-chat-square-text fs-1"></i>
-
-                            <p class="mt-2 mb-0">
-                                Chưa có bình luận nào
-                                cho sản phẩm này.
-                            </p>
+                            Sản phẩm này chưa có đánh giá nào.
 
                         </div>
 
@@ -1412,213 +1385,43 @@
 
             </div>
 
-        </div>
+        </section>
 
-        <%-- ======================================== --%>
-        <%-- 6. SẢN PHẨM TƯƠNG TỰ - OECS V2           --%>
-        <%-- ======================================== --%>
+        <%-- =========================================
+             10. SẢN PHẨM TƯƠNG TỰ
+             ========================================= --%>
 
         <c:if test="${not empty relatedProducts}">
 
-            <style>
-                .related-section {
-                    margin-top: 55px;
-                    margin-bottom: 45px;
-                }
+            <section class="mt-5">
 
-                .related-section-header {
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: center;
-                    flex-wrap: wrap;
-                    gap: 15px;
-                    margin-bottom: 24px;
-                }
+                <div class="d-flex justify-content-between
+                     align-items-center mb-4">
 
-                .related-section-title {
-                    font-size: 25px;
-                    font-weight: 800;
-                    color: #142b4a;
-                    margin: 0;
-                }
+                    <h2 class="fw-bold fs-4 mb-0">
 
-                .related-section-subtitle {
-                    color: #64748b;
-                    font-size: 14px;
-                    margin-top: 8px;
-                    margin-bottom: 0;
-                }
+                        Sản phẩm tương tự
 
-                .related-card {
-                    display: flex;
-                    flex-direction: column;
-                    height: 100%;
-                    border: 1px solid #e5eaf0;
-                    border-radius: 15px;
-                    overflow: hidden;
-                    background: #fff;
-                    color: inherit;
-                    text-decoration: none;
-                    transition: box-shadow .2s, transform .2s;
-                }
+                    </h2>
 
-                .related-card:hover {
-                    color: inherit;
-                    transform: translateY(-4px);
-                    box-shadow: 0 10px 28px rgba(15, 23, 42, .09);
-                    border-color: #bfdbfe;
-                }
+                    <c:url var="categoryUrl"
+                           value="/shop">
 
-                .related-card-image {
-                    width: 100%;
-                    aspect-ratio: 1 / 1;
-                    background: #f8fafc;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    overflow: hidden;
-                    padding: 15px;
-                }
-
-                .related-card-image img {
-                    width: 100%;
-                    height: 100%;
-                    object-fit: contain;
-                }
-
-                .related-card-no-image {
-                    color: #cbd5e1;
-                    font-size: 48px;
-                }
-
-                .related-card-body {
-                    flex: 1;
-                    display: flex;
-                    flex-direction: column;
-                    padding: 16px;
-                }
-
-                .related-card-brand {
-                    font-size: 12px;
-                    font-weight: 700;
-                    color: #2563eb;
-                    margin-bottom: 7px;
-                }
-
-                .related-card-name {
-                    font-size: 15px;
-                    font-weight: 700;
-                    color: #1e293b;
-                    line-height: 1.5;
-                    min-height: 45px;
-                    margin-bottom: 14px;
-                    display: -webkit-box;
-                    -webkit-line-clamp: 2;
-                    -webkit-box-orient: vertical;
-                    overflow: hidden;
-                }
-
-                .related-card-price-box {
-                    margin-top: auto;
-                }
-
-                .related-card-price-label {
-                    font-size: 12px;
-                    color: #64748b;
-                    margin-bottom: 4px;
-                }
-
-                .related-card-price {
-                    font-size: 19px;
-                    font-weight: 800;
-                    color: #dc2626;
-                }
-
-                .related-card-footer {
-                    border-top: 1px solid #edf0f4;
-                    margin-top: 14px;
-                    padding-top: 12px;
-                    color: #2563eb;
-                    font-size: 13px;
-                    font-weight: 600;
-                }
-
-                @media (max-width: 575.98px) {
-                    .related-section-title {
-                        font-size: 21px;
-                    }
-
-                    .related-card-body {
-                        padding: 12px;
-                    }
-
-                    .related-card-name {
-                        font-size: 13px;
-                    }
-
-                    .related-card-price {
-                        font-size: 16px;
-                    }
-                }
-
-                @media (prefers-reduced-motion: reduce) {
-                    .related-card {
-                        transition: none;
-                    }
-                }
-            </style>
-
-            <section class="related-section"
-                     id="relatedProducts">
-
-                <%-- HEADER --%>
-
-                <div class="related-section-header">
-
-                    <div>
-
-                        <h2 class="related-section-title">
-
-                            <i class="bi bi-grid-3x3-gap
-                               text-primary me-2"></i>
-
-                            Sản phẩm tương tự
-
-                        </h2>
-
-                        <p class="related-section-subtitle">
-
-                            Các sản phẩm khác thuộc danh mục
-
-                            <strong>
-                                <c:out value="${product.category.categoryName}"/>
-                            </strong>
-
-                        </p>
-
-                    </div>
-
-                    <%-- XEM THÊM THEO DANH MỤC --%>
-
-                    <c:url var="categoryUrl" value="/shop">
                         <c:param name="categoryId"
                                  value="${product.categoryId}"/>
+
                     </c:url>
 
                     <a href="${fn:escapeXml(categoryUrl)}"
-                       class="btn btn-outline-primary rounded-pill">
+                       class="btn btn-outline-primary btn-sm">
 
-                        Xem thêm sản phẩm
-
-                        <i class="bi bi-arrow-right ms-1"></i>
+                        Xem tất cả
 
                     </a>
 
                 </div>
 
-                <%-- DANH SÁCH SẢN PHẨM --%>
-
-                <div class="row g-3 g-lg-4">
+                <div class="row g-3">
 
                     <c:forEach items="${relatedProducts}"
                                var="related"
@@ -1626,74 +1429,48 @@
 
                         <c:if test="${st.index lt 8}">
 
-                            <div class="col-6 col-lg-3">
+                            <div class="col-6 col-md-4 col-lg-3">
 
-                                <%-- LINK CHI TIẾT --%>
+                                <c:url var="relatedUrl"
+                                       value="/shop">
 
-                                <c:url var="relatedUrl" value="/shop">
-                                    <c:param name="action" value="detail"/>
+                                    <c:param name="action"
+                                             value="detail"/>
+
                                     <c:param name="id"
                                              value="${related.productId}"/>
+
                                 </c:url>
-
-                                <%-- LINK ẢNH --%>
-
-                                <c:set var="relatedImageUrl" value=""/>
-
-                                <c:if test="${not empty related.imageUrl}">
-
-                                    <c:choose>
-
-                                        <c:when test="${fn:startsWith(related.imageUrl, 'http://')
-                                                        or fn:startsWith(related.imageUrl, 'https://')}">
-
-                                                <c:set var="relatedImageUrl"
-                                                       value="${related.imageUrl}"/>
-
-                                        </c:when>
-
-                                        <c:otherwise>
-
-                                            <c:set var="imagePath"
-                                                   value="${related.imageUrl}"/>
-
-                                            <c:if test="${not fn:startsWith(imagePath, '/')}">
-                                                <c:set var="imagePath"
-                                                       value="/${imagePath}"/>
-                                            </c:if>
-
-                                            <c:url var="relatedImageUrl"
-                                                   value="${imagePath}"/>
-
-                                        </c:otherwise>
-
-                                    </c:choose>
-
-                                </c:if>
-
-                                <%-- CARD --%>
 
                                 <a class="related-card"
                                    href="${fn:escapeXml(relatedUrl)}">
 
-                                    <%-- IMAGE --%>
-
-                                    <div class="related-card-image">
+                                    <div class="text-center mb-3">
 
                                         <c:choose>
 
-                                            <c:when test="${not empty relatedImageUrl}">
+                                            <c:when test="${not empty related.imageUrl}">
 
-                                                <img src="${fn:escapeXml(relatedImageUrl)}"
-                                                     alt="${fn:escapeXml(related.productName)}"
+                                                <img class="related-image"
+                                                     data-resolve-image="<c:out value='${related.imageUrl}'/>"
+                                                     alt="<c:out value='${related.productName}'/>"
                                                      loading="lazy"
-                                                     onerror="this.style.display='none';">
+                                                     hidden>
 
                                             </c:when>
 
                                             <c:otherwise>
 
-                                                <i class="bi bi-image related-card-no-image"></i>
+                                                <div class="related-image
+                                                     d-flex
+                                                     align-items-center
+                                                     justify-content-center">
+
+                                                    <i class="bi bi-image
+                                                       fs-1 text-secondary">
+                                                    </i>
+
+                                                </div>
 
                                             </c:otherwise>
 
@@ -1701,63 +1478,39 @@
 
                                     </div>
 
-                                    <%-- BODY --%>
+                                    <small class="text-muted">
 
-                                    <div class="related-card-body">
+                                        <c:out value="${related.brand.brandName}"/>
 
-                                        <div class="related-card-brand">
+                                    </small>
 
-                                            <c:out value="${related.brand.brandName}"/>
+                                    <h3 class="related-card-name">
 
-                                        </div>
+                                        <c:out value="${related.productName}"/>
 
-                                        <h3 class="related-card-name">
+                                    </h3>
 
-                                            <c:out value="${related.productName}"/>
+                                    <div class="mt-auto fw-bold text-danger">
 
-                                        </h3>
+                                        <c:choose>
 
-                                        <div class="related-card-price-box">
+                                            <c:when test="${related.minPrice gt 0}">
 
-                                            <c:choose>
+                                                <fmt:formatNumber
+                                                    value="${related.minPrice}"
+                                                    pattern="#,##0"/>
 
-                                                <c:when test="${related.minPrice gt 0}">
+                                                ₫
 
-                                                    <div class="related-card-price-label">
-                                                        Giá từ
-                                                    </div>
+                                            </c:when>
 
-                                                    <div class="related-card-price">
+                                            <c:otherwise>
 
-                                                        <fmt:formatNumber
-                                                            value="${related.minPrice}"
-                                                            pattern="#,##0"/>
+                                                Liên hệ
 
-                                                        ₫
+                                            </c:otherwise>
 
-                                                    </div>
-
-                                                </c:when>
-
-                                                <c:otherwise>
-
-                                                    <span class="text-muted small">
-                                                        Đang cập nhật giá
-                                                    </span>
-
-                                                </c:otherwise>
-
-                                            </c:choose>
-
-                                        </div>
-
-                                        <div class="related-card-footer">
-
-                                            Xem chi tiết
-
-                                            <i class="bi bi-arrow-right ms-1"></i>
-
-                                        </div>
+                                        </c:choose>
 
                                     </div>
 
@@ -1775,71 +1528,188 @@
 
         </c:if>
 
-
     </div>
-</div>
 
-<%-- ============================================ --%>
-<%-- 6. DỮ LIỆU ẢNH DÀNH CHO JAVASCRIPT           --%>
-<%-- ============================================ --%>
+    <%-- =============================================
+         11. LIGHTBOX
+         ============================================= --%>
 
-<%-- Gallery chung của Product --%>
-<div id="productGalleryData" hidden>
+    <dialog id="productLightbox"
+            class="product-lightbox"
+            aria-label="Ảnh sản phẩm phóng to">
 
-    <c:if test="${not empty product.imageUrl}">
+        <div class="d-flex justify-content-between
+             align-items-center mb-3">
 
-        <span class="gallery-data-item"
-              data-url="<c:out value='${product.imageUrl}'/>"
-              data-alt="Ảnh đại diện sản phẩm">
-        </span>
+            <strong>
 
-    </c:if>
+                Hình ảnh sản phẩm
 
-    <c:forEach items="${product.galleryImages}"
-               var="img">
+            </strong>
 
-        <span class="gallery-data-item"
-              data-url="<c:out value='${img.imageUrl}'/>"
-              data-alt="<c:out value='${img.altText}'/>">
-        </span>
-
-    </c:forEach>
-
-</div>
-
-<%-- Gallery riêng từng SKU --%>
-<div id="skuGalleryData" hidden>
-
-    <c:forEach items="${skus}" var="sku">
-
-        <div class="sku-gallery-data"
-             data-sku-id="${sku.skuId}">
-
-            <c:forEach items="${skuImagesBySkuId[sku.skuId]}"
-                       var="img">
-
-                <span class="gallery-data-item"
-                      data-url="<c:out value='${img.imageUrl}'/>"
-                      data-alt="<c:out value='${img.altText}'/>">
-                </span>
-
-            </c:forEach>
+            <button type="button"
+                    id="lightboxClose"
+                    class="btn-close"
+                    aria-label="Đóng">
+            </button>
 
         </div>
 
-    </c:forEach>
+        <div class="lightbox-stage">
+
+            <img id="lightboxImage"
+                 alt="Ảnh sản phẩm">
+
+            <button type="button"
+                    id="lightboxPrev"
+                    class="gallery-nav gallery-prev"
+                    aria-label="Ảnh trước">
+
+                <i class="bi bi-chevron-left"></i>
+
+            </button>
+
+            <button type="button"
+                    id="lightboxNext"
+                    class="gallery-nav gallery-next"
+                    aria-label="Ảnh tiếp theo">
+
+                <i class="bi bi-chevron-right"></i>
+
+            </button>
+
+        </div>
+
+        <div id="lightboxCounter"
+             class="text-center text-muted mt-3"
+             aria-live="polite">
+        </div>
+
+    </dialog>
+
+    <%-- =============================================
+         12. DỮ LIỆU ẢNH CHUNG CỦA PRODUCT
+         ============================================= --%>
+
+    <div id="productGalleryData" hidden>
+
+        <c:if test="${not empty product.imageUrl}">
+
+            <span class="gallery-data-item"
+
+                  data-url="<c:out value='${product.imageUrl}'/>"
+
+                  data-alt="<c:out value='${product.productName}'/>">
+
+            </span>
+
+        </c:if>
+
+        <c:forEach items="${product.galleryImages}"
+                   var="img">
+
+            <span class="gallery-data-item"
+
+                  data-url="<c:out value='${img.imageUrl}'/>"
+
+                  data-alt="<c:out value='${img.altText}'/>">
+
+            </span>
+
+        </c:forEach>
+
+    </div>
+
+    <%-- =============================================
+         13. DỮ LIỆU ẢNH RIÊNG CỦA VARIANT
+         ============================================= --%>
+
+    <div id="variantGalleryData" hidden>
+
+        <c:forEach items="${variants}"
+                   var="variant">
+
+            <div class="variant-gallery-record"
+                 data-variant-id="${variant.variantId}">
+
+                <c:forEach
+                    items="${variantImagesByVariantId[variant.variantId]}"
+                    var="img">
+
+                    <span class="gallery-data-item"
+
+                          data-url="<c:out value='${img.imageUrl}'/>"
+
+                          data-alt="<c:out value='${img.altText}'/>">
+
+                    </span>
+
+                </c:forEach>
+
+            </div>
+
+        </c:forEach>
+
+    </div>
+
+    <%-- =============================================
+         14. DỮ LIỆU THUỘC TÍNH VARIANT
+         ============================================= --%>
+
+    <div id="variantData" hidden>
+
+        <c:forEach items="${variants}"
+                   var="variant">
+
+            <div class="variant-record"
+                 data-variant-id="${variant.variantId}">
+
+                <c:forEach
+                    items="${variant.attributeValues}"
+                    var="attr">
+
+                    <span class="variant-attribute-record"
+
+                          data-attribute-id="${attr.attributeId}"
+
+                          data-name="<c:out value='${attr.attributeName}'/>"
+
+                          data-value="<c:out value='${attr.displayValue}'/>">
+
+                    </span>
+
+                </c:forEach>
+
+            </div>
+
+        </c:forEach>
+
+    </div>
 
 </div>
 
 <script>
+
     document.addEventListener("DOMContentLoaded", function () {
 
-        // ========================================
-        // 1. THAM CHIẾU CÁC THÀNH PHẦN
-        // ========================================
+        "use strict";
+        // =========================================
+        // 1. DOM ELEMENTS
+        // =========================================
+
+        const page =
+                document.getElementById("productDetailPage");
+
+        if (!page) {
+            return;
+        }
+
+        const contextPath =
+                page.dataset.contextPath || "";
 
         const mainImage =
                 document.getElementById("mainProductImage");
+
         const galleryPlaceholder =
                 document.getElementById("galleryPlaceholder");
 
@@ -1852,8 +1722,29 @@
         const gallerySourceLabel =
                 document.getElementById("gallerySourceLabel");
 
-        const skuRadios =
-                document.querySelectorAll(".sku-radio");
+        const galleryPrev =
+                document.getElementById("galleryPrev");
+
+        const galleryNext =
+                document.getElementById("galleryNext");
+
+        const lightbox =
+                document.getElementById("productLightbox");
+
+        const lightboxImage =
+                document.getElementById("lightboxImage");
+
+        const lightboxPrev =
+                document.getElementById("lightboxPrev");
+
+        const lightboxNext =
+                document.getElementById("lightboxNext");
+
+        const lightboxClose =
+                document.getElementById("lightboxClose");
+
+        const lightboxCounter =
+                document.getElementById("lightboxCounter");
 
         const displayPrice =
                 document.getElementById("displayPrice");
@@ -1873,15 +1764,21 @@
         const addToCartText =
                 document.getElementById("addToCartText");
 
-        const addToCartForm =
-                document.getElementById("addToCartForm");
+        const variantRadios =
+                Array.from(
+                        page.querySelectorAll(".variant-radio")
+                        );
 
-        const contextPath =
-                "<c:out value='${pageContext.request.contextPath}'/>";
+        let currentGallery = [];
 
-        // ========================================
-        // 2. CHUẨN HÓA ĐƯỜNG DẪN ẢNH
-        // ========================================
+        let currentImageIndex = 0;
+
+        let currentVariantId =
+                page.dataset.selectedVariant || null;
+
+        // =========================================
+        // 2. XỬ LÝ ĐƯỜNG DẪN ẢNH
+        // =========================================
 
         function resolveImageUrl(path) {
 
@@ -1889,37 +1786,80 @@
                 return "";
             }
 
-            const value = path.trim();
+            const value = String(path).trim();
 
-            /*
-             * Ảnh do ứng dụng quản lý thường lưu:
-             * uploads/products/abc.jpg
-             *
-             * Cũng hỗ trợ:
-             * /uploads/products/abc.jpg
-             * https://...
-             */
-
-            if (/^https?:\/\//i.test(value)) {
-                return value;
-            }
-
-            if (value.startsWith("//")) {
+            if (!value) {
                 return "";
             }
 
-            const normalized = value.replace(/^\/+/, "");
+            // Cho phép ảnh HTTP và HTTPS.
 
-            return contextPath + "/" + normalized;
+            if (/^https?:\/\//i.test(value)) {
+
+                try {
+
+                    const url = new URL(value);
+
+                    if (url.protocol === "http:"
+                            || url.protocol === "https:") {
+
+                        return url.href;
+                    }
+
+                } catch (error) {
+
+                    return "";
+                }
+            }
+
+            // Không chấp nhận URL dạng protocol-relative
+            // hoặc những protocol không phù hợp.
+
+            if (value.startsWith("//")
+                    || value.includes("\\")
+                    || /^[a-z][a-z0-9+.-]*:/i.test(value)) {
+
+                return "";
+            }
+
+            return contextPath
+                    + "/"
+                    + value.replace(/^\/+/, "");
         }
 
-        // ========================================
-        // 3. ĐỌC GALLERY CHUNG
-        // ========================================
+        function resolveStaticImages() {
+
+            page.querySelectorAll("[data-resolve-image]")
+                    .forEach(function (img) {
+
+                        const url = resolveImageUrl(
+                                img.dataset.resolveImage
+                                );
+
+                        if (url) {
+
+                            img.addEventListener(
+                                    "error",
+                                    function () {
+
+                                        img.hidden = true;
+                                    }
+                            );
+
+                            img.hidden = false;
+                            img.src = url;
+                        }
+                    });
+        }
+
+        // =========================================
+        // 3. ĐỌC GALLERY
+        // =========================================
 
         function readGallery(container) {
 
             if (!container) {
+
                 return [];
             }
 
@@ -1928,227 +1868,462 @@
             container.querySelectorAll(".gallery-data-item")
                     .forEach(function (item) {
 
-                        const url =
-                                resolveImageUrl(item.dataset.url);
+                        const url = resolveImageUrl(
+                                item.dataset.url
+                                );
 
                         if (!url) {
                             return;
                         }
 
-                        const alreadyExists =
-                                images.some(function (image) {
-                                    return image.url === url;
-                                });
-
-                        if (alreadyExists) {
-                            return;
-                        }
-
                         images.push({
+
                             url: url,
-                            alt: item.dataset.alt || "Ảnh sản phẩm"
+
+                            alt: item.dataset.alt
+                                    || "Ảnh sản phẩm"
+
                         });
                     });
 
             return images;
         }
 
-        const productGallery =
+        function uniqueImages(images) {
+
+            const seen = new Set();
+
+            return images.filter(function (image) {
+
+                if (!image
+                        || !image.url
+                        || seen.has(image.url)) {
+
+                    return false;
+                }
+
+                seen.add(image.url);
+
+                return true;
+            });
+        }
+
+        const productGallery = uniqueImages(
                 readGallery(
                         document.getElementById(
                                 "productGalleryData"
                                 )
-                        );
+                        )
+                );
 
-        // ========================================
-        // 4. ĐỌC ẢNH CỦA TỪNG SKU
-        // ========================================
+        const variantGalleries = new Map();
 
-        const skuGalleries = new Map();
-
-        document.querySelectorAll(".sku-gallery-data")
+        page.querySelectorAll(".variant-gallery-record")
                 .forEach(function (container) {
 
-                    skuGalleries.set(
-                            container.dataset.skuId,
-                            readGallery(container)
+                    variantGalleries.set(
+                            String(container.dataset.variantId),
+                            uniqueImages(readGallery(container))
                             );
                 });
 
-        // ========================================
-        // 5. HIỂN THỊ ẢNH LỚN
-        // ========================================
+        // =========================================
+        // 4. HIỂN THỊ GALLERY
+        // =========================================
 
-        function showMainImage(image, index, total) {
+        function updateGalleryControls() {
 
-            if (!image) {
+            const multiple = currentGallery.length > 1;
 
-                mainImage.style.display = "none";
-                mainImage.removeAttribute("src");
+            galleryPrev.hidden = !multiple;
 
-                galleryPlaceholder.style.display = "";
+            galleryNext.hidden = !multiple;
 
-                galleryCount.style.display = "none";
+            lightboxPrev.hidden = !multiple;
+
+            lightboxNext.hidden = !multiple;
+        }
+
+        function updateLightbox() {
+
+            if (!currentGallery.length) {
 
                 return;
             }
 
-            mainImage.src = image.url;
-            mainImage.alt = image.alt;
-            mainImage.style.display = "block";
+            const image =
+                    currentGallery[currentImageIndex];
 
-            galleryPlaceholder.style.display = "none";
+            lightboxImage.src = image.url;
 
-            galleryCount.textContent =
-                    (index + 1) + " / " + total;
+            lightboxImage.alt = image.alt;
 
-            galleryCount.style.display = "";
+            lightboxCounter.textContent =
+                    (currentImageIndex + 1)
+                    + "/"
+                    + currentGallery.length;
         }
 
-        // ========================================
-        // 6. RENDER THUMBNAILS
-        // ========================================
+        function selectGalleryImage(index) {
 
-        function renderGallery(images, isSkuGallery) {
+            if (!currentGallery.length) {
+
+                return;
+            }
+
+            currentImageIndex =
+                    (index + currentGallery.length)
+                    % currentGallery.length;
+
+            const image =
+                    currentGallery[currentImageIndex];
+
+            mainImage.hidden = false;
+
+            galleryPlaceholder.hidden = true;
+
+            mainImage.src = image.url;
+
+            mainImage.alt = image.alt;
+
+            galleryCount.hidden = false;
+
+            galleryCount.textContent =
+                    (currentImageIndex + 1)
+                    + "/"
+                    + currentGallery.length;
+
+            galleryThumbnails
+                    .querySelectorAll(".gallery-thumb-button")
+                    .forEach(function (button, buttonIndex) {
+
+                        button.classList.toggle(
+                                "active",
+                                buttonIndex === currentImageIndex
+                                );
+
+                        button.setAttribute(
+                                "aria-pressed",
+                                String(
+                                        buttonIndex
+                                        === currentImageIndex
+                                        )
+                                );
+                    });
+
+            updateGalleryControls();
+
+            updateLightbox();
+        }
+
+        function renderGallery(images, hasVariantImages) {
+
+            currentGallery = uniqueImages(images);
+
+            currentImageIndex = 0;
 
             galleryThumbnails.replaceChildren();
 
-            gallerySourceLabel.textContent =
-                    isSkuGallery
-                    ? "Hình ảnh của phiên bản đang chọn"
-                    : "Hình ảnh chung của sản phẩm";
+            if (!currentGallery.length) {
 
-            if (!images || images.length === 0) {
+                mainImage.hidden = true;
 
-                showMainImage(null, 0, 0);
+                mainImage.removeAttribute("src");
+
+                galleryPlaceholder.hidden = false;
+
+                galleryCount.hidden = true;
+
                 gallerySourceLabel.textContent =
                         "Sản phẩm chưa có hình ảnh.";
+
+                updateGalleryControls();
 
                 return;
             }
 
-            function selectImage(index) {
-
-                showMainImage(
-                        images[index],
-                        index,
-                        images.length
-                        );
-
-                galleryThumbnails
-                        .querySelectorAll(".gallery-thumb-button")
-                        .forEach(function (button, buttonIndex) {
-
-                            const selected =
-                                    buttonIndex === index;
-
-                            button.classList.toggle(
-                                    "active",
-                                    selected
-                                    );
-
-                            button.setAttribute(
-                                    "aria-pressed",
-                                    String(selected)
-                                    );
-                        });
-            }
-
-            images.forEach(function (image, index) {
+            currentGallery.forEach(function (image, index) {
 
                 const button =
                         document.createElement("button");
 
                 button.type = "button";
-                button.className = "gallery-thumb-button";
+
+                button.className =
+                        "gallery-thumb-button";
 
                 button.setAttribute(
                         "aria-label",
                         "Xem ảnh " + (index + 1)
                         );
 
-                const thumb =
+                const img =
                         document.createElement("img");
 
-                thumb.src = image.url;
-                thumb.alt = image.alt;
-                thumb.loading = "lazy";
+                img.src = image.url;
 
-                button.appendChild(thumb);
+                img.alt = image.alt;
 
-                button.addEventListener("click", function () {
-                    selectImage(index);
-                });
+                button.appendChild(img);
+
+                button.addEventListener(
+                        "click",
+                        function () {
+
+                            selectGalleryImage(index);
+                        }
+                );
 
                 galleryThumbnails.appendChild(button);
             });
 
-            selectImage(0);
+            gallerySourceLabel.textContent =
+                    hasVariantImages
+                    ? "Ảnh phiên bản và ảnh chung của sản phẩm"
+                    : "Hình ảnh chung của sản phẩm";
+
+            selectGalleryImage(0);
         }
 
-        // ========================================
-        // 7. ĐỊNH DẠNG TIỀN
-        // ========================================
+        // =========================================
+        // 5. ĐỔI GALLERY THEO VARIANT
+        // =========================================
+
+        function updateVariantGallery(variantId) {
+
+            const variantImages =
+                    variantGalleries.get(String(variantId))
+                    || [];
+
+            const combinedImages = [
+
+                ...variantImages,
+
+                ...productGallery
+
+            ];
+
+            renderGallery(
+                    combinedImages,
+                    variantImages.length > 0
+                    );
+        }
+
+        // =========================================
+        // 6. LIGHTBOX
+        // =========================================
+
+        function moveGalleryImage(direction) {
+
+            selectGalleryImage(
+                    currentImageIndex + direction
+                    );
+        }
+
+        function openLightbox() {
+
+            if (!currentGallery.length
+                    || typeof lightbox.showModal !== "function") {
+
+                return;
+            }
+
+            updateLightbox();
+
+            if (!lightbox.open) {
+
+                lightbox.showModal();
+            }
+        }
+
+        function closeLightbox() {
+
+            if (lightbox.open) {
+
+                lightbox.close();
+
+                mainImage.focus();
+            }
+        }
+
+        galleryPrev.addEventListener(
+                "click",
+                function () {
+
+                    moveGalleryImage(-1);
+                }
+        );
+
+        galleryNext.addEventListener(
+                "click",
+                function () {
+
+                    moveGalleryImage(1);
+                }
+        );
+
+        lightboxPrev.addEventListener(
+                "click",
+                function () {
+
+                    moveGalleryImage(-1);
+                }
+        );
+
+        lightboxNext.addEventListener(
+                "click",
+                function () {
+
+                    moveGalleryImage(1);
+                }
+        );
+
+        lightboxClose.addEventListener(
+                "click",
+                closeLightbox
+                );
+
+        mainImage.addEventListener(
+                "click",
+                openLightbox
+                );
+
+        mainImage.addEventListener(
+                "error",
+                function () {
+
+                    mainImage.hidden = true;
+
+                    galleryPlaceholder.hidden = false;
+                }
+        );
+
+        mainImage.addEventListener(
+                "keydown",
+                function (event) {
+
+                    if (event.key === "Enter"
+                            || event.key === " ") {
+
+                        event.preventDefault();
+
+                        openLightbox();
+                    }
+                }
+        );
+
+        lightbox.addEventListener(
+                "click",
+                function (event) {
+
+                    if (event.target === lightbox) {
+
+                        const bounds =
+                                lightbox.getBoundingClientRect();
+
+                        if (event.clientX < bounds.left
+                                || event.clientX > bounds.right
+                                || event.clientY < bounds.top
+                                || event.clientY > bounds.bottom) {
+
+                            closeLightbox();
+                        }
+                    }
+                }
+        );
+
+        document.addEventListener(
+                "keydown",
+                function (event) {
+
+                    if (!lightbox.open) {
+                        return;
+                    }
+
+                    if (event.key === "ArrowLeft") {
+
+                        event.preventDefault();
+
+                        moveGalleryImage(-1);
+                    }
+
+                    if (event.key === "ArrowRight") {
+
+                        event.preventDefault();
+
+                        moveGalleryImage(1);
+                    }
+                }
+        );
+
+        // =========================================
+        // 7. ĐỊNH DẠNG GIÁ
+        // =========================================
 
         function formatPrice(value) {
 
-            if (!Number.isFinite(value)) {
-                return "Liên hệ";
-            }
-
-            return value.toLocaleString("vi-VN", {
-                maximumFractionDigits: 0
-            }) + " ₫";
+            return new Intl.NumberFormat(
+                    "vi-VN",
+                    {
+                        maximumFractionDigits: 0
+                    }
+            ).format(value) + " ₫";
         }
 
         function parseOptionalPrice(value) {
 
             if (value === null
                     || value === undefined
-                    || value.trim() === "") {
+                    || String(value).trim() === "") {
+
                 return null;
             }
 
-            const number = Number(value);
+            const price = Number(value);
 
-            return Number.isFinite(number)
-                    ? number
+            return Number.isFinite(price)
+                    ? price
                     : null;
         }
 
-        // ========================================
-        // 8. CẬP NHẬT GIÁ VÀ TỒN KHO
-        // ========================================
+        // =========================================
+        // 8. CẬP NHẬT THÔNG TIN VARIANT
+        // =========================================
 
-        function updateSkuInfo(radio) {
+        function updateVariantInfo(radio) {
+            const cartVariantInput =
+                    document.getElementById("cartVariantId");
+
+            cartVariantInput.value =
+                    radio ? radio.value : "";
+            // Cart chưa được migration.
+            // Không cho gửi yêu cầu đặt mua.
+
+            btnAddToCart.disabled = true;
+
+            displayOriginalPrice.hidden = true;
+
+            displayDiscount.hidden = true;
 
             if (!radio) {
 
-                displayPrice.textContent = "Liên hệ";
+                displayPrice.textContent =
+                        "Liên hệ";
 
-                displayOriginalPrice.style.display = "none";
-                displayDiscount.style.display = "none";
+                displayStock.className =
+                        "mt-3 fw-medium text-muted";
 
                 displayStock.textContent =
-                        "Chưa có phiên bản để đặt mua";
+                        "Chưa có phiên bản kinh doanh";
 
-                btnAddToCart.disabled = true;
-                addToCartText.textContent = "TẠM HẾT HÀNG";
+                addToCartText.textContent =
+                        "TẠM HẾT HÀNG";
 
                 return;
             }
 
-            // SKU ngừng bán vẫn hiện trong Detail, tuyệt đối không cho đặt mua.
-            if (radio.dataset.active !== "true") {
-                displayPrice.textContent = "Ngừng kinh doanh";
-                displayOriginalPrice.style.display = "none";
-                displayDiscount.style.display = "none";
-                displayStock.className = "mt-3 fw-medium text-secondary";
-                displayStock.textContent = "Phiên bản này đã ngừng kinh doanh";
-                btnAddToCart.disabled = true;
-                addToCartText.textContent = "NGỪNG KINH DOANH";
-                return;
-            }
+            const active =
+                    radio.dataset.active === "true";
 
             const price =
                     Number(radio.dataset.price);
@@ -2158,46 +2333,67 @@
                             radio.dataset.originalPrice
                             );
 
-            const stock =
-                    Number(radio.dataset.stock);
+            const availableQuantity =
+                    Number(radio.dataset.stock) || 0;
+
+            if (!active) {
+
+                displayPrice.textContent =
+                        "Ngừng kinh doanh";
+
+                displayStock.className =
+                        "mt-3 fw-medium text-secondary";
+
+                displayStock.textContent =
+                        "Phiên bản này đã ngừng kinh doanh";
+
+                addToCartText.textContent =
+                        "NGỪNG KINH DOANH";
+
+                return;
+            }
 
             displayPrice.textContent =
                     formatPrice(price);
 
             if (originalPrice !== null
-                    && originalPrice > price) {
+                    && originalPrice > price
+                    && originalPrice > 0) {
+
+                displayOriginalPrice.hidden = false;
 
                 displayOriginalPrice.textContent =
                         formatPrice(originalPrice);
 
-                displayOriginalPrice.style.display = "";
-
                 const discount =
                         Math.round(
                                 (originalPrice - price)
-                                / originalPrice * 100
+                                / originalPrice
+                                * 100
                                 );
+
+                displayDiscount.hidden = false;
 
                 displayDiscount.textContent =
                         "-" + discount + "%";
-
-                displayDiscount.style.display = "";
-
-            } else {
-
-                displayOriginalPrice.style.display = "none";
-                displayDiscount.style.display = "none";
             }
 
-            if (stock > 0) {
+            if (availableQuantity > 0) {
 
                 displayStock.className =
                         "mt-3 fw-medium text-success";
 
                 displayStock.textContent =
-                        "Còn " + stock + " sản phẩm";
+                        "Còn "
+                        + availableQuantity
+                        + " sản phẩm";
 
-                btnAddToCart.disabled = false;
+                const cartForm =
+                        document.getElementById("addToCartForm");
+
+                btnAddToCart.disabled =
+                        cartForm.dataset.canBuy !== "true";
+
                 addToCartText.textContent =
                         "THÊM VÀO GIỎ HÀNG";
 
@@ -2209,587 +2405,694 @@
                 displayStock.textContent =
                         "Hết hàng";
 
-                btnAddToCart.disabled = true;
                 addToCartText.textContent =
                         "TẠM HẾT HÀNG";
             }
         }
 
-        // ========================================
-        // 9. CẬP NHẬT ẢNH THEO SKU
-        // ========================================
+        // =========================================
+        // 9. CHỌN VARIANT
+        // =========================================
 
+        function selectVariantRadio(radio) {
 
-        function updateSkuGallery(skuId) {
-
-            // Ảnh riêng của SKU được chọn
-            const skuImages =
-                    skuGalleries.get(String(skuId)) || [];
-
-            // Ảnh chung và ảnh phụ của sản phẩm
-            const commonImages = productGallery || [];
-
-            // Ưu tiên ảnh SKU trước, ảnh chung sau
-            const combinedImages = [
-                ...skuImages,
-                ...commonImages
-            ];
-
-            // Loại bỏ ảnh trùng URL
-            const uniqueImages = [];
-            const seenUrls = new Set();
-
-            combinedImages.forEach(function (image) {
-
-                if (!image || !image.url) {
-                    return;
-                }
-
-                if (seenUrls.has(image.url)) {
-                    return;
-                }
-
-                seenUrls.add(image.url);
-                uniqueImages.push(image);
-            });
-
-            // Hiển thị toàn bộ ảnh đã kết hợp
-            renderGallery(
-                    uniqueImages,
-                    skuImages.length > 0
-                    );
-
-            // Cập nhật nhãn gallery
-            if (gallerySourceLabel) {
-
-                gallerySourceLabel.textContent =
-                        skuImages.length > 0
-                        ? "Ảnh phiên bản và ảnh chung của sản phẩm"
-                        : "Hình ảnh chung của sản phẩm";
-            }
-        }
-
-
-        // ========================================
-        // 10. SỰ KIỆN ĐỔI SKU
-        // ========================================
-
-        skuRadios.forEach(function (radio) {
-
-            radio.addEventListener("change", function () {
-
-                if (!this.checked || this.disabled) {
-                    return;
-                }
-
-                updateSkuInfo(this);
-                updateSkuGallery(this.value);
-            });
-        });
-
-        // ========================================
-        // 11. KHỞI TẠO SKU MẶC ĐỊNH
-        // ========================================
-
-        const selectedRadio =
-                document.querySelector(
-                        ".sku-radio:checked:not(:disabled)"
-                        )
-                || Array.from(skuRadios).find(function (radio) {
-            return !radio.disabled && Number(radio.dataset.stock) > 0;
-        });
-
-        if (selectedRadio) {
-
-            selectedRadio.checked = true;
-            updateSkuInfo(selectedRadio);
-
-            updateSkuGallery(
-                    selectedRadio.value
-                    );
-
-        } else {
-
-            /*
-             * Không có SKU còn hàng.
-             *
-             * Vẫn hiển thị thông tin SKU đầu tiên
-             * nếu danh sách có SKU.
-             */
-
-            const firstSku =
-                    Array.from(skuRadios).find(function (radio) {
-                return radio.dataset.active === "true";
-            }) || skuRadios[0] || null;
-
-            updateSkuInfo(firstSku);
-
-            if (firstSku) {
-
-                updateSkuGallery(firstSku.value);
-
-            } else {
-
-                renderGallery(
-                        productGallery,
-                        false
-                        );
-            }
-
-            btnAddToCart.disabled = true;
-            // Giữ nguyên nhãn do updateSkuInfo() đã xác định:
-            // hết hàng khác với ngừng kinh doanh.
-        }
-
-        // ========================================
-        // 12. CHỌN SKU THEO NHÓM THUỘC TÍNH
-        // Dùng SKU thật làm nguồn dữ liệu duy nhất.
-        // Nếu thuộc tính không đồng nhất -> giữ radio dự phòng.
-        // ========================================
-
-        function setupGroupedSkuSelector() {
-            const container = document.getElementById("skuVariantGroups");
-            const fallback = document.getElementById("skuFallback");
-            const dataBox = document.getElementById("skuVariantData");
-            const notice = document.getElementById("skuVariantNotice");
-
-            if (!container || !fallback || !dataBox || !skuRadios.length) {
+            if (!radio) {
                 return;
             }
 
-            function foldText(value) {
-                return String(value || "").trim().normalize("NFD")
-                        .replace(/[\u0300-\u036f]/g, "")
-                        .replace(/đ/g, "d").replace(/Đ/g, "D")
-                        .toLowerCase().replace(/\s+/g, " ");
-            }
+            radio.checked = true;
 
-            function simpleNumber(raw) {
-                const value = Number(String(raw).trim().replace(",", "."));
-                if (!Number.isFinite(value)) {
-                    return null;
-                }
-                return String(value);
-            }
+            currentVariantId = String(radio.value);
 
-            function getAttributeValue(node) {
-                const name = node.dataset.name || ("Thuộc tính " + node.dataset.attributeId);
-                const foldedName = foldText(name);
-                const isGb = foldedName === "ram"
-                        || foldedName.includes("dung luong luu tru")
-                        || foldedName.includes("bo nho trong");
-                const text = String(node.dataset.text || "").trim();
-                const numberText = String(node.dataset.number || "").trim();
-                const booleanText = String(node.dataset.boolean || "").trim();
+            updateVariantInfo(radio);
 
-                if (text) {
-                    if (isGb) {
-                        const memory = text.match(/^(\d+(?:[.,]\d+)?)\s*(GB|TB)$/i);
-                        if (memory) {
-                            const num = simpleNumber(memory[1]);
-                            const unit = memory[2].toUpperCase();
-                            if (num !== null) {
-                                return {key: num + unit, label: num + unit};
-                            }
+            updateVariantGallery(currentVariantId);
+        }
+
+        variantRadios.forEach(function (radio) {
+
+            radio.addEventListener(
+                    "change",
+                    function () {
+
+                        if (!radio.disabled) {
+
+                            selectVariantRadio(radio);
                         }
                     }
-                    return {key: "t:" + foldText(text), label: text};
-                }
-                if (numberText) {
-                    const num = simpleNumber(numberText);
-                    if (num === null) {
-                        return null;
-                    }
-                    if (isGb) {
-                        return {key: num + "GB", label: num + "GB"};
-                    }
-                    return {key: "n:" + num, label: num};
-                }
-                if (booleanText) {
-                    const isTrue = booleanText.toLowerCase() === "true"
-                            || booleanText === "1";
-                    return {key: "b:" + isTrue, label: isTrue ? "Có" : "Không"};
-                }
-                return null;
+            );
+        });
+
+        // =========================================
+        // 10. CHỌN VARIANT THEO NHÓM THUỘC TÍNH
+        // =========================================
+
+        function setupGroupedVariantSelector() {
+
+            const container =
+                    document.getElementById("variantGroups");
+
+            const fallback =
+                    document.getElementById("variantFallback");
+
+            const dataBox =
+                    document.getElementById("variantData");
+
+            const notice =
+                    document.getElementById("variantNotice");
+
+            const summary =
+                    document.getElementById(
+                            "variantSelectionSummary"
+                            );
+
+            if (!container || !fallback || !dataBox) {
+
+                return;
             }
 
             const radioById = new Map();
-            skuRadios.forEach(function (radio) {
-                radioById.set(radio.value, radio);
+
+            variantRadios.forEach(function (radio) {
+
+                radioById.set(
+                        String(radio.value),
+                        radio
+                        );
             });
 
             const variants = [];
-            let invalidData = false;
-            dataBox.querySelectorAll(".sku-variant-record").forEach(function (node) {
-                const radio = radioById.get(node.dataset.skuId);
-                if (!radio) {
-                    invalidData = true;
-                    return;
-                }
-                const attrs = new Map();
-                node.querySelectorAll(".sku-attribute-record").forEach(function (attr) {
-                    const id = String(attr.dataset.attributeId || "");
-                    const parsed = getAttributeValue(attr);
-                    if (!id || !parsed || attrs.has(id)) {
-                        invalidData = true;
-                        return;
-                    }
-                    attrs.set(id, {
-                        id: id,
-                        name: attr.dataset.name || ("Thuộc tính " + id),
-                        key: parsed.key,
-                        label: parsed.label
-                    });
-                });
-                variants.push({
-                    id: node.dataset.skuId,
-                    radio: radio,
-                    stock: Number(radio.dataset.stock) || 0,
-                    active: radio.dataset.active === "true",
-                    attrs: attrs
-                });
-            });
 
-            // Không hiện nhóm nếu SKU không có thuộc tính, thiếu thuộc tính,
-            // hoặc có nhiều SKU cùng một tổ hợp (không xác định SKU nào).
-            if (invalidData || variants.length !== skuRadios.length || !variants.length
-                    || variants.some(function (v) {
-                        return v.attrs.size === 0;
-                    })) {
-                return;
-            }
+            const attributeNames = new Map();
 
-            const ids = Array.from(variants[0].attrs.keys());
-            if (variants.some(function (v) {
-                return v.attrs.size !== ids.length
-                        || ids.some(function (id) {
-                            return !v.attrs.has(id);
-                        });
-            })) {
-                return;
-            }
+            dataBox.querySelectorAll(".variant-record")
+                    .forEach(function (node) {
 
-            const signatures = new Set();
-            for (const variant of variants) {
-                const signature = ids.map(function (id) {
-                    return id + ":" + variant.attrs.get(id).key;
-                }).join("|");
-                if (signatures.has(signature)) {
-                    return;
-                }
-                signatures.add(signature);
-            }
+                        const id =
+                                String(node.dataset.variantId);
 
-            function priority(id) {
-                const name = foldText(variants[0].attrs.get(id).name);
-                if (name.includes("dung luong") || name === "ram") {
-                    return 1;
-                }
-                if (name.includes("ssd") || name.includes("o cung")) {
-                    return 2;
-                }
-                if (name.includes("kich thuoc") || name.includes("phien ban")) {
-                    return 3;
-                }
-                if (name.includes("mau sac")) {
-                    return 20;
-                }
-                return 10;
-            }
-            ids.sort(function (a, b) {
-                return priority(a) - priority(b);
-            });
+                        const radio =
+                                radioById.get(id);
 
-            function displayName(id) {
-                const raw = variants[0].attrs.get(id).name;
-                const name = foldText(raw);
-                if (name === "dung luong luu tru") {
-                    return "Dung lượng";
-                }
-                return raw;
-            }
-
-            const swatches = {
-                "den": "#24252a", "bac": "#c9cdd1", "trang": "#f5f5f3",
-                "xam": "#8c919b", "xanh": "#3283bd", "xanh duong": "#3283bd",
-                "xanh la": "#49966e", "do": "#be4850", "vang": "#e2c36e",
-                "hong": "#dfa5b4", "tim": "#9277b6", "nau": "#976f55",
-                "titan tu nhien": "#b2a99a", "titan sa mac": "#bd9b7e"
-            };
-
-            const buttons = [];
-            ids.forEach(function (id) {
-                const group = document.createElement("div");
-                group.className = "variant-group";
-
-                const label = document.createElement("div");
-                label.className = "variant-group-title";
-                label.textContent = displayName(id);
-                group.appendChild(label);
-
-                const optionsBox = document.createElement("div");
-                optionsBox.className = "variant-options";
-                optionsBox.setAttribute("role", "group");
-                optionsBox.setAttribute("aria-label", displayName(id));
-
-                const seen = new Set();
-                variants.forEach(function (variant) {
-                    const attr = variant.attrs.get(id);
-                    if (seen.has(attr.key)) {
-                        return;
-                    }
-                    seen.add(attr.key);
-                    const matching = variants.filter(function (item) {
-                        return item.attrs.get(id).key === attr.key;
-                    });
-                    const matchingActive = matching.filter(function (item) {
-                        return item.active;
-                    });
-                    const available = matchingActive.some(function (item) {
-                        return item.stock > 0;
-                    });
-                    const unavailableReason = matchingActive.length === 0
-                            ? "Ngừng kinh doanh" : "Hết hàng";
-
-                    const button = document.createElement("button");
-                    button.type = "button";
-                    button.className = "variant-option";
-                    button.dataset.attributeId = id;
-                    button.dataset.valueKey = attr.key;
-                    button.disabled = !available;
-                    button.setAttribute("aria-pressed", "false");
-                    button.title = available ? "Chọn " + attr.label : unavailableReason;
-
-                    if (foldText(displayName(id)).includes("mau sac")) {
-                        // Chỉ dùng ảnh thực sự gắn với một SKU mang màu này.
-                        const withImage = matching.find(function (item) {
-                            const photos = skuGalleries.get(item.id) || [];
-                            return photos.length > 0;
-                        });
-                        const color = swatches[foldText(attr.label)];
-                        const dot = document.createElement("span");
-                        dot.className = "variant-color-dot";
-                        dot.style.backgroundColor = color || "#e2e8f0";
-                        dot.setAttribute("aria-hidden", "true");
-                        if (withImage) {
-                            const photo = skuGalleries.get(withImage.id)[0];
-                            const thumb = document.createElement("img");
-                            thumb.className = "variant-color-thumb";
-                            thumb.src = photo.url;
-                            thumb.alt = "";
-                            thumb.loading = "lazy";
-                            thumb.addEventListener("error", function () {
-                                thumb.replaceWith(dot);
-                            });
-                            button.appendChild(thumb);
-                        } else if (color) {
-                            button.appendChild(dot);
-                        }
-                    }
-                    const caption = document.createElement("span");
-                    caption.textContent = attr.label;
-                    button.appendChild(caption);
-
-                    if (!available) {
-                        const soldOut = document.createElement("small");
-                        soldOut.textContent = "(" + unavailableReason + ")";
-                        button.appendChild(soldOut);
-                    }
-
-                    button.addEventListener("click", function () {
-                        const current = variants.find(function (item) {
-                            return item.radio.checked;
-                        }) || variants[0];
-                        const candidates = matching.filter(function (item) {
-                            return item.active && item.stock > 0;
-                        });
-                        if (!candidates.length) {
+                        if (!radio) {
                             return;
                         }
 
-                        // Ưu tiên giữ các lựa chọn khác; nếu không có tổ hợp đó,
-                        // chuyển tới một SKU thực sự tồn tại và còn hàng.
-                        function score(item) {
-                            return ids.reduce(function (total, otherId) {
-                                return total + (otherId !== id
-                                        && item.attrs.get(otherId).key === current.attrs.get(otherId).key
-                                        ? 1 : 0);
-                            }, 0);
-                        }
-                        candidates.sort(function (a, b) {
-                            return score(b) - score(a);
-                        });
-                        const chosen = candidates[0];
-                        const changedOthers = ids.some(function (otherId) {
-                            return otherId !== id
-                                    && current.attrs.get(otherId).key !== chosen.attrs.get(otherId).key;
+                        const attrs = new Map();
+
+                        node.querySelectorAll(
+                                ".variant-attribute-record"
+                                ).forEach(function (attr) {
+
+                            const attrId =
+                                    String(
+                                            attr.dataset.attributeId
+                                            );
+
+                            const name =
+                                    String(
+                                            attr.dataset.name || ""
+                                            ).trim();
+
+                            const value =
+                                    String(
+                                            attr.dataset.value || ""
+                                            ).trim();
+
+                            if (!attrId || !value) {
+
+                                return;
+                            }
+
+                            attrs.set(attrId, value);
+
+                            attributeNames.set(
+                                    attrId,
+                                    name || "Thuộc tính " + attrId
+                                    );
                         });
 
-                        chosen.radio.checked = true;
-                        chosen.radio.dispatchEvent(new Event("change", {bubbles: true}));
-                        updateButtonState();
+                        variants.push({
 
-                        if (notice) {
-                            notice.hidden = !changedOthers;
-                            notice.textContent = changedOthers
-                                    ? "Hệ thống đã chọn tổ hợp có sẵn: "
-                                    + ids.map(function (otherId) {
-                                        return chosen.attrs.get(otherId).label;
-                                    }).join(" · ")
-                                    : "";
-                        }
+                            id: id,
+
+                            radio: radio,
+
+                            active:
+                                    radio.dataset.active === "true",
+
+                            stock:
+                                    Number(radio.dataset.stock) || 0,
+
+                            attrs: attrs
+
+                        });
                     });
-                    optionsBox.appendChild(button);
-                    buttons.push(button);
-                });
-                group.appendChild(optionsBox);
-                container.appendChild(group);
-            });
 
-            const summary = document.createElement("p");
-            summary.className = "variant-selection-summary mb-0";
-            container.appendChild(summary);
+            // Không có thuộc tính thì dùng danh sách
+            // phiên bản dự phòng.
 
-            function updateButtonState() {
-                const current = variants.find(function (v) {
-                    return v.radio.checked;
-                }) || variants[0];
-                buttons.forEach(function (button) {
-                    const selected = current.attrs.get(button.dataset.attributeId).key
-                            === button.dataset.valueKey;
-                    button.setAttribute("aria-pressed", String(selected));
-                });
-                summary.replaceChildren();
-                const label = document.createElement("span");
-                label.textContent = "Phiên bản: ";
-                const strong = document.createElement("strong");
-                strong.textContent = ids.map(function (id) {
-                    return current.attrs.get(id).label;
-                }).join(" · ");
-                summary.appendChild(label);
-                summary.appendChild(strong);
+            if (!variants.length
+                    || variants.some(function (item) {
+
+                        return item.attrs.size === 0;
+                    })) {
+
+                return;
             }
 
-            skuRadios.forEach(function (radio) {
-                radio.addEventListener("change", updateButtonState);
+            const attributeIds =
+                    Array.from(variants[0].attrs.keys());
+
+            // Nếu các Variant có bộ thuộc tính khác nhau,
+            // tiếp tục sử dụng danh sách dự phòng.
+
+            const invalidStructure =
+                    variants.some(function (item) {
+
+                        return item.attrs.size
+                                !== attributeIds.length
+
+                                || attributeIds.some(function (id) {
+
+                                    return !item.attrs.has(id);
+                                });
+                    });
+
+            if (invalidStructure) {
+
+                return;
+            }
+
+            // Nếu nhiều Variant có cùng bộ giá trị
+            // thuộc tính thì giữ lựa chọn trực tiếp.
+
+            const signatures = new Set();
+
+            for (const variant of variants) {
+
+                const signature = JSON.stringify(
+                        attributeIds.map(function (id) {
+
+                            return variant.attrs.get(id);
+                        })
+                        );
+
+                if (signatures.has(signature)) {
+
+                    return;
+                }
+
+                signatures.add(signature);
+            }
+
+            const buttons = [];
+
+            function getCurrentVariant() {
+
+                return variants.find(function (item) {
+
+                    return item.id === currentVariantId;
+                });
+            }
+
+            function normalizeAttributeName(name) {
+
+                return String(name || "")
+                        .normalize("NFD")
+                        .replace(/[\u0300-\u036f]/g, "")
+                        .replace(/đ/gi, "d")
+                        .toLowerCase()
+                        .trim();
+            }
+
+            function attributePriority(id) {
+
+                const name = normalizeAttributeName(
+                        attributeNames.get(id)
+                        );
+
+                if (name.includes("dung luong")
+                        || name.includes("luu tru")) {
+
+                    return 0;
+                }
+
+                if (name.includes("ram")) {
+
+                    return 1;
+                }
+
+                if (name.includes("mau sac")) {
+
+                    return 3;
+                }
+
+                return 2;
+            }
+
+            attributeIds.sort(function (a, b) {
+
+                return attributePriority(a)
+                        - attributePriority(b);
             });
 
-            // Chỉ ẩn radio dự phòng khi UI nhóm đã dựng hoàn chỉnh.
-            fallback.hidden = true;
-            container.hidden = false;
-            updateButtonState();
-        }
+            function updateButtonState() {
 
-        setupGroupedSkuSelector();
+                const current = getCurrentVariant();
 
-        // ========================================
-        // 13. BẢO VỆ FORM GIỎ HÀNG
-        // ========================================
+                buttons.forEach(function (button) {
 
-        if (addToCartForm) {
+                    const selected =
+                            current
+                            && current.attrs.get(
+                                    button.dataset.attributeId
+                                    ) === button.dataset.attributeValue;
 
-            addToCartForm.addEventListener(
-                    "submit",
-                    function (event) {
+                    button.setAttribute(
+                            "aria-pressed",
+                            String(Boolean(selected))
+                            );
+                });
 
-                        const checked =
-                                document.querySelector(
-                                        ".sku-radio:checked:not(:disabled)"
-                                        );
+                if (current && summary) {
 
-                        if (!checked
-                                || checked.dataset.active !== "true"
-                                || Number(checked.dataset.stock) <= 0) {
+                    summary.textContent =
+                            "Phiên bản: "
+                            + attributeIds.map(function (id) {
 
-                            event.preventDefault();
+                                return attributeNames.get(id)
+                                        + ": "
+                                        + current.attrs.get(id);
 
-                            alert(
-                                    "Vui lòng chọn phiên bản "
-                                    + "còn hàng trước khi thêm vào giỏ."
-                                    );
-                        }
+                            }).join(" · ");
 
-                        /*
-                         * Servlet /cart vẫn phải kiểm tra
-                         * giá, trạng thái và tồn kho ở server.
-                         */
-                    });
-        }
-
-        // ========================================
-        // 13. XEM THÊM MÔ TẢ
-        // ========================================
-
-        const descContent =
-                document.getElementById("descContent");
-
-        const descOverlay =
-                document.getElementById("descOverlay");
-
-        const btnToggleDesc =
-                document.getElementById("btnToggleDesc");
-
-        if (descContent && descOverlay && btnToggleDesc) {
-
-            function shouldCollapse() {
-
-                descContent.classList.remove("collapsed");
-
-                const fullHeight =
-                        descContent.scrollHeight;
-
-                if (fullHeight > 250) {
-
-                    descContent.classList.add("collapsed");
-                    descOverlay.classList.remove("hidden");
-                    btnToggleDesc.style.display = "";
-
-                } else {
-
-                    descOverlay.classList.add("hidden");
-                    btnToggleDesc.style.display = "none";
+                    summary.hidden = false;
                 }
             }
 
-            shouldCollapse();
+            attributeIds.forEach(function (attributeId) {
 
-            btnToggleDesc.addEventListener(
+                const group =
+                        document.createElement("div");
+
+                group.className = "variant-group";
+
+                const title =
+                        document.createElement("div");
+
+                title.className =
+                        "variant-group-title";
+
+                title.textContent =
+                        attributeNames.get(attributeId);
+
+                const options =
+                        document.createElement("div");
+
+                options.className =
+                        "variant-options";
+
+                const values = new Set();
+
+                variants.forEach(function (variant) {
+
+                    values.add(
+                            variant.attrs.get(attributeId)
+                            );
+                });
+
+                values.forEach(function (value) {
+
+                    const matching =
+                            variants.filter(function (variant) {
+
+                                return variant.attrs.get(
+                                        attributeId
+                                        ) === value;
+                            });
+
+                    const available =
+                            matching.filter(function (variant) {
+
+                                return variant.active
+                                        && variant.stock > 0;
+                            });
+
+                    const button =
+                            document.createElement("button");
+
+                    button.type = "button";
+
+                    button.className =
+                            "variant-option";
+
+                    button.dataset.attributeId =
+                            attributeId;
+
+                    button.dataset.attributeValue =
+                            value;
+
+                    button.disabled =
+                            available.length === 0;
+
+                    button.setAttribute(
+                            "aria-pressed",
+                            "false"
+                            );
+
+                    // Hiển thị thumbnail cho màu sắc.
+
+                    const attributeName =
+                            normalizeAttributeName(
+                                    attributeNames.get(attributeId)
+                                    );
+
+                    if (attributeName.includes("mau sac")) {
+
+                        const imageVariant =
+                                matching.find(function (item) {
+
+                                    const images =
+                                            variantGalleries.get(item.id);
+
+                                    return images
+                                            && images.length > 0;
+                                });
+
+                        if (imageVariant) {
+
+                            const img =
+                                    document.createElement("img");
+
+                            img.className =
+                                    "variant-color-thumb";
+
+                            img.src =
+                                    variantGalleries
+                                    .get(imageVariant.id)[0].url;
+
+                            img.alt = "";
+
+                            img.addEventListener(
+                                    "error",
+                                    function () {
+
+                                        img.remove();
+                                    }
+                            );
+
+                            button.appendChild(img);
+                        }
+                    }
+
+                    const label =
+                            document.createElement("span");
+
+                    label.textContent = value;
+
+                    if (!available.length) {
+
+                        const hasActive =
+                                matching.some(function (item) {
+
+                                    return item.active;
+                                });
+
+                        label.textContent += hasActive
+                                ? " (Hết hàng)"
+                                : " (Ngừng bán)";
+                    }
+
+                    button.appendChild(label);
+
+                    button.addEventListener(
+                            "click",
+                            function () {
+
+                                if (!available.length) {
+                                    return;
+                                }
+
+                                const current =
+                                        getCurrentVariant();
+
+                                // Ưu tiên phiên bản giữ được
+                                // nhiều thuộc tính đã chọn nhất.
+
+                                function score(candidate) {
+
+                                    if (!current) {
+
+                                        return 0;
+                                    }
+
+                                    return attributeIds.reduce(
+                                            function (total, id) {
+
+                                                if (id !== attributeId
+                                                        && candidate.attrs.get(id)
+                                                        === current.attrs.get(id)) {
+
+                                                    return total + 1;
+                                                }
+
+                                                return total;
+                                            },
+                                            0
+                                            );
+                                }
+
+                                const sorted =
+                                        available.slice().sort(
+                                        function (a, b) {
+
+                                            return score(b)
+                                                    - score(a);
+                                        }
+                                );
+
+                                const selected = sorted[0];
+
+                                const changedOthers =
+                                        current
+                                        && attributeIds.some(
+                                                function (id) {
+
+                                                    return id !== attributeId
+
+                                                            && selected.attrs.get(id)
+                                                            !== current.attrs.get(id);
+                                                }
+                                        );
+
+                                selectVariantRadio(
+                                        selected.radio
+                                        );
+
+                                if (notice) {
+
+                                    notice.hidden = !changedOthers;
+
+                                    notice.textContent =
+                                            changedOthers
+
+                                            ? "Các thuộc tính khác đã được điều chỉnh để phù hợp với phiên bản còn hàng."
+
+                                            : "";
+                                }
+
+                                updateButtonState();
+                            }
+                    );
+
+                    buttons.push(button);
+
+                    options.appendChild(button);
+                });
+
+                group.appendChild(title);
+
+                group.appendChild(options);
+
+                container.appendChild(group);
+            });
+
+            if (buttons.length > 0) {
+
+                container.hidden = false;
+
+                fallback.hidden = true;
+
+                updateButtonState();
+
+                variantRadios.forEach(function (radio) {
+
+                    radio.addEventListener(
+                            "change",
+                            updateButtonState
+                            );
+                });
+            }
+        }
+
+        // =========================================
+        // 11. MỞ RỘNG MÔ TẢ
+        // =========================================
+
+        function setupDescriptionToggle() {
+
+            const content =
+                    document.getElementById("descContent");
+
+            const overlay =
+                    document.getElementById("descOverlay");
+
+            const button =
+                    document.getElementById("btnToggleDesc");
+
+            if (!content || !overlay || !button) {
+
+                return;
+            }
+
+            let expanded = false;
+
+            function updateDescription() {
+
+                content.classList.remove("collapsed");
+
+                const shouldCollapse =
+                        content.scrollHeight > 250;
+
+                if (!shouldCollapse) {
+
+                    overlay.hidden = true;
+
+                    button.hidden = true;
+
+                    button.setAttribute(
+                            "aria-expanded",
+                            "true"
+                            );
+
+                    return;
+                }
+
+                content.classList.toggle(
+                        "collapsed",
+                        !expanded
+                        );
+
+                overlay.hidden = expanded;
+
+                button.hidden = false;
+
+                button.textContent =
+                        expanded
+                        ? "Thu gọn"
+                        : "Xem thêm";
+
+                button.setAttribute(
+                        "aria-expanded",
+                        String(expanded)
+                        );
+            }
+
+            button.addEventListener(
                     "click",
                     function () {
 
-                        const collapsed =
-                                descContent.classList.contains(
-                                        "collapsed"
-                                        );
+                        expanded = !expanded;
 
-                        if (collapsed) {
+                        updateDescription();
 
-                            descContent.classList.remove("collapsed");
+                        if (!expanded) {
 
-                            descOverlay.classList.add("hidden");
+                            content.scrollIntoView({
 
-                            btnToggleDesc.innerHTML =
-                                    'Thu gọn <i class="bi bi-chevron-up ms-1"></i>';
-
-                        } else {
-
-                            descContent.classList.add("collapsed");
-
-                            descOverlay.classList.remove("hidden");
-
-                            btnToggleDesc.innerHTML =
-                                    'Xem thêm <i class="bi bi-chevron-down ms-1"></i>';
-
-                            document.getElementById(
-                                    "descContainer"
-                                    ).scrollIntoView({
                                 behavior: "smooth",
+
                                 block: "start"
+
                             });
                         }
+                    }
+            );
+
+            window.addEventListener(
+                    "resize",
+                    updateDescription
+                    );
+
+            content.querySelectorAll("img")
+                    .forEach(function (img) {
+
+                        img.addEventListener(
+                                "load",
+                                updateDescription
+                                );
+                    });
+
+            updateDescription();
+        }
+
+        // =========================================
+        // 12. KHỞI TẠO TRANG
+        // =========================================
+
+        resolveStaticImages();
+
+        let selectedRadio =
+                variantRadios.find(function (radio) {
+
+                    return String(radio.value)
+                            === currentVariantId;
+                });
+
+        if (!selectedRadio) {
+
+            selectedRadio =
+                    variantRadios.find(function (radio) {
+
+                        return !radio.disabled;
                     });
         }
+
+        if (!selectedRadio) {
+
+            selectedRadio =
+                    variantRadios.find(function (radio) {
+
+                        return radio.dataset.active === "true";
+                    });
+        }
+
+        if (!selectedRadio && variantRadios.length) {
+
+            selectedRadio = variantRadios[0];
+        }
+
+        if (selectedRadio) {
+
+            selectVariantRadio(selectedRadio);
+
+        } else {
+
+            updateVariantInfo(null);
+
+            renderGallery(
+                    productGallery,
+                    false
+                    );
+        }
+
+        setupGroupedVariantSelector();
+
+        setupDescriptionToggle();
+
     });
+
 </script>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>

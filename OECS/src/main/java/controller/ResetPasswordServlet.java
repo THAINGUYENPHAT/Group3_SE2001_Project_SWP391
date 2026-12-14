@@ -1,6 +1,6 @@
 package controller;
 
-import dao.UserDAO;
+import dao.AccountDAO;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -11,7 +11,7 @@ import java.io.IOException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import model.PasswordResetToken;
-import model.User;
+import model.Account;
 import service.AuditLogService;
 import service.PasswordResetService;
 
@@ -27,7 +27,6 @@ public class ResetPasswordServlet extends HttpServlet {
     private final AuditLogService auditLogService
             = new AuditLogService();
 
-   
     @Override
     protected void doGet(HttpServletRequest request,
             HttpServletResponse response)
@@ -90,7 +89,6 @@ public class ResetPasswordServlet extends HttpServlet {
         }
     }
 
-    
     @Override
     protected void doPost(HttpServletRequest request,
             HttpServletResponse response)
@@ -102,7 +100,6 @@ public class ResetPasswordServlet extends HttpServlet {
         String newPassword = request.getParameter("newPassword");
         String confirmPassword = request.getParameter("confirmPassword");
 
-       
         if (token == null || token.trim().isEmpty()) {
 
             request.setAttribute(
@@ -116,7 +113,6 @@ public class ResetPasswordServlet extends HttpServlet {
             return;
         }
 
-      
         if (newPassword == null
                 || newPassword.trim().isEmpty()
                 || confirmPassword == null
@@ -135,7 +131,6 @@ public class ResetPasswordServlet extends HttpServlet {
             return;
         }
 
-       
         if (newPassword.length() < 6) {
 
             request.setAttribute(
@@ -151,7 +146,6 @@ public class ResetPasswordServlet extends HttpServlet {
             return;
         }
 
-       
         if (!newPassword.equals(confirmPassword)) {
 
             request.setAttribute(
@@ -169,7 +163,6 @@ public class ResetPasswordServlet extends HttpServlet {
 
         try {
 
-            
             PasswordResetToken resetToken
                     = passwordResetService.validateToken(token);
 
@@ -208,7 +201,6 @@ public class ResetPasswordServlet extends HttpServlet {
                 return;
             }
 
-          
             HttpSession session = request.getSession();
 
             session.setAttribute(
@@ -217,19 +209,23 @@ public class ResetPasswordServlet extends HttpServlet {
                     + "Bạn có thể đăng nhập bằng mật khẩu mới."
             );
 
-            UserDAO userDAO = new UserDAO();
-            User user = userDAO.getUserById(
-                    resetToken.getUserId()
+            AccountDAO userDAO = new AccountDAO();
+
+            Account user = userDAO.getAccountById(
+                    resetToken.getAccountId()
             );
 
-            auditLogService.log(
-                    user,
-                    "RESET_PASSWORD",
-                    "USER",
-                    (long) user.getUserId(),
-                    "Reset account password successfully",
-                    request
-            );
+            if (user != null) {
+
+                auditLogService.log(
+                        user,
+                        "RESET_PASSWORD",
+                        "ACCOUNT",
+                        (long) user.getAccountId(),
+                        "Reset account password successfully",
+                        request
+                );
+            }
 
             response.sendRedirect(
                     request.getContextPath() + "/login"

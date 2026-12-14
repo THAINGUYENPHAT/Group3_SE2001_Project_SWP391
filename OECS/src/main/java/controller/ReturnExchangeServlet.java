@@ -1,4 +1,3 @@
-
 package controller;
 
 import jakarta.servlet.ServletException;
@@ -16,8 +15,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
-import model.User;
+import model.Account;
+import model.Customer;
 import service.ReturnExchangeService;
 
 @WebServlet(
@@ -25,6 +26,9 @@ import service.ReturnExchangeService;
         urlPatterns = {"/return-exchange"}
 )
 public class ReturnExchangeServlet extends HttpServlet {
+
+    private static final String RETURN_JSP
+            = "/WEB-INF/customer-orders/return-exchange.jsp";
 
     private final ReturnExchangeService returnExchangeService
             = new ReturnExchangeService();
@@ -41,93 +45,42 @@ public class ReturnExchangeServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        User user = getLoggedInUser(request);
+        Customer user = authorizeCustomer(request, response);
 
-        if (user == null || !user.isCustomer()) {
-            response.sendRedirect(
-                    request.getContextPath() + "/login");
+        if (user == null) {
             return;
         }
 
-        int orderId;
+        ensureCsrfToken(request.getSession());
 
-        try {
-            orderId = Integer.parseInt(
-                    request.getParameter("orderId"));
+        int orderId = parsePositiveInt(
+                request.getParameter("orderId"));
 
-            if (orderId <= 0) {
-                throw new NumberFormatException();
-            }
-
-        } catch (NumberFormatException ex) {
-            response.sendRedirect(
-                    request.getContextPath() + "/my-orders");
-            return;
-        }
-
-        HttpSession session = request.getSession();
-
-        String successMessage =
-                (String) session.getAttribute(
-                        "returnSuccessMessage");
-
-        Integer successOrderId =
-                (Integer) session.getAttribute(
-                        "returnSuccessOrderId");
-
-        // Hiển thị thông báo sau khi tạo thành công.
-        // Không cần kiểm tra canRequest lần nữa,
-        // vì đơn hàng đã có yêu cầu PENDING.
-        if (successMessage != null
-                && successOrderId != null
-                && successOrderId.intValue() == orderId) {
-
-            request.setAttribute(
-                    "successMessage", successMessage);
-
-            request.setAttribute("orderId", orderId);
-
-            session.removeAttribute(
-                    "returnSuccessMessage");
-
-            session.removeAttribute(
-                    "returnSuccessOrderId");
-
-            request.getRequestDispatcher(
-                    "/WEB-INF/customer-orders/return-exchange.jsp"
-            ).forward(request, response);
-
+        if (orderId <= 0) {
+            redirectOrders(request, response);
             return;
         }
 
         try {
+
             loadFormData(
                     request,
                     orderId,
-                    user.getUserId()
+                    user.getAccountId()
             );
 
-            request.getRequestDispatcher(
-                    "/WEB-INF/customer-orders/return-exchange.jsp"
-            ).forward(request, response);
+            request.getRequestDispatcher(RETURN_JSP)
+                    .forward(request, response);
 
         } catch (IllegalArgumentException ex) {
 
-            response.sendRedirect(
-                    request.getContextPath()
-                    + "/my-orders?message="
-                    + URLEncoder.encode(
-                            ex.getMessage(),
-                            StandardCharsets.UTF_8
-                    )
-            );
+            redirectWithMessage(
+                    request, response, ex.getMessage());
 
         } catch (SQLException ex) {
 
             throw new ServletException(
-                    "Không thể tải biểu mẫu trả hàng.",
-                    ex
-            );
+                    "Không thể tải biểu mẫu trả hàng.", ex);
         }
     }
 
@@ -144,86 +97,103 @@ public class ReturnExchangeServlet extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
 
-        User user = getLoggedInUser(request);
+        Customer user = authorizeCustomer(request, response);
 
-        if (user == null || !user.isCustomer()) {
-            response.sendRedirect(
-                    request.getContextPath() + "/login");
+        if (user == null) {
             return;
         }
 
-        int orderId;
+        // Kiểm tra CSRF token.
 
-        try {
-            orderId = Integer.parseInt(
-                    request.getParameter("orderId"));
+        if (!validCsrfToken(request)) {
 
-            if (orderId <= 0) {
-                throw new NumberFormatException();
-            }
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Phiên làm việc không hợp lệ. "
+                    + "Vui lòng tải lại trang."
+            );
 
-        } catch (NumberFormatException ex) {
-            response.sendRedirect(
-                    request.getContextPath() + "/my-orders");
             return;
         }
 
-        // Chỉ hỗ trợ RETURN.
-        // Không nhận requestType từ form để tránh
-        // người dùng tự gửi giá trị EXCHANGE.
+        int orderId = parsePositiveInt(
+                request.getParameter("orderId"));
+
+        if (orderId <= 0) {
+            redirectOrders(request, response);
+            return;
+        }
+
+        // Hệ thống chỉ hỗ trợ RETURN.
+
         final String requestType = "RETURN";
 
         String reason = request.getParameter("reason");
 
-        String[] selectedItems =
-                request.getParameterValues("orderItemId");
+        String[] selectedItems
+                = request.getParameterValues("orderItemId");
 
-        List<Map<String, Integer>> items =
-                new ArrayList<>();
+        List<Map<String, Integer>> items
+                = new ArrayList<>();
 
         try {
 
-            // Kiểm tra đã chọn sản phẩm hay chưa.
-            if (selectedItems == null
-                    || selectedItems.length == 0) {
+            // Kiểm tra lý do trả hàng.
+
+            if (reason == null || reason.trim().isEmpty()) {
 
                 throw new IllegalArgumentException(
-                        "Vui lòng chọn ít nhất một sản phẩm "
-                        + "muốn trả.");
+                        "Vui lòng nhập lý do trả hàng.");
             }
 
-            // Đọc danh sách sản phẩm và số lượng trả.
+            reason = reason.trim();
+
+            if (reason.length() > 1000) {
+
+                throw new IllegalArgumentException(
+                        "Lý do trả hàng không được vượt quá "
+                        + "1000 ký tự.");
+            }
+
+            // Giữ quy tắc hiện tại:
+            // mỗi yêu cầu chỉ chọn một dòng sản phẩm.
+
+            if (selectedItems == null
+                    || selectedItems.length != 1) {
+
+                throw new IllegalArgumentException(
+                        "Mỗi yêu cầu trả hàng chỉ được chọn "
+                        + "một sản phẩm.");
+            }
+
+            // Đọc sản phẩm và số lượng trả.
+
             for (String selectedItem : selectedItems) {
 
-                int orderItemId =
-                        Integer.parseInt(selectedItem);
+                int orderItemId = parsePositiveInt(
+                        selectedItem);
 
                 if (orderItemId <= 0) {
+
                     throw new IllegalArgumentException(
                             "Sản phẩm được chọn không hợp lệ.");
                 }
 
-                String quantityParam =
-                        request.getParameter(
+                String quantityParam
+                        = request.getParameter(
                                 "quantity_" + orderItemId);
 
-                if (quantityParam == null
-                        || quantityParam.trim().isEmpty()) {
-
-                    throw new IllegalArgumentException(
-                            "Vui lòng nhập số lượng trả hàng.");
-                }
-
-                int quantity =
-                        Integer.parseInt(quantityParam.trim());
+                int quantity = parsePositiveInt(
+                        quantityParam);
 
                 if (quantity <= 0) {
+
                     throw new IllegalArgumentException(
                             "Số lượng trả hàng phải lớn hơn 0.");
                 }
 
-                Map<String, Integer> item =
-                        new HashMap<>();
+                Map<String, Integer> item
+                        = new HashMap<>();
 
                 item.put("orderItemId", orderItemId);
                 item.put("quantity", quantity);
@@ -231,19 +201,26 @@ public class ReturnExchangeServlet extends HttpServlet {
                 items.add(item);
             }
 
-            // Tạo yêu cầu thông qua Service.
-            // Service và DAO tiếp tục kiểm tra
-            // quyền sở hữu, thời hạn và số lượng.
-            int requestId =
-                    returnExchangeService.createRequest(
+            // Service và DAO kiểm tra quyền sở hữu,
+            // thời hạn trả hàng và số lượng đã mua.
+
+            int requestId
+                    = returnExchangeService.createRequest(
                             orderId,
-                            user.getUserId(),
+                            user.getAccountId(),
                             requestType,
                             reason,
                             items
                     );
 
-            // Thông báo sau khi gửi thành công.
+            if (requestId <= 0) {
+
+                throw new SQLException(
+                        "Không tạo được yêu cầu trả hàng.");
+            }
+
+            // Lưu thông báo thành công vào Session.
+
             HttpSession session = request.getSession();
 
             session.setAttribute(
@@ -260,23 +237,12 @@ public class ReturnExchangeServlet extends HttpServlet {
                     orderId
             );
 
-            // PRG: Post -> Redirect -> Get
-            // Tránh gửi lại yêu cầu khi refresh.
+            // Quay lại chi tiết đơn hàng.
+
             response.sendRedirect(
                     request.getContextPath()
-                    + "/return-exchange?orderId="
+                    + "/my-orders/detail?id="
                     + orderId
-            );
-
-        } catch (NumberFormatException ex) {
-
-            showFormError(
-                    request,
-                    response,
-                    orderId,
-                    user.getUserId(),
-                    "Số lượng hoặc thông tin sản phẩm "
-                    + "không hợp lệ."
             );
 
         } catch (IllegalArgumentException ex) {
@@ -285,16 +251,14 @@ public class ReturnExchangeServlet extends HttpServlet {
                     request,
                     response,
                     orderId,
-                    user.getUserId(),
+                    user.getAccountId(),
                     ex.getMessage()
             );
 
         } catch (SQLException ex) {
 
             throw new ServletException(
-                    "Không thể tạo yêu cầu trả hàng.",
-                    ex
-            );
+                    "Không thể tạo yêu cầu trả hàng.", ex);
         }
     }
 
@@ -305,10 +269,11 @@ public class ReturnExchangeServlet extends HttpServlet {
     private void loadFormData(
             HttpServletRequest request,
             int orderId,
-            int userId) throws SQLException {
+            int accountId)
+            throws SQLException {
 
         if (!returnExchangeService.canRequest(
-                orderId, userId)) {
+                orderId, accountId)) {
 
             throw new IllegalArgumentException(
                     "Đơn hàng chưa giao thành công, "
@@ -317,24 +282,20 @@ public class ReturnExchangeServlet extends HttpServlet {
             );
         }
 
-        List<Map<String, Object>> orderItems =
-                returnExchangeService.getOrderItems(
+        List<Map<String, Object>> orderItems
+                = returnExchangeService.getOrderItems(
                         orderId,
-                        userId
+                        accountId
                 );
 
-        request.setAttribute(
-                "orderId",
-                orderId
-        );
+        if (orderItems == null || orderItems.isEmpty()) {
 
-        request.setAttribute(
-                "orderItems",
-                orderItems
-        );
+            throw new IllegalArgumentException(
+                    "Không tìm thấy sản phẩm có thể trả.");
+        }
 
-        // Không còn exchangeSkus.
-        // Không còn danh sách SKU đổi hàng.
+        request.setAttribute("orderId", orderId);
+        request.setAttribute("orderItems", orderItems);
     }
 
     // =====================================================
@@ -345,7 +306,7 @@ public class ReturnExchangeServlet extends HttpServlet {
             HttpServletRequest request,
             HttpServletResponse response,
             int orderId,
-            int userId,
+            int accountId,
             String message)
             throws ServletException, IOException {
 
@@ -354,7 +315,7 @@ public class ReturnExchangeServlet extends HttpServlet {
             loadFormData(
                     request,
                     orderId,
-                    userId
+                    accountId
             );
 
             request.setAttribute(
@@ -362,51 +323,175 @@ public class ReturnExchangeServlet extends HttpServlet {
                     message
             );
 
-            request.getRequestDispatcher(
-                    "/WEB-INF/customer-orders/return-exchange.jsp"
-            ).forward(request, response);
+            request.setAttribute(
+                    "reason",
+                    request.getParameter("reason")
+            );
+
+            request.getRequestDispatcher(RETURN_JSP)
+                    .forward(request, response);
 
         } catch (IllegalArgumentException ex) {
 
-            response.sendRedirect(
-                    request.getContextPath()
-                    + "/my-orders?message="
-                    + URLEncoder.encode(
-                            ex.getMessage(),
-                            StandardCharsets.UTF_8
-                    )
+            redirectWithMessage(
+                    request,
+                    response,
+                    ex.getMessage()
             );
 
         } catch (SQLException ex) {
 
             throw new ServletException(
-                    "Không thể tải lại biểu mẫu trả hàng.",
-                    ex
-            );
+                    "Không thể tải lại biểu mẫu trả hàng.", ex);
         }
     }
 
     // =====================================================
-    // 5. LẤY THÔNG TIN CUSTOMER ĐÃ ĐĂNG NHẬP
+    // 5. KIỂM TRA QUYỀN CUSTOMER
     // =====================================================
 
-    private User getLoggedInUser(
+    private Customer authorizeCustomer(
+            HttpServletRequest request,
+            HttpServletResponse response)
+            throws IOException {
+
+        Customer user = getLoggedInUser(request);
+
+        if (user == null) {
+
+            response.sendRedirect(
+                    request.getContextPath() + "/login"
+            );
+
+            return null;
+        }
+
+        if (!user.isActive()
+                || user.getCustomerId() <= 0) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Customer được phép yêu cầu trả hàng."
+            );
+
+            return null;
+        }
+
+        return user;
+    }
+
+    // =====================================================
+    // 6. LẤY CUSTOMER ĐÃ ĐĂNG NHẬP
+    // =====================================================
+
+    private Customer getLoggedInUser(
             HttpServletRequest request) {
 
-        HttpSession session =
-                request.getSession(false);
+        HttpSession session = request.getSession(false);
 
         if (session == null) {
             return null;
         }
 
-        Object loggedInUser =
-                session.getAttribute("loggedInUser");
+        Object loggedInUser
+                = session.getAttribute("loggedInUser");
 
-        if (loggedInUser instanceof User) {
-            return (User) loggedInUser;
+        return loggedInUser instanceof Customer
+                ? (Customer) loggedInUser
+                : null;
+    }
+
+    // =====================================================
+    // 7. TẠO CSRF TOKEN
+    // =====================================================
+
+    private void ensureCsrfToken(HttpSession session) {
+
+        synchronized (session) {
+
+            if (!(session.getAttribute(
+                    "returnCsrfToken") instanceof String)) {
+
+                session.setAttribute(
+                        "returnCsrfToken",
+                        UUID.randomUUID().toString()
+                );
+            }
+        }
+    }
+
+    // =====================================================
+    // 8. KIỂM TRA CSRF TOKEN
+    // =====================================================
+
+    private boolean validCsrfToken(
+            HttpServletRequest request) {
+
+        HttpSession session = request.getSession(false);
+
+        if (session == null) {
+            return false;
         }
 
-        return null;
+        Object expected
+                = session.getAttribute("returnCsrfToken");
+
+        String actual
+                = request.getParameter("csrfToken");
+
+        return expected instanceof String
+                && expected.equals(actual);
+    }
+
+    // =====================================================
+    // 9. KIỂM TRA SỐ NGUYÊN DƯƠNG
+    // =====================================================
+
+    private int parsePositiveInt(String value) {
+
+        if (value == null) {
+            return -1;
+        }
+
+        try {
+
+            int number = Integer.parseInt(value.trim());
+
+            return number > 0 ? number : -1;
+
+        } catch (NumberFormatException ex) {
+
+            return -1;
+        }
+    }
+
+    // =====================================================
+    // 10. REDIRECT
+    // =====================================================
+
+    private void redirectOrders(
+            HttpServletRequest request,
+            HttpServletResponse response)
+            throws IOException {
+
+        response.sendRedirect(
+                request.getContextPath() + "/my-orders"
+        );
+    }
+
+    private void redirectWithMessage(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            String message)
+            throws IOException {
+
+        response.sendRedirect(
+                request.getContextPath()
+                + "/my-orders?message="
+                + URLEncoder.encode(
+                        message == null ? "" : message,
+                        StandardCharsets.UTF_8
+                )
+        );
     }
 }

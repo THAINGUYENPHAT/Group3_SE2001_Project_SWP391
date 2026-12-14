@@ -1,13 +1,18 @@
 package model;
 
 import java.sql.Timestamp;
+import java.time.format.DateTimeFormatter;
 
 public class Notification {
+
     private int notificationId;
-    private int userId;
+    private int accountId;
+    private int customerId;
     private Integer orderId;
+
     private String title;
     private String message;
+
     private boolean read;
     private Timestamp createdAt;
 
@@ -19,12 +24,29 @@ public class Notification {
         this.notificationId = notificationId;
     }
 
+    public int getAccountId() {
+        return accountId;
+    }
+
+    public void setAccountId(int accountId) {
+        this.accountId = accountId;
+    }
+
+    public int getCustomerId() {
+        return customerId;
+    }
+
+    public void setCustomerId(int customerId) {
+        this.customerId = customerId;
+    }
+
+    // Tương thích với code cũ.
     public int getUserId() {
-        return userId;
+        return accountId;
     }
 
     public void setUserId(int userId) {
-        this.userId = userId;
+        this.accountId = userId;
     }
 
     public Integer getOrderId() {
@@ -59,16 +81,18 @@ public class Notification {
         this.read = read;
     }
 
-    public String getFormattedCreatedAt() {
-        return createdAt == null ? "" : createdAt.toLocalDateTime().format(
-                java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
-    }
-
     public Timestamp getCreatedAt() {
         return createdAt;
     }
 
     public void setCreatedAt(Timestamp createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public String getFormattedCreatedAt() {
+        return createdAt == null ? ""
+                : createdAt.toLocalDateTime().format(
+                        DateTimeFormatter.ofPattern(
+                                "dd/MM/yyyy HH:mm"));
     }
 }

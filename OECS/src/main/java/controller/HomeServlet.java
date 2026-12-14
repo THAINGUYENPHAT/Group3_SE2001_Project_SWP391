@@ -1,8 +1,6 @@
 package controller;
 
-import dao.BannerDAO;
 import dao.ProductDAO;
-import model.Banner;
 import model.Product;
 
 import jakarta.servlet.ServletException;
@@ -13,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Collections;
 
 @WebServlet(name = "HomeServlet", urlPatterns = {"/home", ""})
 public class HomeServlet extends HttpServlet {
@@ -26,14 +25,15 @@ public class HomeServlet extends HttpServlet {
 
         ProductDAO productDao = new ProductDAO();
 
-        List<Product> productList = productDao.getActiveProducts();
-
-        
-        BannerDAO bannerDAO = new BannerDAO();
-        List<Banner> bannerList = bannerDAO.getActive();
+        List<Product> productList
+                = productDao.getActiveProducts();
 
         request.setAttribute("productList", productList);
-        request.setAttribute("bannerList", bannerList);
+
+        request.setAttribute(
+                "bannerList",
+                Collections.emptyList()
+        );
 
         request.getRequestDispatcher("/WEB-INF/home.jsp")
                 .forward(request, response);

@@ -110,7 +110,7 @@ public final class PdfReportExporter {
                 if (report.getInventory().isEmpty()) {
                     pdf.paragraph("Không có dữ liệu tồn kho.");
                 } else {
-                    pdf.beginTable(new String[]{"Mã SKU", "Sản phẩm", "Tồn", "Giữ chỗ", "Khả dụng"},
+                    pdf.beginTable(new String[]{"Mã Variant", "Sản phẩm", "Tồn", "Giữ chỗ", "Khả dụng"},
                             new float[]{110, 210, 55, 65, 60});
                     for (Object[] item : report.getInventory()) {
                         pdf.tableRow(String.valueOf(item[0]), String.valueOf(item[1]),

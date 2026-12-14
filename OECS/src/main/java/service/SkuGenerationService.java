@@ -1,26 +1,13 @@
 package service;
 
 import db.DBContext;
-
 import model.ProductSku;
 import model.SkuAttributeValue;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.sql.*;
+import java.util.*;
 
 public class SkuGenerationService extends DBContext {
 
@@ -28,27 +15,10 @@ public class SkuGenerationService extends DBContext {
     private static final int MAX_SKU_CODE_LENGTH = 100;
     private static final int MAX_ATTRIBUTE_LENGTH = 255;
 
-    // ========================================
-    // 1. SINH DANH SÁCH SKU XEM TRƯỚC
-    // ========================================
+    // =========================================
+    // 1. GENERATE PREVIEW
+    // =========================================
 
-    /*
-     * Ví dụ options:
-     *
-     * attributeId 3:
-     * ["128GB", "256GB"]
-     *
-     * attributeId 10:
-     * ["Đen", "Bạc", "Xanh"]
-     *
-     * Kết quả:
-     * List<ProductSku> chứa các tổ hợp mới.
-     *
-     * Chưa INSERT vào database.
-     *
-     * price, originalPrice:
-     * Đơn vị VNĐ.
-     */
     public List<ProductSku> generatePreview(
             int productId,
             Map<Integer, List<String>> options,
@@ -60,41 +30,27 @@ public class SkuGenerationService extends DBContext {
             throws SQLException {
 
         validateBasicInput(
-                productId,
-                options,
-                skuPrefix,
-                price,
-                originalPrice,
-                stock
+                productId, options, skuPrefix,
+                price, originalPrice, stock
         );
 
         try (Connection conn = getConnection()) {
 
             int categoryId
-                    = getProductCategoryId(
-                            conn,
-                            productId
-                    );
+                    = getProductCategoryId(conn, productId);
 
             List<VariantConfig> configs
-                    = loadVariantConfigs(
-                            conn,
-                            categoryId
-                    );
+                    = loadVariantConfigs(conn, categoryId);
 
             if (configs.isEmpty()) {
 
                 throw new IllegalArgumentException(
-                        "Danh mục chưa cấu hình "
-                        + "thuộc tính biến thể."
+                        "Danh mục chưa cấu hình thuộc tính biến thể."
                 );
             }
 
             List<VariantDimension> dimensions
-                    = prepareDimensions(
-                            configs,
-                            options
-                    );
+                    = prepareDimensions(conn, configs, options);
 
             List<Map<Integer, NormalizedValue>> combinations
                     = new ArrayList<>();
@@ -107,17 +63,12 @@ public class SkuGenerationService extends DBContext {
             );
 
             Set<String> existingKeys
-                    = loadExistingVariantKeys(
-                            conn,
-                            productId,
-                            dimensions
-                    );
+                    = loadExistingVariantKeys(conn, productId);
 
             Set<String> usedSkuCodes
                     = loadUsedSkuCodes(conn);
 
-            List<ProductSku> preview
-                    = new ArrayList<>();
+            List<ProductSku> preview = new ArrayList<>();
 
             String prefix = skuPrefix.trim();
 
@@ -127,42 +78,27 @@ public class SkuGenerationService extends DBContext {
                     : combinations) {
 
                 String combinationKey
-                        = buildCombinationKey(
-                                combination
-                        );
+                        = buildCombinationKey(combination);
 
-                /*
-                 * Bỏ qua tổ hợp đã có SKU.
-                 * Bao gồm cả SKU đang ngừng bán.
-                 */
                 if (existingKeys.contains(combinationKey)) {
                     continue;
                 }
 
                 String skuCode;
 
-                /*
-                 * Mã SKU phải duy nhất toàn hệ thống.
-                 * Không tái sử dụng mã đã tồn tại.
-                 */
                 do {
 
-                    skuCode
-                            = buildSkuCode(
-                                    prefix,
-                                    nextSequence++
-                            );
+                    skuCode = buildSkuCode(
+                            prefix,
+                            nextSequence++
+                    );
 
                 } while (usedSkuCodes.contains(
-                        skuCode.toUpperCase(
-                                java.util.Locale.ROOT
-                        )
+                        skuCode.toUpperCase(Locale.ROOT)
                 ));
 
                 usedSkuCodes.add(
-                        skuCode.toUpperCase(
-                                java.util.Locale.ROOT
-                        )
+                        skuCode.toUpperCase(Locale.ROOT)
                 );
 
                 ProductSku sku = new ProductSku(
@@ -175,11 +111,11 @@ public class SkuGenerationService extends DBContext {
 
                 sku.setOriginalPrice(originalPrice);
                 sku.setActive(active);
+                sku.setVariantActive(active);
+                sku.setReservedQuantity(0);
 
                 List<Integer> attributeIds
-                        = new ArrayList<>(
-                                combination.keySet()
-                        );
+                        = new ArrayList<>(combination.keySet());
 
                 Collections.sort(attributeIds);
 
@@ -191,33 +127,16 @@ public class SkuGenerationService extends DBContext {
                     SkuAttributeValue attributeValue
                             = new SkuAttributeValue();
 
-                    attributeValue.setAttributeId(
-                            attributeId
-                    );
+                    attributeValue.setAttributeId(attributeId);
+                    attributeValue.setTextValue(value.textValue);
+                    attributeValue.setNumericValue(value.numericValue);
+                    attributeValue.setBooleanValue(value.booleanValue);
 
-                    attributeValue.setTextValue(
-                            value.textValue
-                    );
-
-                    attributeValue.setNumericValue(
-                            value.numericValue
-                    );
-
-                    attributeValue.setBooleanValue(
-                            value.booleanValue
-                    );
-
-                    sku.getAttributeValues().add(
-                            attributeValue
-                    );
+                    sku.getAttributeValues().add(attributeValue);
                 }
 
                 preview.add(sku);
 
-                /*
-                 * Chặn trùng ngay trong kết quả
-                 * nếu các tổ hợp tương đương nhau.
-                 */
                 existingKeys.add(combinationKey);
             }
 
@@ -225,9 +144,10 @@ public class SkuGenerationService extends DBContext {
         }
     }
 
-    // ========================================
-    // 2. VALIDATE THÔNG TIN CHUNG
-    // ========================================
+    // =========================================
+    // 2. VALIDATE BASIC INPUT
+    // =========================================
+
     private void validateBasicInput(
             int productId,
             Map<Integer, List<String>> options,
@@ -246,7 +166,7 @@ public class SkuGenerationService extends DBContext {
         if (options == null || options.isEmpty()) {
 
             throw new IllegalArgumentException(
-                    "Chưa chọn thuộc tính để tạo SKU."
+                    "Chưa chọn thuộc tính để tạo phiên bản."
             );
         }
 
@@ -258,11 +178,6 @@ public class SkuGenerationService extends DBContext {
             );
         }
 
-        /*
-         * Giữ chỗ cho hậu tố -001, -002...
-         * Kiểm tra độ dài thực tế thêm lần nữa
-         * trong buildSkuCode().
-         */
         if (skuPrefix.trim().length() > 95) {
 
             throw new IllegalArgumentException(
@@ -288,43 +203,32 @@ public class SkuGenerationService extends DBContext {
         }
     }
 
-    // ========================================
-    // 3. VALIDATE TIỀN
-    // ========================================
+    // =========================================
+    // 3. VALIDATE MONEY
+    // =========================================
+
     private void validateMoney(
             double amount,
             String fieldName) {
 
-        if (!Double.isFinite(amount)
-                || amount < 0) {
+        if (!Double.isFinite(amount) || amount < 0) {
 
             throw new IllegalArgumentException(
                     fieldName + " không hợp lệ."
             );
         }
 
-        /*
-         * PRODUCT_SKU.price:
-         * DECIMAL(18,2).
-         *
-         * Do Model đang dùng double,
-         * chỉ nhận giá VNĐ nguyên ở tính năng này.
-         */
-        BigDecimal decimal
-                = BigDecimal.valueOf(amount);
+        BigDecimal decimal;
 
         try {
 
-            decimal = decimal.setScale(
-                    0,
-                    RoundingMode.UNNECESSARY
-            );
+            decimal = BigDecimal.valueOf(amount)
+                    .setScale(0, RoundingMode.UNNECESSARY);
 
         } catch (ArithmeticException ex) {
 
             throw new IllegalArgumentException(
-                    fieldName
-                    + " phải là số VNĐ nguyên."
+                    fieldName + " phải là số VNĐ nguyên."
             );
         }
 
@@ -336,9 +240,10 @@ public class SkuGenerationService extends DBContext {
         }
     }
 
-    // ========================================
-    // 4. LẤY CATEGORY CỦA PRODUCT
-    // ========================================
+    // =========================================
+    // 4. GET PRODUCT CATEGORY ID
+    // =========================================
+
     private int getProductCategoryId(
             Connection conn,
             int productId)
@@ -346,11 +251,10 @@ public class SkuGenerationService extends DBContext {
 
         String sql
                 = "SELECT category_id, is_active "
-                + "FROM PRODUCT "
+                + "FROM dbo.PRODUCT "
                 + "WHERE product_id = ?";
 
-        try (PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
@@ -367,7 +271,7 @@ public class SkuGenerationService extends DBContext {
 
                     throw new IllegalArgumentException(
                             "Sản phẩm đã ngừng kinh doanh. "
-                            + "Không thể tạo SKU hàng loạt."
+                            + "Không thể tạo phiên bản."
                     );
                 }
 
@@ -376,34 +280,31 @@ public class SkuGenerationService extends DBContext {
         }
     }
 
-    // ========================================
-    // 5. LẤY CẤU HÌNH BIẾN THỂ
-    // ========================================
+    // =========================================
+    // 5. LOAD VARIANT CONFIGS
+    // =========================================
+
     private List<VariantConfig> loadVariantConfigs(
             Connection conn,
             int categoryId)
             throws SQLException {
 
-        List<VariantConfig> configs
-                = new ArrayList<>();
+        List<VariantConfig> configs = new ArrayList<>();
 
         String sql
                 = "SELECT ca.attribute_id, "
                 + "ca.is_required, "
                 + "a.attribute_name, "
                 + "a.data_type "
-                + "FROM CATEGORY_ATTRIBUTE ca "
-                + "JOIN ATTRIBUTE a "
+                + "FROM dbo.CATEGORY_ATTRIBUTE ca "
+                + "JOIN dbo.ATTRIBUTE a "
                 + "ON a.attribute_id = ca.attribute_id "
                 + "WHERE ca.category_id = ? "
-                + "AND ca.attribute_type IN "
-                + "('VARIANT', 'BOTH') "
+                + "AND ca.attribute_type IN ('VARIANT', 'BOTH') "
                 + "AND a.is_active = 1 "
-                + "ORDER BY ca.display_order, "
-                + "ca.attribute_id";
+                + "ORDER BY ca.display_order, ca.attribute_id";
 
-        try (PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, categoryId);
 
@@ -411,14 +312,12 @@ public class SkuGenerationService extends DBContext {
 
                 while (rs.next()) {
 
-                    configs.add(
-                            new VariantConfig(
-                                    rs.getInt("attribute_id"),
-                                    rs.getString("attribute_name"),
-                                    rs.getString("data_type"),
-                                    rs.getBoolean("is_required")
-                            )
-                    );
+                    configs.add(new VariantConfig(
+                            rs.getInt("attribute_id"),
+                            rs.getString("attribute_name"),
+                            rs.getString("data_type"),
+                            rs.getBoolean("is_required")
+                    ));
                 }
             }
         }
@@ -426,43 +325,37 @@ public class SkuGenerationService extends DBContext {
         return configs;
     }
 
-    // ========================================
-    // 6. CHUẨN BỊ CÁC CHIỀU BIẾN THỂ
-    // ========================================
+    // =========================================
+    // 6. PREPARE DIMENSIONS
+    // =========================================
+
     private List<VariantDimension> prepareDimensions(
+            Connection conn,
             List<VariantConfig> configs,
-            Map<Integer, List<String>> options) {
+            Map<Integer, List<String>> options)
+            throws SQLException {
 
         Map<Integer, VariantConfig> allowed
                 = new HashMap<>();
 
         for (VariantConfig config : configs) {
 
-            allowed.put(
-                    config.attributeId,
-                    config
-            );
+            allowed.put(config.attributeId, config);
         }
 
-        /*
-         * Không cho gửi attribute_id
-         * nằm ngoài cấu hình danh mục.
-         */
         for (Integer attributeId : options.keySet()) {
 
             if (attributeId == null
                     || !allowed.containsKey(attributeId)) {
 
                 throw new IllegalArgumentException(
-                        "Thuộc tính biến thể "
-                        + "không thuộc danh mục: "
+                        "Thuộc tính không thuộc cấu hình biến thể: "
                         + attributeId
                 );
             }
         }
 
-        List<VariantDimension> dimensions
-                = new ArrayList<>();
+        List<VariantDimension> dimensions = new ArrayList<>();
 
         long combinationCount = 1;
 
@@ -471,8 +364,7 @@ public class SkuGenerationService extends DBContext {
             List<String> rawValues
                     = options.get(config.attributeId);
 
-            if (rawValues == null
-                    || rawValues.isEmpty()) {
+            if (rawValues == null || rawValues.isEmpty()) {
 
                 if (config.required) {
 
@@ -488,24 +380,14 @@ public class SkuGenerationService extends DBContext {
             List<NormalizedValue> normalized
                     = new ArrayList<>();
 
-            Set<String> uniqueValues
-                    = new HashSet<>();
+            Set<String> uniqueValues = new HashSet<>();
 
             for (String rawValue : rawValues) {
 
                 NormalizedValue value
-                        = normalizeValue(
-                                config,
-                                rawValue
-                        );
+                        = normalizeValue(conn, config, rawValue);
 
-                /*
-                 * Loại bỏ các giá trị bị trùng
-                 * trong cùng một thuộc tính.
-                 */
-                if (uniqueValues.add(
-                        value.canonicalValue
-                )) {
+                if (uniqueValues.add(value.canonicalValue)) {
 
                     normalized.add(value);
                 }
@@ -516,35 +398,28 @@ public class SkuGenerationService extends DBContext {
                 if (config.required) {
 
                     throw new IllegalArgumentException(
-                            "Thuộc tính không có giá trị: "
-                            + config.attributeName
+                            "Thiếu giá trị: " + config.attributeName
                     );
                 }
 
                 continue;
             }
 
-            /*
-             * Giới hạn tổ hợp trước khi sinh,
-             * tránh tạo danh sách quá lớn.
-             */
             if (combinationCount
                     > MAX_COMBINATIONS / normalized.size()) {
 
                 throw new IllegalArgumentException(
                         "Số tổ hợp vượt giới hạn "
-                        + MAX_COMBINATIONS + " SKU/lần."
+                        + MAX_COMBINATIONS + " phiên bản/lần."
                 );
             }
 
             combinationCount *= normalized.size();
 
-            dimensions.add(
-                    new VariantDimension(
-                            config.attributeId,
-                            normalized
-                    )
-            );
+            dimensions.add(new VariantDimension(
+                    config.attributeId,
+                    normalized
+            ));
         }
 
         if (dimensions.isEmpty()) {
@@ -557,18 +432,20 @@ public class SkuGenerationService extends DBContext {
         return dimensions;
     }
 
-    // ========================================
-    // 7. CHUẨN HÓA GIÁ TRỊ THEO DATA TYPE
-    // ========================================
-    private NormalizedValue normalizeValue(
-            VariantConfig config,
-            String rawValue) {
+    // =========================================
+    // 7. NORMALIZE ATTRIBUTE VALUE
+    // =========================================
 
-        if (rawValue == null
-                || rawValue.trim().isEmpty()) {
+    private NormalizedValue normalizeValue(
+            Connection conn,
+            VariantConfig config,
+            String rawValue)
+            throws SQLException {
+
+        if (rawValue == null || rawValue.trim().isEmpty()) {
 
             throw new IllegalArgumentException(
-                    "Giá trị biến thể không được trống: "
+                    "Giá trị không được trống: "
                     + config.attributeName
             );
         }
@@ -589,7 +466,7 @@ public class SkuGenerationService extends DBContext {
                     value,
                     null,
                     null,
-                    "T:" + value
+                    "T:" + normalizeText(conn, value)
             );
         }
 
@@ -618,8 +495,7 @@ public class SkuGenerationService extends DBContext {
             if (number.precision() > 18) {
 
                 throw new IllegalArgumentException(
-                        "Giá trị vượt DECIMAL(18,4): "
-                        + config.attributeName
+                        "Giá trị vượt DECIMAL(18,4)."
                 );
             }
 
@@ -670,9 +546,36 @@ public class SkuGenerationService extends DBContext {
         );
     }
 
-    // ========================================
-    // 8. SINH TÍCH DESCARTES
-    // ========================================
+    private String normalizeText(
+            Connection conn,
+            String value)
+            throws SQLException {
+
+        String sql
+                = "SELECT UPPER("
+                + "LTRIM(RTRIM(CAST(? AS NVARCHAR(255)))))";
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setNString(1, value);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                if (rs.next()) {
+                    return rs.getString(1);
+                }
+            }
+        }
+
+        throw new SQLException(
+                "Không thể chuẩn hóa giá trị TEXT."
+        );
+    }
+
+    // =========================================
+    // 8. GENERATE COMBINATIONS
+    // =========================================
+
     private void generateCombinations(
             List<VariantDimension> dimensions,
             int index,
@@ -681,22 +584,16 @@ public class SkuGenerationService extends DBContext {
 
         if (index == dimensions.size()) {
 
-            results.add(
-                    new HashMap<>(current)
-            );
+            results.add(new HashMap<>(current));
 
             return;
         }
 
-        VariantDimension dimension
-                = dimensions.get(index);
+        VariantDimension dimension = dimensions.get(index);
 
         for (NormalizedValue value : dimension.values) {
 
-            current.put(
-                    dimension.attributeId,
-                    value
-            );
+            current.put(dimension.attributeId, value);
 
             generateCombinations(
                     dimensions,
@@ -709,32 +606,33 @@ public class SkuGenerationService extends DBContext {
         current.remove(dimension.attributeId);
     }
 
-    // ========================================
-    // 9. ĐỌC TỔ HỢP SKU ĐÃ TỒN TẠI
-    // ========================================
+    // =========================================
+    // 9. LOAD EXISTING PRODUCT VARIANTS
+    // =========================================
+
     private Set<String> loadExistingVariantKeys(
             Connection conn,
-            int productId,
-            List<VariantDimension> dimensions)
+            int productId)
             throws SQLException {
 
-        Map<Integer, Map<Integer, NormalizedValue>> bySku
+        Map<Integer, Map<Integer, NormalizedValue>> byVariant
                 = new HashMap<>();
 
         String sql
-                = "SELECT s.sku_id, "
-                + "v.attribute_id, "
-                + "v.text_value, "
-                + "v.numeric_value, "
-                + "v.boolean_value "
-                + "FROM PRODUCT_SKU s "
-                + "LEFT JOIN SKU_ATTRIBUTE_VALUE v "
-                + "ON v.sku_id = s.sku_id "
-                + "WHERE s.product_id = ? "
-                + "ORDER BY s.sku_id, v.attribute_id";
+                = "SELECT pv.variant_id, "
+                + "av.attribute_id, "
+                + "av.text_value, "
+                + "av.numeric_value, "
+                + "av.boolean_value, "
+                + "UPPER(LTRIM(RTRIM(av.text_value))) "
+                + "AS normalized_text "
+                + "FROM dbo.PRODUCT_VARIANT pv "
+                + "LEFT JOIN dbo.VARIANT_ATTRIBUTE_VALUE av "
+                + "ON av.variant_id = pv.variant_id "
+                + "WHERE pv.product_id = ? "
+                + "ORDER BY pv.variant_id, av.attribute_id";
 
-        try (PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
@@ -742,16 +640,15 @@ public class SkuGenerationService extends DBContext {
 
                 while (rs.next()) {
 
-                    int skuId = rs.getInt("sku_id");
+                    int variantId = rs.getInt("variant_id");
 
                     Map<Integer, NormalizedValue> attributes
-                            = bySku.computeIfAbsent(
-                                    skuId,
+                            = byVariant.computeIfAbsent(
+                                    variantId,
                                     key -> new HashMap<>()
                             );
 
-                    int attributeId
-                            = rs.getInt("attribute_id");
+                    int attributeId = rs.getInt("attribute_id");
 
                     if (rs.wasNull()) {
                         continue;
@@ -763,26 +660,22 @@ public class SkuGenerationService extends DBContext {
                     BigDecimal numericValue
                             = rs.getBigDecimal("numeric_value");
 
-                    Boolean booleanValue = null;
+                    boolean bit = rs.getBoolean("boolean_value");
 
-                    boolean bit
-                            = rs.getBoolean("boolean_value");
-
-                    if (!rs.wasNull()) {
-                        booleanValue = bit;
-                    }
+                    Boolean booleanValue
+                            = rs.wasNull() ? null : bit;
 
                     String canonical;
 
                     if (textValue != null) {
 
-                        canonical = "T:" + textValue.trim();
+                        canonical = "T:"
+                                + rs.getString("normalized_text");
 
                     } else if (numericValue != null) {
 
-                        canonical
-                                = "N:" + numericValue
-                                        .stripTrailingZeros()
+                        canonical = "N:"
+                                + numericValue.stripTrailingZeros()
                                         .toPlainString();
 
                     } else if (booleanValue != null) {
@@ -791,6 +684,7 @@ public class SkuGenerationService extends DBContext {
                                 = booleanValue ? "B:1" : "B:0";
 
                     } else {
+
                         continue;
                     }
 
@@ -807,46 +701,21 @@ public class SkuGenerationService extends DBContext {
             }
         }
 
-        Set<Integer> selectedAttributeIds
-                = new HashSet<>();
-
-        for (VariantDimension dimension : dimensions) {
-
-            selectedAttributeIds.add(
-                    dimension.attributeId
-            );
-        }
-
         Set<String> keys = new HashSet<>();
 
         for (Map<Integer, NormalizedValue> attributes
-                : bySku.values()) {
+                : byVariant.values()) {
 
-            /*
-             * Chỉ so sánh các SKU có đúng
-             * tập thuộc tính của preview.
-             *
-             * Stored procedure trong SQL vẫn
-             * là nơi quyết định chống trùng
-             * chính thức lúc lưu.
-             */
-            if (!attributes.keySet().equals(
-                    selectedAttributeIds
-            )) {
-                continue;
-            }
-
-            keys.add(
-                    buildCombinationKey(attributes)
-            );
+            keys.add(buildCombinationKey(attributes));
         }
 
         return keys;
     }
 
-    // ========================================
-    // 10. TẠO KHÓA SO SÁNH TỔ HỢP
-    // ========================================
+    // =========================================
+    // 10. BUILD COMBINATION KEY
+    // =========================================
+
     private String buildCombinationKey(
             Map<Integer, NormalizedValue> attributes) {
 
@@ -862,11 +731,6 @@ public class SkuGenerationService extends DBContext {
             String value
                     = attributes.get(attributeId).canonicalValue;
 
-            /*
-             * Có độ dài kèm theo để tránh
-             * nhầm lẫn nếu chuỗi chứa dấu
-             * phân cách đặc biệt.
-             */
             key.append(attributeId)
                     .append(':')
                     .append(value.length())
@@ -878,9 +742,10 @@ public class SkuGenerationService extends DBContext {
         return key.toString();
     }
 
-    // ========================================
-    // 11. LẤY CÁC SKU CODE ĐÃ SỬ DỤNG
-    // ========================================
+    // =========================================
+    // 11. LOAD USED SKU CODES
+    // =========================================
+
     private Set<String> loadUsedSkuCodes(
             Connection conn)
             throws SQLException {
@@ -888,10 +753,10 @@ public class SkuGenerationService extends DBContext {
         Set<String> codes = new HashSet<>();
 
         String sql
-                = "SELECT sku_code FROM PRODUCT_SKU";
+                = "SELECT sku_code FROM dbo.PRODUCT_SKU";
 
-        try (PreparedStatement ps
-                = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+                ResultSet rs = ps.executeQuery()) {
 
             while (rs.next()) {
 
@@ -900,9 +765,7 @@ public class SkuGenerationService extends DBContext {
                 if (code != null) {
 
                     codes.add(
-                            code.toUpperCase(
-                                    java.util.Locale.ROOT
-                            )
+                            code.toUpperCase(Locale.ROOT)
                     );
                 }
             }
@@ -911,9 +774,10 @@ public class SkuGenerationService extends DBContext {
         return codes;
     }
 
-    // ========================================
-    // 12. TẠO MÃ SKU TỰ ĐỘNG
-    // ========================================
+    // =========================================
+    // 12. BUILD SKU CODE
+    // =========================================
+
     private String buildSkuCode(
             String prefix,
             int sequence) {
@@ -921,7 +785,7 @@ public class SkuGenerationService extends DBContext {
         String code = prefix
                 + "-"
                 + String.format(
-                        java.util.Locale.ROOT,
+                        Locale.ROOT,
                         "%03d",
                         sequence
                 );
@@ -929,17 +793,17 @@ public class SkuGenerationService extends DBContext {
         if (code.length() > MAX_SKU_CODE_LENGTH) {
 
             throw new IllegalArgumentException(
-                    "Mã SKU sinh ra vượt quá "
-                    + MAX_SKU_CODE_LENGTH + " ký tự."
+                    "Mã SKU vượt giới hạn 100 ký tự."
             );
         }
 
         return code;
     }
 
-    // ========================================
-    // 13. CLASS NỘI BỘ: VARIANT CONFIG
-    // ========================================
+    // =========================================
+    // 13. INNER CLASSES
+    // =========================================
+
     private static class VariantConfig {
 
         private final int attributeId;
@@ -960,12 +824,10 @@ public class SkuGenerationService extends DBContext {
         }
     }
 
-    // ========================================
-    // 14. CLASS NỘI BỘ: VARIANT DIMENSION
-    // ========================================
     private static class VariantDimension {
 
         private final int attributeId;
+
         private final List<NormalizedValue> values;
 
         private VariantDimension(
@@ -977,9 +839,6 @@ public class SkuGenerationService extends DBContext {
         }
     }
 
-    // ========================================
-    // 15. CLASS NỘI BỘ: NORMALIZED VALUE
-    // ========================================
     private static class NormalizedValue {
 
         private final String textValue;

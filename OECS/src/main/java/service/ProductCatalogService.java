@@ -31,24 +31,30 @@ public class ProductCatalogService extends DBContext {
                     ProductCatalogService.class.getName()
             );
 
-    // ========================================
-    // 1. TẠO SẢN PHẨM TRONG MỘT TRANSACTION
-    // ========================================
     public int createProduct(
             Product product,
             List<ProductSpec> specifications,
-            List<String> galleryUrls)
+            List<String> galleryUrls,
+            int actorAccountId,
+            String ipAddress)
             throws SQLException {
 
         validateProduct(product);
+        if (product.getImageUrl() == null || product.getImageUrl().isBlank()) {
+            throw new IllegalArgumentException("Vui lòng chọn ảnh đại diện.");
+        }
         validateGalleryUrls(galleryUrls);
 
         try (Connection conn = getConnection()) {
 
+            if (conn == null) {
+                throw new SQLException("Không thể kết nối cơ sở dữ liệu.");
+            }
             boolean oldAutoCommit = conn.getAutoCommit();
 
             try {
                 conn.setAutoCommit(false);
+                requireUniqueName(conn, product.getProductName(), null);
 
                 validateReferences(
                         conn,
@@ -78,6 +84,7 @@ public class ProductCatalogService extends DBContext {
                         galleryUrls
                 );
 
+                auditProduct(conn, actorAccountId, productId, "CREATE_PRODUCT", ipAddress);
                 conn.commit();
 
                 product.setProductId(productId);
@@ -99,14 +106,14 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 2. CẬP NHẬT SẢN PHẨM TRONG TRANSACTION
-    // ========================================
     public boolean updateProduct(
             Product product,
             List<ProductSpec> specifications,
             List<String> newGalleryUrls,
-            List<Integer> deleteImageIds)
+            List<Integer> deleteImageIds,
+            String expectedVersion,
+            int actorAccountId,
+            String ipAddress)
             throws SQLException {
 
         validateProduct(product);
@@ -122,10 +129,14 @@ public class ProductCatalogService extends DBContext {
 
         try (Connection conn = getConnection()) {
 
+            if (conn == null) {
+                throw new SQLException("Không thể kết nối cơ sở dữ liệu.");
+            }
             boolean oldAutoCommit = conn.getAutoCommit();
 
             try {
                 conn.setAutoCommit(false);
+                requireUniqueName(conn, product.getProductName(), product.getProductId());
 
                 ProductIdentity existing
                         = lockProduct(
@@ -133,8 +144,8 @@ public class ProductCatalogService extends DBContext {
                                 product.getProductId()
                         );
 
-                if (existing == null) {
-
+                if (existing == null || !editVersion(product.getProductId(), existing.updatedAt)
+                        .equals(expectedVersion)) {
                     conn.rollback();
                     return false;
                 }
@@ -162,13 +173,6 @@ public class ProductCatalogService extends DBContext {
                                 specifications
                         );
 
-                /*
-                 * Không được âm thầm xóa các thông số
-                 * cũ đã mất cấu hình hoặc bị vô hiệu hóa.
-                 *
-                 * Nếu có dữ liệu như vậy, yêu cầu
-                 * quản trị viên xử lý cấu hình trước.
-                 */
                 validateExistingSpecifications(
                         conn,
                         product.getProductId(),
@@ -208,6 +212,7 @@ public class ProductCatalogService extends DBContext {
                         newGalleryUrls
                 );
 
+                auditProduct(conn, actorAccountId, product.getProductId(), "UPDATE_PRODUCT", ipAddress);
                 conn.commit();
 
                 return true;
@@ -227,9 +232,47 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 3. INSERT PRODUCT
-    // ========================================
+    // SQL Server DATETIME2 may be NULL until the first edit.
+    public static String editVersion(int productId, java.sql.Timestamp updatedAt) {
+        return productId + ":" + (updatedAt == null ? "initial" : updatedAt.toString());
+    }
+
+    private void requireUniqueName(Connection conn, String name, Integer excludedId)
+            throws SQLException {
+        // Keep the key range locked until commit, including when no matching row exists.
+        String sql = "SELECT TOP (1) product_id FROM dbo.PRODUCT WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE product_name = ?" + (excludedId == null ? "" : " AND product_id <> ?");
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setNString(1, name.trim());
+            if (excludedId != null) {
+                ps.setInt(2, excludedId);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    throw new IllegalArgumentException("Tên sản phẩm đã tồn tại.");
+                }
+            }
+        }
+    }
+
+    private void auditProduct(Connection conn, int actorAccountId, int productId,
+            String action, String ipAddress) throws SQLException {
+        String sql = "INSERT INTO dbo.AUDIT_LOG "
+                + "(actor_account_id, action, entity_type, entity_id, description, ip_address) "
+                + "VALUES (?, ?, 'PRODUCT', ?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, actorAccountId);
+            ps.setString(2, action);
+            ps.setInt(3, productId);
+            ps.setNString(4, ("CREATE_PRODUCT".equals(action) ? "Thêm" : "Cập nhật")
+                    + " sản phẩm #" + productId);
+            ps.setString(5, ipAddress);
+            if (ps.executeUpdate() != 1) {
+                throw new SQLException("Không thể ghi nhật ký sản phẩm.");
+            }
+        }
+    }
+
     private int insertProduct(
             Connection conn,
             Product product)
@@ -304,9 +347,6 @@ public class ProductCatalogService extends DBContext {
                 );
     }
 
-    // ========================================
-    // 4. UPDATE PRODUCT
-    // ========================================
     private int updateProductRow(
             Connection conn,
             Product product)
@@ -319,7 +359,8 @@ public class ProductCatalogService extends DBContext {
                 + "model_code = ?, "
                 + "description = ?, "
                 + "image_url = COALESCE(?, image_url), "
-                + "updated_at = SYSDATETIME() "
+                + "updated_at = CASE WHEN updated_at >= SYSDATETIME() "
+                + "THEN DATEADD(NANOSECOND, 100, updated_at) ELSE SYSDATETIME() END "
                 + "WHERE product_id = ? "
                 + "AND category_id = ?";
 
@@ -361,16 +402,13 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 5. KHÓA PRODUCT KHI CẬP NHẬT
-    // ========================================
     private ProductIdentity lockProduct(
             Connection conn,
             int productId)
             throws SQLException {
 
         String sql
-                = "SELECT category_id, brand_id "
+                = "SELECT category_id, brand_id, updated_at "
                 + "FROM PRODUCT WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE product_id = ?";
 
@@ -385,7 +423,8 @@ public class ProductCatalogService extends DBContext {
 
                     return new ProductIdentity(
                             rs.getInt("category_id"),
-                            rs.getInt("brand_id")
+                            rs.getInt("brand_id"),
+                            rs.getTimestamp("updated_at")
                     );
                 }
             }
@@ -394,9 +433,6 @@ public class ProductCatalogService extends DBContext {
         return null;
     }
 
-    // ========================================
-    // 6. KIỂM TRA THÔNG TIN PRODUCT
-    // ========================================
     private void validateProduct(Product product) {
 
         if (product == null) {
@@ -443,9 +479,6 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 7. KIỂM TRA CATEGORY VÀ BRAND
-    // ========================================
     private void validateReferences(
             Connection conn,
             Product product,
@@ -491,9 +524,6 @@ public class ProductCatalogService extends DBContext {
             }
         }
 
-        /*
-         * Đã đóng ResultSet trước khi tiếp tục.
-         */
         if (categoryActive == null
                 || brandActive == null) {
 
@@ -515,13 +545,6 @@ public class ProductCatalogService extends DBContext {
             return;
         }
 
-        /*
-         * Khi sửa sản phẩm:
-         * - Category đã được khóa và giữ nguyên.
-         * - Cho phép giữ category cũ đã ngừng dùng.
-         * - Cho phép giữ brand cũ đã ngừng dùng.
-         * - Không cho đổi sang brand khác đã ngừng dùng.
-         */
         if (!brandActive
                 && existing.brandId
                 != product.getBrandId()) {
@@ -533,9 +556,6 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 8. BOOLEAN NULLABLE TỪ SQL
-    // ========================================
     private Boolean readNullableBoolean(
             ResultSet rs,
             String column)
@@ -546,9 +566,6 @@ public class ProductCatalogService extends DBContext {
         return rs.wasNull() ? null : value;
     }
 
-    // ========================================
-    // 9. VALIDATE SPECIFICATIONS
-    // ========================================
     private List<ValidatedSpec> validateSpecifications(
             Connection conn,
             int categoryId,
@@ -698,13 +715,6 @@ public class ProductCatalogService extends DBContext {
             );
         }
 
-        /*
-         * Kiểm tra trên savedIds,
-         * không phải submittedIds.
-         *
-         * Attribute bắt buộc có gửi ID
-         * nhưng giá trị trống vẫn bị từ chối.
-         */
         for (SpecConfig config : configs.values()) {
 
             if (config.required
@@ -721,9 +731,6 @@ public class ProductCatalogService extends DBContext {
         return validated;
     }
 
-    // ========================================
-    // 10. PARSE BOOLEAN SPEC
-    // ========================================
     private boolean parseBooleanSpec(
             String value,
             String attributeName) {
@@ -748,9 +755,6 @@ public class ProductCatalogService extends DBContext {
         );
     }
 
-    // ========================================
-    // 11. LẤY CẤU HÌNH SPEC CỦA CATEGORY
-    // ========================================
     private Map<Integer, SpecConfig> loadSpecificationConfigs(
             Connection conn,
             int categoryId)
@@ -801,9 +805,6 @@ public class ProductCatalogService extends DBContext {
         return configs;
     }
 
-    // ========================================
-    // 12. PHÁT HIỆN SPEC CŨ MẤT CẤU HÌNH
-    // ========================================
     private void validateExistingSpecifications(
             Connection conn,
             int productId,
@@ -846,9 +847,6 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 13. INSERT SPECIFICATIONS
-    // ========================================
     private void insertSpecifications(
             Connection conn,
             int productId,
@@ -873,10 +871,6 @@ public class ProductCatalogService extends DBContext {
                 ps.setInt(1, productId);
                 ps.setInt(2, spec.attributeId);
 
-                /*
-                 * PRODUCT_SPECIFICATION.value
-                 * vẫn NOT NULL trong SQL V2.
-                 */
                 ps.setNString(3, spec.value);
 
                 if (spec.numericValue == null) {
@@ -910,9 +904,6 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 14. XÓA SPECIFICATIONS CŨ
-    // ========================================
     private void deleteAllSpecifications(
             Connection conn,
             int productId)
@@ -930,9 +921,6 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 15. KIỂM TRA ĐƯỜNG DẪN ẢNH
-    // ========================================
     private void validateGalleryUrls(
             List<String> galleryUrls) {
 
@@ -953,9 +941,6 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 16. THÊM GALLERY IMAGES
-    // ========================================
     private void insertGalleryImages(
             Connection conn,
             int productId,
@@ -966,10 +951,6 @@ public class ProductCatalogService extends DBContext {
             return;
         }
 
-        /*
-         * Lấy vị trí tiếp theo để không
-         * trùng display_order khi cập nhật.
-         */
         int nextOrder
                 = getNextGalleryOrder(
                         conn,
@@ -978,7 +959,7 @@ public class ProductCatalogService extends DBContext {
 
         String sql
                 = "INSERT INTO PRODUCT_IMAGES "
-                + "(product_id, sku_id, image_url, "
+                + "(product_id, variant_id, image_url, "
                 + "is_primary, display_order) "
                 + "VALUES (?, NULL, ?, 0, ?)";
 
@@ -998,9 +979,6 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 17. VỊ TRÍ TIẾP THEO CỦA GALLERY
-    // ========================================
     private int getNextGalleryOrder(
             Connection conn,
             int productId)
@@ -1011,7 +989,7 @@ public class ProductCatalogService extends DBContext {
                 + "AS next_order "
                 + "FROM PRODUCT_IMAGES WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE product_id = ? "
-                + "AND sku_id IS NULL";
+                + "AND variant_id IS NULL";
 
         try (PreparedStatement ps
                 = conn.prepareStatement(sql)) {
@@ -1029,9 +1007,6 @@ public class ProductCatalogService extends DBContext {
         return 0;
     }
 
-    // ========================================
-    // 18. KIỂM TRA ID ẢNH CẦN XÓA
-    // ========================================
     private void validateDeleteImageIds(
             List<Integer> imageIds) {
 
@@ -1050,9 +1025,6 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 19. XÓA GALLERY CHUNG
-    // ========================================
     private void deleteGalleryImages(
             Connection conn,
             int productId,
@@ -1070,7 +1042,7 @@ public class ProductCatalogService extends DBContext {
                 = "DELETE FROM PRODUCT_IMAGES "
                 + "WHERE image_id = ? "
                 + "AND product_id = ? "
-                + "AND sku_id IS NULL";
+                + "AND variant_id IS NULL";
 
         try (PreparedStatement ps
                 = conn.prepareStatement(sql)) {
@@ -1092,9 +1064,6 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 20. SET STRING NULLABLE
-    // ========================================
     private void setNullableString(
             PreparedStatement ps,
             int index,
@@ -1116,9 +1085,6 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 21. ROLLBACK
-    // ========================================
     private void rollback(
             Connection conn,
             Exception originalException) {
@@ -1141,9 +1107,6 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 22. KHÔI PHỤC AUTOCOMMIT
-    // ========================================
     private void restoreAutoCommit(
             Connection conn,
             boolean oldAutoCommit) {
@@ -1162,26 +1125,24 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 23. CLASS NỘI BỘ: PRODUCT IDENTITY
-    // ========================================
     private static class ProductIdentity {
 
         private final int categoryId;
         private final int brandId;
 
+        private final java.sql.Timestamp updatedAt;
+
         private ProductIdentity(
                 int categoryId,
-                int brandId) {
+                int brandId,
+                java.sql.Timestamp updatedAt) {
+            this.updatedAt = updatedAt;
 
             this.categoryId = categoryId;
             this.brandId = brandId;
         }
     }
 
-    // ========================================
-    // 24. CLASS NỘI BỘ: SPEC CONFIG
-    // ========================================
     private static class SpecConfig {
 
         private final int attributeId;
@@ -1202,9 +1163,6 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
-    // ========================================
-    // 25. CLASS NỘI BỘ: VALIDATED SPEC
-    // ========================================
     private static class ValidatedSpec {
 
         private final int attributeId;

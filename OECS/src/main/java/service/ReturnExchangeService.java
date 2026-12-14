@@ -1,4 +1,3 @@
-
 package service;
 
 import dao.ReturnExchangeDAO;
@@ -26,10 +25,6 @@ public class ReturnExchangeService {
         this.returnExchangeDAO = returnExchangeDAO;
     }
 
-    // =====================================================
-    // 1. KIỂM TRA ĐIỀU KIỆN TRẢ HÀNG
-    // =====================================================
-
     public boolean canRequest(
             int orderId,
             int userId) throws SQLException {
@@ -40,10 +35,6 @@ public class ReturnExchangeService {
 
         return returnExchangeDAO.canRequest(orderId, userId);
     }
-
-    // =====================================================
-    // 2. LẤY DANH SÁCH SẢN PHẨM CÓ THỂ TRẢ
-    // =====================================================
 
     public List<Map<String, Object>> getOrderItems(
             int orderId,
@@ -61,10 +52,6 @@ public class ReturnExchangeService {
         );
     }
 
-    // =====================================================
-    // 3. CUSTOMER GỬI YÊU CẦU TRẢ HÀNG
-    // =====================================================
-
     public int createRequest(
             int orderId,
             int userId,
@@ -73,7 +60,6 @@ public class ReturnExchangeService {
             List<Map<String, Integer>> items)
             throws SQLException {
 
-        // Chỉ hỗ trợ trả hàng.
         if (!"RETURN".equals(requestType)) {
             throw new IllegalArgumentException(
                     "Hệ thống chỉ hỗ trợ yêu cầu trả hàng.");
@@ -98,10 +84,10 @@ public class ReturnExchangeService {
                     + "1000 ký tự.");
         }
 
-        if (items == null || items.isEmpty()) {
+        if (items == null || items.size() != 1) {
             throw new IllegalArgumentException(
-                    "Vui lòng chọn ít nhất một sản phẩm "
-                    + "muốn trả.");
+                    "Mỗi yêu cầu trả hàng chỉ được chọn "
+                    + "một sản phẩm.");
         }
 
         for (Map<String, Integer> item : items) {
@@ -139,19 +125,11 @@ public class ReturnExchangeService {
         );
     }
 
-    // =====================================================
-    // 4. STAFF XEM DANH SÁCH YÊU CẦU TRẢ HÀNG
-    // =====================================================
-
     public List<Map<String, Object>> getAllRequests()
             throws SQLException {
 
         return returnExchangeDAO.getAllRequests();
     }
-
-    // =====================================================
-    // 5. STAFF XEM CHI TIẾT YÊU CẦU TRẢ HÀNG
-    // =====================================================
 
     public List<Map<String, Object>> getRequestItems(
             int requestId) throws SQLException {
@@ -163,10 +141,6 @@ public class ReturnExchangeService {
 
         return returnExchangeDAO.getRequestItems(requestId);
     }
-
-    // =====================================================
-    // 6. STAFF DUYỆT / TỪ CHỐI YÊU CẦU TRẢ HÀNG
-    // =====================================================
 
     public boolean reviewRequest(
             int requestId,
@@ -188,8 +162,8 @@ public class ReturnExchangeService {
                     + "không hợp lệ.");
         }
 
-        String normalizedNote =
-                staffNote == null ? "" : staffNote.trim();
+        String normalizedNote
+                = staffNote == null ? "" : staffNote.trim();
 
         if (normalizedNote.length() > 1000) {
             throw new IllegalArgumentException(
@@ -210,6 +184,122 @@ public class ReturnExchangeService {
                 staffId,
                 newStatus,
                 normalizedNote
+        );
+    }
+
+    public boolean receiveReturnProduct(
+            int requestId,
+            int requestProductId,
+            int staffAccountId,
+            String note)
+            throws SQLException {
+
+        if (requestId <= 0
+                || requestProductId <= 0
+                || staffAccountId <= 0) {
+
+            throw new IllegalArgumentException(
+                    "Thông tin tiếp nhận hàng không hợp lệ."
+            );
+        }
+
+        String normalizedNote = note == null
+                ? ""
+                : note.trim();
+
+        if (normalizedNote.length() > 1000) {
+
+            throw new IllegalArgumentException(
+                    "Ghi chú không được vượt quá 1000 ký tự."
+            );
+        }
+
+        return returnExchangeDAO.receiveReturnProduct(
+                requestId,
+                requestProductId,
+                staffAccountId,
+                normalizedNote
+        );
+    }
+
+    public boolean inspectReturnProduct(
+            int requestId,
+            int requestProductId,
+            int staffAccountId,
+            boolean passed,
+            boolean restock,
+            String note)
+            throws SQLException {
+
+        if (requestId <= 0
+                || requestProductId <= 0
+                || staffAccountId <= 0) {
+
+            throw new IllegalArgumentException(
+                    "Thông tin kiểm tra sản phẩm không hợp lệ."
+            );
+        }
+
+        if (note == null
+                || note.trim().isEmpty()
+                || note.trim().length() > 900) {
+
+            throw new IllegalArgumentException(
+                    "Ghi chú QC phải từ 1 đến 900 ký tự."
+            );
+        }
+
+        if (!passed && restock) {
+
+            throw new IllegalArgumentException(
+                    "Sản phẩm không đạt QC không được nhập kho."
+            );
+        }
+
+        return returnExchangeDAO.inspectReturnProduct(
+                requestId,
+                requestProductId,
+                staffAccountId,
+                passed,
+                restock,
+                note.trim()
+        );
+    }
+
+    public void processRefund(
+            int requestId,
+            int requestProductId,
+            int staffAccountId,
+            String action,
+            String referenceCode,
+            String note)
+            throws SQLException {
+
+        if (requestId <= 0
+                || requestProductId <= 0
+                || staffAccountId <= 0) {
+
+            throw new IllegalArgumentException(
+                    "Thông tin hoàn tiền không hợp lệ."
+            );
+        }
+
+        if (!"createRefund".equals(action)
+                && !"refundSuccess".equals(action)
+                && !"refundFail".equals(action)) {
+
+            throw new IllegalArgumentException(
+                    "Thao tác hoàn tiền không hợp lệ."
+            );
+        }
+
+        returnExchangeDAO.processRefund(
+                requestId,
+                requestProductId,
+                staffAccountId,
+                action,
+                referenceCode,
+                note
         );
     }
 }

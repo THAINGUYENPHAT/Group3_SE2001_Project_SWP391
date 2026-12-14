@@ -1,6 +1,9 @@
 package controller.admin;
 
+import model.Account;
+import jakarta.servlet.http.HttpSession;
 import dao.DashboardDAO;
+import dao.RefundDAO;
 import model.OrderStatistics;
 import service.ReportService;
 import service.ReportService.Range;
@@ -11,6 +14,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Map;
+import model.Employee;
 
 @WebServlet(name = "DashboardServlet", urlPatterns = "/admin/dashboard")
 public class AdminDashboardServlet extends HttpServlet {
@@ -18,6 +22,33 @@ public class AdminDashboardServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        response.setHeader("Cache-Control", "no-store");
+
+        HttpSession session = request.getSession(false);
+
+        Object value = session == null
+                ? null
+                : session.getAttribute("loggedInUser");
+
+        if (!(value instanceof Employee)) {
+
+            response.sendRedirect(
+                    request.getContextPath() + "/login");
+
+            return;
+        }
+
+        Employee loggedInUser = (Employee) value;
+
+        if (!loggedInUser.isActive()
+                || !loggedInUser.isAdmin()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin được phép truy cập báo cáo.");
+
+            return;
+        }
         Range range;
         String dateError = null;
         try {
@@ -48,7 +79,8 @@ public class AdminDashboardServlet extends HttpServlet {
             request.setAttribute("startDate", range.start.toString());
             request.setAttribute("endDate", range.end.toString());
             request.setAttribute("dateError", dateError);
-            request.getRequestDispatcher("/WEB-INF/admin/dashboard.jsp").forward(request, response);
+            request.setAttribute("refundCaseCount", new RefundDAO().getSummary().get("total"));
+            request.getRequestDispatcher("/WEB-INF/slidebar/admin-dashboard.jsp").forward(request, response);
         } catch (IllegalStateException e) {
             throw new ServletException("Không thể tải thống kê Dashboard từ SQL Server.", e);
         }

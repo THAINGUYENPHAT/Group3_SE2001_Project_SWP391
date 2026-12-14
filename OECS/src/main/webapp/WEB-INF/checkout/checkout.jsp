@@ -163,10 +163,10 @@
         <h3 class="fw-bold mb-1">
             Xác nhận đơn hàng
         </h3>
-<c:if test="${not empty orderingRestriction}">
-    <div class="alert alert-warning" role="alert"><c:out value="${orderingRestriction}"/></div>
-</c:if>
-<p>Mỗi đơn tối đa 5 sản phẩm. Hủy hơn 5 sản phẩm trong 7 ngày sẽ bị khóa đặt hàng lần lượt 3 ngày, 7 ngày và vĩnh viễn.</p>
+        <c:if test="${not empty orderingRestriction}">
+            <div class="alert alert-warning" role="alert"><c:out value="${orderingRestriction}"/></div>
+        </c:if>
+        <p>Mỗi đơn tối đa 5 sản phẩm. Hủy hơn 5 sản phẩm trong 7 ngày sẽ bị khóa đặt hàng lần lượt 3 ngày, 7 ngày và vĩnh viễn.</p>
 
         <p class="text-muted mb-0">
             Vui lòng kiểm tra thông tin trước khi đặt hàng.
@@ -354,21 +354,21 @@
 
                             <tr>
 
-                            <th>
-                                Sản phẩm
-                            </th>
+                                <th>
+                                    Sản phẩm
+                                </th>
 
-                            <th class="text-end">
-                                Đơn giá
-                            </th>
+                                <th class="text-end">
+                                    Đơn giá
+                                </th>
 
-                            <th class="text-center">
-                                Số lượng
-                            </th>
+                                <th class="text-center">
+                                    Số lượng
+                                </th>
 
-                            <th class="text-end">
-                                Thành tiền
-                            </th>
+                                <th class="text-end">
+                                    Thành tiền
+                                </th>
 
                             </tr>
 
@@ -383,59 +383,56 @@
 
                                 <tr>
 
-                                <td>
+                                    <td>
 
-                                    <div class="fw-semibold">
+                                        <div class="fw-semibold">
 
-                                        <c:out
-                                            value="${item.productName}"/>
+                                            <c:out
+                                                value="${item.productName}"/>
 
-                                    </div>
-
-
-                                    <small class="text-muted">
-
-                                        SKU:
-
-                                        <c:out
-                                            value="${item.skuCode}"/>
-
-                                    </small>
-
-                                </td>
+                                        </div>
 
 
-                                <td class="text-end">
+                                        <small class="text-muted">
 
-                                <fmt:formatNumber
-                                    value="${item.price}"
-                                    type="number"
-                                    groupingUsed="true"
-                                    maxFractionDigits="0"/>
+                                            <c:out value="${item.variantLabel}"/>
 
-                                đ
+                                        </small>
 
-                                </td>
+                                    </td>
 
 
-                                <td class="text-center">
+                                    <td class="text-end">
 
-                                    ${item.quantity}
+                                        <fmt:formatNumber
+                                            value="${item.price}"
+                                            type="number"
+                                            groupingUsed="true"
+                                            maxFractionDigits="0"/>
 
-                                </td>
+                                        đ
+
+                                    </td>
 
 
-                                <td class="text-end fw-semibold">
+                                    <td class="text-center">
 
-                                <fmt:formatNumber
-                                    value="${item.price * item.quantity}"
-                                    type="number"
-                                    groupingUsed="true"
-                                    maxFractionDigits="0"/>
+                                        ${item.quantity}
 
-                                đ
+                                    </td>
 
-                                </td>
+
+                                    <td class="text-end fw-semibold">
+
+                                        <fmt:formatNumber
+                                            value="${item.subtotal}"
+                                            type="number"
+                                            groupingUsed="true"
+                                            maxFractionDigits="0"/>
+
+                                        đ
+
+                                    </td>
 
                                 </tr>
 
@@ -555,6 +552,11 @@
                                     name="action"
                                     value="removeVoucher">
 
+                                <input
+                                    type="hidden"
+                                    name="checkoutToken"
+                                    value="<c:out value='${sessionScope.checkoutToken}'/>">
+
 
                                 <button
                                     type="submit"
@@ -604,12 +606,13 @@
                                         name="action"
                                         value="applyVoucher">
 
-
+                                    <input type="hidden"
+                                           name="checkoutToken"
+                                           value="<c:out value='${sessionScope.checkoutToken}'/>">
                                     <input
                                         type="hidden"
                                         name="voucherCode"
-                                        value="${voucher.code}">
-
+                                        value="<c:out value='${voucher.code}'/>">
 
                                     <button
                                         type="submit"
@@ -681,15 +684,15 @@
                                             <c:if test="${voucher.discountType == 'PERCENT'
                                                           && not empty voucher.maxDiscount}">
 
-                                                · Giảm tối đa:
+                                                  · Giảm tối đa:
 
-                                                <fmt:formatNumber
-                                                    value="${voucher.maxDiscount}"
-                                                    type="number"
-                                                    groupingUsed="true"
-                                                    maxFractionDigits="0"/>
+                                                  <fmt:formatNumber
+                                                      value="${voucher.maxDiscount}"
+                                                      type="number"
+                                                      groupingUsed="true"
+                                                      maxFractionDigits="0"/>
 
-                                                đ
+                                                  đ
 
                                             </c:if>
 
@@ -769,24 +772,22 @@
                         ${vnpayAvailable ? '' : 'disabled'}>
 
                     <span class="fw-semibold ms-2">
-                        VNPay
+                        VNPay / Ngân hàng
                     </span>
 
                     <div class="text-muted small ms-4 mt-1">
                         <c:choose>
                             <c:when test="${vnpayAvailable}">
-                                Thanh toán qua VNPay Sandbox.
-                                Vui lòng thanh toán trong 15 phút. Tồn kho được kiểm tra khi nhân viên xác nhận.
+                                Chọn ngân hàng hoặc quét mã QR tại VNPay.
                             </c:when>
                             <c:otherwise>
-                                Chưa cấu hình tài khoản VNPay Sandbox.
+                                Thanh toán VNPay đang được cập nhật.
                             </c:otherwise>
                         </c:choose>
                     </div>
                 </label>
 
-
-
+                <p class="text-muted small mt-3 mb-0">Đơn thanh toán online được giữ chỗ trong 15 phút.</p>
             </div>
 
         </div>
@@ -808,7 +809,7 @@
                     <span>Tiền hàng</span>
                     <span class="summary-amount">
                         <fmt:formatNumber value="${subtotal}" type="number"
-                            groupingUsed="true" maxFractionDigits="0"/> đ
+                                          groupingUsed="true" maxFractionDigits="0"/> đ
                     </span>
                 </div>
 
@@ -821,7 +822,7 @@
                         <c:otherwise>
                             <span class="summary-amount">
                                 <fmt:formatNumber value="${shippingFee}" type="number"
-                                    groupingUsed="true" maxFractionDigits="0"/> đ
+                                                  groupingUsed="true" maxFractionDigits="0"/> đ
                             </span>
                         </c:otherwise>
                     </c:choose>
@@ -840,7 +841,7 @@
                     <strong>Tổng thanh toán</strong>
                     <span class="checkout-total">
                         <fmt:formatNumber value="${totalAmount}" type="number"
-                            groupingUsed="true" maxFractionDigits="0"/> đ
+                                          groupingUsed="true" maxFractionDigits="0"/> đ
                     </span>
                 </div>
 
@@ -869,11 +870,12 @@
                         value="${selectedAddress.addressId}">
 
 
-                    <button
-                        type="submit"
-                        id="placeOrderButton"
-                        class="btn btn-primary w-100 py-3 fw-semibold"
-                        ${empty selectedAddress ? 'disabled' : ''}>
+                    <button type="submit"
+                            id="placeOrderButton"
+                            class="btn btn-primary w-100 py-3 fw-semibold"
+                            data-order-enabled="${placeOrderEnabled}"
+                            ${not placeOrderEnabled or empty selectedAddress
+                              ? 'disabled' : ''}>
 
                         <i class="bi bi-bag-check me-1"></i>
 
@@ -1797,8 +1799,14 @@
 
                     if (placeOrderButton) {
 
+                        const orderEnabled =
+                                placeOrderButton.dataset.orderEnabled === "true";
+
+                        const hasAddress =
+                                Number(address.addressId) > 0;
+
                         placeOrderButton.disabled =
-                                false;
+                                !orderEnabled || !hasAddress;
                     }
 
 

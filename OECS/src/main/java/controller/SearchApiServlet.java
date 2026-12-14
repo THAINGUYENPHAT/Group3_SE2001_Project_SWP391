@@ -25,13 +25,22 @@ public class SearchApiServlet extends HttpServlet {
         String keyword = request.getParameter("q");
         PrintWriter out = response.getWriter();
 
-        if (keyword == null || keyword.trim().isEmpty()) {
-            out.write("[]");
+        if (!ShopDAO.isSearchable(keyword)) {
+            response.setStatus(400);
+            out.write("{\"error\":\"INVALID_KEYWORD\"}");
             return;
         }
 
-        ShopDAO shopDao = new ShopDAO();
-        List<Product> products = shopDao.searchProducts(keyword.trim());
+        List<Product> products;
+        try {
+            products = new ShopDAO().searchProducts(keyword.trim());
+        } catch (RuntimeException ex) {
+            java.util.logging.Logger.getLogger(SearchApiServlet.class.getName())
+                    .log(java.util.logging.Level.SEVERE, "Search failed", ex);
+            response.setStatus(500);
+            out.write("{\"error\":\"SEARCH_FAILED\"}");
+            return;
+        }
 
         StringBuilder json = new StringBuilder("[");
         for (int i = 0; i < products.size(); i++) {

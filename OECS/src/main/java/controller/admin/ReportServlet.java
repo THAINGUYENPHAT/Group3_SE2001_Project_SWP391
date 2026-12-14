@@ -1,5 +1,7 @@
 package controller.admin;
 
+import model.Account;
+import jakarta.servlet.http.HttpSession;
 import model.SalesReport;
 import service.ReportService;
 import service.ReportService.Range;
@@ -11,15 +13,44 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Employee;
 
 @WebServlet(name = "ReportServlet", urlPatterns = "/admin/report")
 public class ReportServlet extends HttpServlet {
+
     private static final Logger LOGGER = Logger.getLogger(ReportServlet.class.getName());
     private final ReportService reportService = new ReportService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        response.setHeader("Cache-Control", "no-store");
+
+        HttpSession session = request.getSession(false);
+
+        Object value = session == null
+                ? null
+                : session.getAttribute("loggedInUser");
+
+        if (!(value instanceof Employee)) {
+
+            response.sendRedirect(
+                    request.getContextPath() + "/login");
+
+            return;
+        }
+
+        Employee loggedInUser = (Employee) value;
+
+        if (!loggedInUser.isActive()
+                || !loggedInUser.isAdmin()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin được phép truy cập báo cáo.");
+
+            return;
+        }
         String start = request.getParameter("startDate");
         String end = request.getParameter("endDate");
         String filterError = null;

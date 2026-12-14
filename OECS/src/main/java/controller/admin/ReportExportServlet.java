@@ -1,7 +1,9 @@
 package controller.admin;
 
+import model.Account;
+import jakarta.servlet.http.HttpSession;
 import model.SalesReport;
-import model.User;
+import model.Account;
 import service.AuditLogService;
 import service.ReportService;
 import service.ReportService.Range;
@@ -20,12 +22,14 @@ import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import model.Employee;
 
 @WebServlet(
         name = "ReportExportServlet",
         urlPatterns = "/admin/report/export"
 )
 public class ReportExportServlet extends HttpServlet {
+
     private static final Logger LOGGER = Logger.getLogger(ReportExportServlet.class.getName());
 
     private static final String FONT_REGULAR = "/WEB-INF/fonts/NotoSans-Regular.ttf";
@@ -41,6 +45,33 @@ public class ReportExportServlet extends HttpServlet {
             HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
+        response.setHeader("Cache-Control", "no-store");
+
+        HttpSession session = request.getSession(false);
+
+        Object value = session == null
+                ? null
+                : session.getAttribute("loggedInUser");
+
+        if (!(value instanceof Employee)) {
+
+            response.sendRedirect(
+                    request.getContextPath() + "/login");
+
+            return;
+        }
+
+        Employee loggedInUser = (Employee) value;
+
+        if (!loggedInUser.isActive()
+                || !loggedInUser.isAdmin()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin được phép truy cập báo cáo.");
+
+            return;
+        }
         String format = request.getParameter("format");
         format = format == null || format.trim().isEmpty()
                 ? "excel"
@@ -72,8 +103,7 @@ public class ReportExportServlet extends HttpServlet {
                     "attachment; filename=\"OECS_BaoCaoKinhDoanh." + (pdf ? "pdf" : "xlsx") + "\"");
 
             if (pdf) {
-                try (InputStream regular = getServletContext().getResourceAsStream(FONT_REGULAR);
-                        InputStream bold = getServletContext().getResourceAsStream(FONT_BOLD)) {
+                try (InputStream regular = getServletContext().getResourceAsStream(FONT_REGULAR); InputStream bold = getServletContext().getResourceAsStream(FONT_BOLD)) {
                     pdfExporter.write(response.getOutputStream(), range, report, averageOrderValue, regular, bold);
                 }
             } else {
@@ -94,7 +124,7 @@ public class ReportExportServlet extends HttpServlet {
 
     private void auditExport(HttpServletRequest request, String format, Range range) {
         try {
-            User user = (User) request.getSession().getAttribute("loggedInUser");
+            Account user = (Account) request.getSession().getAttribute("loggedInUser");
             String description = "Exported revenue report as " + format.toUpperCase(Locale.ROOT)
                     + " from " + range.start + " to " + range.end;
             if (!auditLogService.log(user, "EXPORT_REPORT", "REPORT", null, description, request)) {

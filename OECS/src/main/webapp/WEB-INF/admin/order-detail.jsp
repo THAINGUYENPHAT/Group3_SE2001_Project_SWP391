@@ -881,12 +881,13 @@
                                 <c:forEach var="item" items="${items}">
                                     <tr>
                                         <td>
-                                            <strong><c:out value="${item.productName}" /></strong>
-                                            <small>Dòng đơn #${item.orderItemId}</small>
+                                            <strong>
+                                                <c:out value="${item.productName}" />
+                                            </strong>
                                         </td>
                                         <td>
                                             <c:out value="${item.skuCode}" />
-                                            <small>SKU #${item.skuId}</small>
+
                                         </td>
                                         <td>${item.quantity}</td>
                                         <td class="price"><fmt:formatNumber value="${item.price}" type="number" /> ₫</td>
@@ -900,7 +901,6 @@
                         </table>
                     </div>
 
-                    <%-- Tổng tiền hàng lấy từ giá và số lượng đã lưu trong ORDER_ITEM. --%>
                     <c:set var="subtotal" value="${0}" />
                     <c:forEach var="item" items="${items}">
                         <c:set var="subtotal" value="${subtotal + item.price * item.quantity}" />
@@ -918,7 +918,7 @@
                         <div class="order-price-row">
                             <span>Giảm giá</span>
                             <strong class="discount-value"><c:if test="${order.discountAmount gt 0}">−</c:if><fmt:formatNumber value="${order.discountAmount}" type="number" maxFractionDigits="2" /> ₫</strong>
-                        </div>
+                            </div>
                         <%-- Tổng thanh toán là giá trị đã lưu của đơn, không tính lại để cập nhật DB. --%>
                         <div class="total-box">
                             <span class="total-label">Tổng tiền đơn hàng</span>
@@ -944,7 +944,24 @@
                     <c:if test="${canAdvanceOrder or canStaffCancel or pendingCancel or needsManualRefund}">
                         <div class="action-box">
                             <c:if test="${needsManualRefund}">
-                                <p>Đơn đã thanh toán online. Vui lòng liên hệ khách để xử lý hoàn tiền thủ công.</p>
+                                <p>Đối chiếu khoản đã thu và lịch sử hoàn tiền trên cổng thanh toán trước khi hoàn thủ công.</p>
+                                <c:if test="${empty successfulPayments}">
+                                    <p>Chưa tìm thấy giao dịch online đã thu tiền cho đơn này.</p>
+                                </c:if>
+                                <c:if test="${not empty successfulPayments}">
+                                    <ul>
+                                        <c:forEach var="payment" items="${successfulPayments}">
+                                            <li>
+                                                <c:out value="${payment.method}"/> ·
+                                                <fmt:formatNumber value="${payment.amount}" maxFractionDigits="0"/> đ ·
+                                                Mã giao dịch <c:out value="${payment.reference}"/>
+                                                <c:if test="${not empty payment.providerReference}">
+                                                    · Mã tại cổng <c:out value="${payment.providerReference}"/>
+                                                </c:if>
+                                            </li>
+                                        </c:forEach>
+                                    </ul>
+                                </c:if>
                             </c:if>
                             <c:if test="${canAdvanceOrder and status eq 'SHIPPING' and order.paymentMethod eq 'COD' and order.totalAmount gt 0}">
                                 <p>Xác nhận sau khi đã giao hàng và thu đủ tiền COD.</p>
@@ -969,7 +986,97 @@
                                         <input type="hidden" name="orderId" value="${order.orderId}">
                                         <input type="hidden" name="action" value="${status eq 'PENDING_CONFIRMATION' ? 'confirm' : 'nextStep'}">
                                         <input type="hidden" name="expectedStatus" value="<c:out value='${status}' />">
-                                        <button type="submit" class="btn btn-primary">
+                                        <c:set var="skuBlocked" value="${false}"/>
+                                        <c:if test="${status eq 'PENDING_CONFIRMATION'}">
+                                            <c:set var="skuBlocked" value="${empty skuGroups}"/>
+
+                                            <c:if test="${not empty skuProblem}">
+                                                <p class="alert alert-warning" role="alert">
+                                                    <c:out value="${skuProblem}"/>
+                                                </p>
+                                            </c:if>
+
+                                            <c:forEach var="group" items="${skuGroups}">
+
+                                                <fieldset class="border rounded p-3 mb-3">
+
+                                                    <legend class="fs-6 fw-semibold">
+                                                        <c:out value="${group.name}"/>
+                                                        · Biến thể #${group.variantId}
+                                                    </legend>
+
+                                                    <c:choose>
+
+                                                        <c:when test="${group.ready}">
+
+                                                            <p>
+                                                                Chọn đúng
+                                                                <strong>${group.quantity}</strong>
+                                                                SKU khác nhau để giao hàng.
+                                                            </p>
+
+                                                            <div class="d-flex flex-wrap gap-3 overflow-auto"
+                                                                 style="max-height:16rem">
+
+                                                                <c:forEach items="${group.choices}" var="choice">
+
+                                                                    <label class="form-check-label">
+
+                                                                        <input type="checkbox"
+                                                                               class="form-check-input"
+                                                                               name="physicalSku"
+                                                                               value="${group.variantId}:${choice.key}">
+
+                                                                        <c:out value="${choice.value}"/>
+
+                                                                    </label>
+
+                                                                </c:forEach>
+
+                                                            </div>
+
+                                                        </c:when>
+
+                                                        <c:otherwise>
+
+                                                            <c:set var="skuBlocked" value="${true}"/>
+
+                                                            <c:if test="${order.paymentStatus eq 'PAID'
+                                                                          and order.totalAmount gt 0
+                                                                          and order.paymentMethod ne 'COD'}">
+
+                                                                  <p class="alert alert-warning">
+                                                                      Đơn đã thanh toán.
+                                                                      Nếu không thể cấp đủ SKU, hãy chuyển đơn
+                                                                      cho người phụ trách xử lý hoàn tiền.
+                                                                  </p>
+
+                                                            </c:if>
+
+                                                            <p class="text-danger">
+                                                                Cần ${group.quantity} đơn vị.
+                                                                Kiểm tra SKU khả dụng, tồn kho
+                                                                và số lượng giữ chỗ.
+                                                            </p>
+
+                                                        </c:otherwise>
+
+                                                    </c:choose>
+
+                                                </fieldset>
+
+                                            </c:forEach>
+
+                                            <c:if test="${not empty skuGroups}">
+
+                                                <button type="reset"
+                                                        class="btn btn-outline-secondary">
+                                                    Hủy lựa chọn SKU
+                                                </button>
+
+                                            </c:if>
+                                        </c:if>
+                                        <button type="submit" class="btn btn-primary" ${skuBlocked ? 'disabled' : ''}>
                                             <c:choose>
                                                 <c:when test="${status eq 'PENDING_CONFIRMATION'}"><i class="bi bi-check-circle" aria-hidden="true"></i> Xác nhận đơn hàng</c:when>
                                                 <c:when test="${status eq 'CONFIRMED'}"><i class="bi bi-box-seam" aria-hidden="true"></i> Chuyển sang đóng gói</c:when>
@@ -1034,71 +1141,71 @@
 
 
 
-                    <dialog id="cancelModal" class="modal-overlay" aria-labelledby="cancelModalTitle">
-                        <form class="modal-box" method="post"
-                              action="${pageContext.request.contextPath}/admin/orders">
-                            <input type="hidden" name="csrfToken" value="${sessionScope.staffOrderToken}">
-                            <input type="hidden" name="orderId" value="${order.orderId}">
-                            <input type="hidden" name="action" id="cancelAction">
-                            <input type="hidden" name="cancelRequestVersion" value="<c:out value='${order.cancelRequestVersion}' />">
+    <dialog id="cancelModal" class="modal-overlay" aria-labelledby="cancelModalTitle">
+        <form class="modal-box" method="post"
+              action="${pageContext.request.contextPath}/admin/orders">
+            <input type="hidden" name="csrfToken" value="${sessionScope.staffOrderToken}">
+            <input type="hidden" name="orderId" value="${order.orderId}">
+            <input type="hidden" name="action" id="cancelAction">
+            <input type="hidden" name="cancelRequestVersion" value="<c:out value='${order.cancelRequestVersion}' />">
 
-                            <h2 id="cancelModalTitle">Xác nhận hủy đơn hàng</h2>
-                            <p>Đơn hàng <strong>#${order.orderId}</strong></p>
+            <h2 id="cancelModalTitle">Xác nhận hủy đơn hàng</h2>
+            <p>Đơn hàng <strong>#${order.orderId}</strong></p>
 
-                            <label id="cancelReasonLabel" for="staffCancelReason">Lý do hủy đơn</label>
-                            <textarea id="staffCancelReason" name="reason" rows="3"
-                                      maxlength="500" required autofocus></textarea>
+            <label id="cancelReasonLabel" for="staffCancelReason">Lý do hủy đơn</label>
+            <textarea id="staffCancelReason" name="reason" rows="3"
+                      maxlength="500" required autofocus></textarea>
 
-                            <div class="modal-actions">
-                                <button type="button" class="modal-btn modal-btn-secondary"
-                                        onclick="document.getElementById('cancelModal').close()">Quay lại</button>
-                                <button type="submit" id="confirmCancelButton" class="modal-btn modal-btn-danger">
-                                    Xác nhận
-                                </button>
-                            </div>
-                        </form>
-                    </dialog>
+            <div class="modal-actions">
+                <button type="button" class="modal-btn modal-btn-secondary"
+                        onclick="document.getElementById('cancelModal').close()">Quay lại</button>
+                <button type="submit" id="confirmCancelButton" class="modal-btn modal-btn-danger">
+                    Xác nhận
+                </button>
+            </div>
+        </form>
+    </dialog>
 
-                    <script>
-                        document.querySelectorAll(".notification").forEach(function (message) {
-                            setTimeout(function () {
-                                message.classList.add("notification-hide");
+    <script>
+        document.querySelectorAll(".notification").forEach(function (message) {
+            setTimeout(function () {
+                message.classList.add("notification-hide");
 
-                                setTimeout(function () {
-                                    message.remove();
-                                }, 300);
-                            }, 3500);
-                        });
-
-
-                        const cancelDialog = document.getElementById("cancelModal");
-                        const cancelReason = document.getElementById("staffCancelReason");
-
-                        function openCancelDialog(action, title, label) {
-                            const actionInput = document.getElementById("cancelAction");
-                            if (actionInput.value !== action) {
-                                cancelReason.value = "";
-                            }
-                            actionInput.value = action;
-                            document.getElementById("cancelModalTitle").textContent = title;
-                            document.getElementById("cancelReasonLabel").textContent = label;
-                            cancelDialog.showModal();
-                        }
-
-                        cancelDialog.addEventListener("click", function (event) {
-                            if (event.target === cancelDialog) {
-                                cancelDialog.close();
-                            }
-                        });
-
-                        cancelDialog.querySelector("form").addEventListener("submit", function () {
-                            document.getElementById("confirmCancelButton").disabled = true;
-                        });
-                    </script>
+                setTimeout(function () {
+                    message.remove();
+                }, 300);
+            }, 3500);
+        });
 
 
-                    </body>
+        const cancelDialog = document.getElementById("cancelModal");
+        const cancelReason = document.getElementById("staffCancelReason");
 
-                    </html>
+        function openCancelDialog(action, title, label) {
+            const actionInput = document.getElementById("cancelAction");
+            if (actionInput.value !== action) {
+                cancelReason.value = "";
+            }
+            actionInput.value = action;
+            document.getElementById("cancelModalTitle").textContent = title;
+            document.getElementById("cancelReasonLabel").textContent = label;
+            cancelDialog.showModal();
+        }
 
-                    <%@include file="/WEB-INF/include/footer.jsp" %>
+        cancelDialog.addEventListener("click", function (event) {
+            if (event.target === cancelDialog) {
+                cancelDialog.close();
+            }
+        });
+
+        cancelDialog.querySelector("form").addEventListener("submit", function () {
+            document.getElementById("confirmCancelButton").disabled = true;
+        });
+    </script>
+
+
+</body>
+
+</html>
+
+<%@include file="/WEB-INF/include/footer.jsp" %>

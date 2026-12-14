@@ -2,8 +2,9 @@ package service;
 
 import dao.AuditLogDAO;
 import jakarta.servlet.http.HttpServletRequest;
+import model.Account;
 import model.AuditLog;
-import model.User;
+import model.Account;
 
 public class AuditLogService {
 
@@ -13,7 +14,7 @@ public class AuditLogService {
         auditLogDAO = new AuditLogDAO();
     }
 
-    public boolean log(User actor,
+    public boolean log(Account actor,
             String action,
             String entityType,
             Long entityId,
@@ -24,7 +25,7 @@ public class AuditLogService {
         String actorIdentifier = null;
 
         if (actor != null) {
-            actorUserId = actor.getUserId();
+            actorUserId = actor.getAccountId();
 
             if (actor.getEmail() != null && !actor.getEmail().isEmpty()) {
                 actorIdentifier = actor.getEmail();

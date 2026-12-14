@@ -12,7 +12,7 @@ public class AuditLogDAO extends DBContext {
     public boolean insert(AuditLog log) {
 
         String sql = "INSERT INTO AUDIT_LOG"
-                + "(actor_user_id, "
+                + "(actor_account_id, "
                 + "actor_identifier,"
                 + "action,"
                 + "entity_type, "
@@ -57,7 +57,7 @@ public class AuditLogDAO extends DBContext {
 
         String sql = "SELECT "
                 + "log_id, "
-                + "actor_user_id, "
+                + "actor_account_id, "
                 + "actor_identifier, "
                 + "action, "
                 + "entity_type, "
@@ -76,7 +76,7 @@ public class AuditLogDAO extends DBContext {
 
                 log.setLogId(rs.getLong("log_id"));
 
-                int actorUserId = rs.getInt("actor_user_id");
+                int actorUserId = rs.getInt("actor_account_id");
                 if (!rs.wasNull()) {
                     log.setActorUserId(actorUserId);
                 }
@@ -121,7 +121,7 @@ public class AuditLogDAO extends DBContext {
 
         List<AuditLog> logs = new ArrayList<>();
 
-        String sql = "SELECT log_id, actor_user_id, actor_identifier, action, "
+        String sql = "SELECT log_id, actor_account_id, actor_identifier, action, "
                 + "entity_type, entity_id, description, ip_address, created_at "
                 + "FROM AUDIT_LOG "
                 + "WHERE (? IS NULL OR actor_identifier LIKE ? "
@@ -167,7 +167,7 @@ public class AuditLogDAO extends DBContext {
                     log.setLogId(rs.getLong("log_id"));
 
                     int actorUserId
-                            = rs.getInt("actor_user_id");
+                            = rs.getInt("actor_account_id");
 
                     if (!rs.wasNull()) {
                         log.setActorUserId(actorUserId);
