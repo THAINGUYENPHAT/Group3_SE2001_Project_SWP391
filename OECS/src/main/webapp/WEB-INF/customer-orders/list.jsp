@@ -450,7 +450,7 @@
 
                         <small class="d-block text-secondary mt-1">
 
-                            SKU · <c:out value="${item.skuCode}"/>
+                            <c:out value="${item.variantLabel}" default="Phiên bản tiêu chuẩn"/>
 
                         </small>
 

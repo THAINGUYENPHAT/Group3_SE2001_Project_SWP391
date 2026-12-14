@@ -17,6 +17,33 @@ import java.util.Set;
 
 public class CartDAO {
 
+    // Shared by cart and order history. Both queries use v for PRODUCT_VARIANT.
+    static final String VARIANT_LABEL_SQL =
+            "COALESCE(( "
+            + "    SELECT STRING_AGG( "
+            + "        CAST(CONCAT( "
+            + "            a.attribute_name, N': ', "
+            + "            CASE "
+            + "                WHEN av.text_value IS NOT NULL "
+            + "                    THEN av.text_value "
+            + "                WHEN av.numeric_value IS NOT NULL "
+            + "                    THEN CONCAT( "
+            + "                        av.numeric_value, N' ', "
+            + "                        COALESCE(a.unit, N'') "
+            + "                    ) "
+            + "                WHEN av.boolean_value = 1 "
+            + "                    THEN N'Có' "
+            + "                ELSE N'Không' "
+            + "            END "
+            + "        ) AS NVARCHAR(MAX)), N' | ' "
+            + "    ) WITHIN GROUP "
+            + "        (ORDER BY av.attribute_id) "
+            + "    FROM dbo.VARIANT_ATTRIBUTE_VALUE av "
+            + "    INNER JOIN dbo.ATTRIBUTE a "
+            + "    ON av.attribute_id = a.attribute_id "
+            + "    WHERE av.variant_id = v.variant_id "
+            + "), N'Phiên bản tiêu chuẩn') AS variant_label ";
+
     private static final String CART_SELECT
             = "SELECT ci.CART_PRODUCT_id, "
             + "ci.customer_id, "
@@ -42,31 +69,7 @@ public class CartDAO {
             + "    AND s.is_active = 1 "
             + ") THEN 1 ELSE 0 END AS is_active, "
 
-            + "COALESCE(( "
-            + "    SELECT STRING_AGG( "
-            + "        CAST(CONCAT( "
-            + "            a.attribute_name, N': ', "
-            + "            CASE "
-            + "                WHEN av.text_value IS NOT NULL "
-            + "                    THEN av.text_value "
-            + "                WHEN av.numeric_value IS NOT NULL "
-            + "                    THEN CONCAT( "
-            + "                        av.numeric_value, N' ', "
-            + "                        COALESCE(a.unit, N'') "
-            + "                    ) "
-            + "                WHEN av.boolean_value = 1 "
-            + "                    THEN N'Có' "
-            + "                ELSE N'Không' "
-            + "            END "
-            + "        ) AS NVARCHAR(MAX)), N' | ' "
-            + "    ) WITHIN GROUP "
-            + "        (ORDER BY av.attribute_id) "
-            + "    FROM dbo.VARIANT_ATTRIBUTE_VALUE av "
-            + "    INNER JOIN dbo.ATTRIBUTE a "
-            + "    ON av.attribute_id = a.attribute_id "
-            + "    WHERE av.variant_id = v.variant_id "
-            + "), N'Phiên bản tiêu chuẩn') AS variant_label "
-
+            + VARIANT_LABEL_SQL
             + "FROM dbo.CART_PRODUCT ci "
             + "INNER JOIN dbo.PRODUCT_VARIANT v "
             + "ON ci.variant_id = v.variant_id "
