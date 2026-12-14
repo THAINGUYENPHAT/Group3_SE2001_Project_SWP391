@@ -1,5 +1,6 @@
 package filter;
 
+import com.google.gson.JsonObject;
 import dao.AccountDAO;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -118,6 +119,10 @@ public class AuthFilter implements Filter {
         if (isPublicUrl || isStaticResource) {
             chain.doFilter(request, response);
         } else if (user == null) {
+            if ("/notification".equals(relativePath)) {
+                notificationError(httpResponse, HttpServletResponse.SC_UNAUTHORIZED, "Phiên đăng nhập đã hết hạn.");
+                return;
+            }
             httpResponse.sendRedirect(contextPath + "/login");
         } else {
             AccountDAO accountDAO = new AccountDAO();
@@ -127,6 +132,10 @@ public class AuthFilter implements Filter {
             if (currentUser == null || !currentUser.isActive()) {
 
                 session.invalidate();
+                if ("/notification".equals(relativePath)) {
+                    notificationError(httpResponse, HttpServletResponse.SC_UNAUTHORIZED, "Tài khoản đã bị khóa hoặc không còn hợp lệ.");
+                    return;
+                }
 
                 httpRequest.getSession(true).setAttribute("errorMessage",
                         "Tài khoản của bạn đã bị khóa hoặc không còn hợp lệ.");
@@ -147,6 +156,10 @@ public class AuthFilter implements Filter {
                     if (isCustomerUrl) {
 
                         if (!(user instanceof Customer)) {
+                            if ("/notification".equals(relativePath)) {
+                                notificationError(httpResponse, HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền xem thông báo này.");
+                                return;
+                            }
                             session.setAttribute("toastMessage",
                                     "Bạn không có quyền truy cập chức năng dành cho khách hàng!");
 
@@ -242,6 +255,16 @@ public class AuthFilter implements Filter {
                 }
             }
         }
+    }
+
+    private void notificationError(HttpServletResponse response, int status, String message) throws IOException {
+        response.setStatus(status);
+        response.setHeader("Cache-Control", "no-store");
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        JsonObject result = new JsonObject();
+        result.addProperty("error", message);
+        response.getWriter().write(result.toString());
     }
 
     @Override

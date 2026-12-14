@@ -2,6 +2,9 @@ package service;
 
 import dao.AdminOrderDAO;
 import dao.OrderDAO;
+import dao.SkuAssignmentDAO;
+import java.util.ArrayList;
+import java.util.List;
 import db.CheckoutConnectionFactory;
 import db.DBContext;
 import java.nio.charset.StandardCharsets;
@@ -19,7 +22,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Integration checks for checkout and order workflow with the finalized OECS schema.
@@ -84,7 +86,8 @@ public final class CheckoutIntegrationChecks {
                 progressChecks(); reset();
                 paidOnlineChecks(); reset();
                 rollbackChecks(); reset();
-                concurrencyChecks();
+                concurrencyChecks(); reset();
+                physicalSkuChecks();
                 System.out.println("PASS: " + passed + " checkout/order integration assertions");
             } finally {
                 // Only drop the exact database created by this run.
@@ -103,12 +106,12 @@ public final class CheckoutIntegrationChecks {
         byte[] bytes = Files.readAllBytes(file);
         String sql = new String(bytes, bytes.length >= 2 && bytes[0] == (byte) 0xff
                 && bytes[1] == (byte) 0xfe ? StandardCharsets.UTF_16LE : StandardCharsets.UTF_8);
-        // OECS_DB (8).sql: all tables/indexes are in the first DDL batch.
-        Matcher m = Pattern.compile("(?ims)^CREATE TABLE ROLES\\s*\\(.*?(?=^GO\\s*$)").matcher(sql);
-        if (!m.find()) throw new IllegalArgumentException("Cannot find finalized OECS DDL batch");
-        String ddl = m.group();
+        int start = sql.indexOf("CREATE TABLE dbo.[ROLE]");
+        int end = sql.indexOf("\nUSE OECS;", start);
+        if (start < 0 || end < start) throw new IllegalArgumentException("Cannot find current OECS schema");
+        String ddl = sql.substring(start, end).replaceAll("(?im)^\\s*GO\\s*$", "");
         for (String required : new String[]{"reserved_quantity", "cancel_request_status",
-            "cancel_reviewed_by", "INVENTORY_MOVEMENT", "UX_Order_CheckoutToken"}) {
+            "cancel_reviewed_by_employee_id", "INVENTORY_MOVEMENT", "checkout_token"}) {
             if (!ddl.contains(required)) throw new IllegalArgumentException("Wrong schema: missing " + required);
         }
         if (Pattern.compile("(?im)^\\s*(USE\\b|DROP\\s+DATABASE\\b|ALTER\\s+DATABASE\\b|CREATE\\s+DATABASE\\b|INSERT\\b)").matcher(ddl).find()) {
@@ -120,31 +123,35 @@ public final class CheckoutIntegrationChecks {
     }
 
     private void seed() throws SQLException {
-        execute("INSERT INTO dbo.ROLES(role_name) VALUES ('ADMIN'),('Staff'),('CUSTOMER');"
-                + "INSERT INTO dbo.[USER](username,email,password_hash,role_id) "
-                + "VALUES ('customer','customer@example.invalid','test',3),"
-                + "('other','other@example.invalid','test',3),('staff','staff@example.invalid','test',2);"
-                + "INSERT INTO dbo.ADDRESSBOOK(user_id,recipient_name,phone_number,address_line) "
+        execute("INSERT INTO dbo.[ROLE](role_name) VALUES ('ADMIN'),('STAFF');"
+                + "INSERT INTO dbo.ACCOUNT(username,email,password_hash,account_type) VALUES "
+                + "('customer','customer@example.invalid','test','CUSTOMER'),"
+                + "('other','other@example.invalid','test','CUSTOMER'),"
+                + "('staff','staff@example.invalid','test','EMPLOYEE'),"
+                + "('admin','admin@example.invalid','test','EMPLOYEE');"
+                + "INSERT INTO dbo.CUSTOMER(account_id,full_name) VALUES (1,N'Customer'),(2,N'Other');"
+                + "INSERT INTO dbo.EMPLOYEE(account_id,role_id,full_name) VALUES (3,2,N'Staff'),(4,1,N'Admin');"
+                + "INSERT INTO dbo.CUSTOMER_ADDRESS(customer_id,recipient_name,phone_number,address_line) "
                 + "VALUES (1,N'Customer','0901234567',N'Test address'),(2,N'Other','0901234568',N'Other address');"
                 + "INSERT INTO dbo.CATEGORY(category_name) VALUES ('test');"
                 + "INSERT INTO dbo.BRAND(brand_name) VALUES ('test');"
                 + "INSERT INTO dbo.PRODUCT(category_id,brand_id,product_name) VALUES (1,1,N'Test product');"
-                + "INSERT INTO dbo.PRODUCT_SKU(product_id,sku_code,price,stock_quantity,reserved_quantity) "
-                + "VALUES (1,'TEST-SKU',100000,20,0);"
-                + "INSERT INTO dbo.CART(user_id) VALUES (1),(2);");
+                + "INSERT INTO dbo.PRODUCT_VARIANT(product_id,variant_key,price,stock_quantity) VALUES (1,HASHBYTES('SHA2_256','TEST'),100000,20);"
+                + "DECLARE @i INT=1; WHILE @i<=20 BEGIN "
+                + "INSERT INTO dbo.PRODUCT_SKU(variant_id,sku_code) VALUES (1,CONCAT('TEST-SKU-',@i)); SET @i+=1; END;");
     }
 
     private void reset() throws SQLException {
         execute("DELETE FROM dbo.NOTIFICATION; DELETE FROM dbo.AUDIT_LOG; "
-                + "DELETE FROM dbo.ORDER_STATUS_HISTORY; DELETE FROM dbo.VOUCHER_USAGES; "
-                + "DELETE FROM dbo.PAYMENT_TRANSACTION; DELETE FROM dbo.ORDER_ITEM; DELETE FROM dbo.[ORDER]; "
-                + "DELETE FROM dbo.ORDER_CUSTOMER_POLICY; DELETE FROM dbo.CART_PRODUCTS; "
+                + "DELETE FROM dbo.ORDER_STATUS_HISTORY; DELETE FROM dbo.VOUCHER_USAGE; "
+                + "DELETE FROM dbo.PAYMENT_TRANSACTION; DELETE FROM dbo.ORDER_PRODUCT; DELETE FROM dbo.[ORDER]; "
+                + "DELETE FROM dbo.ORDER_CUSTOMER_POLICY; DELETE FROM dbo.CART_PRODUCT; "
                 + "DELETE FROM dbo.INVENTORY_MOVEMENT; "
-                + "UPDATE dbo.PRODUCT_SKU SET stock_quantity=20,reserved_quantity=0 WHERE sku_id=1;");
+                + "UPDATE dbo.PRODUCT_VARIANT SET stock_quantity=20,reserved_quantity=0 WHERE variant_id=1;");
     }
 
     private int order(int user, int quantity) throws Exception {
-        execute("INSERT INTO dbo.CART_PRODUCTS(cart_id,sku_id,quantity) VALUES (" + user + ",1," + quantity + ")");
+        execute("INSERT INTO dbo.CART_PRODUCT(customer_id,variant_id,quantity) VALUES (" + user + ",1," + quantity + ")");
         return checkout.placeCodOrder(user, user, UUID.randomUUID().toString(), null);
     }
 
@@ -153,7 +160,12 @@ public final class CheckoutIntegrationChecks {
     }
 
     private String confirm(int id) throws SQLException {
-        return workflow.advanceOrder(STAFF, id, "confirm", "PENDING_CONFIRMATION");
+        List<String> selected = new ArrayList<>();
+        for (SkuAssignmentDAO.Group group : new SkuAssignmentDAO(connections).preview(STAFF, id)) {
+            group.getChoices().keySet().stream().limit(group.getQuantity())
+                    .forEach(sku -> selected.add(group.getVariantId() + ":" + sku));
+        }
+        return workflow.advanceOrder(STAFF, id, "confirm", "PENDING_CONFIRMATION", selected.toArray(new String[0]));
     }
 
     private String pack(int id) throws SQLException {
@@ -170,7 +182,7 @@ public final class CheckoutIntegrationChecks {
 
     private void checkoutChecks() throws Exception {
         System.out.println("\n=== CHECKOUT / RESERVATION ===");
-        execute("INSERT INTO dbo.CART_PRODUCTS(cart_id,sku_id,quantity) VALUES (1,1,2)");
+        execute("INSERT INTO dbo.CART_PRODUCT(customer_id,variant_id,quantity) VALUES (1,1,2)");
         String token = UUID.randomUUID().toString();
         Object[] ids = parallel(() -> checkout.placeCodOrder(1,1,token,null),
                 () -> checkout.placeCodOrder(1,1,token,null));
@@ -178,13 +190,13 @@ public final class CheckoutIntegrationChecks {
         int id = (Integer) ids[0];
         check(count("SELECT COUNT(*) FROM dbo.[ORDER]") == 1, "one order inserted");
         inventory(20, 2, "checkout reserves two without deducting stock");
-        check(count("SELECT COUNT(*) FROM dbo.CART_PRODUCTS WHERE cart_id=1") == 0, "cart cleared");
+        check(count("SELECT COUNT(*) FROM dbo.CART_PRODUCT WHERE customer_id=1") == 0, "cart cleared");
         check(count("SELECT total_amount FROM dbo.[ORDER] WHERE order_id=" + id) == 230000, "total includes shipping");
         check(new OrderDAO(connections).findByIdAndUser(id, OTHER) == null, "detail scoped to customer");
         expectInvalid(() -> workflow.customerCancel(OTHER,id,REASON), "foreign cancellation rejected");
         check("CANCELLED".equals(customerCancel(id)), "pending cancellation succeeds");
         inventory(20, 0, "cancel pending releases reservation only");
-        execute("UPDATE dbo.PRODUCT_SKU SET stock_quantity=1 WHERE sku_id=1");
+        execute("UPDATE dbo.PRODUCT_VARIANT SET stock_quantity=1 WHERE variant_id=1");
         int last = order(CUSTOMER, 1);
         inventory(1, 1, "last available item is reserved");
         expectInvalid(() -> order(OTHER,1), "second checkout cannot oversell last unit");
@@ -257,7 +269,7 @@ public final class CheckoutIntegrationChecks {
             check("CANCELLED".equals(workflow.review(STAFF,id,true,"Dong y huy",v)), "staff approves and cancels");
             inventory(before+2,0,"approval restores deducted stock exactly once");
             check("APPROVED".equals(requestStatus(id)) && "CANCELLED".equals(status(id)), "approval and cancellation committed");
-            check(count("SELECT COUNT(*) FROM dbo.[ORDER] WHERE order_id="+id+" AND cancellation_source='CUSTOMER' AND cancelled_at IS NOT NULL AND stock_restored_at IS NOT NULL AND cancel_reviewed_by=3") == 1, "approved request retains customer source and reviewer");
+            check(count("SELECT COUNT(*) FROM dbo.[ORDER] WHERE order_id="+id+" AND cancellation_source='CUSTOMER' AND cancelled_at IS NOT NULL AND stock_restored_at IS NOT NULL AND cancel_reviewed_by_employee_id=1") == 1, "approved request retains customer source and reviewer");
             String reviewedVersion = v;
             expectInvalid(() -> workflow.review(STAFF,id,true,REASON,reviewedVersion), "repeated review rejected");
             inventory(before+2,0,"repeat review cannot restore again");
@@ -310,13 +322,14 @@ public final class CheckoutIntegrationChecks {
         System.out.println("\n=== ONLINE CANCELLATION (LOCAL FIXTURES, NOT GATEWAY) ===");
         // Fixtures emulate payment states; no call to VNPAY/MOMO or real money.
         for (String method : new String[]{"VNPAY","MOMO"}) {
+            long before = stock();
             int pending = order(CUSTOMER,1);
             execute("UPDATE dbo.[ORDER] SET payment_method='"+method+"',order_status='PENDING_PAYMENT',payment_expires_at=DATEADD(MINUTE,15,SYSUTCDATETIME()) WHERE order_id="+pending);
             execute("INSERT INTO dbo.PAYMENT_TRANSACTION(order_id,payment_method,amount,transaction_code) SELECT order_id,'"+method+"',total_amount,'PENDING-"+pending+"' FROM dbo.[ORDER] WHERE order_id="+pending);
             expectInvalid(() -> workflow.advanceOrder(STAFF,pending,"confirm","PENDING_PAYMENT"), "unpaid online cannot confirm");
             check("CANCELLED".equals(workflow.customerCancel(CUSTOMER,pending,null)), "customer cancels unpaid " + method + " without reason");
             checkCancellationHistory(pending,"CUSTOMER",CUSTOMER);
-            inventory(20,0,"unpaid online cancellation releases reservation");
+            inventory(before,0,"unpaid online cancellation releases reservation");
             check(count("SELECT COUNT(*) FROM dbo.PAYMENT_TRANSACTION WHERE order_id="+pending+" AND status='CANCELLED'") == 1,"pending payment attempt closed");
             int paid = order(CUSTOMER,1);
             execute("UPDATE dbo.[ORDER] SET payment_method='"+method+"',payment_status='PAID' WHERE order_id="+paid);
@@ -324,8 +337,8 @@ public final class CheckoutIntegrationChecks {
             expectInvalid(() -> workflow.customerCancel(CUSTOMER,paid,null), "paid online customer must contact staff even without reason");
             check("CONFIRMED".equals(confirm(paid)), "paid online may be confirmed");
             expectInvalid(() -> customerCancel(paid), "paid online customer cannot request cancellation");
-            check("CANCELLED".equals(workflow.staffCancel(STAFF,paid,REASON)), "staff can cancel paid online order");
-            inventory(20,0,"staff cancellation restores confirmed paid order");
+            expectInvalid(() -> workflow.staffCancel(STAFF,paid,REASON), "paid online cancellation requires refund handling");
+            inventory(before-1,0,"rejected paid cancellation retains allocated stock");
             check(count("SELECT COUNT(*) FROM dbo.[ORDER] WHERE order_id="+paid+" AND payment_status='PAID'") == 1,"captured payment status retained; not a refund");
             check(count("SELECT COUNT(*) FROM dbo.PAYMENT_TRANSACTION WHERE order_id="+paid+" AND status='SUCCESS'") == 1,"successful transaction retained");
         }
@@ -334,29 +347,29 @@ public final class CheckoutIntegrationChecks {
     private void cancellationPolicyChecks() throws Exception {
         System.out.println("\n=== CUSTOMER CANCELLATION POLICY ===");
         expectInvalid(() -> order(CUSTOMER,6), "max five products per order");
-        execute("DELETE FROM dbo.CART_PRODUCTS WHERE cart_id=1");
+        execute("DELETE FROM dbo.CART_PRODUCT WHERE customer_id=1");
         int five = order(CUSTOMER,5), one = order(CUSTOMER,1);
         workflow.customerCancel(CUSTOMER,five,null);
         check(checkout.orderingRestriction(CUSTOMER)==null,"five cancelled items do not block ordering");
         workflow.customerCancel(CUSTOMER,one,null);
-        check(count("SELECT violation_count FROM dbo.ORDER_CUSTOMER_POLICY WHERE user_id=1") == 1,"six cancelled items trigger first strike");
-        check(count("SELECT DATEDIFF(HOUR,SYSUTCDATETIME(),blocked_until) FROM dbo.ORDER_CUSTOMER_POLICY WHERE user_id=1") >= 71,"first strike lasts three days");
+        check(count("SELECT violation_count FROM dbo.ORDER_CUSTOMER_POLICY WHERE customer_id=1") == 1,"six cancelled items trigger first strike");
+        check(count("SELECT DATEDIFF(HOUR,SYSUTCDATETIME(),blocked_until) FROM dbo.ORDER_CUSTOMER_POLICY WHERE customer_id=1") >= 71,"first strike lasts three days");
         expectInvalid(() -> order(CUSTOMER,1),"blocked customer cannot checkout");
         check("UNCHANGED".equals(customerCancel(one)),"duplicate cancellation ignored");
-        check(count("SELECT violation_count FROM dbo.ORDER_CUSTOMER_POLICY WHERE user_id=1") == 1,"duplicate cancellation does not escalate policy");
-        execute("DELETE FROM dbo.CART_PRODUCTS WHERE cart_id=1");
+        check(count("SELECT violation_count FROM dbo.ORDER_CUSTOMER_POLICY WHERE customer_id=1") == 1,"duplicate cancellation does not escalate policy");
+        execute("DELETE FROM dbo.CART_PRODUCT WHERE customer_id=1");
         for (int strike = 2; strike <= 3; strike++) {
-            execute("UPDATE dbo.[ORDER] SET cancelled_at=DATEADD(DAY,-10,SYSUTCDATETIME()) WHERE cancellation_source='CUSTOMER' AND user_id=1; "
-                    + "UPDATE dbo.ORDER_CUSTOMER_POLICY SET blocked_until=DATEADD(SECOND,-1,SYSUTCDATETIME()) WHERE user_id=1;");
+            execute("UPDATE dbo.[ORDER] SET cancelled_at=DATEADD(DAY,-10,SYSUTCDATETIME()) WHERE cancellation_source='CUSTOMER' AND customer_id=1; "
+                    + "UPDATE dbo.ORDER_CUSTOMER_POLICY SET blocked_until=DATEADD(SECOND,-1,SYSUTCDATETIME()) WHERE customer_id=1;");
             check(checkout.orderingRestriction(CUSTOMER)==null,"expired block permits checkout");
             int a = order(CUSTOMER,3), b = order(CUSTOMER,3);
             parallel(() -> customerCancel(a), () -> customerCancel(b));
-            check(count("SELECT violation_count FROM dbo.ORDER_CUSTOMER_POLICY WHERE user_id=1")==strike,"concurrent cancellation escalates to strike " + strike + " once");
+            check(count("SELECT violation_count FROM dbo.ORDER_CUSTOMER_POLICY WHERE customer_id=1")==strike,"concurrent cancellation escalates to strike " + strike + " once");
             if (strike == 2) {
-                check(count("SELECT DATEDIFF(HOUR,SYSUTCDATETIME(),blocked_until) FROM dbo.ORDER_CUSTOMER_POLICY WHERE user_id=1")>=167,"second strike lasts seven days");
+                check(count("SELECT DATEDIFF(HOUR,SYSUTCDATETIME(),blocked_until) FROM dbo.ORDER_CUSTOMER_POLICY WHERE customer_id=1")>=167,"second strike lasts seven days");
             } else {
                 check(checkout.orderingRestriction(CUSTOMER)!=null,"third strike blocks ordering permanently");
-                check(count("SELECT COUNT(*) FROM dbo.ORDER_CUSTOMER_POLICY WHERE user_id=1 AND violation_count=3 AND blocked_until IS NULL")==1,"third strike has no expiry");
+                check(count("SELECT COUNT(*) FROM dbo.ORDER_CUSTOMER_POLICY WHERE customer_id=1 AND violation_count=3 AND blocked_until IS NULL")==1,"third strike has no expiry");
             }
         }
     }
@@ -418,9 +431,37 @@ public final class CheckoutIntegrationChecks {
         checkCancellationHistory(id,"STAFF",STAFF);
     }
 
+    private void physicalSkuChecks() throws Exception {
+        System.out.println("\n=== PHYSICAL SKU ASSIGNMENT ===");
+        int id = order(CUSTOMER,2);
+        expectInvalid(() -> workflow.advanceOrder(STAFF,id,"confirm","PENDING_CONFIRMATION"), "confirmation requires physical SKUs");
+        for (String[] invalid : new String[][]{{"1:1"},{"1:1","1:1"},{"2:1","2:2"},{"1:9999","1:2"},{"invalid","1:2"}}) {
+            expectInvalid(() -> workflow.advanceOrder(STAFF,id,"confirm","PENDING_CONFIRMATION",invalid), "invalid selections rejected atomically");
+            inventory(20,2,"invalid assignment leaves inventory unchanged");
+        }
+        check("CONFIRMED".equals(workflow.advanceOrder(4,id,"confirm","PENDING_CONFIRMATION",new String[]{"1:1","1:2"})), "Admin can assign two distinct units");
+        check(count("SELECT COUNT(*) FROM dbo.ORDER_PRODUCT WHERE order_id="+id+" AND quantity=1 AND sku_code_snapshot IS NOT NULL")==2, "quantity two becomes two physical SKU lines");
+        check(count("SELECT COUNT(DISTINCT sku_id) FROM dbo.ORDER_PRODUCT WHERE order_id="+id)==2, "each physical unit is distinct");
+        execute("UPDATE dbo.ORDER_PRODUCT SET sku_code_snapshot=NULL WHERE order_id="+id+" AND sku_id=1");
+        expectInvalid(() -> pack(id),"legacy missing assignment cannot advance");
+        execute("UPDATE op SET sku_code_snapshot=s.sku_code FROM dbo.ORDER_PRODUCT op JOIN dbo.PRODUCT_SKU s ON s.sku_id=op.sku_id WHERE op.order_id="+id);
+        int other = order(OTHER,1);
+        expectInvalid(() -> workflow.advanceOrder(STAFF,other,"confirm","PENDING_CONFIRMATION",new String[]{"1:1"}), "another order cannot claim an allocated SKU");
+        confirm(other);
+        execute("UPDATE dbo.ORDER_PRODUCT SET sku_id=1 WHERE order_id="+other);
+        expectInvalid(() -> pack(id),"duplicate legacy allocation cannot advance");
+        reset();
+        int first=order(CUSTOMER,1), second=order(OTHER,1);
+        Object[] result=parallel(
+                () -> attempt(() -> workflow.advanceOrder(STAFF,first,"confirm","PENDING_CONFIRMATION",new String[]{"1:1"})),
+                () -> attempt(() -> workflow.advanceOrder(STAFF,second,"confirm","PENDING_CONFIRMATION",new String[]{"1:1"})));
+        check(!result[0].equals(result[1]) && ("CONFIRMED".equals(result[0]) || "CONFIRMED".equals(result[1])), "concurrent orders cannot allocate the same physical SKU");
+        inventory(19,1,"only winning physical assignment consumes stock");
+    }
+
     private void checkCancellationHistory(int id,String actor,int user) throws SQLException {
         check(count("SELECT COUNT(*) FROM dbo.ORDER_STATUS_HISTORY WHERE order_id="+id+" AND status='CANCELLED'")==1,"exactly one cancellation history row");
-        check(count("SELECT COUNT(*) FROM dbo.ORDER_STATUS_HISTORY WHERE order_id="+id+" AND status='CANCELLED' AND actor_type='"+actor+"' AND changed_by="+user+" AND LEN(LTRIM(RTRIM(reason)))>0")==1,"history retains actor, ID and reason");
+        check(count("SELECT COUNT(*) FROM dbo.ORDER_STATUS_HISTORY WHERE order_id="+id+" AND status='CANCELLED' AND actor_type='"+actor+"' AND changed_by_account_id="+user+" AND LEN(LTRIM(RTRIM(reason)))>0")==1,"history retains actor, ID and reason");
     }
 
     private AdminOrderDAO adminDAO() {
@@ -436,14 +477,14 @@ public final class CheckoutIntegrationChecks {
 
     private String status(int id) throws SQLException { return value("SELECT order_status FROM dbo.[ORDER] WHERE order_id="+id); }
     private String requestStatus(int id) throws SQLException { return value("SELECT cancel_request_status FROM dbo.[ORDER] WHERE order_id="+id); }
-    private long stock() throws SQLException { return count("SELECT stock_quantity FROM dbo.PRODUCT_SKU WHERE sku_id=1"); }
+    private long stock() throws SQLException { return count("SELECT stock_quantity FROM dbo.PRODUCT_VARIANT WHERE variant_id=1"); }
     private void inventory(long expectedStock,long expectedReserved,String message) throws SQLException {
-        try (Connection c=connections.open(); Statement s=c.createStatement(); ResultSet r=s.executeQuery("SELECT stock_quantity,reserved_quantity FROM dbo.PRODUCT_SKU WHERE sku_id=1")) {
+        try (Connection c=connections.open(); Statement s=c.createStatement(); ResultSet r=s.executeQuery("SELECT stock_quantity,reserved_quantity FROM dbo.PRODUCT_VARIANT WHERE variant_id=1")) {
             check(r.next() && r.getLong(1)==expectedStock && r.getLong(2)==expectedReserved,message);
         }
     }
     private void execute(String sql) throws SQLException {
-        try (Connection c=connections.open(); Statement s=c.createStatement()) { s.execute(sql); }
+        try (Connection c=connections.open(); Statement s=c.createStatement()) { s.execute(sql); while (s.getMoreResults() || s.getUpdateCount() != -1) { /* Drain every SQL result. */ } }
     }
     private long count(String sql) throws SQLException {
         try (Connection c=connections.open(); PreparedStatement p=c.prepareStatement(sql); ResultSet r=p.executeQuery()) {

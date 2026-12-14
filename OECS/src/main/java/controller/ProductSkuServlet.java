@@ -409,13 +409,26 @@ public class ProductSkuServlet extends HttpServlet {
         if (variantId == null || (editing && skuId == null)) {
             throw new IllegalArgumentException("Vui lòng chọn đúng biến thể và SKU.");
         }
-        String code = trimToNull(request.getParameter("skuCode"));
-        boolean active = parseBoolean(request.getParameter("isActive"), "Trạng thái SKU");
-        boolean oldActive = editing && parseBoolean(request.getParameter("oldActive"), "Trạng thái cũ");
-        new ProductSkuDAO().savePhysicalSku(product.getProductId(), variantId, skuId,
-                code, active, request.getParameter("oldCode"), oldActive,
-                actor.getAccountId(), request.getRemoteAddr());
-        setSuccess(request, editing ? "Đã cập nhật SKU." : "Đã thêm SKU vào biến thể.");
+        boolean active = parseBoolean(request.getParameter("isActive"), "Trạng thái mã vật lý");
+        if (editing) {
+            boolean oldActive = parseBoolean(request.getParameter("oldActive"), "Trạng thái cũ");
+            new ProductSkuDAO().savePhysicalSku(product.getProductId(), variantId, skuId,
+                    request.getParameter("skuCode"), active, request.getParameter("oldCode"), oldActive,
+                    actor.getAccountId(), request.getRemoteAddr());
+            setSuccess(request, "Đã cập nhật mã hàng vật lý.");
+        } else {
+            String input = request.getParameter("skuCodes");
+            if (input == null) input = request.getParameter("skuCode");
+            List<String> codes = new ArrayList<>();
+            if (input != null) {
+                for (String line : input.split("\\R")) {
+                    if (!line.isBlank()) codes.add(line);
+                }
+            }
+            List<Integer> created = new ProductSkuDAO().createPhysicalSkus(product.getProductId(), variantId,
+                    codes, active, actor.getAccountId(), request.getRemoteAddr());
+            setSuccess(request, "Đã thêm " + created.size() + " mã hàng vật lý vào biến thể #" + variantId + ".");
+        }
     }
 
     // UC-20.4. Each confirmation belongs to one account, operation and snapshot.

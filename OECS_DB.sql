@@ -3051,6 +3051,102 @@ IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
 ------------------------------------------------Insert Data-----------------------------------------------------
 
+-- Fresh bootstrap only: a fulfilled unit owns one distinct physical SKU.
+-- Existing review references on the first two order lines remain unchanged.
+BEGIN TRY
+    BEGIN TRANSACTION;
+    DECLARE @UsedPhysicalSku TABLE (sku_id INT PRIMARY KEY);
+    DECLARE @Line INT, @Order INT, @Sku INT, @Variant INT, @Qty INT, @Unit INT,
+            @Assigned INT, @Code VARCHAR(100), @Name NVARCHAR(255), @Price DECIMAL(18,2);
+    DECLARE physical_lines CURSOR LOCAL STATIC READ_ONLY FOR
+        SELECT op.order_product_id,op.order_id,op.sku_id,s.variant_id,op.quantity,
+               COALESCE(op.product_name_snapshot,p.product_name),op.price
+        FROM dbo.ORDER_PRODUCT op
+        JOIN dbo.[ORDER] o ON o.order_id=op.order_id
+        JOIN dbo.PRODUCT_SKU s ON s.sku_id=op.sku_id
+        JOIN dbo.PRODUCT_VARIANT v ON v.variant_id=s.variant_id
+        JOIN dbo.PRODUCT p ON p.product_id=v.product_id
+        WHERE o.order_status IN ('CONFIRMED','PACKING','SHIPPING','COMPLETED','RETURNED')
+        ORDER BY op.order_product_id;
+    OPEN physical_lines;
+    FETCH NEXT FROM physical_lines INTO @Line,@Order,@Sku,@Variant,@Qty,@Name,@Price;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SET @Unit=1;
+        WHILE @Unit<=@Qty
+        BEGIN
+            IF @Unit=1 AND NOT EXISTS (SELECT 1 FROM @UsedPhysicalSku WHERE sku_id=@Sku)
+            BEGIN
+                SET @Assigned=@Sku;
+                SELECT @Code=sku_code FROM dbo.PRODUCT_SKU WHERE sku_id=@Sku;
+            END
+            ELSE
+            BEGIN
+                SET @Code=CONCAT('SEED-ORDER-',@Order,'-LINE-',@Line,'-UNIT-',@Unit);
+                INSERT INTO dbo.PRODUCT_SKU(variant_id,sku_code) VALUES (@Variant,@Code);
+                SET @Assigned=CONVERT(INT,SCOPE_IDENTITY());
+            END;
+            INSERT INTO @UsedPhysicalSku VALUES (@Assigned);
+            IF @Unit=1
+                UPDATE dbo.ORDER_PRODUCT SET sku_id=@Assigned,quantity=1,
+                    sku_code_snapshot=@Code,product_name_snapshot=@Name WHERE order_product_id=@Line;
+            ELSE
+                INSERT INTO dbo.ORDER_PRODUCT(order_id,sku_id,price,quantity,product_name_snapshot,sku_code_snapshot)
+                VALUES (@Order,@Assigned,@Price,1,@Name,@Code);
+            SET @Unit+=1;
+        END;
+        FETCH NEXT FROM physical_lines INTO @Line,@Order,@Sku,@Variant,@Qty,@Name,@Price;
+    END;
+    CLOSE physical_lines;
+    DEALLOCATE physical_lines;
+
+    -- Give each unit of the demo stock a real code, without increasing stock quantities.
+    DECLARE @Stock INT, @Free INT, @Number INT;
+    DECLARE physical_stock CURSOR LOCAL FAST_FORWARD FOR
+        SELECT v.variant_id,v.stock_quantity FROM dbo.PRODUCT_VARIANT v
+        JOIN dbo.PRODUCT p ON p.product_id=v.product_id WHERE v.is_active=1 AND p.is_active=1;
+    OPEN physical_stock;
+    FETCH NEXT FROM physical_stock INTO @Variant,@Stock;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SELECT @Free=COUNT(*) FROM dbo.PRODUCT_SKU s
+        WHERE s.variant_id=@Variant AND s.is_active=1
+          AND NOT EXISTS (SELECT 1 FROM @UsedPhysicalSku u WHERE u.sku_id=s.sku_id)
+          AND NOT EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW r WHERE r.sku_id=s.sku_id)
+          AND NOT EXISTS (SELECT 1 FROM dbo.RETURN_REQUEST_PRODUCT r WHERE r.sku_id=s.sku_id);
+        SET @Number=1;
+        WHILE @Free<@Stock
+        BEGIN
+            SET @Code=CONCAT('SEED-STOCK-V',@Variant,'-N',@Number);
+            IF NOT EXISTS (SELECT 1 FROM dbo.PRODUCT_SKU WHERE sku_code=@Code)
+            BEGIN
+                INSERT INTO dbo.PRODUCT_SKU(variant_id,sku_code) VALUES (@Variant,@Code);
+                SET @Free+=1;
+            END;
+            SET @Number+=1;
+        END;
+        FETCH NEXT FROM physical_stock INTO @Variant,@Stock;
+    END;
+    CLOSE physical_stock;
+    DEALLOCATE physical_stock;
+
+    UPDATE v SET reserved_quantity=ISNULL(q.units,0)
+    FROM dbo.PRODUCT_VARIANT v
+    OUTER APPLY (SELECT SUM(op.quantity) AS units FROM dbo.ORDER_PRODUCT op
+        JOIN dbo.PRODUCT_SKU s ON s.sku_id=op.sku_id
+        JOIN dbo.[ORDER] o ON o.order_id=op.order_id
+        WHERE s.variant_id=v.variant_id AND o.order_status IN ('PENDING_PAYMENT','PENDING_CONFIRMATION')) q;
+    IF EXISTS (SELECT 1 FROM dbo.PRODUCT_VARIANT WHERE reserved_quantity>stock_quantity)
+        THROW 58120, N'OECS bootstrap: pending reservations exceed stock.', 1;
+    COMMIT;
+END TRY
+BEGIN CATCH
+    IF XACT_STATE()<>0 ROLLBACK;
+    THROW;
+END CATCH;
+GO
+IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
+
 IF (SELECT COUNT(*) FROM dbo.PRODUCT) <> 39
     THROW 58101, N'OECS bootstrap: expected 39 initial products.', 1;
 GO

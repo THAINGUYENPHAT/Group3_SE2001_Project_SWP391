@@ -64,7 +64,7 @@
 
                         <div>
                             <h4 class="fw-bold mb-1">
-                                Quản Lý SKU
+                                Quản lý mã hàng vật lý (SKU)
                             </h4>
                             <div class="text-muted">
                                 <c:out value="${product.productName}"/>
@@ -89,7 +89,7 @@
                                 <a href="${pageContext.request.contextPath}/sku-bulk?productId=${product.productId}"
                                    class="btn btn-success">
                                     <i class="bi bi-grid-3x3-gap me-1"></i>
-                                    Tạo SKU hàng loạt
+                                    Tạo biến thể hàng loạt
                                 </a>
                             </c:if>
 
@@ -129,16 +129,15 @@
                         </div>
 
                         <div class="form-text mt-2">
-                            Bạn có thể tạo từng SKU thủ công
-                            hoặc sinh nhiều tổ hợp bằng nút
-                            <strong>Tạo SKU hàng loạt</strong>.
+                            Các thuộc tính xác định cấu hình dùng chung của biến thể.
+                            Mỗi chiếc hàng thuộc biến thể có một mã vật lý riêng.
                         </div>
                     </c:when>
 
                     <c:otherwise>
                         <div class="alert alert-warning mb-0">
                             Danh mục chưa cấu hình thuộc tính biến thể.
-                            Hiện chỉ hỗ trợ tạo SKU cơ bản.
+                            Có thể thêm mã vật lý vào biến thể hiện có.
                         </div>
                     </c:otherwise>
                 </c:choose>
@@ -148,8 +147,9 @@
         <c:if test="${canManageSku}">
 
             <section class="card shadow-sm border-0 rounded-4 mb-4 p-4">
-                <h5>Thêm SKU vật lý</h5>
-                <p class="text-muted">Mỗi mã đại diện cho một sản phẩm vật lý. Giá và tồn kho dùng chung theo biến thể.</p>
+                <h5>Thêm mã hàng vật lý / Serial</h5>
+                <p class="text-muted">Mỗi mã định danh một chiếc hàng cụ thể, khác với tên sản phẩm và tổ hợp cấu hình. Nhập serial trên thiết bị hoặc mã quản lý nội bộ riêng của chiếc đó.</p>
+                <p class="small text-muted">Ví dụ: cùng một biến thể có 3 chiếc thì cần 3 mã khác nhau. Thêm mã tại đây không tăng tồn kho; số lượng nhập kho được cập nhật tại Quản lý tồn kho.</p>
                 <form method="post" action="${pageContext.request.contextPath}/product-sku" class="sku-form row g-3">
                     <input type="hidden" name="action" value="create">
                     <input type="hidden" name="productId" value="${product.productId}">
@@ -168,10 +168,11 @@
                             </c:forEach>
                         </select>
                     </label>
-                    <label class="col-lg-3">Mã SKU
-                        <input name="skuCode" class="form-control" required maxlength="100">
+                    <label class="col-lg-6">Danh sách mã vật lý / Serial
+                        <textarea name="skuCodes" class="form-control font-monospace" rows="4" required maxlength="20200" aria-describedby="physicalSkuHelp" placeholder="SN-000001&#10;SN-000002&#10;SN-000003"></textarea>
+                        <span id="physicalSkuHelp" class="form-text">Mỗi dòng một mã riêng, tối đa 200 mã/lần và 100 ký tự/mã. Mã không được trùng trong toàn hệ thống.</span>
                     </label>
-                    <label class="col-lg-3">Trạng thái
+                    <label class="col-lg-6">Trạng thái mã vật lý
                         <select name="isActive" class="form-select">
                             <option value="true">Hoạt động</option>
                             <option value="false">Tạm ngừng</option>
@@ -179,12 +180,12 @@
                     </label>
                     <div class="text-end">
                         <button type="reset" class="btn btn-light">Hủy</button>
-                        <button type="submit" class="btn btn-primary">Thêm SKU</button>
+                        <button type="submit" class="btn btn-primary">Thêm mã vật lý</button>
                     </div>
                 </form>
             </section>
             <details class="mb-4">
-                <summary class="mb-2">Tạo biến thể mới kèm SKU đầu tiên</summary>
+                <summary class="mb-2">Tạo biến thể mới kèm mã vật lý đầu tiên</summary>
                 <div class="card shadow-sm border-0 rounded-4 mb-4">
                     <div class="card-body p-4">
 
@@ -205,11 +206,11 @@
 
                                 <div class="col-md-6">
                                     <label class="form-label fw-semibold">
-                                        Mã SKU <span class="text-danger">*</span>
+                                        Mã vật lý đầu tiên <span class="text-danger">*</span>
                                     </label>
                                     <input type="text" name="skuCode"
                                            class="form-control" maxlength="100"
-                                           placeholder="VD: IP15P-128-BLK"
+                                           placeholder="VD: SN-IP15P-000001"
                                            required>
                                 </div>
 
@@ -315,7 +316,7 @@
                             <div class="text-end">
                                 <button type="submit" class="btn btn-primary px-4">
                                     <i class="bi bi-plus-lg me-1"></i>
-                                    Tạo biến thể và SKU
+                                    Tạo biến thể và mã vật lý đầu tiên
                                 </button>
                             </div>
                         </form>
@@ -333,14 +334,14 @@
 
                 <div class="p-4 border-bottom d-flex
                      justify-content-between align-items-center">
-                    <h5 class="fw-bold mb-0">Danh Sách SKU</h5>
+                    <h5 class="fw-bold mb-0">Danh sách từng chiếc hàng</h5>
 
                     <a class="btn btn-outline-primary btn-sm"
                        href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}&amp;scope=${availableOnly ? 'all' : 'available'}">
-                        ${availableOnly ? 'Xem tất cả SKU' : 'Chỉ xem SKU có thể gán'}
+                        ${availableOnly ? 'Xem tất cả mã' : 'Chỉ xem mã có thể gán'}
                     </a>
                     <span class="badge bg-light text-dark border">
-                        ${fn:length(skuList)} SKU
+                        ${fn:length(skuList)} mã vật lý
                     </span>
                 </div>
 
@@ -349,7 +350,7 @@
 
                         <thead class="table-light">
                             <tr>
-                                <th class="ps-4">MÃ SKU</th>
+                                <th class="ps-4">MÃ VẬT LÝ / SERIAL</th>
                                 <th>BIẾN THỂ</th>
                                 <th>GIÁ BÁN</th>
                                 <th>TỒN KHO BIẾN THỂ</th>
@@ -372,11 +373,11 @@
 
                                         <tr>
                                             <td class="ps-4">
-                                                <div class="fw-bold">
+                                                <div class="fw-bold font-monospace text-break">
                                                     <c:out value="${sku.skuCode}"/>
                                                 </div>
                                                 <small class="text-muted">
-                                                    #${sku.skuId}
+                                                    1 chiếc · ID nội bộ #${sku.skuId}
                                                 </small>
                                             </td>
 
@@ -451,7 +452,8 @@
                                                     </c:otherwise>
                                                 </c:choose>
 
-                                                <div class="small">Giữ chỗ: ${sku.reservedQuantity}</div>
+                                                <div class="small">Giữ chỗ chung: ${sku.reservedQuantity}</div>
+                                                <div class="small text-muted">Số lượng của cả biến thể</div>
                                             </td>
 
                                             <td>
@@ -516,12 +518,12 @@
 
                                                         <c:choose>
                                                             <c:when test="${skuStates[sku.skuId] eq 'ALLOCATED' or skuStates[sku.skuId] eq 'HISTORY'}">
-                                                                <span class="small text-muted">SKU được bảo vệ</span>
+                                                                <span class="small text-muted">Mã đã có lịch sử, được bảo vệ</span>
                                                             </c:when>
                                                             <c:otherwise>
                                                                 <c:if test="${sku.active}">
                                                                     <a class="btn btn-sm btn-outline-danger"
-                                                                       href="${pageContext.request.contextPath}/product-sku?confirm=delete&amp;productId=${product.productId}&amp;skuId=${sku.skuId}">Ngừng bán</a>
+                                                                       href="${pageContext.request.contextPath}/product-sku?confirm=delete&amp;productId=${product.productId}&amp;skuId=${sku.skuId}">Ngừng sử dụng mã</a>
                                                                 </c:if>
                                                                 <a class="btn btn-sm btn-danger"
                                                                    href="${pageContext.request.contextPath}/product-sku?confirm=hardDelete&amp;productId=${product.productId}&amp;skuId=${sku.skuId}">Xóa vĩnh viễn</a>
@@ -542,7 +544,7 @@
                                             class="text-center text-muted py-5">
                                             <i class="bi bi-box-seam fs-2"></i>
                                             <p class="mt-2 mb-0">
-                                                ${availableOnly ? 'Không có SKU có thể gán.' : 'Sản phẩm chưa có SKU.'}
+                                                ${availableOnly ? 'Không có mã vật lý có thể gán.' : 'Sản phẩm chưa có mã vật lý.'}
                                             </p>
                                         </td>
                                     </tr>
@@ -573,7 +575,7 @@
 
                                 <div class="modal-header">
                                     <h5 class="modal-title fw-bold">
-                                        Sửa SKU:
+                                        Sửa mã vật lý:
                                         <c:out value="${sku.skuCode}"/>
                                     </h5>
                                     <button type="button" class="btn-close"
@@ -595,7 +597,7 @@
 
                                         <div class="mb-3">
                                             <label class="form-label fw-semibold">
-                                                Mã SKU
+                                                Mã vật lý / Serial
                                             </label>
                                             <input type="text" name="skuCode"
                                                    class="form-control" maxlength="100"
@@ -604,7 +606,7 @@
                                         </div>
 
 
-                                        <p>Biến thể #${sku.variantId} · Giá và tồn kho giữ nguyên.</p>
+                                        <p>Biến thể #${sku.variantId} · Mã này định danh một chiếc hàng. Giá và tồn kho thuộc biến thể.</p>
                                         <input type="hidden" name="variantId" value="${sku.variantId}">
                                         <input type="hidden" name="oldCode" value="<c:out value='${sku.skuCode}'/>">
                                         <input type="hidden" name="oldActive" value="${sku.active}">

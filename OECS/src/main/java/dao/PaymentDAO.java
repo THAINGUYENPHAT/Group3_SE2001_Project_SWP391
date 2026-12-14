@@ -350,6 +350,10 @@ public class PaymentDAO {
                 customerInitiated
         );
 
+        if (!NotificationDAO.createOrderStatusNotification(connection, order.id, nextStatus)) {
+            throw new SQLException("Không tạo được thông báo hủy/hết hạn đơn hàng.");
+        }
+
         order.status = nextStatus;
         order.payment = nextStatus;
         order.seconds = 0;
@@ -792,6 +796,9 @@ public class PaymentDAO {
                             orderId,
                             "PENDING_CONFIRMATION"
                     );
+                    if (!NotificationDAO.createOrderStatusNotification(connection, orderId, "PENDING_CONFIRMATION")) {
+                        throw new SQLException("Không tạo được thông báo thanh toán thành công.");
+                    }
 
                 } else {
 
