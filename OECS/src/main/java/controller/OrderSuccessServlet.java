@@ -2,7 +2,7 @@ package controller;
 
 import dao.OrderDAO;
 import model.Order;
-import model.Account;
+import model.Customer;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -15,7 +15,7 @@ import java.io.IOException;
 import java.sql.SQLException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import model.Customer;
+import service.OrderService;
 
 @WebServlet(
         name = "OrderSuccessServlet",
@@ -94,7 +94,24 @@ public class OrderSuccessServlet extends HttpServlet {
                 return;
             }
 
+            // Reopened links must not show success for an unpaid online or closed order.
+            String status = OrderService.normalizeStatus(order.getOrderStatus());
+            if ("PENDING_PAYMENT".equals(status) || "CANCELLED".equals(status)
+                    || "EXPIRED".equals(status) || "RETURNED".equals(status)) {
+                response.sendRedirect(request.getContextPath() + "/my-orders/detail?id=" + orderId);
+                return;
+            }
+
             request.setAttribute("order", order);
+            request.setAttribute("orderStatus", status);
+            request.setAttribute("orderStatusLabel", OrderService.statusLabel(status));
+
+            // Keep the confirmation and detail link available if the quick view fails.
+            try {
+                request.setAttribute("orderItems", orderDAO.findItems(orderId, user.getAccountId()));
+            } catch (SQLException ex) {
+                LOGGER.log(Level.WARNING, "Cannot load order preview " + orderId, ex);
+            }
 
             request.getRequestDispatcher(
                     "/WEB-INF/checkout/order-success.jsp"
