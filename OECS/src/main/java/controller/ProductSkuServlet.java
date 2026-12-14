@@ -78,12 +78,17 @@ public class ProductSkuServlet extends HttpServlet {
             return;
         }
 
-        if ("create".equals(request.getParameter("view"))) {
+        String view = request.getParameter("view");
+        if ("create".equals(view) || "edit".equals(view)) {
             if (!user.isAdmin()) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return;
             }
-            showCreateSku(request, response);
+            if ("create".equals(view)) {
+                showCreateSku(request, response);
+            } else {
+                showEditSku(request, response);
+            }
             return;
         }
 
@@ -228,6 +233,40 @@ public class ProductSkuServlet extends HttpServlet {
             request.setAttribute("skuLoadError", true);
         }
         request.getRequestDispatcher("/WEB-INF/sku/create.jsp").forward(request, response);
+    }
+
+    private void showEditSku(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        Integer skuId = parsePositiveInt(request.getParameter("skuId"));
+        if (skuId == null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Mã SKU không hợp lệ.");
+            return;
+        }
+        try {
+            ProductSkuDAO dao = new ProductSkuDAO();
+            ProductSku sku = dao.getBySkuId(skuId);
+            if (sku == null) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Không tìm thấy SKU.");
+                return;
+            }
+            String state = dao.getOrderStates(sku.getProductId()).get(skuId);
+            if ("ALLOCATED".equals(state) || "HISTORY".equals(state)) {
+                response.sendError(HttpServletResponse.SC_CONFLICT,
+                        "SKU đã gán cho đơn hàng hoặc có lịch sử cần bảo vệ, không thể chỉnh sửa.");
+                return;
+            }
+            Product product = new ProductDAO().getById(sku.getProductId());
+            if (product == null) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Không tìm thấy sản phẩm của SKU.");
+                return;
+            }
+            request.setAttribute("sku", sku);
+            request.setAttribute("product", product);
+        } catch (SQLException | RuntimeException ex) {
+            LOGGER.log(Level.SEVERE, "Không thể tải trang chỉnh sửa SKU", ex);
+            throw new ServletException("Không thể tải SKU để chỉnh sửa.", ex);
+        }
+        request.getRequestDispatcher("/WEB-INF/sku/edit.jsp").forward(request, response);
     }
 
     private void showSkuIndex(HttpServletRequest request, HttpServletResponse response, Employee user)

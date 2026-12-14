@@ -62,7 +62,8 @@
                                         <td class="text-end pe-4"><div class="sku-actions">
                                             <c:choose>
                                                 <c:when test="${state ne 'ALLOCATED' and state ne 'HISTORY'}">
-                                                    <button type="button" class="sku-action-button sku-edit-button" title="Chỉnh sửa SKU" aria-label="Chỉnh sửa SKU <c:out value='${sku.skuCode}'/>" data-bs-toggle="modal" data-bs-target="#sku-edit-modal" data-sku-id="${sku.skuId}" data-product-id="${sku.productId}" data-variant-id="${sku.variantId}" data-code="<c:out value='${sku.skuCode}'/>" data-active="${sku.active}" data-product-name="<c:out value='${p.productName}'/>"><i class="bi bi-pencil-square" aria-hidden="true"></i></button>
+                                                    <c:url var="skuEditUrl" value="/product-sku"><c:param name="view" value="edit"/><c:param name="skuId" value="${sku.skuId}"/></c:url>
+                                                    <a class="sku-action-button sku-edit-link" href="${skuEditUrl}" title="Chỉnh sửa SKU" aria-label="Chỉnh sửa SKU <c:out value='${sku.skuCode}'/>"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
                                                 </c:when>
                                                 <c:otherwise><button type="button" class="sku-action-button" disabled title="Mã đã gán hoặc có lịch sử, không thể sửa" aria-label="Không thể chỉnh sửa SKU"><i class="bi bi-pencil-square" aria-hidden="true"></i></button></c:otherwise>
                                             </c:choose>
@@ -94,44 +95,4 @@
     </c:choose>
 </div>
 
-<c:if test="${canManageSku and not skuLoadError}">
-    <div class="modal fade" id="sku-edit-modal" tabindex="-1" aria-labelledby="sku-edit-title" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-            <form method="post" action="${pageContext.request.contextPath}/product-sku" id="sku-edit-form">
-                <div class="modal-header"><h2 class="modal-title fs-5" id="sku-edit-title">Chỉnh sửa SKU</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
-                <div class="modal-body">
-                    <input type="hidden" name="action" value="update">
-                    <input type="hidden" name="returnTo" value="index">
-                    <input type="hidden" name="productId">
-                    <input type="hidden" name="variantId">
-                    <input type="hidden" name="skuId">
-                    <input type="hidden" name="oldCode">
-                    <input type="hidden" name="oldActive">
-                    <p id="sku-edit-product" class="small text-muted mb-3"></p>
-                    <div class="mb-3"><label for="sku-edit-code" class="form-label">Mã SKU</label><input id="sku-edit-code" class="form-control font-monospace" type="text" name="skuCode" maxlength="100" required autocomplete="off"></div>
-                    <div><label for="sku-edit-active" class="form-label">Trạng thái</label><select id="sku-edit-active" name="isActive" class="form-select"><option value="true">Đang hoạt động</option><option value="false">Ngừng hoạt động</option></select></div>
-                </div>
-                <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button><button type="submit" class="btn btn-primary">Lưu thay đổi</button></div>
-            </form>
-        </div></div>
-    </div>
-    <script>
-    (() => {
-        const modal = document.getElementById('sku-edit-modal');
-        const form = document.getElementById('sku-edit-form');
-        modal.addEventListener('show.bs.modal', event => {
-            const button = event.relatedTarget;
-            if (!button) { event.preventDefault(); return; }
-            const data = button.dataset;
-            form.elements.productId.value = data.productId;
-            form.elements.variantId.value = data.variantId;
-            form.elements.skuId.value = data.skuId;
-            form.elements.oldCode.value = form.elements.skuCode.value = data.code;
-            form.elements.oldActive.value = form.elements.isActive.value = data.active;
-            document.getElementById('sku-edit-product').textContent = data.productName;
-        });
-        modal.addEventListener('shown.bs.modal', () => form.elements.skuCode.focus());
-    })();
-    </script>
-</c:if>
 <%@include file="/WEB-INF/include/footer.jsp"%>
