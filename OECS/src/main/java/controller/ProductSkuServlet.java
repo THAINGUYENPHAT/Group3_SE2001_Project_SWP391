@@ -78,6 +78,15 @@ public class ProductSkuServlet extends HttpServlet {
             return;
         }
 
+        if ("create".equals(request.getParameter("view"))) {
+            if (!user.isAdmin()) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
+            showCreateSku(request, response);
+            return;
+        }
+
         Integer productId = parsePositiveInt(
                 request.getParameter("productId")
         );
@@ -191,6 +200,34 @@ public class ProductSkuServlet extends HttpServlet {
         request.getRequestDispatcher(
                 "/WEB-INF/sku/list.jsp"
         ).forward(request, response);
+    }
+
+    private void showCreateSku(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        Integer productId = parsePositiveInt(request.getParameter("productId"));
+        if (productId == null && trimToNull(request.getParameter("productId")) != null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Mã sản phẩm không hợp lệ.");
+            return;
+        }
+        try {
+            List<Product> products = new ProductDAO().getList();
+            Product selected = productId == null ? null : products.stream()
+                    .filter(p -> p.getProductId() == productId && p.isActive()).findFirst().orElse(null);
+            if (productId != null && selected == null) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Sản phẩm không hợp lệ hoặc đã ngừng hoạt động.");
+                return;
+            }
+            List<ProductVariant> variants = selected == null ? new ArrayList<>()
+                    : new ArrayList<>(new ShopDAO().getProductVariants(productId));
+            variants.removeIf(variant -> !variant.isActive());
+            request.setAttribute("skuProducts", products);
+            request.setAttribute("selectedProduct", selected);
+            request.setAttribute("variants", variants);
+        } catch (RuntimeException ex) {
+            LOGGER.log(Level.SEVERE, "Không thể tải trang thêm SKU", ex);
+            request.setAttribute("skuLoadError", true);
+        }
+        request.getRequestDispatcher("/WEB-INF/sku/create.jsp").forward(request, response);
     }
 
     private void showSkuIndex(HttpServletRequest request, HttpServletResponse response, Employee user)

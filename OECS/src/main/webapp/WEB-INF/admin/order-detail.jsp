@@ -10,11 +10,11 @@
 
 <%-- UC-16.2: Order detail and payment reconciliation. --%>
 <section class="staff-orders" id="orderDetail">
-    <a href="${ctx}/admin/orders"><i class="bi bi-arrow-left" aria-hidden="true"></i> Danh sách đơn hàng</a>
+    <a class="so-back" href="${ctx}/admin/orders"><i class="bi bi-arrow-left" aria-hidden="true"></i> Danh sách đơn hàng</a>
     <div class="so-heading">
         <h1>Đơn hàng #${order.orderId}</h1>
         <span class="so-status" data-state="<c:out value='${status}'/>"><c:out value="${statusLabels[status]}" default="${order.orderStatus}"/></span>
-        <span class="so-muted"><fmt:formatDate value="${order.createdAt}" pattern="dd/MM/yyyy · HH:mm"/></span>
+        <span class="so-muted so-created">Ngày đặt <fmt:formatDate value="${order.createdAt}" pattern="dd/MM/yyyy · HH:mm"/></span>
     </div>
     <c:if test="${not empty sessionScope.successMessage}">
         <p class="alert alert-success" role="status"><c:out value="${sessionScope.successMessage}"/></p>
@@ -39,17 +39,17 @@
     </c:if>
     <div class="so-grid">
         <div class="so-stack">
-            <section class="so-panel">
-                <h2><i class="bi bi-box-seam" aria-hidden="true"></i>Sản phẩm</h2>
+            <section class="so-panel so-products">
+                <h2><i class="bi bi-box-seam" aria-hidden="true"></i>Sản phẩm trong đơn</h2>
                 <table class="so-table so-items">
-                    <thead><tr><th>Sản phẩm / SKU</th><th>Đơn giá</th><th>SL</th><th class="text-end">Thành tiền</th></tr></thead>
+                    <thead><tr><th>Sản phẩm</th><th class="text-end">Đơn giá</th><th class="text-center">SL</th><th class="text-end">Thành tiền</th></tr></thead>
                     <tbody>
                         <c:set var="subtotal" value="${0}"/>
                         <c:forEach var="item" items="${items}">
                             <tr>
-                                <td><strong><c:out value="${item.productName}"/></strong><small>SKU · <c:out value="${item.skuCode}"/></small></td>
-                                <td><fmt:formatNumber value="${item.price}"/> ₫</td>
-                                <td>${item.quantity}</td>
+                                <td><strong><c:out value="${item.productName}"/></strong><c:if test="${status ne 'PENDING_PAYMENT' and status ne 'PENDING_CONFIRMATION' and item.skuCode ne 'Không gán'}"><small class="so-item-sku">SKU: <c:out value="${item.skuCode}"/></small></c:if></td>
+                                <td class="text-end"><fmt:formatNumber value="${item.price}"/> ₫</td>
+                                <td class="text-center">${item.quantity}</td>
                                 <td class="text-end"><strong><fmt:formatNumber value="${item.subtotal}"/> ₫</strong></td>
                             </tr>
                             <c:set var="subtotal" value="${subtotal + item.subtotal}"/>
@@ -58,9 +58,9 @@
                     </tbody>
                 </table>
                 <div class="so-totals">
-                    <div>Tạm tính <span><fmt:formatNumber value="${subtotal}"/> ₫</span></div>
+                    <div>Tiền sản phẩm <span><fmt:formatNumber value="${subtotal}"/> ₫</span></div>
                     <div>Phí giao hàng <span><fmt:formatNumber value="${order.shippingFee}"/> ₫</span></div>
-                    <div>Giảm giá <span><c:if test="${order.discountAmount gt 0}">−</c:if><fmt:formatNumber value="${order.discountAmount}"/> ₫</span></div>
+                    <c:if test="${order.discountAmount gt 0}"><div>Giảm giá <span>−<fmt:formatNumber value="${order.discountAmount}"/> ₫</span></div></c:if>
                     <div>Tổng thanh toán <strong><fmt:formatNumber value="${order.totalAmount}"/> ₫</strong></div>
                 </div>
             </section>
@@ -69,6 +69,7 @@
             <c:if test="${canAdvanceOrder or canStaffCancel or pendingCancel or not empty skuProblem or not orderWorkflowEnabled}">
                 <section class="so-panel so-actions">
                     <h2><i class="bi bi-clipboard-check" aria-hidden="true"></i>Xử lý đơn hàng</h2>
+                    <c:if test="${canAdvanceOrder and status eq 'PENDING_CONFIRMATION'}"><p class="so-action-description">Chọn một mã SKU vật lý cho mỗi sản phẩm để xác nhận đơn.</p></c:if>
                     <c:if test="${not orderWorkflowEnabled}"><p>Chức năng xử lý đơn đang tạm dừng.</p></c:if>
                     <c:if test="${not empty skuProblem}"><p class="alert alert-warning" role="alert"><c:out value="${skuProblem}"/></p></c:if>
                     <c:if test="${pendingCancel}">
@@ -91,14 +92,14 @@
                                 <c:set var="skuBlocked" value="${empty skuGroups}"/>
                                 <c:if test="${empty skuGroups}"><p class="so-alert">Chưa tìm thấy sản phẩm để gán SKU.</p></c:if>
                                 <c:forEach var="group" items="${skuGroups}">
-                                    <fieldset class="so-skus">
-                                        <legend><c:out value="${group.name}"/> · Biến thể #${group.variantId}</legend>
-                                        <p class="so-muted">Cần ${group.quantity} · Tồn kho ${group.stock} · Đang giữ ${group.reserved} · SKU khả dụng ${group.availableCount}</p>
+                                    <div class="so-skus" role="group" aria-labelledby="sku-group-${group.variantId}">
+                                        <div class="so-sku-heading"><div><h3 id="sku-group-${group.variantId}"><c:out value="${group.name}"/></h3><span class="so-sku-variant">Biến thể #${group.variantId}</span></div><span class="so-sku-needed">Cần ${group.quantity} mã SKU</span></div>
+                                        <p class="so-sku-availability">${group.availableCount} mã khả dụng</p>
                                         <c:choose>
                                             <c:when test="${group.ready}">
                                                 <div class="so-choices">
                                                     <c:forEach begin="1" end="${group.quantity}" var="unit">
-                                                        <label>SKU cho sản phẩm ${unit}
+                                                        <label>Mã SKU cho chiếc ${unit}
                                                             <select name="physicalSku" class="form-select" required>
                                                                 <option value="">Chọn mã SKU</option>
                                                                 <c:forEach items="${group.choices}" var="choice">
@@ -120,42 +121,46 @@
                                                 <a href="<c:out value='${manageSkus}'/>">Kiểm tra SKU của biến thể</a>
                                             </c:otherwise>
                                         </c:choose>
-                                    </fieldset>
+                                    </div>
                                 </c:forEach>
-                                <p id="skuSelectionStatus" role="status" data-blocked="${skuBlocked}">Mỗi sản phẩm cần một SKU riêng.</p>
                             </c:if>
                             <c:if test="${status eq 'SHIPPING' and order.paymentMethod eq 'COD' and order.totalAmount gt 0}">
                                 <p class="alert alert-info">Chỉ xác nhận khi đã giao hàng và thu đủ <strong><fmt:formatNumber value="${order.totalAmount}"/> ₫</strong> tiền COD.</p>
                             </c:if>
+                            <div class="so-action-footer">
+                                <c:if test="${status eq 'PENDING_CONFIRMATION'}"><p id="skuSelectionStatus" role="status" data-blocked="${skuBlocked}">Chọn đủ mã SKU để xác nhận.</p></c:if>
+                                <div class="so-action-buttons">
+                                    <c:if test="${canStaffCancel}"><button type="button" class="btn btn-outline-danger" data-action="cancel">Hủy đơn hàng</button></c:if>
                             <button id="orderAdvanceSubmit" type="submit" class="btn btn-primary" ${skuBlocked ? 'disabled' : ''}>
                                 <c:choose>
-                                    <c:when test="${status eq 'PENDING_CONFIRMATION'}">Gán SKU và xác nhận đơn</c:when>
+                                    <c:when test="${status eq 'PENDING_CONFIRMATION'}">Xác nhận đơn hàng</c:when>
                                     <c:when test="${status eq 'CONFIRMED'}">Chuyển sang đóng gói</c:when>
                                     <c:when test="${status eq 'PACKING'}">Chuyển sang giao hàng</c:when>
                                     <c:otherwise>Xác nhận giao thành công</c:otherwise>
                                 </c:choose>
                             </button>
-                            <c:if test="${not empty skuGroups}"><button type="reset" class="btn btn-light">Chọn lại</button></c:if>
+                                </div>
+                            </div>
                         </form>
                     </c:if>
-                    <c:if test="${canStaffCancel}"><button type="button" class="btn btn-outline-danger" data-action="cancel">Hủy đơn hàng</button></c:if>
+                    <c:if test="${canStaffCancel and not canAdvanceOrder}"><button type="button" class="btn btn-outline-danger" data-action="cancel">Hủy đơn hàng</button></c:if>
                     <c:if test="${paidOnline}"><p class="so-muted mt-3 mb-0">Đơn đã thanh toán online. Nếu cần hủy, hãy chuyển cho bộ phận phụ trách đối soát và hoàn tiền.</p></c:if>
                 </section>
             </c:if>
         </div>
         <aside class="so-stack">
-            <section class="so-panel so-info">
-                <h2><i class="bi bi-truck" aria-hidden="true"></i>Giao hàng</h2>
-                <strong><c:out value="${order.recipientName}" default="Chưa cập nhật"/></strong>
-                <div><c:out value="${order.recipientPhone}"/></div>
-                <div class="so-muted"><c:out value="${order.shippingAddress}"/></div>
-                <hr>
-                <h2><i class="bi bi-credit-card" aria-hidden="true"></i>Thanh toán</h2>
-                <strong><c:out value="${order.paymentMethod}"/></strong> ·
-                <c:out value="${paymentLabels[order.paymentStatus]}" default="${order.paymentStatus}"/>
-                <c:if test="${status eq 'PENDING_PAYMENT' and not empty order.paymentExpiresAt}">
-                    <small>Hạn thanh toán <fmt:formatDate value="${order.paymentExpiresAt}" pattern="HH:mm · dd/MM/yyyy" timeZone="Asia/Ho_Chi_Minh"/></small>
-                </c:if>
+            <section class="so-panel so-info so-delivery">
+                <h2><i class="bi bi-truck" aria-hidden="true"></i>Thông tin giao hàng</h2>
+                <dl class="so-detail-fields">
+                    <div><dt>Người nhận</dt><dd><c:out value="${order.recipientName}" default="Chưa cập nhật"/></dd></div>
+                    <div><dt>Điện thoại</dt><dd><c:out value="${order.recipientPhone}" default="Chưa cập nhật"/></dd></div>
+                    <div><dt>Địa chỉ</dt><dd><c:out value="${order.shippingAddress}" default="Chưa cập nhật"/></dd></div>
+                </dl>
+                <div class="so-payment-info">
+                    <h2><i class="bi bi-credit-card" aria-hidden="true"></i>Thanh toán</h2>
+                    <div class="so-payment-row"><strong><c:out value="${order.paymentMethod}"/></strong><span class="so-payment-status" data-state="<c:out value='${order.paymentStatus}'/>"><c:out value="${paymentLabels[order.paymentStatus]}" default="${order.paymentStatus}"/></span></div>
+                    <c:if test="${status eq 'PENDING_PAYMENT' and not empty order.paymentExpiresAt}"><small>Hạn thanh toán <fmt:formatDate value="${order.paymentExpiresAt}" pattern="HH:mm · dd/MM/yyyy" timeZone="Asia/Ho_Chi_Minh"/></small></c:if>
+                </div>
             </section>
             <section class="so-panel so-info">
                 <h2><i class="bi bi-clock-history" aria-hidden="true"></i>Lịch sử xử lý</h2>
@@ -180,7 +185,7 @@
                                     <c:when test="${entry.actor eq 'SYSTEM'}"> · Hệ thống</c:when>
                                     <c:otherwise><c:out value="${entry.actor}"/></c:otherwise>
                                 </c:choose>
-                                <c:if test="${not empty entry.changedBy}"> #<c:out value="${entry.changedBy}"/></c:if>
+                                <c:if test="${not empty entry.actorName}"> · <c:out value="${entry.actorName}"/></c:if>
                             </small>
                             <c:out value="${approved and not empty order.cancelReviewNote ? order.cancelReviewNote : entry.reason}"/>
                         </li>
@@ -225,10 +230,9 @@
             const blocked = progress.dataset.blocked === 'true' || !selects.length;
             document.getElementById('orderAdvanceSubmit').disabled = blocked || selected.size !== selects.length;
             progress.textContent = blocked ? 'Chưa đủ điều kiện gán SKU cho đơn này.'
-                : 'Đã chọn ' + selected.size + '/' + selects.length + ' SKU. Mỗi sản phẩm cần một mã riêng.';
+                : 'Đã chọn ' + selected.size + '/' + selects.length + ' mã SKU';
         }
         form.addEventListener('change', updateSkuChoices);
-        form.addEventListener('reset', () => setTimeout(updateSkuChoices, 0));
         updateSkuChoices();
     }
 
