@@ -486,11 +486,11 @@
             <p>Tạo và quản lý các chương trình giảm giá.</p>
         </div>
 
-        <a href="${pageContext.request.contextPath}/staff/voucher?view=create"
+        <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/staff/voucher?view=create"
            class="create-voucher-btn">
             <i class="bi bi-plus-lg"></i>
             Thêm Voucher
-        </a>
+        </a></c:if>
     </div>
 
     <c:if test="${not empty sessionScope.successMessage}">
@@ -781,17 +781,17 @@
                                                 <i class="bi bi-eye"></i>
                                             </button>
 
-                                            <a href="${pageContext.request.contextPath}/staff/voucher?view=edit&amp;id=${v.voucherId}"
+                                            <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/staff/voucher?view=edit&amp;id=${v.voucherId}"
                                                class="action-btn edit-btn"
                                                title="Chỉnh sửa">
                                                 <i class="bi bi-pencil-square"></i>
-                                            </a>
+                                            </a></c:if>
 
-                                            <a href="${pageContext.request.contextPath}/staff/voucher?view=delete&amp;id=${v.voucherId}"
+                                            <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/staff/voucher?view=delete&amp;id=${v.voucherId}"
                                                class="action-btn delete-btn"
                                                title="Xóa">
                                                 <i class="bi bi-trash"></i>
-                                            </a>
+                                            </a></c:if>
 
                                         </div>
                                     </td>
@@ -1032,11 +1032,11 @@
                             Đóng
                         </button>
 
-                        <a href="${pageContext.request.contextPath}/staff/voucher?view=edit&amp;id=${v.voucherId}"
+                        <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/staff/voucher?view=edit&amp;id=${v.voucherId}"
                            class="btn btn-primary">
                             <i class="bi bi-pencil-square me-1"></i>
                             Chỉnh sửa
-                        </a>
+                        </a></c:if>
 
                     </div>
 

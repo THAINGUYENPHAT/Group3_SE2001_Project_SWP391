@@ -2,6 +2,8 @@ package controller;
 
 import dao.AccountDAO;
 import model.Account;
+import model.Customer;
+import model.Employee;
 import service.AuditLogService;
 
 import jakarta.servlet.ServletException;
@@ -14,8 +16,6 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import model.Account;
-import model.Employee;
 
 @WebServlet(name = "LoginServlet", urlPatterns = {"/login"})
 public class LoginServlet extends HttpServlet {
@@ -32,11 +32,38 @@ public class LoginServlet extends HttpServlet {
             HttpServletResponse response)
             throws ServletException, IOException {
 
-        request.getRequestDispatcher("/WEB-INF/login.jsp").forward(request, response);
+        HttpSession session = request.getSession(false);
+
+        if (session != null
+                && session.getAttribute("loggedInUser") instanceof Account) {
+
+            Account user = (Account) session.getAttribute("loggedInUser");
+
+            response.sendRedirect(
+                    request.getContextPath() + destination(user)
+            );
+
+            return;
+        }
+
+        if (session != null
+                && session.getAttribute("errorMessage") != null) {
+
+            request.setAttribute(
+                    "errorMessage",
+                    session.getAttribute("errorMessage")
+            );
+
+            session.removeAttribute("errorMessage");
+        }
+
+        request.getRequestDispatcher("/WEB-INF/login.jsp")
+                .forward(request, response);
     }
 
     @Override
-    protected void doPost(HttpServletRequest request,
+    protected void doPost(
+            HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
 
@@ -45,63 +72,119 @@ public class LoginServlet extends HttpServlet {
         String username = request.getParameter("username");
         String password = request.getParameter("password");
 
+        if (username == null || username.isBlank()
+                || password == null || password.isEmpty()) {
+
+            showError(
+                    request,
+                    response,
+                    "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu."
+            );
+
+            return;
+        }
+
+        if (password.length() < 6) {
+            showError(request, response, "Mật khẩu phải có ít nhất 6 ký tự.");
+            return;
+        }
+
         try {
-            if (username == null || username.isBlank()
-                    || password == null || password.isEmpty()) {
 
-                request.setAttribute("errorMessage", "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.");
+            AccountDAO dao = new AccountDAO();
 
-            } else if (password.length() < 6) {
+            Account user = dao.login(username, password);
 
-                request.setAttribute("errorMessage", "Mật khẩu phải có ít nhất 6 ký tự.");
+            if (user == null) {
 
-            } else {
-                AccountDAO dao = new AccountDAO();
-                Account account = dao.login(username, password);
+                showError(
+                        request,
+                        response,
+                        "Sai tài khoản hoặc mật khẩu."
+                );
 
-                if (account == null) {
-                    request.setAttribute("errorMessage", "Sai tài khoản hoặc mật khẩu.");
-
-                } else if (!account.isActive()) {
-                    request.setAttribute("errorMessage", "Tài khoản đã bị khóa.");
-
-                } else {
-
-                    if (account instanceof Employee) {
-                        Employee employee = (Employee) account;
-
-                        if (employee.isAdmin()) {
-                            response.sendRedirect(request.getContextPath() + "/admin/dashboard");
-                        } else if (employee.isStaff()) {
-                            response.sendRedirect(request.getContextPath() + "/admin/orders");
-                        }
-                    } else {
-                        response.sendRedirect(request.getContextPath() + "/home");
-                    }
-
-                    HttpSession session = request.getSession();
-                    request.changeSessionId();
-
-                    session.setAttribute("loggedInUser", account);
-
-                    if (!auditLogService.log(
-                            account,
-                            "LOGIN_SUCCESS",
-                            "ACCOUNT",
-                            (long) account.getAccountId(),
-                            "User logged in successfully",
-                            request)) {
-
-                        LOGGER.warning("Không ghi được Audit Log đăng nhập.");
-                    }
-                }
+                return;
             }
+
+            if (!user.isActive()) {
+
+                showError(
+                        request,
+                        response,
+                        "Tài khoản đã bị khóa."
+                );
+
+                return;
+            }
+
+            if (!(user instanceof Customer)
+                    && (!(user instanceof Employee) || !((Employee) user).isAdminOrStaff())) {
+
+                showError(
+                        request,
+                        response,
+                        "Tài khoản không có quyền hợp lệ."
+                );
+
+                return;
+            }
+
+            HttpSession session = request.getSession();
+
+            request.changeSessionId();
+
+            session.setAttribute("loggedInUser", user);
+            session.removeAttribute("redirectUrl");
+
+            if (!auditLogService.log(
+                    user,
+                    "LOGIN_SUCCESS",
+                    "ACCOUNT",
+                    (long) user.getAccountId(),
+                    "User logged in successfully",
+                    request)) {
+
+                LOGGER.warning("Không ghi được Audit Log đăng nhập.");
+            }
+
+            response.sendRedirect(
+                    request.getContextPath() + destination(user)
+            );
+
         } catch (RuntimeException ex) {
+
             LOGGER.log(Level.SEVERE, "Lỗi đăng nhập", ex);
 
-            request.setAttribute("errorMessage", "Hệ thống gặp sự cố trong quá trình đăng nhập!");
-
-            request.getRequestDispatcher("/WEB-INF/login.jsp").forward(request, response);
+            showError(
+                    request,
+                    response,
+                    "Hệ thống gặp sự cố trong quá trình đăng nhập!"
+            );
         }
+    }
+
+    private String destination(Account user) {
+
+        if (user instanceof Employee && ((Employee) user).isAdmin()) {
+            return "/admin/dashboard";
+        }
+
+        if (user instanceof Employee && ((Employee) user).isStaff()) {
+            return "/staff/dashboard";
+        }
+
+        return "/home";
+    }
+
+    private void showError(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            String message)
+            throws ServletException, IOException {
+
+        request.setAttribute("errorMessage", message);
+
+        request.getRequestDispatcher("/WEB-INF/login.jsp")
+                .forward(request, response);
     }
 }
