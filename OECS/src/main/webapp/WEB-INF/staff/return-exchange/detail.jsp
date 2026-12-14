@@ -507,8 +507,15 @@
 
                     <c:when test="${param.error eq 'invalid'}">
 
-                        Dữ liệu hoặc trạng thái xử lý không hợp lệ.
-                        Vui lòng kiểm tra lại yêu cầu.
+                        <c:choose>
+                            <c:when test="${not empty returnValidationError}">
+                                <c:out value="${returnValidationError}"/>
+                            </c:when>
+                            <c:otherwise>
+                                Dữ liệu hoặc trạng thái xử lý không hợp lệ.
+                                Vui lòng kiểm tra lại yêu cầu.
+                            </c:otherwise>
+                        </c:choose>
 
                     </c:when>
 
@@ -1308,6 +1315,19 @@
 
                                                   </div>
 
+                                                  <div class="mb-3">
+                                                      <label class="form-label"
+                                                             for="qcNote-${item.requestProductId}">
+                                                          Ghi chú kiểm tra chất lượng
+                                                      </label>
+                                                      <textarea name="qcNote"
+                                                                id="qcNote-${item.requestProductId}"
+                                                                class="form-control qc-note"
+                                                                rows="3" maxlength="900" required
+                                                                placeholder="Ghi kết quả kiểm tra SKU, tình trạng sản phẩm và lý do chấp nhận hoặc từ chối."></textarea>
+                                                      <div class="form-text">Bắt buộc, tối đa 900 ký tự.</div>
+                                                  </div>
+
                                                   <div class="validation-error qc-error"
                                                        role="alert">
 
@@ -1365,6 +1385,9 @@
                                                         </c:when>
                                                         <c:when test="${item.refundStatus eq 'FAILED'}">
                                                             <span class="badge bg-danger">Thất bại</span>
+                                                        </c:when>
+                                                        <c:when test="${item.refundStatus eq 'PROCESSING'}">
+                                                            <span class="badge bg-info text-dark">Đang hoàn tiền</span>
                                                         </c:when>
                                                         <c:when test="${item.refundStatus eq 'PENDING'}">
                                                             <span class="badge bg-warning text-dark">Chờ hoàn tiền</span>
@@ -2151,6 +2174,8 @@
                 ".restock-checkbox"
                 );
 
+        const noteInput = form.querySelector(".qc-note");
+
         const submitter = event.submitter;
 
         const action = submitter
@@ -2178,6 +2203,16 @@
 
             return false;
         }
+
+        if (!noteInput || noteInput.value.trim().length < 1
+                || noteInput.value.trim().length > 900) {
+            showQCError(form, "Ghi chú QC phải từ 1 đến 900 ký tự.");
+            if (noteInput) {
+                noteInput.focus();
+            }
+            return false;
+        }
+        noteInput.value = noteInput.value.trim();
 
         // QC Fail không được nhập lại kho.
 

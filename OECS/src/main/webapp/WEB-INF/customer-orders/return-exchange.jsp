@@ -346,26 +346,25 @@
                 </div>
 
                 <div class="mt-1">
-                    Mỗi yêu cầu chỉ được chọn một sản phẩm
-                    và phải trả toàn bộ số lượng của sản phẩm đó.
+                    Mỗi SKU vật lý trong cùng đơn hàng chỉ được gửi yêu cầu
+                    trả một lần, kể cả khi yêu cầu trước đó bị từ chối.
                 </div>
 
                 <div class="mt-1">
-                    Bạn có thể gửi nhiều yêu cầu trả hàng
-                    trên cùng một đơn hàng, nhưng mỗi sản phẩm
-                    chỉ được duyệt trả một lần.
+                    Trả một phần: tối đa 5 SKU mỗi yêu cầu.
+                    Trả toàn bộ: chọn tất cả SKU đã mua trong cùng một yêu cầu,
+                    không giới hạn 5 SKU.
                 </div>
 
                 <div class="mt-1">
-                    Bạn không thể gửi yêu cầu mới khi đang có
-                    yêu cầu chờ xử lý hoặc đã bị từ chối 2 lần.
+                    Bạn có thể gửi nhiều yêu cầu cho các SKU khác nhau
+                    trong cùng một đơn hàng.
                 </div>
 
                 <div class="mt-1">
-                    Nhân viên sẽ liên hệ để hướng dẫn trả hàng.
-                    Yêu cầu được duyệt sau khi cửa hàng nhận
-                    và kiểm tra sản phẩm đủ điều kiện nhập kho.
-                    Việc hoàn tiền được xử lý ngoài hệ thống.
+                    Nhân viên sẽ xem xét yêu cầu trước khi hướng dẫn gửi hàng.
+                    Sau khi nhận và kiểm tra sản phẩm, cửa hàng sẽ xác định
+                    điều kiện hoàn tiền. Việc hoàn tiền được xử lý ngoài hệ thống.
                 </div>
 
             </div>
@@ -389,7 +388,8 @@
 
             <form method="post"
                   action="${pageContext.request.contextPath}/return-exchange"
-                  id="returnExchangeForm">
+                  id="returnExchangeForm"
+                  data-total-order-skus="<c:out value='${totalOrderSkuCount}'/>">
                 <input type="hidden"
                        name="csrfToken"
                        value="<c:out value='${sessionScope.returnCsrfToken}'/>">
@@ -441,11 +441,24 @@
 
                         </h5>
 
-                        <span class="text-muted small">
-                            Chọn một sản phẩm muốn trả
-                        </span>
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <span class="text-muted small">
+                                Tối đa 5 SKU hoặc trả toàn bộ đơn hàng
+                            </span>
+                            <button type="button" id="selectAllSkuButton"
+                                    class="btn btn-outline-primary btn-sm">
+                                <c:choose>
+                                    <c:when test="${orderItems.size() eq totalOrderSkuCount}">Chọn toàn bộ đơn hàng</c:when>
+                                    <c:otherwise>Chọn tối đa 5 SKU</c:otherwise>
+                                </c:choose>
+                            </button>
+                            <button type="button" id="clearSkuButton"
+                                    class="btn btn-outline-secondary btn-sm">Bỏ chọn</button>
+                        </div>
 
                     </div>
+
+                    <p id="skuSelectionSummary" class="small text-muted" role="status" aria-live="polite"></p>
 
                     <c:choose>
 
@@ -458,16 +471,13 @@
 
                                     <div class="product-heading">
 
-                                        <input type="radio"
+                                        <input type="checkbox"
                                                name="orderItemId"
                                                value="${item.orderItemId}"
                                                class="form-check-input
                                                product-checkbox
                                                item-checkbox"
-                                               aria-label="Chọn sản phẩm trả hàng"
-                                               <c:if test="${item.isReturned}">
-                                                   disabled
-                                               </c:if>>
+                                               aria-label="Chọn SKU trả hàng">
 
                                         <div class="flex-grow-1">
 
@@ -475,12 +485,7 @@
 
                                                 <c:out value="${item.productName}"/>
 
-                                                <c:if test="${item.isReturned}">
-                                                    <span class="badge bg-secondary ms-2">
-                                                        <i class="bi bi-check-circle me-1"></i>
-                                                        Đã trả hàng
-                                                    </span>
-                                                </c:if>
+
 
                                             </div>
 
@@ -519,37 +524,10 @@
                                             </div>
 
 
-                                            <c:if test="${not item.isReturned}">
-
-                                                <input type="hidden"
-                                                       id="quantity_${item.orderItemId}"
-                                                       name="quantity_${item.orderItemId}"
-                                                       value="${item.quantity}">
-
-                                                <div class="mt-3 text-muted small">
-
-                                                    <i class="bi bi-box-seam me-1"></i>
-
-                                                    Số lượng trả:
-                                                    <strong>
-                                                        <c:out value="${item.quantity}"/>
-                                                    </strong>
-
-                                                </div>
-
-                                            </c:if>
-
-                                            <c:if test="${item.isReturned}">
-
-                                                <div class="mt-3 text-success small">
-
-                                                    <i class="bi bi-check-circle-fill me-1"></i>
-
-                                                    Sản phẩm này đã được duyệt trả hàng.
-
-                                                </div>
-
-                                            </c:if>
+                                            <div class="mt-3 text-muted small">
+                                                <i class="bi bi-box-seam me-1"></i>
+                                                Số lượng trả khi chọn: <strong>1</strong>
+                                            </div>
 
                                         </div>
 
@@ -613,7 +591,7 @@
                             class="form-control"
                             maxlength="1000"
                             required
-                            placeholder="Mô tả lý do bạn muốn trả hàng..."></textarea>
+                            placeholder="Mô tả lý do bạn muốn trả hàng..."><c:out value="${reason}"/></textarea>
 
                         <div class="form-text">
                             Tối đa 1000 ký tự.
@@ -735,24 +713,73 @@
             return;
         }
 
+        const allCheckboxes = Array.from(form.querySelectorAll(
+                ".item-checkbox:not(:disabled)"));
+        const totalOrderSkus = Number(form.dataset.totalOrderSkus);
+        const summary = document.getElementById("skuSelectionSummary");
+        const selectAllButton = document.getElementById("selectAllSkuButton");
+        const clearButton = document.getElementById("clearSkuButton");
+
+        function selectedCount() {
+            return allCheckboxes.filter(function (checkbox) {
+                return checkbox.checked;
+            }).length;
+        }
+
+        function updateSelection() {
+            const count = selectedCount();
+            const full = totalOrderSkus > 0 && count === totalOrderSkus;
+            if (!summary) return;
+            summary.classList.toggle("text-danger", count > 5 && !full);
+            summary.classList.toggle("text-muted", !(count > 5 && !full));
+            summary.textContent = "Đã chọn " + count + "/" + totalOrderSkus
+                    + " SKU ban đầu của đơn hàng."
+                    + (full ? " Trả toàn bộ đơn hàng."
+                    : count > 5 ? " Trả một phần chỉ được chọn tối đa 5 SKU." : "");
+        }
+
+        allCheckboxes.forEach(function (checkbox) {
+            checkbox.addEventListener("change", updateSelection);
+        });
+
+        if (selectAllButton) {
+            selectAllButton.addEventListener("click", function () {
+                const limit = allCheckboxes.length === totalOrderSkus
+                        ? totalOrderSkus : Math.min(5, allCheckboxes.length);
+                allCheckboxes.forEach(function (checkbox, index) {
+                    checkbox.checked = index < limit;
+                });
+                updateSelection();
+            });
+        }
+
+        if (clearButton) {
+            clearButton.addEventListener("click", function () {
+                allCheckboxes.forEach(function (checkbox) {
+                    checkbox.checked = false;
+                });
+                updateSelection();
+            });
+        }
+
+        updateSelection();
+
         form.addEventListener(
                 "submit",
                 function (event) {
-
-                    const selectedItems = form.querySelectorAll(
-                            ".item-checkbox:checked:not(:disabled)"
-                            );
-
-                    if (selectedItems.length !== 1) {
-
+                    const count = selectedCount();
+                    if (count === 0) {
                         event.preventDefault();
-
-                        showValidationToast(
-                                "Vui lòng chọn đúng một sản phẩm muốn trả."
-                                );
-
+                        showValidationToast("Vui lòng chọn ít nhất một SKU muốn trả.");
                         return;
                     }
+
+                    if (count > 5 && count !== totalOrderSkus) {
+                        event.preventDefault();
+                        showValidationToast("Trả một phần chỉ được chọn tối đa 5 SKU.");
+                        return;
+                    }
+
                     const reasonInput =
                             document.getElementById("reason");
 

@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import model.Account;
 import model.Customer;
 import service.ReturnExchangeService;
 
@@ -29,6 +28,23 @@ public class ReturnExchangeServlet extends HttpServlet {
 
     private static final String RETURN_JSP
             = "/WEB-INF/customer-orders/return-exchange.jsp";
+
+    private static final String LIST_JSP = "/WEB-INF/customer-orders/return-list.jsp";
+    private static final String DETAIL_JSP = "/WEB-INF/customer-orders/return-detail.jsp";
+
+    private static final Map<String, String> RETURN_LABELS = Map.ofEntries(
+            Map.entry("PENDING", "Chờ duyệt"),
+            Map.entry("APPROVED", "Đã chấp nhận"),
+            Map.entry("ACCEPTED", "Đã chấp nhận"),
+            Map.entry("REJECTED", "Đã từ chối"),
+            Map.entry("WAITING_CUSTOMER_SHIP", "Chờ gửi hàng"),
+            Map.entry("RECEIVED_PENDING_QC", "Đã nhận hàng, chờ kiểm tra"),
+            Map.entry("PENDING_INSPECTION", "Đã nhận hàng, chờ kiểm tra"),
+            Map.entry("QC_FAILED", "Không đạt điều kiện trả"),
+            Map.entry("INSPECTION_REJECTED", "Không đạt điều kiện trả"),
+            Map.entry("REFUND_PENDING", "Chờ hoàn tiền"),
+            Map.entry("REFUND_DONE", "Đã hoàn tiền"),
+            Map.entry("REFUND_FAILED", "Hoàn tiền thất bại"));
 
     private final ReturnExchangeService returnExchangeService
             = new ReturnExchangeService();
@@ -48,6 +64,16 @@ public class ReturnExchangeServlet extends HttpServlet {
         Customer user = authorizeCustomer(request, response);
 
         if (user == null) {
+            return;
+        }
+
+        String view = request.getParameter("view");
+        if ("list".equals(view) || "detail".equals(view)) {
+            showCustomerRequests(request, response, user.getAccountId(), view);
+            return;
+        }
+        if (view != null && !"create".equals(view)) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
 
@@ -84,6 +110,33 @@ public class ReturnExchangeServlet extends HttpServlet {
         }
     }
 
+    // UC-13.2 / UC-13.3: Read-only customer return pages.
+    private void showCustomerRequests(HttpServletRequest request,
+            HttpServletResponse response, int accountId, String view)
+            throws ServletException, IOException {
+        request.setAttribute("returnLabels", RETURN_LABELS);
+        try {
+            if ("detail".equals(view)) {
+                int requestId = parsePositiveInt(request.getParameter("id"));
+                Map<String, Object> item = returnExchangeService
+                        .getCustomerRequestDetail(requestId, accountId);
+                if (item == null) {
+                    response.sendError(HttpServletResponse.SC_NOT_FOUND,
+                            "Không tìm thấy yêu cầu trả hàng.");
+                    return;
+                }
+                request.setAttribute("returnRequest", item);
+                request.getRequestDispatcher(DETAIL_JSP).forward(request, response);
+            } else {
+                request.setAttribute("returnRequests",
+                        returnExchangeService.getCustomerRequests(accountId));
+                request.getRequestDispatcher(LIST_JSP).forward(request, response);
+            }
+        } catch (SQLException ex) {
+            throw new ServletException("Không thể tải yêu cầu trả hàng.", ex);
+        }
+    }
+
     // =====================================================
     // 2. CUSTOMER GỬI YÊU CẦU TRẢ HÀNG
     // =====================================================
@@ -100,6 +153,13 @@ public class ReturnExchangeServlet extends HttpServlet {
         Customer user = authorizeCustomer(request, response);
 
         if (user == null) {
+            return;
+        }
+
+        String view = request.getParameter("view");
+        if (view != null && !"create".equals(view)) {
+            response.setHeader("Allow", "GET, HEAD");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return;
         }
 
@@ -155,18 +215,13 @@ public class ReturnExchangeServlet extends HttpServlet {
                         + "1000 ký tự.");
             }
 
-            // Giữ quy tắc hiện tại:
-            // mỗi yêu cầu chỉ chọn một dòng sản phẩm.
-
-            if (selectedItems == null
-                    || selectedItems.length != 1) {
-
+            // BR-47: chấp nhận nhiều SKU; DAO kiểm tra giới hạn.
+            if (selectedItems == null || selectedItems.length == 0) {
                 throw new IllegalArgumentException(
-                        "Mỗi yêu cầu trả hàng chỉ được chọn "
-                        + "một sản phẩm.");
+                        "Vui lòng chọn ít nhất một SKU muốn trả.");
             }
 
-            // Đọc sản phẩm và số lượng trả.
+            // Mỗi dòng ORDER_PRODUCT đã gán SKU đại diện cho một đơn vị.
 
             for (String selectedItem : selectedItems) {
 
@@ -179,18 +234,8 @@ public class ReturnExchangeServlet extends HttpServlet {
                             "Sản phẩm được chọn không hợp lệ.");
                 }
 
-                String quantityParam
-                        = request.getParameter(
-                                "quantity_" + orderItemId);
-
-                int quantity = parsePositiveInt(
-                        quantityParam);
-
-                if (quantity <= 0) {
-
-                    throw new IllegalArgumentException(
-                            "Số lượng trả hàng phải lớn hơn 0.");
-                }
+                // Không tin số lượng gửi từ trình duyệt.
+                int quantity = 1;
 
                 Map<String, Integer> item
                         = new HashMap<>();
@@ -296,6 +341,8 @@ public class ReturnExchangeServlet extends HttpServlet {
 
         request.setAttribute("orderId", orderId);
         request.setAttribute("orderItems", orderItems);
+        request.setAttribute("totalOrderSkuCount",
+                orderItems.get(0).get("totalOrderSkuCount"));
     }
 
     // =====================================================

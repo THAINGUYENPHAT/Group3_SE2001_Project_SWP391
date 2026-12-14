@@ -144,6 +144,15 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                         returnExchangeService.getRequestItems(requestId)
                 );
 
+                HttpSession session = request.getSession(false);
+                if (session != null && Integer.valueOf(requestId).equals(
+                        session.getAttribute("returnValidationRequestId"))) {
+                    request.setAttribute("returnValidationError",
+                            session.getAttribute("returnValidationError"));
+                    session.removeAttribute("returnValidationError");
+                    session.removeAttribute("returnValidationRequestId");
+                }
+
                 request.getRequestDispatcher(
                         "/WEB-INF/staff/return-exchange/detail.jsp"
                 ).forward(request, response);
@@ -200,6 +209,13 @@ public class StaffReturnExchangeServlet extends HttpServlet {
         if (staff == null) {
             return;
         }
+        // BR-19 / BR-22: Admin chỉ được xem, không được thay đổi Return.
+        if (!staff.isStaff()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Staff được phép xử lý yêu cầu trả hàng.");
+            return;
+        }
+
         Object expected = request.getSession()
                 .getAttribute("returnCsrfToken");
 
@@ -360,6 +376,9 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                     ex
             );
 
+            request.getSession().setAttribute("returnValidationError", ex.getMessage());
+            request.getSession().setAttribute("returnValidationRequestId", requestId);
+
             response.sendRedirect(
                     detailUrl(contextPath, requestId)
                     + "&error=invalid"
@@ -460,6 +479,9 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                     ex
             );
 
+            request.getSession().setAttribute("returnValidationError", ex.getMessage());
+            request.getSession().setAttribute("returnValidationRequestId", requestId);
+
             response.sendRedirect(
                     detailUrl(contextPath, requestId)
                     + "&error=invalid"
@@ -536,6 +558,9 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                     ex
             );
 
+            request.getSession().setAttribute("returnValidationError", ex.getMessage());
+            request.getSession().setAttribute("returnValidationRequestId", requestId);
+
             response.sendRedirect(
                     detailUrl(contextPath, requestId)
                     + "&error=invalid"
@@ -600,6 +625,9 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                     "Invalid refund request",
                     ex
             );
+
+            request.getSession().setAttribute("returnValidationError", ex.getMessage());
+            request.getSession().setAttribute("returnValidationRequestId", requestId);
 
             response.sendRedirect(
                     detailUrl(contextPath, requestId)

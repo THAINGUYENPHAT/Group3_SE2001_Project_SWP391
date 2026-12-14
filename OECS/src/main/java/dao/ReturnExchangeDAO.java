@@ -11,36 +11,37 @@ public class ReturnExchangeDAO {
 
     private final CheckoutConnectionFactory connections;
 
-    private static final String ELIGIBLE_ORDER
-            = "SELECT o.customer_id "
-            + "FROM dbo.[ORDER] o "
-            + "JOIN dbo.CUSTOMER c "
-            + "ON c.customer_id = o.customer_id "
-            + "JOIN dbo.ACCOUNT a "
-            + "ON a.account_id = c.account_id "
-            + "WHERE o.order_id = ? "
-            + "AND c.account_id = ? "
-            + "AND a.is_active = 1 "
+    // BR-47: mỗi SKU vật lý chỉ được yêu cầu trả một lần trong cùng đơn.
+    // Kiểm tra cả yêu cầu đã bị từ chối; không lọc theo request_status.
+    private static final String RETURNABLE_SKU
+            = "AND op.quantity = 1 "
+            + "AND NULLIF(LTRIM(RTRIM(op.sku_code_snapshot)), '') IS NOT NULL "
+            + "AND NOT EXISTS ( "
+            + "SELECT 1 FROM dbo.RETURN_REQUEST_PRODUCT rp "
+            + "JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id "
+            + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id "
+            + ") ";
+
+    // BR-03 / BR-18: đơn thuộc Customer, hoàn thành và còn trong 7 ngày.
+    private static final String ELIGIBLE_ORDER_CONDITIONS
+            = "AND a.is_active = 1 "
             + "AND a.deleted_at IS NULL "
             + "AND (a.locked_until IS NULL "
             + "OR a.locked_until <= SYSDATETIME()) "
             + "AND o.order_status = 'COMPLETED' "
             + "AND o.delivered_at BETWEEN "
-            + "DATEADD(DAY, -7, SYSDATETIME()) "
-            + "AND SYSDATETIME() "
-            + "AND EXISTS ( "
-            + "SELECT 1 FROM dbo.ORDER_PRODUCT op "
-            + "WHERE op.order_id = o.order_id) "
-            + "AND NOT EXISTS ( "
-            + "SELECT 1 FROM dbo.RETURN_REQUEST r "
-            + "WHERE r.order_id = o.order_id "
-            + "AND r.request_status IN "
-            + "('PENDING', 'APPROVED')) "
-            + "AND ( "
-            + "SELECT COUNT(*) "
-            + "FROM dbo.RETURN_REQUEST r "
-            + "WHERE r.order_id = o.order_id "
-            + "AND r.request_status = 'REJECTED') < 2";
+            + "DATEADD(DAY, -7, SYSDATETIME()) AND SYSDATETIME() ";
+
+    private static final String ELIGIBLE_ORDER
+            = "SELECT o.customer_id "
+            + "FROM dbo.[ORDER] o "
+            + "JOIN dbo.CUSTOMER c ON c.customer_id = o.customer_id "
+            + "JOIN dbo.ACCOUNT a ON a.account_id = c.account_id "
+            + "WHERE o.order_id = ? AND c.account_id = ? "
+            + ELIGIBLE_ORDER_CONDITIONS
+            + "AND EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT op "
+            + "WHERE op.order_id = o.order_id "
+            + RETURNABLE_SKU + ")";
 
     public ReturnExchangeDAO() {
         this(() -> new DBContext().getConnection());
@@ -119,12 +120,16 @@ public class ReturnExchangeDAO {
                 + "COALESCE(op.sku_code_snapshot, "
                 + "s.sku_code) AS sku_code, "
                 + "COALESCE(op.product_name_snapshot, "
-                + "p.product_name) AS product_name "
+                + "p.product_name) AS product_name, "
+                + "(SELECT COALESCE(SUM(CONVERT(bigint, x.quantity)), 0) "
+                + "FROM dbo.ORDER_PRODUCT x WHERE x.order_id = o.order_id) "
+                + "AS total_order_skus "
                 + "FROM dbo.ORDER_PRODUCT op "
                 + "JOIN dbo.[ORDER] o "
                 + "ON o.order_id = op.order_id "
                 + "JOIN dbo.CUSTOMER c "
                 + "ON c.customer_id = o.customer_id "
+                + "JOIN dbo.ACCOUNT a ON a.account_id = c.account_id "
                 + "JOIN dbo.PRODUCT_SKU s "
                 + "ON s.sku_id = op.sku_id "
                 + "JOIN dbo.PRODUCT_VARIANT v "
@@ -133,6 +138,8 @@ public class ReturnExchangeDAO {
                 + "ON p.product_id = v.product_id "
                 + "WHERE o.order_id = ? "
                 + "AND c.account_id = ? "
+                + ELIGIBLE_ORDER_CONDITIONS
+                + RETURNABLE_SKU
                 + "ORDER BY op.order_product_id";
 
         try (Connection conn = getConnection(); PreparedStatement ps = prepare(
@@ -169,6 +176,9 @@ public class ReturnExchangeDAO {
 
                 item.put("productName",
                         rs.getString("product_name"));
+
+                item.put("totalOrderSkuCount",
+                        rs.getLong("total_order_skus"));
 
                 items.add(item);
             }
@@ -218,8 +228,8 @@ public class ReturnExchangeDAO {
 
             try {
 
-                // Khóa đơn hàng để tránh tạo hai yêu cầu
-                // cùng lúc cho một đơn.
+                // Khóa đơn hàng để tuần tự hóa các yêu cầu trả.
+                // Hai request đồng thời không được chọn trùng SKU.
                 String lockSql
                         = "SELECT o.order_id "
                         + "FROM dbo.[ORDER] o "
@@ -254,11 +264,13 @@ public class ReturnExchangeDAO {
                         = new ArrayList<>();
 
                 String itemSql
-                        = "SELECT sku_id, quantity "
-                        + "FROM dbo.ORDER_PRODUCT "
-                        + "WITH (HOLDLOCK) "
-                        + "WHERE order_product_id = ? "
-                        + "AND order_id = ?";
+                        = "SELECT op.sku_id, op.quantity "
+                        + "FROM dbo.ORDER_PRODUCT op WITH (HOLDLOCK) "
+                        + "WHERE op.order_product_id = ? "
+                        + "AND op.order_id = ? "
+                        + RETURNABLE_SKU;
+
+                Set<Integer> selectedSkuIds = new HashSet<>();
 
                 for (Map<String, Integer> item : items) {
 
@@ -277,10 +289,10 @@ public class ReturnExchangeDAO {
                     if (orderItemId == null
                             || quantity == null
                             || orderItemId <= 0
-                            || quantity <= 0) {
+                            || quantity != 1) {
 
                         throw new IllegalArgumentException(
-                                "Thông tin sản phẩm không hợp lệ.");
+                                "Mỗi SKU vật lý phải có số lượng trả bằng 1.");
                     }
 
                     if (!selectedIds.add(orderItemId)) {
@@ -299,7 +311,8 @@ public class ReturnExchangeDAO {
                         if (!rs.next()) {
 
                             throw new IllegalArgumentException(
-                                    "Sản phẩm không thuộc đơn hàng.");
+                                    "SKU không hợp lệ, không thuộc đơn hàng "
+                                    + "hoặc đã từng được yêu cầu trả.");
                         }
 
                         skuId = rs.getInt("sku_id");
@@ -308,15 +321,47 @@ public class ReturnExchangeDAO {
                                 = rs.getInt("quantity");
                     }
 
-                    if (quantity > orderedQuantity) {
-
+                    if (skuId <= 0 || orderedQuantity != 1) {
                         throw new IllegalArgumentException(
-                                "Số lượng trả vượt số lượng đã mua.");
+                                "Dòng sản phẩm chưa được gán SKU vật lý hợp lệ.");
+                    }
+
+                    if (!selectedSkuIds.add(skuId)) {
+                        throw new IllegalArgumentException(
+                                "Không được chọn trùng SKU vật lý.");
                     }
 
                     validatedItems.add(new int[]{
                         skuId, quantity
                     });
+                }
+
+                // BR-47: tối đa 5 SKU cho trả một phần; trả toàn bộ
+                // phải gồm mọi đơn vị đã mua trong một yêu cầu duy nhất.
+                long totalOrderSkus;
+                String countSql
+                        = "SELECT COALESCE(SUM(CONVERT(bigint, quantity)), 0) "
+                        + "AS total FROM dbo.ORDER_PRODUCT WITH (HOLDLOCK) "
+                        + "WHERE order_id = ?";
+
+                try (PreparedStatement ps = prepare(conn, countSql, orderId);
+                        ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        throw new SQLException("Không thể kiểm tra số SKU của đơn hàng.");
+                    }
+                    totalOrderSkus = rs.getLong("total");
+                }
+
+                int selectedSkuCount = selectedSkuIds.size();
+                if (selectedSkuCount == 0 || selectedSkuCount > totalOrderSkus) {
+                    throw new IllegalArgumentException("Số SKU trả hàng không hợp lệ.");
+                }
+
+                boolean fullOrderReturn = selectedSkuCount == totalOrderSkus;
+                if (!fullOrderReturn && selectedSkuCount > 5) {
+                    throw new IllegalArgumentException(
+                            "Trả một phần chỉ được chọn tối đa 5 SKU. "
+                            + "Trả toàn bộ phải chọn tất cả SKU đã mua trong đơn.");
                 }
 
                 // INSERT RETURN_REQUEST.
@@ -1158,7 +1203,7 @@ public class ReturnExchangeDAO {
                 + "AND a.deleted_at IS NULL "
                 + "AND (a.locked_until IS NULL "
                 + "OR a.locked_until <= SYSDATETIME()) "
-                + "AND r.role_name IN ('ADMIN', 'STAFF')";
+                + "AND r.role_name = 'STAFF'";
 
         try (PreparedStatement ps = prepare(
                 conn, sql, accountId); ResultSet rs = ps.executeQuery()) {
@@ -1322,12 +1367,35 @@ public class ReturnExchangeDAO {
             int accountId)
             throws SQLException {
 
-        List<Map<String, Object>> requests
-                = new ArrayList<>();
-
         if (orderId <= 0 || accountId <= 0) {
-            return requests;
+            return Collections.emptyList();
         }
+        return findCustomerRequests(accountId, orderId, null);
+    }
+
+    // UC-13.2: All return requests of the signed-in customer.
+    public List<Map<String, Object>> getCustomerRequests(int accountId)
+            throws SQLException {
+        if (accountId <= 0) {
+            return Collections.emptyList();
+        }
+        return findCustomerRequests(accountId, null, null);
+    }
+
+    // UC-13.3: Ownership is enforced in the same query as the lookup.
+    public Map<String, Object> getCustomerRequestDetail(int requestId, int accountId)
+            throws SQLException {
+        if (requestId <= 0 || accountId <= 0) {
+            return null;
+        }
+        List<Map<String, Object>> requests = findCustomerRequests(accountId, null, requestId);
+        return requests.isEmpty() ? null : requests.get(0);
+    }
+
+    private List<Map<String, Object>> findCustomerRequests(
+            int accountId, Integer orderId, Integer requestIdFilter)
+            throws SQLException {
+        List<Map<String, Object>> requests = new ArrayList<>();
 
         String sql = "SELECT r.*, "
                 + "rp.request_product_id, "
@@ -1339,7 +1407,7 @@ public class ReturnExchangeDAO {
                 + "s.sku_code) AS sku_code, "
                 + "COALESCE(h.status, r.request_status) "
                 + "AS item_status, "
-                + "h.updated_at AS item_updated_at, "
+                + "h.updated_at AS item_updated_at, h.note AS item_note, "
                 + "f.refund_status, "
                 + "f.refund_amount "
                 + "FROM dbo.RETURN_REQUEST r "
@@ -1359,20 +1427,29 @@ public class ReturnExchangeDAO {
                 + "LEFT JOIN dbo.REFUND f "
                 + "ON f.request_product_id = rp.request_product_id "
                 + "OUTER APPLY ( "
-                + "SELECT TOP 1 status, updated_at "
+                + "SELECT TOP 1 status, updated_at, note "
                 + "FROM dbo.RETURN_REQUEST_HISTORY "
                 + "WHERE request_product_id "
                 + "= rp.request_product_id "
                 + "ORDER BY updated_at DESC, history_id DESC "
                 + ") h "
-                + "WHERE r.order_id = ? "
-                + "AND c.account_id = ? "
+                + "WHERE c.account_id = ? "
+                + (orderId != null ? "AND r.order_id = ? " : "")
+                + (requestIdFilter != null ? "AND r.request_id = ? " : "")
                 + "ORDER BY r.created_at DESC, "
                 + "r.request_id DESC, "
                 + "rp.request_product_id";
 
+        List<Object> parameters = new ArrayList<>();
+        parameters.add(accountId);
+        if (orderId != null) {
+            parameters.add(orderId);
+        }
+        if (requestIdFilter != null) {
+            parameters.add(requestIdFilter);
+        }
         try (Connection conn = getConnection(); PreparedStatement ps = prepare(
-                conn, sql, orderId, accountId); ResultSet rs = ps.executeQuery()) {
+                conn, sql, parameters.toArray()); ResultSet rs = ps.executeQuery()) {
 
             int currentRequestId = -1;
 
@@ -1458,6 +1535,8 @@ public class ReturnExchangeDAO {
                         rs.getTimestamp("item_updated_at")
                 );
 
+                item.put("latestNote", rs.getString("item_note"));
+
                 // 4. Thông tin hoàn tiền.
                 String refundStatus = rs.getString(
                         "refund_status"
@@ -1505,8 +1584,12 @@ public class ReturnExchangeDAO {
                 ? ""
                 : note.trim();
 
-        if (normalizedNote.length() > 900) {
-            throw new IllegalArgumentException("Ghi chú QC tối đa 900 ký tự.");
+        if (normalizedNote.isEmpty()
+                || normalizedNote.length() > 900) {
+
+            throw new IllegalArgumentException(
+                    "Ghi chú QC phải từ 1 đến 900 ký tự."
+            );
         }
 
         if (!passed && restock) {
@@ -1793,11 +1876,22 @@ public class ReturnExchangeDAO {
                         ? "REFUND_PENDING"
                         : "QC_FAILED";
 
-                String historyNote = !passed ? "QC FAIL"
-                        : restock ? "QC PASS - Đã nhập kho" : "QC PASS - Không nhập kho";
+                String historyNote;
 
-                if (!normalizedNote.isEmpty()) {
-                    historyNote += ": " + normalizedNote;
+                if (!passed) {
+
+                    historyNote = "QC FAIL: "
+                            + normalizedNote;
+
+                } else if (restock) {
+
+                    historyNote = "QC PASS - Đã nhập kho: "
+                            + normalizedNote;
+
+                } else {
+
+                    historyNote = "QC PASS - Không nhập kho: "
+                            + normalizedNote;
                 }
 
                 // 10. Ghi lịch sử trả hàng.
@@ -1809,7 +1903,8 @@ public class ReturnExchangeDAO {
                         historyNote
                 );
 
-                // Tự động tạo hồ sơ hoàn tiền khi sản phẩm đạt QC.
+                // UC-24.5: QC đạt phải tạo hồ sơ hoàn tiền trong cùng transaction.
+                // Nếu tạo Refund thất bại, rollback cả QC, tồn kho và lịch sử.
                 if (passed) {
                     createReturnRefund(conn, requestId, requestProductId, employeeId);
                 }
@@ -1901,6 +1996,7 @@ public class ReturnExchangeDAO {
         }
     }
 
+    // Tạo Refund trong transaction hiện tại. Không tự commit/rollback tại đây.
     private void createReturnRefund(Connection conn, int requestId,
             int requestProductId, int employeeId) throws SQLException {
 
@@ -2206,4 +2302,5 @@ public class ReturnExchangeDAO {
                 + "VALUES (?, ?, ?, 'RETURN', ?, ?, 'PENDING', ?)",
                 orderId, requestProductId, transactionId, amount, paymentMethod, employeeId));
     }
+
 }

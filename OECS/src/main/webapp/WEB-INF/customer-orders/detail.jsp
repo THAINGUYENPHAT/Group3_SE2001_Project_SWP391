@@ -423,8 +423,10 @@
 
                             </strong>
 
-                            <small class="d-block text-secondary mt-1">
-                                <c:out value="${item.variantLabel}"/>
+                            <small class="d-block text-secondary">
+
+                                SKU · <c:out value="${item.skuCode}"/>
+
                             </small>
 
                             <small>
@@ -755,13 +757,12 @@
         <section class="panel mt-3">
 
             <h2>Trả hàng và hoàn tiền</h2>
-
             <c:if test="${canRequestReturnExchange}">
 
                 <p>
                     Bạn có thể yêu cầu trả hàng trong 7 ngày
                     kể từ khi nhận hàng.
-                    Mỗi sản phẩm chỉ được duyệt trả một lần.
+                    Mỗi SKU chỉ được gửi yêu cầu một lần. Trả một phần tối đa 5 SKU hoặc chọn toàn bộ đơn hàng.
                 </p>
 
                 <a class="btn btn-outline-primary"
@@ -780,7 +781,11 @@
                     <div class="bar">
 
                         <strong>
-                            Yêu cầu #${r.requestId}
+                            <c:url var="returnDetailUrl" value="/return-exchange">
+                                <c:param name="view" value="detail"/>
+                                <c:param name="id" value="${r.requestId}"/>
+                            </c:url>
+                            <a href="<c:out value='${returnDetailUrl}'/>">Yêu cầu #${r.requestId}</a>
                         </strong>
 
                         <small>
@@ -818,7 +823,7 @@
                         <c:when test="${r.requestStatus eq 'REJECTED'}">
 
                             Đã từ chối.
-                            Bạn có thể gửi lại nếu đơn vẫn đủ điều kiện.
+                            Bạn có thể gửi yêu cầu cho SKU khác chưa từng được yêu cầu trả, nếu đơn vẫn đủ điều kiện.
 
                         </c:when>
 
