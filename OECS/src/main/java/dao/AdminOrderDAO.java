@@ -9,95 +9,198 @@ import java.util.*;
 
 public class AdminOrderDAO extends DBContext {
 
-    private static final String ORDER_SELECT
-            = "SELECT o.*, c.account_id AS user_id, "
-            + "CONVERT(VARCHAR(33), "
-            + "o.cancel_requested_at, 126) AS cancel_request_version "
-            + "FROM dbo.[ORDER] o "
-            + "INNER JOIN dbo.CUSTOMER c "
-            + "ON o.customer_id = c.customer_id ";
+    private static final String SUMMARY_COLUMNS =
+            "o.order_id, o.customer_id, c.account_id, o.recipient_name, "
+            + "o.total_amount, o.shipping_fee, o.order_status, "
+            + "o.payment_status, o.cancel_request_status, o.created_at, "
+            + "CASE WHEN o.order_status IN ('CANCELLED', 'EXPIRED') "
+            + "AND ((o.payment_status = 'PAID' AND o.total_amount > 0) "
+            + "OR EXISTS (SELECT 1 FROM dbo.PAYMENT_TRANSACTION t "
+            + "WHERE t.order_id = o.order_id AND t.status = 'SUCCESS' AND t.amount > 0)) "
+            + "THEN 1 ELSE 0 END AS needs_payment_review ";
 
-    // 1. GET ORDER LIST
+    private static final String ORDER_TABLES =
+            "FROM dbo.[ORDER] o "
+            + "JOIN dbo.CUSTOMER c ON c.customer_id = o.customer_id ";
 
+    private Connection openConnection() throws SQLException {
+
+        Connection conn = getConnection();
+
+        if (conn == null || conn.isClosed()) {
+            throw new SQLException(
+                    "Không kết nối được cơ sở dữ liệu."
+            );
+        }
+
+        return conn;
+    }
+
+    /**
+     * UC-16.1: Load order summaries for the staff order list,
+     * newest first.
+     */
     public List<Order> getList() {
 
-        List<Order> list = new ArrayList<>();
-
-        String sql = ORDER_SELECT
+        String sql = "SELECT " + SUMMARY_COLUMNS + ORDER_TABLES
                 + "ORDER BY o.created_at DESC, o.order_id DESC";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps = conn.prepareStatement(sql);
-                ResultSet rs = ps.executeQuery()) {
+        List<Order> orders = new ArrayList<>();
+
+        try (Connection conn = openConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
 
             while (rs.next()) {
-                list.add(mapOrder(rs));
+                orders.add(mapSummary(rs));
             }
 
         } catch (SQLException ex) {
+
             throw new IllegalStateException(
-                    "Không tải được danh sách đơn hàng.", ex);
+                    "Không tải được danh sách đơn hàng.", ex
+            );
         }
 
-        return list;
+        return orders;
     }
 
-    // 2. GET ORDER DETAIL
+    /**
+     * UC-16.2: Load order details and the version
+     * of the cancellation request.
+     */
+    public Order getById(int orderId) {
 
-    public Order getById(int id) {
-
-        String sql = ORDER_SELECT
+        String sql = "SELECT " + SUMMARY_COLUMNS
+                + ", o.address_id, o.recipient_phone, o.shipping_address, "
+                + "o.discount_amount, o.payment_method, o.payment_expires_at, "
+                + "o.cancel_request_reason, o.cancel_review_note, "
+                + "CONVERT(VARCHAR(33), o.cancel_requested_at, 126) "
+                + "AS cancel_request_version "
+                + ORDER_TABLES
                 + "WHERE o.order_id = ?";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = openConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            ps.setInt(1, id);
+            ps.setInt(1, orderId);
 
             try (ResultSet rs = ps.executeQuery()) {
 
-                return rs.next()
-                        ? mapOrder(rs)
-                        : null;
+                if (!rs.next()) {
+                    return null;
+                }
+
+                Order order = mapSummary(rs);
+
+                order.setAddressId(
+                        rs.getInt("address_id")
+                );
+
+                order.setRecipientPhone(
+                        rs.getString("recipient_phone")
+                );
+
+                order.setShippingAddress(
+                        rs.getString("shipping_address")
+                );
+
+                order.setDiscountAmount(
+                        rs.getBigDecimal("discount_amount")
+                );
+
+                order.setPaymentMethod(
+                        rs.getString("payment_method")
+                );
+
+                order.setCancelRequestReason(
+                        rs.getString("cancel_request_reason")
+                );
+
+                order.setCancelReviewNote(
+                        rs.getString("cancel_review_note")
+                );
+
+                order.setCancelRequestVersion(
+                        rs.getString("cancel_request_version")
+                );
+
+                Calendar utc = Calendar.getInstance(
+                        TimeZone.getTimeZone("UTC")
+                );
+
+                order.setPaymentExpiresAt(
+                        rs.getTimestamp("payment_expires_at", utc)
+                );
+
+                return order;
             }
 
         } catch (SQLException ex) {
+
             throw new IllegalStateException(
-                    "Không tải được chi tiết đơn hàng.", ex);
+                    "Không tải được chi tiết đơn hàng.", ex
+            );
         }
     }
 
-    // 3. GET ORDER PRODUCTS
+    private Order mapSummary(ResultSet rs) throws SQLException {
 
+        Order order = new Order();
+
+        order.setOrderId(rs.getInt("order_id"));
+        order.setCustomerId(rs.getInt("customer_id"));
+        order.setAccountId(rs.getInt("account_id"));
+
+        order.setRecipientName(rs.getString("recipient_name"));
+
+        order.setTotalAmount(rs.getBigDecimal("total_amount"));
+        order.setShippingFee(rs.getBigDecimal("shipping_fee"));
+
+        order.setOrderStatus(rs.getString("order_status"));
+        order.setPaymentStatus(rs.getString("payment_status"));
+        order.setNeedsPaymentReview(rs.getBoolean("needs_payment_review"));
+
+        order.setCancelRequestStatus(
+                rs.getString("cancel_request_status")
+        );
+
+        order.setCreatedAt(rs.getTimestamp("created_at"));
+
+        return order;
+    }
+
+    /**
+     * Keep each order line separate and hide temporary
+     * SKU codes before approval.
+     */
     public List<OrderItem> getItemsByOrderId(int orderId) {
 
-        List<OrderItem> list = new ArrayList<>();
+        String sql = "SELECT i.order_product_id, i.order_id, i.sku_id, "
+                + "i.price, i.quantity, v.variant_id, v.stock_quantity, "
+                + "COALESCE(i.product_name_snapshot, p.product_name) "
+                + "AS product_name, "
+                + "CASE "
+                + "WHEN o.order_status IN "
+                + "('PENDING', 'PENDING_PAYMENT', 'PENDING_CONFIRMATION') "
+                + "THEN N'Chưa gán' "
+                + "WHEN o.order_status IN ('CANCELLED', 'EXPIRED') "
+                + "AND i.sku_code_snapshot IS NULL THEN N'Không gán' "
+                + "ELSE COALESCE(i.sku_code_snapshot, N'Chưa xác định SKU vật lý') "
+                + "END AS sku_code "
+                + "FROM dbo.ORDER_PRODUCT i "
+                + "JOIN dbo.[ORDER] o ON o.order_id = i.order_id "
+                + "JOIN dbo.PRODUCT_SKU s ON s.sku_id = i.sku_id "
+                + "JOIN dbo.PRODUCT_VARIANT v "
+                + "ON v.variant_id = s.variant_id "
+                + "JOIN dbo.PRODUCT p ON p.product_id = v.product_id "
+                + "WHERE i.order_id = ? "
+                + "ORDER BY i.order_product_id";
 
-        String sql
-                = "SELECT op.order_product_id, op.order_id, "
-                + "op.sku_id, op.price, op.quantity, "
-                + "s.variant_id, "
-                + "COALESCE(op.product_name_snapshot, "
-                + "p.product_name) AS product_name, "
-                + "CASE WHEN ord.order_status IN ('PENDING_PAYMENT','PENDING_CONFIRMATION') "
-                + "THEN N'Chưa gán' WHEN ord.order_status IN ('CANCELLED','EXPIRED') "
-                + "AND op.sku_code_snapshot IS NULL THEN N'Không gán' "
-                + "ELSE COALESCE(op.sku_code_snapshot, "
-                + "N'Chưa xác định SKU vật lý') END AS sku_code, "
-                + "v.stock_quantity "
-                + "FROM dbo.ORDER_PRODUCT op "
-                + "INNER JOIN dbo.[ORDER] ord ON ord.order_id=op.order_id "
-                + "INNER JOIN dbo.PRODUCT_SKU s "
-                + "ON op.sku_id = s.sku_id "
-                + "INNER JOIN dbo.PRODUCT_VARIANT v "
-                + "ON s.variant_id = v.variant_id "
-                + "INNER JOIN dbo.PRODUCT p "
-                + "ON v.product_id = p.product_id "
-                + "WHERE op.order_id = ? "
-                + "ORDER BY op.order_product_id";
+        List<OrderItem> items = new ArrayList<>();
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = openConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, orderId);
 
@@ -108,107 +211,107 @@ public class AdminOrderDAO extends DBContext {
                     OrderItem item = new OrderItem();
 
                     item.setOrderProductId(
-                            rs.getInt("order_product_id"));
+                            rs.getInt("order_product_id")
+                    );
 
                     item.setOrderId(rs.getInt("order_id"));
                     item.setSkuId(rs.getInt("sku_id"));
                     item.setVariantId(rs.getInt("variant_id"));
+
+                    item.setProductName(
+                            rs.getString("product_name")
+                    );
+
+                    item.setSkuCode(rs.getString("sku_code"));
                     item.setPrice(rs.getBigDecimal("price"));
                     item.setQuantity(rs.getInt("quantity"));
 
-                    item.setProductName(
-                            rs.getString("product_name"));
-
-                    item.setSkuCode(
-                            rs.getString("sku_code"));
-
                     item.setStockQuantity(
-                            rs.getInt("stock_quantity"));
+                            rs.getInt("stock_quantity")
+                    );
 
-                    list.add(item);
+                    items.add(item);
                 }
             }
 
         } catch (SQLException ex) {
+
             throw new IllegalStateException(
-                    "Không tải được sản phẩm trong đơn.", ex);
+                    "Không tải được sản phẩm trong đơn.", ex
+            );
         }
 
-        return list;
+        return items;
     }
 
-    // 4. MAP ORDER
+    /**
+     * Load order events, including system events
+     * without an account.
+     */
+    public List<Map<String, Object>> getHistory(int orderId) {
 
-    private Order mapOrder(ResultSet rs)
-            throws SQLException {
+        String sql = "SELECT h.status, h.old_status, h.reason, "
+                + "h.actor_type, h.changed_by_account_id, "
+                + "h.updated_at, a.username "
+                + "FROM dbo.ORDER_STATUS_HISTORY h "
+                + "LEFT JOIN dbo.ACCOUNT a "
+                + "ON a.account_id = h.changed_by_account_id "
+                + "WHERE h.order_id = ? "
+                + "ORDER BY h.updated_at DESC, h.status_id DESC";
 
-        Order order = new Order();
+        List<Map<String, Object>> history = new ArrayList<>();
 
-        order.setOrderId(rs.getInt("order_id"));
-        order.setAccountId(rs.getInt("user_id"));
-        order.setCustomerId(rs.getInt("customer_id"));
-        order.setAddressId(rs.getInt("address_id"));
+        try (Connection conn = openConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
 
-        order.setRecipientName(
-                rs.getString("recipient_name"));
+            ps.setInt(1, orderId);
 
-        order.setRecipientPhone(
-                rs.getString("recipient_phone"));
+            try (ResultSet rs = ps.executeQuery()) {
 
-        order.setShippingAddress(
-                rs.getString("shipping_address"));
+                while (rs.next()) {
 
-        order.setTotalAmount(
-                rs.getBigDecimal("total_amount"));
+                    Map<String, Object> entry =
+                            new LinkedHashMap<>();
 
-        order.setShippingFee(
-                rs.getBigDecimal("shipping_fee"));
+                    entry.put("status", rs.getString("status"));
+                    entry.put("oldStatus", rs.getString("old_status"));
+                    entry.put("reason", rs.getString("reason"));
+                    entry.put("actor", rs.getString("actor_type"));
 
-        order.setDiscountAmount(
-                rs.getBigDecimal("discount_amount"));
+                    entry.put(
+                            "changedBy",
+                            rs.getObject("changed_by_account_id")
+                    );
 
-        order.setOrderStatus(
-                rs.getString("order_status"));
+                    entry.put("actorName", rs.getString("username"));
 
-        order.setPaymentStatus(
-                rs.getString("payment_status"));
+                    entry.put(
+                            "updatedAt",
+                            rs.getTimestamp("updated_at")
+                    );
 
-        order.setPaymentMethod(
-                rs.getString("payment_method"));
+                    history.add(entry);
+                }
+            }
 
-        order.setCreatedAt(
-                rs.getTimestamp("created_at"));
+        } catch (SQLException ex) {
 
-        order.setPaymentExpiresAt(
-                rs.getTimestamp("payment_expires_at",
-                        Calendar.getInstance(
-                                TimeZone.getTimeZone("UTC"))));
+            throw new IllegalStateException(
+                    "Không tải được lịch sử đơn hàng.", ex
+            );
+        }
 
-        order.setCancelRequestStatus(
-                rs.getString("cancel_request_status"));
-
-        order.setCancelRequestReason(
-                rs.getString("cancel_request_reason"));
-
-        order.setCancelReviewNote(
-                rs.getString("cancel_review_note"));
-
-        order.setCancelRequestVersion(
-                rs.getString("cancel_request_version"));
-
-        return order;
+        return history;
     }
 
-    // 5. GET SUCCESSFUL PAYMENTS
-
+    /**
+     * Return each successful payment separately
+     * for reconciliation.
+     */
     public List<Map<String, Object>> getSuccessfulPayments(
             int orderId) throws SQLException {
 
-        List<Map<String, Object>> payments
-                = new ArrayList<>();
-
-        String sql
-                = "SELECT payment_method, amount, "
+        String sql = "SELECT transaction_id, payment_method, amount, "
                 + "transaction_code, provider_transaction_id "
                 + "FROM dbo.PAYMENT_TRANSACTION "
                 + "WHERE order_id = ? "
@@ -216,8 +319,10 @@ public class AdminOrderDAO extends DBContext {
                 + "AND amount > 0 "
                 + "ORDER BY transaction_id";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps = conn.prepareStatement(sql)) {
+        List<Map<String, Object>> payments = new ArrayList<>();
+
+        try (Connection conn = openConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, orderId);
 
@@ -225,20 +330,33 @@ public class AdminOrderDAO extends DBContext {
 
                 while (rs.next()) {
 
-                    Map<String, Object> payment
-                            = new LinkedHashMap<>();
+                    Map<String, Object> payment =
+                            new LinkedHashMap<>();
 
-                    payment.put("method",
-                            rs.getString("payment_method"));
+                    payment.put(
+                            "transactionId",
+                            rs.getLong("transaction_id")
+                    );
 
-                    payment.put("amount",
-                            rs.getBigDecimal("amount"));
+                    payment.put(
+                            "method",
+                            rs.getString("payment_method")
+                    );
 
-                    payment.put("reference",
-                            rs.getString("transaction_code"));
+                    payment.put(
+                            "amount",
+                            rs.getBigDecimal("amount")
+                    );
 
-                    payment.put("providerReference",
-                            rs.getString("provider_transaction_id"));
+                    payment.put(
+                            "reference",
+                            rs.getString("transaction_code")
+                    );
+
+                    payment.put(
+                            "providerReference",
+                            rs.getString("provider_transaction_id")
+                    );
 
                     payments.add(payment);
                 }
@@ -246,68 +364,5 @@ public class AdminOrderDAO extends DBContext {
         }
 
         return payments;
-    }
-
-    // 6. GET ORDER HISTORY
-
-    public List<Map<String, Object>> getHistory(int orderId) {
-
-        List<Map<String, Object>> history
-                = new ArrayList<>();
-
-        String sql
-                = "SELECT h.status, h.old_status, "
-                + "h.reason, h.actor_type, "
-                + "h.changed_by_account_id, "
-                + "h.updated_at, a.username "
-                + "FROM dbo.ORDER_STATUS_HISTORY h "
-                + "LEFT JOIN dbo.ACCOUNT a "
-                + "ON h.changed_by_account_id = a.account_id "
-                + "WHERE h.order_id = ? "
-                + "ORDER BY h.updated_at DESC, h.status_id DESC";
-
-        try (Connection conn = getConnection();
-                PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, orderId);
-
-            try (ResultSet rs = ps.executeQuery()) {
-
-                while (rs.next()) {
-
-                    Map<String, Object> entry
-                            = new LinkedHashMap<>();
-
-                    entry.put("status",
-                            rs.getString("status"));
-
-                    entry.put("oldStatus",
-                            rs.getString("old_status"));
-
-                    entry.put("reason",
-                            rs.getString("reason"));
-
-                    entry.put("actor",
-                            rs.getString("actor_type"));
-
-                    entry.put("changedBy",
-                            rs.getObject("changed_by_account_id"));
-
-                    entry.put("actorName",
-                            rs.getString("username"));
-
-                    entry.put("updatedAt",
-                            rs.getTimestamp("updated_at"));
-
-                    history.add(entry);
-                }
-            }
-
-        } catch (SQLException ex) {
-            throw new IllegalStateException(
-                    "Không tải được lịch sử đơn hàng.", ex);
-        }
-
-        return history;
     }
 }

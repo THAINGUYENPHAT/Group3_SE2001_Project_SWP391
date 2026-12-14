@@ -24,6 +24,10 @@ public class CartDAO {
             + "v.product_id, "
             + "ci.quantity, "
             + "p.product_name, "
+            + "COALESCE((SELECT TOP (1) pi.image_url FROM dbo.PRODUCT_IMAGES pi "
+            + "          WHERE pi.variant_id = v.variant_id AND pi.product_id = p.product_id "
+            + "          ORDER BY pi.is_primary DESC, pi.display_order, pi.image_id), "
+            + "         p.image_url) AS image_url, "
             + "v.price, "
             + "v.stock_quantity, "
             + "v.reserved_quantity, "
@@ -119,6 +123,8 @@ public class CartDAO {
         item.setProductName(
                 rs.getString("product_name")
         );
+
+        item.setImageUrl(rs.getString("image_url"));
 
         item.setVariantLabel(
                 rs.getString("variant_label")

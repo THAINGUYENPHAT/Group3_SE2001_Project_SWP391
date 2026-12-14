@@ -31,6 +31,15 @@ public class Order {
     private String cancelRequestVersion;
     private String cancelRequestReason;
     private String cancelReviewNote;
+    private boolean needsPaymentReview;
+
+    public boolean isNeedsPaymentReview() {
+        return needsPaymentReview;
+    }
+
+    public void setNeedsPaymentReview(boolean needsPaymentReview) {
+        this.needsPaymentReview = needsPaymentReview;
+    }
 
     public String getCancelRequestStatus() {
         return cancelRequestStatus;
