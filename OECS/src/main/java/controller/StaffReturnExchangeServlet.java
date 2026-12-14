@@ -217,7 +217,7 @@ public class StaffReturnExchangeServlet extends HttpServlet {
         }
         String contextPath = request.getContextPath();
         String action = request.getParameter("action");
-        
+
         int requestId;
 
         try {
@@ -262,18 +262,8 @@ public class StaffReturnExchangeServlet extends HttpServlet {
             return;
         }
 
-        if ("createRefund".equals(action)
-                || "refundSuccess".equals(action)
-                || "refundFail".equals(action)) {
-
-            processRefund(
-                    request,
-                    response,
-                    staff,
-                    requestId,
-                    action
-            );
-
+        if ("createRefund".equals(action)) {
+            processRefund(request, response, staff, requestId, action);
             return;
         }
         // Chi cho phep duyet hoac tu choi Return.
@@ -599,31 +589,8 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                     note
             );
 
-            String message;
-
-            switch (action) {
-
-                case "createRefund":
-                    message = "refundCreated";
-                    break;
-
-                case "refundSuccess":
-                    message = "refundSuccess";
-                    break;
-
-                case "refundFail":
-                    message = "refundFailed";
-                    break;
-
-                default:
-                    throw new IllegalArgumentException(
-                            "Action không hợp lệ."
-                    );
-            }
-
             response.sendRedirect(
-                    detailUrl(contextPath, requestId)
-                    + "&message=" + message
+                    detailUrl(contextPath, requestId) + "&message=refundCreated"
             );
 
         } catch (IllegalArgumentException ex) {

@@ -68,7 +68,11 @@ CREATE TABLE dbo.EMPLOYEE (
     role_id INT NOT NULL,
     full_name NVARCHAR(100) NOT NULL,
     phone VARCHAR(20) NULL,
+    identity_number VARCHAR(12) NULL,
     CONSTRAINT CK_EMPLOYEE_AccountType CHECK (account_type = 'EMPLOYEE'),
+    CONSTRAINT CK_EMPLOYEE_IdentityNumber
+    CHECK (identity_number IS NULL 
+    OR (LEN(identity_number) = 12 AND identity_number NOT LIKE '%[^0-9]%')),
     CONSTRAINT FK_EMPLOYEE_ACCOUNT FOREIGN KEY (account_id, account_type)
         REFERENCES dbo.ACCOUNT(account_id, account_type),
     CONSTRAINT FK_EMPLOYEE_ROLE FOREIGN KEY (role_id)
@@ -583,14 +587,16 @@ CREATE TABLE dbo.RETURN_REQUEST_HISTORY (
 
 CREATE TABLE dbo.REFUND (
     refund_id BIGINT IDENTITY(1,1) NOT NULL,
-    request_product_id INT NOT NULL,
+    order_id INT NOT NULL,
+    request_product_id INT NULL,
     transaction_id BIGINT NULL,
+    refund_reason VARCHAR(30) NOT NULL,
     refund_amount DECIMAL(18,2) NOT NULL,
     refund_method VARCHAR(20) NOT NULL,
     refund_status VARCHAR(20) NOT NULL
         CONSTRAINT DF_REFUND_Status DEFAULT ('PENDING'),
     reference_code VARCHAR(150) NULL,
-    created_by_employee_id INT NOT NULL,
+    created_by_employee_id INT NULL,
     processed_by_employee_id INT NULL,
     created_at DATETIME2 NOT NULL
         CONSTRAINT DF_REFUND_CreatedAt DEFAULT (SYSUTCDATETIME()),
@@ -600,8 +606,9 @@ CREATE TABLE dbo.REFUND (
     CONSTRAINT PK_REFUND
         PRIMARY KEY (refund_id),
 
-    CONSTRAINT UQ_REFUND_Product
-        UNIQUE (request_product_id),
+    CONSTRAINT FK_REFUND_Order
+        FOREIGN KEY (order_id)
+        REFERENCES dbo.[ORDER](order_id),
 
     CONSTRAINT FK_REFUND_Product
         FOREIGN KEY (request_product_id)
@@ -626,7 +633,22 @@ CREATE TABLE dbo.REFUND (
         CHECK (refund_method IN ('COD', 'VNPAY')),
 
     CONSTRAINT CK_REFUND_Status
-        CHECK (refund_status IN ('PENDING', 'SUCCESS', 'FAILED')),
+        CHECK (refund_status IN
+            ('PENDING', 'PROCESSING', 'SUCCESS', 'FAILED')),
+
+    CONSTRAINT CK_REFUND_Reason
+        CHECK (refund_reason IN
+            ('RETURN', 'ORDER_CANCELLED', 'PAYMENT_EXCEPTION')),
+
+    CONSTRAINT CK_REFUND_Source
+        CHECK (
+            (refund_reason = 'RETURN'
+                AND request_product_id IS NOT NULL)
+            OR
+            (refund_reason IN ('ORDER_CANCELLED', 'PAYMENT_EXCEPTION')
+                AND request_product_id IS NULL
+                AND transaction_id IS NOT NULL)
+        ),
 
     CONSTRAINT CK_REFUND_Transaction
         CHECK (
@@ -634,8 +656,7 @@ CREATE TABLE dbo.REFUND (
                 AND transaction_id IS NULL)
             OR
             (refund_method = 'VNPAY'
-                AND (transaction_id IS NOT NULL
-                     OR refund_amount = 0))
+                AND (transaction_id IS NOT NULL OR refund_amount = 0))
         ),
 
     CONSTRAINT CK_REFUND_Processing
@@ -644,6 +665,10 @@ CREATE TABLE dbo.REFUND (
                 AND processed_at IS NULL
                 AND processed_by_employee_id IS NULL
                 AND reference_code IS NULL)
+            OR
+            (refund_status = 'PROCESSING'
+                AND processed_at IS NOT NULL
+                AND processed_by_employee_id IS NOT NULL)
             OR
             (refund_status IN ('SUCCESS', 'FAILED')
                 AND processed_at IS NOT NULL
@@ -729,6 +754,19 @@ GO
 /* =========================================================
    8. INDEXES
    ========================================================= */
+
+CREATE UNIQUE INDEX UX_REFUND_Product
+ON dbo.REFUND(request_product_id)
+WHERE request_product_id IS NOT NULL;
+
+CREATE UNIQUE INDEX UX_REFUND_Transaction
+ON dbo.REFUND(transaction_id)
+WHERE request_product_id IS NULL
+    AND transaction_id IS NOT NULL;
+
+CREATE UNIQUE INDEX UX_EMPLOYEE_IdentityNumber
+ON dbo.EMPLOYEE(identity_number)
+WHERE identity_number IS NOT NULL;
 
 CREATE INDEX IX_ORDER_Customer_CreatedAt
     ON dbo.[ORDER](customer_id, created_at DESC);
@@ -863,10 +901,12 @@ VALUES
 ('user', 'phat.user@gmail.com', 'e10adc3949ba59abbe56e057f20f883e', 'CUSTOMER'),
 ('customer', 'lan.nguyen@gmail.com', 'e10adc3949ba59abbe56e057f20f883e', 'CUSTOMER');
 
-INSERT INTO dbo.EMPLOYEE (account_id, role_id, full_name, phone)
+INSERT INTO dbo.EMPLOYEE
+    (account_id, role_id, full_name, phone, identity_number)
 VALUES
-(1, (SELECT role_id FROM dbo.[ROLE] WHERE role_name = N'ADMIN'), N'Admin OECS', '0901111111'),
-(2, (SELECT role_id FROM dbo.[ROLE] WHERE role_name = N'STAFF'), N'Staff', '0902222222');
+    (1, 1, N'Admin OECS', '0901111111', '000000000001'),
+
+    (2, 2, N'Nguyen Van Khang', '0902222222', '000000000002');
 
 INSERT INTO dbo.CUSTOMER (account_id, full_name, phone)
 VALUES
