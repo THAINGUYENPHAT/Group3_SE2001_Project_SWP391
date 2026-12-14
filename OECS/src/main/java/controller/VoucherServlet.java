@@ -51,7 +51,7 @@ public class VoucherServlet extends HttpServlet {
                 "UTF-8"
         );
 
-        if (!checkStaff(
+        if (!checkEmployee(
                 request,
                 response
         )) {
@@ -69,6 +69,9 @@ public class VoucherServlet extends HttpServlet {
 
             view = "list";
         }
+
+        if (("create".equals(view) || "edit".equals(view) || "delete".equals(view))
+                && !requireAdmin(request, response)) return;
 
         switch (view) {
 
@@ -130,13 +133,15 @@ public class VoucherServlet extends HttpServlet {
                 "UTF-8"
         );
 
-        if (!checkStaff(
+        if (!checkEmployee(
                 request,
                 response
         )) {
 
             return;
         }
+
+        if (!requireAdmin(request, response)) return;
 
         String action
                 = request.getParameter(
@@ -194,7 +199,7 @@ public class VoucherServlet extends HttpServlet {
         }
     }
 
-    private boolean checkStaff(
+    private boolean checkEmployee(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException {
@@ -230,11 +235,11 @@ public class VoucherServlet extends HttpServlet {
         User loggedInUser
                 = (User) value;
 
-        if (!loggedInUser.isStaff()) {
+        if (!loggedInUser.isActive() || !loggedInUser.isAdminOrStaff()) {
 
             session.setAttribute(
                     "toastMessage",
-                    "Chỉ Staff mới có quyền quản lý Voucher!"
+                    "Chỉ Staff/Admin được xem Voucher!"
             );
 
             session.setAttribute(
@@ -1222,5 +1227,16 @@ public class VoucherServlet extends HttpServlet {
                 + "/staff/voucher?view=edit&id="
                 + voucherId
         );
+    }
+    private boolean requireAdmin(HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        Object value = request.getSession(false) == null ? null
+                : request.getSession(false).getAttribute("loggedInUser");
+        if (!(value instanceof User) || !((User) value).isActive()
+                || !((User) value).isAdmin()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Chỉ Admin được thay đổi Voucher.");
+            return false;
+        }
+        return true;
     }
 }

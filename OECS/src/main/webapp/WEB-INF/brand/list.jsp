@@ -118,11 +118,11 @@
             </c:if>
         </form>
         <div class="d-flex align-items-center gap-2 w-100 w-sm-auto justify-content-end">
-            <a class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3 d-inline-flex align-items-center gap-2" 
+            <c:if test="${sessionScope.loggedInUser.admin}"><a class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3 d-inline-flex align-items-center gap-2"
                href="${pageContext.request.contextPath}/brand?view=create">
                 <i class="bi bi-plus-lg fs-6"></i>
                 <span>Thêm thương hiệu</span>
-            </a>
+            </a></c:if>
         </div>
     </div>
 
@@ -194,16 +194,16 @@
                                 </td>
                                 <td class="text-end">
                                     <div class="d-inline-flex gap-1">
-                                        <a href="${pageContext.request.contextPath}/brand?view=edit&id=${brand.brandId}" 
+                                        <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/brand?view=edit&id=${brand.brandId}"
                                            class="btn btn-sm btn-light text-primary border rounded-2 px-2 py-1" 
                                            title="Chỉnh sửa">
                                             <i class="bi bi-pencil-square"></i>
-                                        </a>
-                                        <a href="${pageContext.request.contextPath}/brand?view=delete&id=${brand.brandId}" 
+                                        </a></c:if>
+                                        <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/brand?view=delete&id=${brand.brandId}"
                                            class="btn btn-sm btn-light text-danger border rounded-2 px-2 py-1" 
                                            title="Xóa">
                                             <i class="bi bi-trash"></i>
-                                        </a>
+                                        </a></c:if>
                                     </div>
                                 </td>
                             </tr>

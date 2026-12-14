@@ -33,6 +33,8 @@ public class BrandServlet extends HttpServlet {
             throws ServletException, IOException {
 
         String view = request.getParameter("view");
+        if (!authorize(request, response,
+                view != null && !"list".equals(view))) return;
         BrandDAO dao = new BrandDAO();
         String contextPath = request.getContextPath();
 
@@ -206,6 +208,8 @@ public class BrandServlet extends HttpServlet {
             throws ServletException, IOException {
 
         request.setCharacterEncoding("UTF-8");
+
+        if (!authorize(request, response, true)) return;
 
         String action = request.getParameter("action");
         BrandDAO dao = new BrandDAO();
@@ -459,5 +463,20 @@ public class BrandServlet extends HttpServlet {
     private boolean isValidBrandName(String name) {
         return name != null
                 && name.matches("^[\\p{L}\\p{M}\\p{N} ]+$");
+    }
+    private boolean authorize(HttpServletRequest request,
+            HttpServletResponse response, boolean write) throws IOException {
+        Object value = request.getSession(false) == null ? null
+                : request.getSession(false).getAttribute("loggedInUser");
+        if (!(value instanceof User)) {
+            response.sendRedirect(request.getContextPath() + "/login");
+            return false;
+        }
+        User user = (User) value;
+        if (!user.isActive() || !(write ? user.isAdmin() : user.isAdminOrStaff())) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền thực hiện thao tác này.");
+            return false;
+        }
+        return true;
     }
 }

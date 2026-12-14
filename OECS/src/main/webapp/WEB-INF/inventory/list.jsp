@@ -477,7 +477,7 @@
 
                                             <c:choose>
 
-                                                <c:when test="${item.editable}">
+                                                <c:when test="${item.editable and sessionScope.loggedInUser.admin}">
 
                                                     <form method="POST"
                                                           class="inventory-form"
@@ -555,7 +555,7 @@
 
                                                     <small class="text-muted">
 
-                                                        Không thể chỉnh khi ngừng bán.
+                                                        ${sessionScope.loggedInUser.admin ? 'Không thể chỉnh khi ngừng bán.' : 'Chỉ xem — liên hệ Admin để điều chỉnh.'}
 
                                                     </small>
 

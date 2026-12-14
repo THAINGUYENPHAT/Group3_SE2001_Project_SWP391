@@ -162,7 +162,7 @@ public class LoginServlet extends HttpServlet {
         }
 
         if (user.isStaff()) {
-            return "/admin/orders";
+            return "/staff/dashboard";
         }
 
         return "/home";

@@ -36,7 +36,7 @@ public class StaffReviewServlet extends HttpServlet {
         User user = (User) session.getAttribute("loggedInUser");
 
         if (!user.isActive()
-                || !user.isStaff()
+                || !user.isAdminOrStaff()
                 || user.getEmployeeId() == null
                 || user.getEmployeeId() <= 0) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
@@ -201,6 +201,10 @@ public class StaffReviewServlet extends HttpServlet {
             return;
         }
 
+        if (!user.isAdmin()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Chỉ Admin được kiểm duyệt đánh giá.");
+            return;
+        }
         if (!validToken(request)) {
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN,

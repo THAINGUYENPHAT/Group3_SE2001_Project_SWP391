@@ -3,6 +3,7 @@ package controller.admin;
 import model.User;
 import jakarta.servlet.http.HttpSession;
 import dao.DashboardDAO;
+import dao.RefundDAO;
 import model.OrderStatistics;
 import service.ReportService;
 import service.ReportService.Range;
@@ -77,7 +78,8 @@ public class AdminDashboardServlet extends HttpServlet {
             request.setAttribute("startDate", range.start.toString());
             request.setAttribute("endDate", range.end.toString());
             request.setAttribute("dateError", dateError);
-            request.getRequestDispatcher("/WEB-INF/admin/dashboard.jsp").forward(request, response);
+            request.setAttribute("refundCaseCount", new RefundDAO().getSummary().get("total"));
+            request.getRequestDispatcher("/WEB-INF/slidebar/admin-dashboard.jsp").forward(request, response);
         } catch (IllegalStateException e) {
             throw new ServletException("Không thể tải thống kê Dashboard từ SQL Server.", e);
         }

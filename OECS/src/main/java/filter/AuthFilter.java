@@ -64,8 +64,8 @@ public class AuthFilter implements Filter {
     );
 
     private static final List<String> STAFF_URLS = Arrays.asList(
+            "/staff/dashboard",
             "/brand",
-            "/category",
             "/product",
             "/product-sku",
             "/sku-images",
@@ -74,12 +74,14 @@ public class AuthFilter implements Filter {
             "/staff/voucher",
             "/staff/banner",
             "/staff/return-exchange",
+            "/staff/refunds",
             "/staff/reviews",
             "/inventory"
     );
 
     private static final List<String> ADMIN_URLS = Arrays.asList(
             "/admin/dashboard",
+            "/category",
             "/admin/report",
             "/admin/report/export",
             "/user",
@@ -252,7 +254,12 @@ public class AuthFilter implements Filter {
                 || relativePath.startsWith("/staff/voucher/");
 
         if (isStaffUrl) {
-            if (!user.isStaff()) {
+            boolean sharedLookup = "/brand".equals(relativePath)
+                    || relativePath.startsWith("/staff/voucher")
+                    || "/staff/reviews".equals(relativePath)
+                    || "/staff/refunds".equals(relativePath);
+            boolean allowed = sharedLookup ? user.isAdminOrStaff() : user.isStaff();
+            if (!allowed) {
                 session.setAttribute(
                         "toastMessage",
                         "Bạn không có quyền truy cập "

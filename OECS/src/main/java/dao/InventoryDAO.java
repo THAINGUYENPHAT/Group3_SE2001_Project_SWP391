@@ -76,7 +76,7 @@ public class InventoryDAO extends DBContext {
             throws SQLException {
 
         String sql = EMPLOYEE_AUTH
-                + "AND e.employee_id = ?";
+                + "AND r.role_name = 'ADMIN' AND e.employee_id = ?";
 
         try (PreparedStatement ps
                 = conn.prepareStatement(sql)) {

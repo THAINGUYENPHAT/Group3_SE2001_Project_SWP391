@@ -173,6 +173,11 @@ public class InventoryServlet extends HttpServlet {
             return;
         }
 
+        if (!user.isAdmin()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Chỉ Admin được điều chỉnh tồn kho.");
+            return;
+        }
+
         HttpSession session
                 = request.getSession(false);
 

@@ -71,19 +71,19 @@
 
                 <div class="d-flex flex-wrap gap-2">
 
-                    <a href="${pageContext.request.contextPath}/product?view=edit&amp;id=${product.productId}"
+                    <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/product?view=edit&amp;id=${product.productId}"
                        class="btn btn-outline-secondary">
                         <i class="bi bi-pencil-square me-1"></i>
                         Sửa sản phẩm
-                    </a>
+                    </a></c:if>
 
                     <!-- TÍNH NĂNG MỚI -->
                     <c:if test="${not empty variantAttributes}">
-                        <a href="${pageContext.request.contextPath}/sku-bulk?productId=${product.productId}"
+                        <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/sku-bulk?productId=${product.productId}"
                            class="btn btn-success">
                             <i class="bi bi-grid-3x3-gap me-1"></i>
                             Tạo SKU hàng loạt
-                        </a>
+                        </a></c:if>
                     </c:if>
 
                 </div>
@@ -141,7 +141,8 @@
     <!-- 3. FORM THÊM SKU                  -->
     <!-- =================================== -->
 
-    <div class="card shadow-sm border-0 rounded-4 mb-4">
+    <c:if test="${sessionScope.loggedInUser.admin}">
+<div class="card shadow-sm border-0 rounded-4 mb-4">
         <div class="card-body p-4">
 
             <h5 class="fw-bold mb-4">
@@ -284,6 +285,7 @@
         </div>
     </div>
 
+</c:if>
     <!-- =================================== -->
     <!-- 4. BẢNG DANH SÁCH SKU             -->
     <!-- =================================== -->
@@ -444,7 +446,7 @@
                                         </td>
 
                                         <td class="text-end pe-4">
-                                            <div class="d-flex flex-wrap
+                                            <c:choose><c:when test="${sessionScope.loggedInUser.admin}"><div class="d-flex flex-wrap
                                                  justify-content-end gap-1">
 
                                                 <button type="button"
@@ -512,7 +514,7 @@
                                                     </button>
 
                                                 </form>
-                                            </div>
+                                            </div></c:when><c:otherwise><span class="small text-muted">Chỉ xem</span></c:otherwise></c:choose>
                                         </td>
                                     </tr>
 
@@ -542,7 +544,8 @@
     <!-- 5. CÁC MODAL NẰM NGOÀI TABLE     -->
     <!-- =================================== -->
 
-    <c:forEach items="${skuList}" var="sku">
+    <c:if test="${sessionScope.loggedInUser.admin}">
+<c:forEach items="${skuList}" var="sku">
 
         <fmt:formatNumber value="${sku.price}"
                           pattern="#,##0"
@@ -992,6 +995,7 @@
         </div>
 
     </c:forEach>
+</c:if>
 
 </div>
 
