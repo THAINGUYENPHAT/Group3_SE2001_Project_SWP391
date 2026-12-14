@@ -120,60 +120,14 @@ public class DashboardDAO extends DBContext {
             OrderStatistics statistics)
             throws SQLException {
 
-        String period = byMonth
-                ? "CONVERT(CHAR(7), o.created_at, 126)"
-                : "CAST(o.created_at AS DATE)";
-
-        String sql = "SELECT " + period
-                + " AS sale_period, "
-                + "SUM(o.total_amount "
-                + "- COALESCE(refunds.refunded_amount, 0)) "
-                + "AS revenue "
-                + "FROM dbo.[ORDER] o "
-                + "OUTER APPLY ( "
-                + "SELECT CAST(COALESCE(SUM(f.refund_amount), 0) "
-                + "AS DECIMAL(18,2)) AS refunded_amount "
-                + "FROM dbo.REFUND f "
-                + "JOIN dbo.RETURN_REQUEST_PRODUCT rp "
-                + "ON rp.request_product_id = f.request_product_id "
-                + "JOIN dbo.RETURN_REQUEST r "
-                + "ON r.request_id = rp.request_id "
-                + "WHERE r.order_id = o.order_id "
-                + "AND f.refund_status = 'SUCCESS' "
-                + ") refunds "
-                + "WHERE o.created_at >= ? "
-                + "AND o.created_at < ? "
-                + "AND o.order_status = 'COMPLETED' "
-                + "AND o.payment_status = 'PAID' "
-                + "GROUP BY " + period
-                + " ORDER BY sale_period";
-
-        try (PreparedStatement ps
-                = conn.prepareStatement(sql)) {
-
-            setDateRange(ps, start, endExclusive);
-
-            try (ResultSet rs = ps.executeQuery()) {
-
-                while (rs.next()) {
-
-                    BigDecimal revenue
-                            = rs.getBigDecimal("revenue");
-
-                    Object label = byMonth
-                            ? rs.getString("sale_period")
-                            : rs.getDate("sale_period");
-
-                    statistics.addRevenueRow(new Object[]{
-                        label, revenue
-                    });
-
-                    statistics.setRevenue(
-                            statistics.getRevenue().add(revenue)
-                    );
-                }
-            }
+        model.SalesReport revenue = ReportDAO.loadRevenue(conn, start, endExclusive);
+        Map<Object, BigDecimal> periods = new LinkedHashMap<>();
+        for (Object[] row : revenue.getRevenueByDate()) {
+            Object period = byMonth ? row[0].toString().substring(0, 7) : row[0];
+            periods.merge(period, (BigDecimal) row[3], BigDecimal::add);
         }
+        periods.forEach((period, amount) -> statistics.addRevenueRow(new Object[]{period, amount}));
+        statistics.setRevenue(revenue.getRevenue());
     }
 
     private void loadTopProducts(

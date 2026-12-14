@@ -107,6 +107,18 @@ public class AdminOrderServlet extends HttpServlet {
                         LOGGER.log(Level.SEVERE, "Cannot load SKU choices", ex);
                         request.setAttribute("skuProblem", "Không thể tải danh sách SKU. Hãy tải lại đơn.");
                     }
+                } else if (workflowEnabled && !pendingCancel && OrderStatusPolicy.nextStatus(status) != null) {
+                    try {
+                        Employee actor = (Employee) request.getSession().getAttribute("loggedInUser");
+                        new dao.SkuAssignmentDAO().validateAssigned(actor.getAccountId(), orderId);
+                    } catch (IllegalArgumentException ex) {
+                        request.setAttribute("skuProblem", ex.getMessage());
+                        request.setAttribute("canAdvanceOrder", false);
+                    } catch (SQLException ex) {
+                        LOGGER.log(Level.SEVERE, "Cannot verify assigned SKUs", ex);
+                        request.setAttribute("skuProblem", "Chưa kiểm tra được SKU đã gán. Vui lòng tải lại đơn hàng.");
+                        request.setAttribute("canAdvanceOrder", false);
+                    }
                 }
                 request.setAttribute("order", order);
                 request.setAttribute("history", orderDAO.getHistory(orderId));

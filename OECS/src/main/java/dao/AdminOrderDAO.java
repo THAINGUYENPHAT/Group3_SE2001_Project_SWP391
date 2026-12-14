@@ -83,7 +83,7 @@ public class AdminOrderDAO extends DBContext {
                 + "THEN N'Chưa gán' WHEN ord.order_status IN ('CANCELLED','EXPIRED') "
                 + "AND op.sku_code_snapshot IS NULL THEN N'Không gán' "
                 + "ELSE COALESCE(op.sku_code_snapshot, "
-                + "s.sku_code) END AS sku_code, "
+                + "N'Chưa xác định SKU vật lý') END AS sku_code, "
                 + "v.stock_quantity "
                 + "FROM dbo.ORDER_PRODUCT op "
                 + "INNER JOIN dbo.[ORDER] ord ON ord.order_id=op.order_id "

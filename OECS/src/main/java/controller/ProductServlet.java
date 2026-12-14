@@ -90,6 +90,11 @@ public class ProductServlet extends HttpServlet {
             return;
         }
 
+        if ("sku".equals(request.getParameter("section"))) {
+            response.sendRedirect(request.getContextPath() + "/product-sku");
+            return;
+        }
+
         String view = request.getParameter("view");
 
         if (view == null || "list".equals(view)) {

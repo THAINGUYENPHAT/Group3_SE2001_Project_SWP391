@@ -1,6 +1,5 @@
 package controller.admin;
 
-import model.Account;
 import jakarta.servlet.http.HttpSession;
 import model.SalesReport;
 import model.Account;
@@ -18,7 +17,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -92,22 +90,19 @@ public class ReportExportServlet extends HttpServlet {
         }
 
         try {
-            SalesReport report = reportService.loadFullReport(range.start, range.end);
-            BigDecimal averageOrderValue = ReportService.calculateAverageOrderValue(
-                    report.getRevenue(), report.getRevenueOrders());
-
+            SalesReport report = reportService.loadRevenueReport(range.start, range.end);
             boolean pdf = "pdf".equals(format);
             response.setContentType(pdf ? "application/pdf"
                     : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             response.setHeader("Content-Disposition",
-                    "attachment; filename=\"OECS_BaoCaoKinhDoanh." + (pdf ? "pdf" : "xlsx") + "\"");
+                    "attachment; filename=\"OECS_BaoCaoDoanhThu." + (pdf ? "pdf" : "xlsx") + "\"");
 
             if (pdf) {
                 try (InputStream regular = getServletContext().getResourceAsStream(FONT_REGULAR); InputStream bold = getServletContext().getResourceAsStream(FONT_BOLD)) {
-                    pdfExporter.write(response.getOutputStream(), range, report, averageOrderValue, regular, bold);
+                    pdfExporter.write(response.getOutputStream(), range, report, regular, bold);
                 }
             } else {
-                excelExporter.write(response.getOutputStream(), range, report, averageOrderValue);
+                excelExporter.write(response.getOutputStream(), range, report);
             }
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Lỗi xuất báo cáo OECS", e);

@@ -182,6 +182,8 @@ public final class OrderWorkflowService {
                             orderId,
                             employeeId
                     );
+                } else {
+                    new dao.SkuAssignmentDAO().validateAssigned(connection, orderId);
                 }
 
                 // 9. Cập nhật trạng thái đơn hàng.
