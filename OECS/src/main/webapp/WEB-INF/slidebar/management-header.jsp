@@ -72,6 +72,7 @@
                 <a class="${managementPath eq '/staff/reviews' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/reviews"><i class="bi bi-star" aria-hidden="true"></i>Quản lý đánh giá sản phẩm</a>
                 <a class="${fn:startsWith(managementPath, '/admin/report') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/report"><i class="bi bi-bar-chart" aria-hidden="true"></i>Báo cáo</a>
                 <a class="${managementPath eq '/admin/audit-log' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/audit-log"><i class="bi bi-journal-text" aria-hidden="true"></i>Audit Log</a>
+                <a class="${fn:startsWith(managementPath, '/admin/orders') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/orders"><i class="bi bi-receipt" aria-hidden="true"></i>Quản lý đơn hàng</a>
                 <a class="${managementPath eq '/staff/refunds' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/refunds"><i class="bi bi-cash-coin" aria-hidden="true"></i>Quản lý hoàn tiền</a>
             </c:when>
         </c:choose>
