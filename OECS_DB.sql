@@ -634,7 +634,7 @@ CREATE TABLE dbo.REFUND (
 
     CONSTRAINT CK_REFUND_Status
         CHECK (refund_status IN
-            ('PENDING', 'PROCESSING', 'SUCCESS', 'FAILED')),
+            ('PENDING', 'SUCCESS', 'FAILED')),
 
     CONSTRAINT CK_REFUND_Reason
         CHECK (refund_reason IN
@@ -660,21 +660,21 @@ CREATE TABLE dbo.REFUND (
         ),
 
     CONSTRAINT CK_REFUND_Processing
-        CHECK (
-            (refund_status = 'PENDING'
-                AND processed_at IS NULL
-                AND processed_by_employee_id IS NULL
-                AND reference_code IS NULL)
-            OR
-            (refund_status = 'PROCESSING'
-                AND processed_at IS NOT NULL
-                AND processed_by_employee_id IS NOT NULL)
-            OR
-            (refund_status IN ('SUCCESS', 'FAILED')
-                AND processed_at IS NOT NULL
-                AND processed_by_employee_id IS NOT NULL
-                AND LEN(LTRIM(RTRIM(ISNULL(note, N'')))) > 0)
-        ),
+    CHECK (
+        (refund_status = 'PENDING'
+            AND processed_at IS NULL
+            AND processed_by_employee_id IS NULL
+            AND reference_code IS NULL)
+        OR
+        (refund_status = 'SUCCESS'
+            AND processed_at IS NOT NULL
+            AND processed_by_employee_id IS NOT NULL)
+        OR
+        (refund_status = 'FAILED'
+            AND processed_at IS NOT NULL
+            AND processed_by_employee_id IS NOT NULL
+            AND LEN(LTRIM(RTRIM(ISNULL(note, N'')))) > 0)
+    ),
 
     CONSTRAINT CK_REFUND_Reference
         CHECK (

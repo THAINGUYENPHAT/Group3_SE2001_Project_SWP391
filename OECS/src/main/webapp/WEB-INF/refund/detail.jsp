@@ -81,9 +81,6 @@
                     <c:when test="${refundCase.refundStatus eq 'PENDING'}">
                         <span class="text-warning">Chờ xử lý</span>
                     </c:when>
-                    <c:when test="${refundCase.refundStatus eq 'PROCESSING'}">
-                        <span class="text-primary">Đang xử lý</span>
-                    </c:when>
                     <c:when test="${refundCase.refundStatus eq 'SUCCESS'}">
                         <span class="text-success">Thành công</span>
                     </c:when>
@@ -193,9 +190,6 @@
                     <c:when test="${refundCase.refundStatus eq 'PENDING'}">
                         <span class="badge bg-warning text-dark">Chờ xử lý</span>
                     </c:when>
-                    <c:when test="${refundCase.refundStatus eq 'PROCESSING'}">
-                        <span class="badge bg-primary">Đang xử lý</span>
-                    </c:when>
                     <c:when test="${refundCase.refundStatus eq 'SUCCESS'}">
                         <span class="badge bg-success">Thành công</span>
                     </c:when>
@@ -206,7 +200,7 @@
                 </c:choose>
             </dd>
 
-            <dt class="col-sm-3">Mã đối soát hoàn tiền</dt>
+            <dt class="col-sm-3">Mã giao dịch hoàn tiền</dt>
             <dd class="col-sm-9">
                 <c:out value="${refundCase.referenceCode}" default="Chưa có"/>
             </dd>
@@ -268,119 +262,59 @@
                     </div>
                 </c:when>
 
-                <c:otherwise>
+                <c:when test="${refundCase.refundStatus eq 'PENDING' or refundCase.refundStatus eq 'FAILED'}">
                     <form id="refundStatusForm" method="post"
-                          action="${pageContext.request.contextPath}/staff/refunds">
-
+                          action="${pageContext.request.contextPath}/staff/refunds"
+                          data-has-refund-amount="${refundCase.refundAmount gt 0}">
                         <input type="hidden" name="refundId" value="${refundCase.refundId}">
                         <input type="hidden" name="currentStatus" value="${refundCase.refundStatus}">
                         <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.refundCsrfToken}'/>">
 
-                        <div class="row mb-3">
-                            <div class="col-md-6">
-                                <label class="form-label">Trạng thái hiện tại</label>
-                                <div class="form-control bg-light">
-                                    <c:choose>
-                                        <c:when test="${refundCase.refundStatus eq 'PENDING'}">
-                                            Chờ xử lý
-                                        </c:when>
-                                        <c:when test="${refundCase.refundStatus eq 'PROCESSING'}">
-                                            Đang xử lý
-                                        </c:when>
-                                        <c:when test="${refundCase.refundStatus eq 'FAILED'}">
-                                            Thất bại
-                                        </c:when>
-                                    </c:choose>
-                                </div>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label for="newStatus" class="form-label">
-                                    Trạng thái mới <span class="text-danger">*</span>
-                                </label>
-
-                                <select id="newStatus" name="newStatus"
-                                        class="form-select" required>
-
-                                    <option value="">-- Chọn trạng thái --</option>
-
-                                    <c:choose>
-                                        <c:when test="${refundCase.refundStatus eq 'PENDING'}">
-                                            <option value="PROCESSING">Đang xử lý</option>
-                                        </c:when>
-
-                                        <c:when test="${refundCase.refundStatus eq 'PROCESSING'}">
-                                            <option value="SUCCESS">Thành công</option>
-                                            <option value="FAILED">Thất bại</option>
-                                        </c:when>
-
-                                        <c:when test="${refundCase.refundStatus eq 'FAILED'}">
-                                            <option value="PROCESSING">Xử lý lại</option>
-                                        </c:when>
-                                    </c:choose>
-                                </select>
-                            </div>
-                        </div>
-
                         <div class="mb-3">
-                            <label class="form-label">Số tiền hoàn</label>
-                            <div class="form-control bg-light fw-bold">
-                                <fmt:formatNumber value="${refundCase.refundAmount}" pattern="#,##0.##"/> đ
-                            </div>
+                            <label for="newStatus" class="form-label">
+                                Kết quả hoàn tiền <span class="text-danger">*</span>
+                            </label>
+                            <select id="newStatus" name="newStatus" class="form-select" required>
+                                <option value="">-- Chọn kết quả --</option>
+                                <option value="SUCCESS">Thành công</option>
+                                <c:if test="${refundCase.refundStatus eq 'PENDING'}">
+                                    <option value="FAILED">Thất bại</option>
+                                </c:if>
+                            </select>
                         </div>
+
+                        <c:if test="${refundCase.refundStatus eq 'FAILED'}">
+                            <div class="alert alert-warning small">
+                                Chỉ thực hiện hoàn tiền lại sau khi xác minh giao dịch trước thực sự thất bại.
+                            </div>
+                        </c:if>
 
                         <div class="mb-3" id="referenceCodeGroup" hidden>
                             <label for="referenceCode" class="form-label">
-                                Mã đối soát hoàn tiền
+                                Mã giao dịch hoàn tiền
                                 <span id="referenceRequired" class="text-danger" hidden>*</span>
                             </label>
-
                             <input type="text" id="referenceCode" name="referenceCode"
-                                   class="form-control" maxlength="150"
+                                   class="form-control" maxlength="150" disabled
                                    placeholder="Nhập mã giao dịch hoặc mã chứng từ hoàn tiền">
-
-                            <div class="form-text">
-                                Mã chứng từ xác nhận giao dịch hoàn tiền thực tế.
-                            </div>
                         </div>
 
                         <div class="mb-3">
-                            <label for="refundNote" class="form-label">
-                                Ghi chú xử lý
-                                <span id="noteRequired" class="text-danger" hidden>*</span>
-                            </label>
-
+                            <label for="refundNote" class="form-label" id="noteLabel">Ghi chú (không bắt buộc)</label>
                             <textarea id="refundNote" name="note" class="form-control"
-                                      rows="4" maxlength="1000"
-                                      placeholder="Nhập nội dung xử lý hoàn tiền"></textarea>
+                                      rows="2" maxlength="1000" placeholder="Nhập ghi chú nếu cần"></textarea>
                         </div>
 
-                        <div class="mb-3" id="refundConfirmationGroup" hidden>
-                            <div class="form-check">
-                                <input type="checkbox" class="form-check-input"
-                                       id="refundConfirmed" name="confirmed" value="true">
-
-                                <label class="form-check-label" for="refundConfirmed"
-                                       id="refundConfirmationLabel">
-                                    Tôi đã xác minh kết quả hoàn tiền thực tế.
-                                </label>
-                            </div>
-                        </div>
-
-                        <div class="alert alert-warning" id="refundStatusWarning" hidden></div>
-
-                        <div class="d-flex gap-2">
-                            <button type="submit" class="btn btn-primary">
-                                <i class="bi bi-check-lg me-1"></i>
-                                Lưu trạng thái
-                            </button>
-
-                            <a class="btn btn-outline-secondary"
-                               href="${pageContext.request.contextPath}/staff/refunds?view=detail&amp;refundId=${refundCase.refundId}">
-                                Hủy
-                            </a>
-                        </div>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-lg me-1"></i> Lưu trạng thái
+                        </button>
                     </form>
+                </c:when>
+
+                <c:otherwise>
+                    <div class="alert alert-warning mb-0">
+                        Trạng thái hồ sơ không hợp lệ. Vui lòng kiểm tra lại dữ liệu.
+                    </div>
                 </c:otherwise>
             </c:choose>
         </div>
@@ -390,108 +324,80 @@
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         const form = document.getElementById('refundStatusForm');
-
-        if (form) {
-            const currentStatus = '${refundCase.refundStatus}';
-            const hasRefundAmount = ${refundCase.refundAmount gt 0};
-
-            const newStatus = document.getElementById('newStatus');
-            const referenceCode = document.getElementById('referenceCode');
-            const referenceCodeGroup = document.getElementById('referenceCodeGroup');
-            const referenceRequired = document.getElementById('referenceRequired');
-
-            const note = document.getElementById('refundNote');
-            const noteRequired = document.getElementById('noteRequired');
-
-            const confirmed = document.getElementById('refundConfirmed');
-            const confirmationGroup = document.getElementById('refundConfirmationGroup');
-            const confirmationLabel = document.getElementById('refundConfirmationLabel');
-
-            const warning = document.getElementById('refundStatusWarning');
-
-            function updateForm() {
-                const success = newStatus.value === 'SUCCESS';
-                const failed = newStatus.value === 'FAILED';
-                const retry = currentStatus === 'FAILED'
-                        && newStatus.value === 'PROCESSING';
-
-                const requireConfirmation = success || failed || retry;
-
-                referenceCodeGroup.hidden = !(success || failed);
-                referenceCode.disabled = !(success || failed);
-                referenceCode.required = success && hasRefundAmount;
-                referenceRequired.hidden = !referenceCode.required;
-
-                note.required = requireConfirmation;
-                noteRequired.hidden = !note.required;
-
-                confirmationGroup.hidden = !requireConfirmation;
-                confirmed.disabled = !requireConfirmation;
-                confirmed.required = requireConfirmation;
-                confirmed.checked = false;
-
-                warning.hidden = false;
-
-                if (success) {
-                    confirmationLabel.textContent =
-                            'Tôi xác nhận khách hàng đã nhận được khoản hoàn tiền.';
-
-                    warning.textContent =
-                            'Sau khi xác nhận thành công, trạng thái hoàn tiền không thể thay đổi.';
-
-                } else if (failed) {
-                    confirmationLabel.textContent =
-                            'Tôi đã xác minh giao dịch hoàn tiền chưa thành công.';
-
-                    warning.textContent =
-                            'Chỉ xác nhận thất bại khi đã kiểm tra kết quả giao dịch thực tế.';
-
-                } else if (retry) {
-                    confirmationLabel.textContent =
-                            'Tôi đã xác minh lần hoàn tiền trước chưa thành công.';
-
-                    warning.textContent =
-                            'Cần kiểm tra kỹ giao dịch trước đó để tránh hoàn tiền trùng lặp.';
-
-                } else {
-                    warning.hidden = true;
-                }
-
-                validateFields();
-            }
-
-            function validateFields() {
-                referenceCode.setCustomValidity('');
-                note.setCustomValidity('');
-
-                if (referenceCode.required && referenceCode.value.trim() === '') {
-                    referenceCode.setCustomValidity('Vui lòng nhập mã đối soát hoàn tiền.');
-                }
-
-                if (note.required && note.value.trim() === '') {
-                    note.setCustomValidity('Vui lòng nhập ghi chú xử lý.');
-                }
-            }
-
-            newStatus.addEventListener('change', updateForm);
-            referenceCode.addEventListener('input', validateFields);
-            note.addEventListener('input', validateFields);
-
-            form.addEventListener('submit', function (event) {
-                validateFields();
-
-                if (!form.checkValidity()) {
-                    event.preventDefault();
-                    form.reportValidity();
-
-                } else if (newStatus.value === 'SUCCESS'
-                        && !window.confirm('Xác nhận khách hàng đã nhận tiền? Trạng thái này không thể thay đổi.')) {
-                    event.preventDefault();
-                }
-            });
-
-            updateForm();
+        if (!form) {
+            return;
         }
+
+        const hasRefundAmount = form.dataset.hasRefundAmount === 'true';
+        const currentStatus = form.elements.currentStatus.value;
+        const newStatus = document.getElementById('newStatus');
+        const referenceCode = document.getElementById('referenceCode');
+        const referenceCodeGroup = document.getElementById('referenceCodeGroup');
+        const referenceRequired = document.getElementById('referenceRequired');
+        const note = document.getElementById('refundNote');
+        const noteLabel = document.getElementById('noteLabel');
+        const submitButton = form.querySelector('button[type="submit"]');
+
+        function validateFields() {
+            referenceCode.setCustomValidity(referenceCode.required && !referenceCode.value.trim()
+                    ? 'Vui lòng nhập mã giao dịch hoàn tiền.' : '');
+            note.setCustomValidity(note.required && !note.value.trim()
+                    ? 'Vui lòng nhập lý do hoàn tiền thất bại.' : '');
+        }
+
+        function updateForm() {
+            const success = newStatus.value === 'SUCCESS';
+            const failed = newStatus.value === 'FAILED';
+
+            referenceCodeGroup.hidden = !success;
+            referenceCode.disabled = !success;
+            referenceCode.required = success && hasRefundAmount;
+            referenceRequired.hidden = !referenceCode.required;
+
+            note.required = failed;
+            noteLabel.textContent = failed ? 'Lý do hoàn tiền thất bại *' : 'Ghi chú (không bắt buộc)';
+            note.placeholder = failed ? 'Nhập lý do hoàn tiền thất bại' : 'Nhập ghi chú nếu cần';
+            validateFields();
+        }
+
+        newStatus.addEventListener('change', updateForm);
+        referenceCode.addEventListener('input', validateFields);
+        note.addEventListener('input', validateFields);
+
+        form.addEventListener('submit', function (event) {
+            if (form.dataset.submitting === 'true') {
+                event.preventDefault();
+                return;
+            }
+
+            referenceCode.value = referenceCode.value.trim();
+            note.value = note.value.trim();
+            validateFields();
+            if (!form.reportValidity()) {
+                event.preventDefault();
+                return;
+            }
+
+            const success = newStatus.value === 'SUCCESS';
+            let message = success
+                    ? 'Xác nhận giao dịch hoàn tiền đã thành công? Trạng thái này không thể thay đổi.'
+                    : 'Xác nhận đã kiểm tra và giao dịch hoàn tiền thực sự thất bại?';
+
+            if (success && currentStatus === 'FAILED') {
+                message = 'Xác nhận giao dịch trước đã thất bại và lần hoàn tiền lại đã thành công? Trạng thái này không thể thay đổi.';
+            }
+
+            if (!window.confirm(message)) {
+                event.preventDefault();
+                return;
+            }
+
+            form.dataset.submitting = 'true';
+            submitButton.disabled = true;
+            submitButton.textContent = 'Đang lưu...';
+        });
+
+        updateForm();
     });
 </script>
 

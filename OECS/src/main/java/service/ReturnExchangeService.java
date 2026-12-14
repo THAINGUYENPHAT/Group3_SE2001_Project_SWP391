@@ -222,48 +222,31 @@ public class ReturnExchangeService {
         );
     }
 
-    public boolean inspectReturnProduct(
-            int requestId,
-            int requestProductId,
-            int staffAccountId,
-            boolean passed,
-            boolean restock,
-            String note)
+    public boolean inspectReturnProduct(int requestId,
+            int requestProductId, int staffAccountId,
+            boolean passed, boolean restock, String note)
             throws SQLException {
 
-        if (requestId <= 0
-                || requestProductId <= 0
-                || staffAccountId <= 0) {
-
+        if (requestId <= 0 || requestProductId <= 0 || staffAccountId <= 0) {
             throw new IllegalArgumentException(
-                    "Thông tin kiểm tra sản phẩm không hợp lệ."
-            );
+                    "Thông tin kiểm tra sản phẩm không hợp lệ.");
         }
 
-        if (note == null
-                || note.trim().isEmpty()
-                || note.trim().length() > 900) {
+        String normalizedNote = note == null ? "" : note.trim();
 
+        if (normalizedNote.length() > 900) {
             throw new IllegalArgumentException(
-                    "Ghi chú QC phải từ 1 đến 900 ký tự."
-            );
+                    "Ghi chú QC tối đa 900 ký tự.");
         }
 
         if (!passed && restock) {
-
             throw new IllegalArgumentException(
-                    "Sản phẩm không đạt QC không được nhập kho."
-            );
+                    "Sản phẩm không đạt QC không được nhập kho.");
         }
 
         return returnExchangeDAO.inspectReturnProduct(
-                requestId,
-                requestProductId,
-                staffAccountId,
-                passed,
-                restock,
-                note.trim()
-        );
+                requestId, requestProductId, staffAccountId,
+                passed, restock, normalizedNote);
     }
 
     public void processRefund(
