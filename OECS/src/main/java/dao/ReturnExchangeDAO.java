@@ -1505,12 +1505,8 @@ public class ReturnExchangeDAO {
                 ? ""
                 : note.trim();
 
-        if (normalizedNote.isEmpty()
-                || normalizedNote.length() > 900) {
-
-            throw new IllegalArgumentException(
-                    "Ghi chú QC phải từ 1 đến 900 ký tự."
-            );
+        if (normalizedNote.length() > 900) {
+            throw new IllegalArgumentException("Ghi chú QC tối đa 900 ký tự.");
         }
 
         if (!passed && restock) {
@@ -1797,22 +1793,11 @@ public class ReturnExchangeDAO {
                         ? "REFUND_PENDING"
                         : "QC_FAILED";
 
-                String historyNote;
+                String historyNote = !passed ? "QC FAIL"
+                        : restock ? "QC PASS - Đã nhập kho" : "QC PASS - Không nhập kho";
 
-                if (!passed) {
-
-                    historyNote = "QC FAIL: "
-                            + normalizedNote;
-
-                } else if (restock) {
-
-                    historyNote = "QC PASS - Đã nhập kho: "
-                            + normalizedNote;
-
-                } else {
-
-                    historyNote = "QC PASS - Không nhập kho: "
-                            + normalizedNote;
+                if (!normalizedNote.isEmpty()) {
+                    historyNote += ": " + normalizedNote;
                 }
 
                 // 10. Ghi lịch sử trả hàng.
@@ -1823,6 +1808,11 @@ public class ReturnExchangeDAO {
                         employeeId,
                         historyNote
                 );
+
+                // Tự động tạo hồ sơ hoàn tiền khi sản phẩm đạt QC.
+                if (passed) {
+                    createReturnRefund(conn, requestId, requestProductId, employeeId);
+                }
 
                 // 11. Gửi thông báo cho Customer.
                 String title = passed
@@ -1899,307 +1889,7 @@ public class ReturnExchangeDAO {
                         staffAccountId
                 );
 
-                // 2. Xác định Order.
-                int orderId;
-
-                try (PreparedStatement ps = prepare(
-                        conn,
-                        "SELECT order_id "
-                        + "FROM dbo.RETURN_REQUEST "
-                        + "WHERE request_id = ?",
-                        requestId); ResultSet rs = ps.executeQuery()) {
-
-                    if (!rs.next()) {
-                        throw new IllegalArgumentException(
-                                "Không tìm thấy yêu cầu trả hàng."
-                        );
-                    }
-
-                    orderId = rs.getInt("order_id");
-                }
-
-                // 3. Khóa Order trước khi xử lý Refund.
-                BigDecimal totalAmount;
-                BigDecimal discountAmount;
-                BigDecimal shippingFee;
-
-                String paymentMethod;
-
-                String orderSql
-                        = "SELECT total_amount, discount_amount, "
-                        + "shipping_fee, payment_method, "
-                        + "payment_status, order_status "
-                        + "FROM dbo.[ORDER] "
-                        + "WITH (UPDLOCK, HOLDLOCK) "
-                        + "WHERE order_id = ?";
-
-                try (PreparedStatement ps = prepare(
-                        conn, orderSql, orderId); ResultSet rs = ps.executeQuery()) {
-
-                    if (!rs.next()
-                            || !"COMPLETED".equals(
-                                    rs.getString("order_status"))
-                            || !"PAID".equals(
-                                    rs.getString("payment_status"))) {
-
-                        throw new IllegalArgumentException(
-                                "Đơn chưa đủ điều kiện hoàn tiền."
-                        );
-                    }
-
-                    totalAmount = rs.getBigDecimal("total_amount");
-
-                    discountAmount = rs.getBigDecimal(
-                            "discount_amount"
-                    );
-
-                    shippingFee = rs.getBigDecimal("shipping_fee");
-
-                    paymentMethod = rs.getString("payment_method");
-                }
-
-                if (!"COD".equals(paymentMethod)
-                        && !"VNPAY".equals(paymentMethod)) {
-
-                    throw new IllegalArgumentException(
-                            "Phương thức hoàn tiền chưa được hỗ trợ."
-                    );
-                }
-
-                // 4. Khóa yêu cầu trả hàng.
-                try (PreparedStatement ps = prepare(
-                        conn,
-                        "SELECT request_id "
-                        + "FROM dbo.RETURN_REQUEST "
-                        + "WITH (UPDLOCK, HOLDLOCK) "
-                        + "WHERE request_id = ? "
-                        + "AND order_id = ? "
-                        + "AND request_status = 'APPROVED'",
-                        requestId, orderId); ResultSet rs = ps.executeQuery()) {
-
-                    if (!rs.next()) {
-
-                        throw new IllegalArgumentException(
-                                "Yêu cầu chưa được chấp nhận."
-                        );
-                    }
-
-                }
-
-                // 5. Kiểm tra SKU và trạng thái QC.
-                int orderProductId;
-                int skuId;
-                int quantity;
-                int purchasedQuantity;
-
-                BigDecimal price;
-
-                String itemSql
-                        = "SELECT op.order_product_id, "
-                        + "rp.sku_id, rp.quantity, op.price, "
-                        + "op.quantity AS purchased_quantity, "
-                        + "h.status AS item_status "
-                        + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
-                        + "WITH (UPDLOCK, HOLDLOCK) "
-                        + "JOIN dbo.ORDER_PRODUCT op "
-                        + "ON op.sku_id = rp.sku_id "
-                        + "AND op.order_id = ? "
-                        + "OUTER APPLY ( "
-                        + "SELECT TOP 1 status "
-                        + "FROM dbo.RETURN_REQUEST_HISTORY "
-                        + "WHERE request_product_id "
-                        + "= rp.request_product_id "
-                        + "ORDER BY updated_at DESC, "
-                        + "history_id DESC "
-                        + ") h "
-                        + "WHERE rp.request_id = ? "
-                        + "AND rp.request_product_id = ?";
-
-                try (PreparedStatement ps = prepare(
-                        conn, itemSql,
-                        orderId, requestId, requestProductId); ResultSet rs = ps.executeQuery()) {
-
-                    if (!rs.next()
-                            || !"REFUND_PENDING".equals(
-                                    rs.getString("item_status"))) {
-
-                        throw new IllegalArgumentException(
-                                "Sản phẩm chưa đạt QC "
-                                + "hoặc đã được xử lý hoàn tiền."
-                        );
-                    }
-
-                    orderProductId = rs.getInt("order_product_id");
-
-                    skuId = rs.getInt("sku_id");
-
-                    quantity = rs.getInt("quantity");
-
-                    purchasedQuantity = rs.getInt(
-                            "purchased_quantity"
-                    );
-
-                    price = rs.getBigDecimal("price");
-                }
-
-                // 6. Chặn hoàn tiền nhiều lần cho cùng SKU
-                // trong cùng đơn hàng ở phiên bản hiện tại.
-                String previousSql
-                        = "SELECT TOP 1 rp.request_product_id "
-                        + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
-                        + "JOIN dbo.RETURN_REQUEST r "
-                        + "ON r.request_id = rp.request_id "
-                        + "WHERE r.order_id = ? "
-                        + "AND rp.sku_id = ? "
-                        + "AND rp.request_product_id <> ? "
-                        + "AND EXISTS ( "
-                        + "SELECT 1 "
-                        + "FROM dbo.RETURN_REQUEST_HISTORY h "
-                        + "WHERE h.request_product_id "
-                        + "= rp.request_product_id "
-                        + "AND h.status IN "
-                        + "('REFUND_PENDING', 'REFUND_DONE', "
-                        + "'REFUND_FAILED'))";
-
-                try (PreparedStatement ps = prepare(
-                        conn, previousSql,
-                        orderId, skuId, requestProductId); ResultSet rs = ps.executeQuery()) {
-
-                    if (rs.next()) {
-                        throw new IllegalArgumentException(
-                                "SKU đã có yêu cầu hoàn tiền khác. "
-                                + "Cần đối soát trước khi xử lý."
-                        );
-                    }
-                }
-
-                // 7. Tính lại số tiền từ Database.
-                BigDecimal subtotal;
-                BigDecimal grossBefore;
-
-                String totalsSql
-                        = "SELECT "
-                        + "COALESCE(SUM(price * quantity), 0) "
-                        + "AS subtotal, "
-                        + "COALESCE(SUM(CASE "
-                        + "WHEN order_product_id < ? "
-                        + "THEN price * quantity ELSE 0 END), 0) "
-                        + "AS gross_before "
-                        + "FROM dbo.ORDER_PRODUCT "
-                        + "WHERE order_id = ?";
-
-                try (PreparedStatement ps = prepare(
-                        conn, totalsSql,
-                        orderProductId, orderId); ResultSet rs = ps.executeQuery()) {
-
-                    rs.next();
-
-                    subtotal = rs.getBigDecimal("subtotal");
-
-                    grossBefore = rs.getBigDecimal("gross_before");
-                }
-
-                BigDecimal amount = RefundCalculator.calculate(
-                        subtotal,
-                        discountAmount,
-                        shippingFee,
-                        totalAmount,
-                        grossBefore,
-                        price,
-                        purchasedQuantity,
-                        0,
-                        quantity
-                );
-
-                // 8. Xác minh giao dịch thanh toán gốc.
-                Long transactionId = null;
-
-                if ("VNPAY".equals(paymentMethod)
-                        && totalAmount.signum() > 0) {
-
-                    String paymentSql
-                            = "SELECT transaction_id, amount, "
-                            + "payment_method "
-                            + "FROM dbo.PAYMENT_TRANSACTION "
-                            + "WITH (UPDLOCK, HOLDLOCK) "
-                            + "WHERE order_id = ? "
-                            + "AND status = 'SUCCESS'";
-
-                    try (PreparedStatement ps = prepare(
-                            conn, paymentSql, orderId); ResultSet rs = ps.executeQuery()) {
-
-                        if (!rs.next()
-                                || !"VNPAY".equals(
-                                        rs.getString("payment_method"))
-                                || rs.getBigDecimal("amount")
-                                        .compareTo(totalAmount) != 0) {
-
-                            throw new IllegalArgumentException(
-                                    "Không xác minh được "
-                                    + "giao dịch thanh toán gốc."
-                            );
-                        }
-
-                        transactionId = rs.getLong("transaction_id");
-
-                        if (rs.next()) {
-
-                            throw new IllegalArgumentException(
-                                    "Đơn có nhiều giao dịch thành công. "
-                                    + "Cần đối soát."
-                            );
-                        }
-                    }
-                }
-
-                // 9. Kiểm tra sản phẩm đã có Refund hay chưa.
-                String refundSql = "SELECT refund_id FROM dbo.REFUND "
-                        + "WITH (UPDLOCK, HOLDLOCK) WHERE request_product_id = ?";
-
-                try (PreparedStatement ps = prepare(conn, refundSql, requestProductId);
-                        ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) {
-                        throw new IllegalArgumentException("Sản phẩm đã có bản ghi Refund.");
-                    }
-                }
-
-                // 10. Giữ giới hạn hoàn tiền hàng của thiết kế hiện tại.
-                // Tính tất cả hồ sơ đã phân bổ, kể cả FAILED và PROCESSING.
-                String capSql = "SELECT COALESCE(SUM(refund_amount), 0) "
-                        + "FROM dbo.REFUND WHERE order_id = ? AND refund_reason = 'RETURN'";
-
-                try (PreparedStatement ps = prepare(conn, capSql, orderId);
-                        ResultSet rs = ps.executeQuery()) {
-                    rs.next();
-                    BigDecimal allocated = rs.getBigDecimal(1);
-                    if (allocated.add(amount).compareTo(totalAmount.subtract(shippingFee)) > 0) {
-                        throw new IllegalArgumentException("Tổng số tiền hoàn hàng vượt giới hạn.");
-                    }
-                }
-
-                // 11. Kiểm tra cả các nghĩa vụ hoàn tiền khác trên cùng nguồn thanh toán.
-                String paymentCapSql = "SELECT COALESCE(SUM(refund_amount), 0) "
-                        + "FROM dbo.REFUND WHERE order_id = ? "
-                        + (transactionId == null
-                                ? "AND transaction_id IS NULL AND refund_method = ?"
-                                : "AND transaction_id = ?");
-
-                try (PreparedStatement ps = prepare(conn, paymentCapSql, orderId,
-                        transactionId == null ? paymentMethod : transactionId);
-                        ResultSet rs = ps.executeQuery()) {
-                    rs.next();
-                    if (rs.getBigDecimal(1).add(amount).compareTo(totalAmount) > 0) {
-                        throw new IllegalArgumentException("Tổng số tiền hoàn vượt số tiền đã thanh toán.");
-                    }
-                }
-
-                // 12. Tạo hồ sơ; kết quả được cập nhật tại Manage Refund.
-                requireOne(update(conn,
-                        "INSERT INTO dbo.REFUND "
-                        + "(order_id, request_product_id, transaction_id, refund_reason, "
-                        + "refund_amount, refund_method, refund_status, created_by_employee_id) "
-                        + "VALUES (?, ?, ?, 'RETURN', ?, ?, 'PENDING', ?)",
-                        orderId, requestProductId, transactionId, amount, paymentMethod, employeeId));
+                createReturnRefund(conn, requestId, requestProductId, employeeId);
 
                 conn.commit();
 
@@ -2209,5 +1899,311 @@ public class ReturnExchangeDAO {
                 throw ex;
             }
         }
+    }
+
+    private void createReturnRefund(Connection conn, int requestId,
+            int requestProductId, int employeeId) throws SQLException {
+
+        // 2. Xác định Order.
+        int orderId;
+
+        try (PreparedStatement ps = prepare(
+                conn,
+                "SELECT order_id "
+                + "FROM dbo.RETURN_REQUEST "
+                + "WHERE request_id = ?",
+                requestId); ResultSet rs = ps.executeQuery()) {
+
+            if (!rs.next()) {
+                throw new IllegalArgumentException(
+                        "Không tìm thấy yêu cầu trả hàng."
+                );
+            }
+
+            orderId = rs.getInt("order_id");
+        }
+
+        // 3. Khóa Order trước khi xử lý Refund.
+        BigDecimal totalAmount;
+        BigDecimal discountAmount;
+        BigDecimal shippingFee;
+
+        String paymentMethod;
+
+        String orderSql
+                = "SELECT total_amount, discount_amount, "
+                + "shipping_fee, payment_method, "
+                + "payment_status, order_status "
+                + "FROM dbo.[ORDER] "
+                + "WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE order_id = ?";
+
+        try (PreparedStatement ps = prepare(
+                conn, orderSql, orderId); ResultSet rs = ps.executeQuery()) {
+
+            if (!rs.next()
+                    || !"COMPLETED".equals(
+                            rs.getString("order_status"))
+                    || !"PAID".equals(
+                            rs.getString("payment_status"))) {
+
+                throw new IllegalArgumentException(
+                        "Đơn chưa đủ điều kiện hoàn tiền."
+                );
+            }
+
+            totalAmount = rs.getBigDecimal("total_amount");
+
+            discountAmount = rs.getBigDecimal(
+                    "discount_amount"
+            );
+
+            shippingFee = rs.getBigDecimal("shipping_fee");
+
+            paymentMethod = rs.getString("payment_method");
+        }
+
+        if (!"COD".equals(paymentMethod)
+                && !"VNPAY".equals(paymentMethod)) {
+
+            throw new IllegalArgumentException(
+                    "Phương thức hoàn tiền chưa được hỗ trợ."
+            );
+        }
+
+        // 4. Khóa yêu cầu trả hàng.
+        try (PreparedStatement ps = prepare(
+                conn,
+                "SELECT request_id "
+                + "FROM dbo.RETURN_REQUEST "
+                + "WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE request_id = ? "
+                + "AND order_id = ? "
+                + "AND request_status = 'APPROVED'",
+                requestId, orderId); ResultSet rs = ps.executeQuery()) {
+
+            if (!rs.next()) {
+
+                throw new IllegalArgumentException(
+                        "Yêu cầu chưa được chấp nhận."
+                );
+            }
+
+        }
+
+        // 5. Kiểm tra SKU và trạng thái QC.
+        int orderProductId;
+        int skuId;
+        int quantity;
+        int purchasedQuantity;
+
+        BigDecimal price;
+
+        String itemSql
+                = "SELECT op.order_product_id, "
+                + "rp.sku_id, rp.quantity, op.price, "
+                + "op.quantity AS purchased_quantity, "
+                + "h.status AS item_status "
+                + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
+                + "WITH (UPDLOCK, HOLDLOCK) "
+                + "JOIN dbo.ORDER_PRODUCT op "
+                + "ON op.sku_id = rp.sku_id "
+                + "AND op.order_id = ? "
+                + "OUTER APPLY ( "
+                + "SELECT TOP 1 status "
+                + "FROM dbo.RETURN_REQUEST_HISTORY "
+                + "WHERE request_product_id "
+                + "= rp.request_product_id "
+                + "ORDER BY updated_at DESC, "
+                + "history_id DESC "
+                + ") h "
+                + "WHERE rp.request_id = ? "
+                + "AND rp.request_product_id = ?";
+
+        try (PreparedStatement ps = prepare(
+                conn, itemSql,
+                orderId, requestId, requestProductId); ResultSet rs = ps.executeQuery()) {
+
+            if (!rs.next()
+                    || !"REFUND_PENDING".equals(
+                            rs.getString("item_status"))) {
+
+                throw new IllegalArgumentException(
+                        "Sản phẩm chưa đạt QC "
+                        + "hoặc đã được xử lý hoàn tiền."
+                );
+            }
+
+            orderProductId = rs.getInt("order_product_id");
+
+            skuId = rs.getInt("sku_id");
+
+            quantity = rs.getInt("quantity");
+
+            purchasedQuantity = rs.getInt(
+                    "purchased_quantity"
+            );
+
+            price = rs.getBigDecimal("price");
+        }
+
+        // 6. Chặn hoàn tiền nhiều lần cho cùng SKU
+        // trong cùng đơn hàng ở phiên bản hiện tại.
+        String previousSql
+                = "SELECT TOP 1 rp.request_product_id "
+                + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
+                + "JOIN dbo.RETURN_REQUEST r "
+                + "ON r.request_id = rp.request_id "
+                + "WHERE r.order_id = ? "
+                + "AND rp.sku_id = ? "
+                + "AND rp.request_product_id <> ? "
+                + "AND EXISTS ( "
+                + "SELECT 1 "
+                + "FROM dbo.RETURN_REQUEST_HISTORY h "
+                + "WHERE h.request_product_id "
+                + "= rp.request_product_id "
+                + "AND h.status IN "
+                + "('REFUND_PENDING', 'REFUND_DONE', "
+                + "'REFUND_FAILED'))";
+
+        try (PreparedStatement ps = prepare(
+                conn, previousSql,
+                orderId, skuId, requestProductId); ResultSet rs = ps.executeQuery()) {
+
+            if (rs.next()) {
+                throw new IllegalArgumentException(
+                        "SKU đã có yêu cầu hoàn tiền khác. "
+                        + "Cần đối soát trước khi xử lý."
+                );
+            }
+        }
+
+        // 7. Tính lại số tiền từ Database.
+        BigDecimal subtotal;
+        BigDecimal grossBefore;
+
+        String totalsSql
+                = "SELECT "
+                + "COALESCE(SUM(price * quantity), 0) "
+                + "AS subtotal, "
+                + "COALESCE(SUM(CASE "
+                + "WHEN order_product_id < ? "
+                + "THEN price * quantity ELSE 0 END), 0) "
+                + "AS gross_before "
+                + "FROM dbo.ORDER_PRODUCT "
+                + "WHERE order_id = ?";
+
+        try (PreparedStatement ps = prepare(
+                conn, totalsSql,
+                orderProductId, orderId); ResultSet rs = ps.executeQuery()) {
+
+            rs.next();
+
+            subtotal = rs.getBigDecimal("subtotal");
+
+            grossBefore = rs.getBigDecimal("gross_before");
+        }
+
+        BigDecimal amount = RefundCalculator.calculate(
+                subtotal,
+                discountAmount,
+                shippingFee,
+                totalAmount,
+                grossBefore,
+                price,
+                purchasedQuantity,
+                0,
+                quantity
+        );
+
+        // 8. Xác minh giao dịch thanh toán gốc.
+        Long transactionId = null;
+
+        if ("VNPAY".equals(paymentMethod)
+                && totalAmount.signum() > 0) {
+
+            String paymentSql
+                    = "SELECT transaction_id, amount, "
+                    + "payment_method "
+                    + "FROM dbo.PAYMENT_TRANSACTION "
+                    + "WITH (UPDLOCK, HOLDLOCK) "
+                    + "WHERE order_id = ? "
+                    + "AND status = 'SUCCESS'";
+
+            try (PreparedStatement ps = prepare(
+                    conn, paymentSql, orderId); ResultSet rs = ps.executeQuery()) {
+
+                if (!rs.next()
+                        || !"VNPAY".equals(
+                                rs.getString("payment_method"))
+                        || rs.getBigDecimal("amount")
+                                .compareTo(totalAmount) != 0) {
+
+                    throw new IllegalArgumentException(
+                            "Không xác minh được "
+                            + "giao dịch thanh toán gốc."
+                    );
+                }
+
+                transactionId = rs.getLong("transaction_id");
+
+                if (rs.next()) {
+
+                    throw new IllegalArgumentException(
+                            "Đơn có nhiều giao dịch thành công. "
+                            + "Cần đối soát."
+                    );
+                }
+            }
+        }
+
+        // 9. Kiểm tra sản phẩm đã có Refund hay chưa.
+        String refundSql = "SELECT refund_id FROM dbo.REFUND "
+                + "WITH (UPDLOCK, HOLDLOCK) WHERE request_product_id = ?";
+
+        try (PreparedStatement ps = prepare(conn, refundSql, requestProductId);
+                ResultSet rs = ps.executeQuery()) {
+            if (rs.next()) {
+                throw new IllegalArgumentException("Sản phẩm đã có bản ghi Refund.");
+            }
+        }
+
+        // 10. Giữ giới hạn hoàn tiền hàng của thiết kế hiện tại.
+        // Tính tất cả hồ sơ đã phân bổ, kể cả FAILED và PROCESSING.
+        String capSql = "SELECT COALESCE(SUM(refund_amount), 0) "
+                + "FROM dbo.REFUND WHERE order_id = ? AND refund_reason = 'RETURN'";
+
+        try (PreparedStatement ps = prepare(conn, capSql, orderId);
+                ResultSet rs = ps.executeQuery()) {
+            rs.next();
+            BigDecimal allocated = rs.getBigDecimal(1);
+            if (allocated.add(amount).compareTo(totalAmount.subtract(shippingFee)) > 0) {
+                throw new IllegalArgumentException("Tổng số tiền hoàn hàng vượt giới hạn.");
+            }
+        }
+
+        // 11. Kiểm tra cả các nghĩa vụ hoàn tiền khác trên cùng nguồn thanh toán.
+        String paymentCapSql = "SELECT COALESCE(SUM(refund_amount), 0) "
+                + "FROM dbo.REFUND WHERE order_id = ? "
+                + (transactionId == null
+                        ? "AND transaction_id IS NULL AND refund_method = ?"
+                        : "AND transaction_id = ?");
+
+        try (PreparedStatement ps = prepare(conn, paymentCapSql, orderId,
+                transactionId == null ? paymentMethod : transactionId);
+                ResultSet rs = ps.executeQuery()) {
+            rs.next();
+            if (rs.getBigDecimal(1).add(amount).compareTo(totalAmount) > 0) {
+                throw new IllegalArgumentException("Tổng số tiền hoàn vượt số tiền đã thanh toán.");
+            }
+        }
+
+        // 12. Tạo hồ sơ; kết quả được cập nhật tại Manage Refund.
+        requireOne(update(conn,
+                "INSERT INTO dbo.REFUND "
+                + "(order_id, request_product_id, transaction_id, refund_reason, "
+                + "refund_amount, refund_method, refund_status, created_by_employee_id) "
+                + "VALUES (?, ?, ?, 'RETURN', ?, ?, 'PENDING', ?)",
+                orderId, requestProductId, transactionId, amount, paymentMethod, employeeId));
     }
 }

@@ -310,7 +310,6 @@ public class RefundDAO extends DBContext {
     public Map<String, Object> getRefundSummary() {
         String sql = "SELECT COUNT_BIG(*) AS total, "
                 + "COUNT_BIG(CASE WHEN refund_status = 'PENDING' THEN 1 END) AS pending_count, "
-                + "COUNT_BIG(CASE WHEN refund_status = 'PROCESSING' THEN 1 END) AS processing_count, "
                 + "COUNT_BIG(CASE WHEN refund_status = 'SUCCESS' THEN 1 END) AS success_count, "
                 + "COUNT_BIG(CASE WHEN refund_status = 'FAILED' THEN 1 END) AS failed_count "
                 + "FROM dbo.REFUND";
@@ -321,7 +320,6 @@ public class RefundDAO extends DBContext {
             Map<String, Object> summary = new LinkedHashMap<>();
             summary.put("total", rs.getLong("total"));
             summary.put("pending", rs.getLong("pending_count"));
-            summary.put("processing", rs.getLong("processing_count"));
             summary.put("success", rs.getLong("success_count"));
             summary.put("failed", rs.getLong("failed_count"));
             return summary;
@@ -332,20 +330,21 @@ public class RefundDAO extends DBContext {
 
     public boolean updateRefundStatus(long refundId, String currentStatus,
             String newStatus, int employeeId, String referenceCode,
-            String note, boolean confirmed, String ipAddress) throws SQLException {
+            String note, String ipAddress) throws SQLException {
 
         referenceCode = referenceCode == null ? "" : referenceCode.trim();
         note = note == null ? "" : note.trim();
-        boolean processing = "PROCESSING".equals(newStatus);
         boolean success = "SUCCESS".equals(newStatus);
         boolean failed = "FAILED".equals(newStatus);
-        boolean retry = "FAILED".equals(currentStatus) && processing;
 
         if (referenceCode.length() > 150 || note.length() > 1000) {
-            throw new IllegalArgumentException("Mã đối soát hoặc ghi chú quá dài.");
+            throw new IllegalArgumentException("Mã giao dịch hoàn tiền hoặc ghi chú quá dài.");
         }
-        if ((success || failed || retry) && (!confirmed || note.isEmpty())) {
-            throw new IllegalArgumentException("Vui lòng xác minh kết quả và nhập ghi chú.");
+        if (!success && !failed) {
+            throw new IllegalArgumentException("Trạng thái hoàn tiền không hợp lệ.");
+        }
+        if (failed && note.isEmpty()) {
+            throw new IllegalArgumentException("Vui lòng nhập lý do hoàn tiền thất bại.");
         }
 
         Refund initialRefund = getRefundById(refundId);
@@ -389,17 +388,16 @@ public class RefundDAO extends DBContext {
                 }
 
                 String oldStatus = refund.getRefundStatus();
-                boolean validTransition = ("PENDING".equals(oldStatus) && processing)
-                        || ("PROCESSING".equals(oldStatus) && (success || failed))
-                        || ("FAILED".equals(oldStatus) && processing);
+                boolean validTransition = ("PENDING".equals(oldStatus) && (success || failed))
+                        || ("FAILED".equals(oldStatus) && success);
                 if (!oldStatus.equals(currentStatus) || !validTransition) {
                     throw new IllegalArgumentException("Trạng thái hoàn tiền không hợp lệ hoặc đã thay đổi.");
                 }
                 if (success && refund.getRefundAmount().signum() > 0 && referenceCode.isEmpty()) {
-                    throw new IllegalArgumentException("Vui lòng nhập mã đối soát hoàn tiền.");
+                    throw new IllegalArgumentException("Vui lòng nhập mã giao dịch hoàn tiền.");
                 }
 
-                if (processing || success) {
+                if (success) {
                     validateRefundBalance(conn, refund, totalAmount, paymentStatus);
                 }
 
@@ -411,7 +409,7 @@ public class RefundDAO extends DBContext {
                             + "ORDER BY h.updated_at DESC, h.history_id DESC";
                     try (PreparedStatement ps = prepare(conn, itemSql, refund.getRequestProductId(), orderId);
                             ResultSet rs = ps.executeQuery()) {
-                        String expectedStatus = retry ? "REFUND_FAILED" : "REFUND_PENDING";
+                        String expectedStatus = "FAILED".equals(oldStatus) ? "REFUND_FAILED" : "REFUND_PENDING";
                         if (!"COMPLETED".equals(orderStatus) || !"PAID".equals(paymentStatus)
                                 || !paymentMethod.equals(refund.getRefundMethod())
                                 || !rs.next() || !expectedStatus.equals(rs.getString("status"))) {
@@ -427,7 +425,7 @@ public class RefundDAO extends DBContext {
                         + "processed_by_employee_id = ?, processed_at = SYSUTCDATETIME(), note = ? "
                         + "WHERE refund_id = ? AND refund_status = ?";
                 try (PreparedStatement ps = prepare(conn, updateSql, newStatus,
-                        processing || referenceCode.isEmpty() ? null : referenceCode,
+                        success && !referenceCode.isEmpty() ? referenceCode : null,
                         employeeId, note, refundId, oldStatus)) {
                     if (ps.executeUpdate() != 1) {
                         conn.rollback();
@@ -435,27 +433,26 @@ public class RefundDAO extends DBContext {
                     }
                 }
 
-                if (refund.getRequestProductId() != null && (success || failed || retry)) {
-                    String itemStatus = success ? "REFUND_DONE" : failed ? "REFUND_FAILED" : "REFUND_PENDING";
+                if (refund.getRequestProductId() != null) {
+                    String itemStatus = success ? "REFUND_DONE" : "REFUND_FAILED";
+                    String historyNote = note.isEmpty() ? "Đã xác nhận hoàn tiền thành công." : note;
                     String historySql = "INSERT INTO dbo.RETURN_REQUEST_HISTORY "
                             + "(request_product_id, status, updated_by_employee_id, note) VALUES (?, ?, ?, ?)";
                     try (PreparedStatement ps = prepare(conn, historySql, refund.getRequestProductId(),
-                            itemStatus, employeeId, note)) {
+                            itemStatus, employeeId, historyNote)) {
                         ps.executeUpdate();
                     }
                 }
 
-                if (success || failed) {
-                    String title = success ? "Đã xử lý hoàn tiền" : "Hoàn tiền chưa thành công";
-                    String message = success
-                            ? "Khoản hoàn của đơn #" + orderId + " đã được xác nhận: "
-                            + refund.getRefundAmount().toPlainString() + " VND."
-                            : "Khoản hoàn của đơn #" + orderId + " chưa thành công và cần đối soát.";
-                    String notificationSql = "INSERT INTO dbo.NOTIFICATION "
-                            + "(customer_id, order_id, title, message) VALUES (?, ?, ?, ?)";
-                    try (PreparedStatement ps = prepare(conn, notificationSql, customerId, orderId, title, message)) {
-                        ps.executeUpdate();
-                    }
+                String title = success ? "Đã xử lý hoàn tiền" : "Hoàn tiền chưa thành công";
+                String message = success
+                        ? "Khoản hoàn của đơn #" + orderId + " đã được xác nhận: "
+                        + refund.getRefundAmount().toPlainString() + " VND."
+                        : "Khoản hoàn của đơn #" + orderId + " chưa thành công và cần đối soát.";
+                String notificationSql = "INSERT INTO dbo.NOTIFICATION "
+                        + "(customer_id, order_id, title, message) VALUES (?, ?, ?, ?)";
+                try (PreparedStatement ps = prepare(conn, notificationSql, customerId, orderId, title, message)) {
+                    ps.executeUpdate();
                 }
 
                 String auditSql = "INSERT INTO dbo.AUDIT_LOG (actor_account_id, actor_identifier, action, entity_type, "

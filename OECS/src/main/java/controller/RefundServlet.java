@@ -84,8 +84,10 @@ public class RefundServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
+
         HttpSession session = request.getSession(false);
         Employee employee = (Employee) session.getAttribute("loggedInUser");
         String csrfToken = request.getParameter("csrfToken");
@@ -94,6 +96,7 @@ public class RefundServlet extends HttpServlet {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "Yêu cầu không hợp lệ.");
         } else {
             long refundId;
+
             try {
                 refundId = Long.parseLong(request.getParameter("refundId"));
             } catch (NumberFormatException ex) {
@@ -107,26 +110,33 @@ public class RefundServlet extends HttpServlet {
                 String newStatus = request.getParameter("newStatus");
                 String referenceCode = request.getParameter("referenceCode");
                 String note = request.getParameter("note");
-                boolean confirmed = "true".equals(request.getParameter("confirmed"));
+
                 session.removeAttribute("refundSuccess");
                 session.removeAttribute("refundError");
 
                 try {
                     RefundDAO dao = new RefundDAO();
-                    boolean updated = dao.updateRefundStatus(refundId, currentStatus, newStatus,
-                            employee.getEmployeeId(), referenceCode, note, confirmed, request.getRemoteAddr());
+
+                    boolean updated = dao.updateRefundStatus(
+                            refundId, currentStatus, newStatus,
+                            employee.getEmployeeId(), referenceCode,
+                            note, request.getRemoteAddr());
+
                     if (updated) {
                         session.setAttribute("refundSuccess", "Cập nhật trạng thái hoàn tiền thành công.");
                     } else {
                         session.setAttribute("refundError", "Hồ sơ hoàn tiền không tồn tại hoặc đã thay đổi.");
                     }
+
                 } catch (IllegalArgumentException ex) {
                     session.setAttribute("refundError", ex.getMessage());
                 } catch (SQLException | IllegalStateException ex) {
                     LOGGER.log(Level.SEVERE, "Lỗi cập nhật trạng thái hoàn tiền", ex);
                     session.setAttribute("refundError", "Không thể cập nhật trạng thái hoàn tiền. Vui lòng thử lại.");
                 }
-                response.sendRedirect(request.getContextPath() + "/staff/refunds?view=detail&refundId=" + refundId);
+
+                response.sendRedirect(request.getContextPath()
+                        + "/staff/refunds?view=detail&refundId=" + refundId);
             }
         }
     }

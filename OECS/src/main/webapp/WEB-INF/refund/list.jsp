@@ -41,18 +41,6 @@
 
     <div class="dashboard-kpi">
         <span class="dashboard-kpi-icon">
-            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
-        </span>
-        <div>
-            <div class="dashboard-kpi-label">Đang xử lý</div>
-            <div class="dashboard-kpi-value">
-                <fmt:formatNumber value="${refundSummary.processing}"/>
-            </div>
-        </div>
-    </div>
-
-    <div class="dashboard-kpi">
-        <span class="dashboard-kpi-icon">
             <i class="bi bi-check-circle" aria-hidden="true"></i>
         </span>
         <div>
@@ -103,7 +91,6 @@
                 <select id="refund-status" name="status" class="form-select form-select-sm">
                     <option value="ALL" ${statusFilter eq 'ALL' ? 'selected' : ''}>Tất cả trạng thái</option>
                     <option value="PENDING" ${statusFilter eq 'PENDING' ? 'selected' : ''}>Chờ xử lý</option>
-                    <option value="PROCESSING" ${statusFilter eq 'PROCESSING' ? 'selected' : ''}>Đang xử lý</option>
                     <option value="SUCCESS" ${statusFilter eq 'SUCCESS' ? 'selected' : ''}>Thành công</option>
                     <option value="FAILED" ${statusFilter eq 'FAILED' ? 'selected' : ''}>Thất bại</option>
                 </select>
@@ -163,10 +150,6 @@
                             <c:choose>
                                 <c:when test="${item.refundStatus eq 'PENDING'}">
                                     <span class="badge bg-warning text-dark">Chờ xử lý</span>
-                                </c:when>
-
-                                <c:when test="${item.refundStatus eq 'PROCESSING'}">
-                                    <span class="badge bg-primary">Đang xử lý</span>
                                 </c:when>
 
                                 <c:when test="${item.refundStatus eq 'SUCCESS'}">
