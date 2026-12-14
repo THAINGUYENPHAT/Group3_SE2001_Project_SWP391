@@ -378,12 +378,8 @@
                                                          justify-content-end gap-1">
 
                                                         <c:if test="${skuStates[sku.skuId] ne 'ALLOCATED' and skuStates[sku.skuId] ne 'HISTORY'}">
-                                                            <button type="button"
-                                                                    class="btn btn-sm btn-outline-primary"
-                                                                    data-bs-toggle="modal"
-                                                                    data-bs-target="#editModal${sku.skuId}">
-                                                                <i class="bi bi-pencil"></i> Sửa
-                                                            </button>
+                                                            <c:url var="skuEditUrl" value="/product-sku"><c:param name="view" value="edit"/><c:param name="skuId" value="${sku.skuId}"/></c:url>
+                                                            <a class="btn btn-sm btn-outline-primary" href="${skuEditUrl}" title="Chỉnh sửa SKU" aria-label="Chỉnh sửa SKU <c:out value='${sku.skuCode}'/>"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
                                                         </c:if>
 
                                                         <button type="button"
@@ -450,90 +446,6 @@
 
         <c:if test="${canManageSku}">
             <c:forEach items="${skuList}" var="sku">
-                <c:if test="${skuStates[sku.skuId] ne 'ALLOCATED' and skuStates[sku.skuId] ne 'HISTORY'}">
-
-                    <!-- MODAL SỬA SKU -->
-                    <div class="modal fade"
-                         id="editModal${sku.skuId}"
-                         tabindex="-1"
-                         aria-hidden="true">
-
-                        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-                            <div class="modal-content">
-
-                                <div class="modal-header">
-                                    <h5 class="modal-title fw-bold">
-                                        Sửa mã vật lý:
-                                        <c:out value="${sku.skuCode}"/>
-                                    </h5>
-                                    <button type="button" class="btn-close"
-                                            data-bs-dismiss="modal"
-                                            aria-label="Đóng"></button>
-                                </div>
-
-                                <form action="${pageContext.request.contextPath}/product-sku"
-                                      method="POST"
-                                      class="sku-form">
-
-                                    <input type="hidden" name="action" value="update">
-                                    <input type="hidden" name="productId"
-                                           value="${product.productId}">
-                                    <input type="hidden" name="skuId"
-                                           value="${sku.skuId}">
-
-                                    <div class="modal-body">
-
-                                        <div class="mb-3">
-                                            <label class="form-label fw-semibold">
-                                                Mã vật lý / Serial
-                                            </label>
-                                            <input type="text" name="skuCode"
-                                                   class="form-control" maxlength="100"
-                                                   value="<c:out value='${sku.skuCode}'/>"
-                                                   required>
-                                        </div>
-
-
-                                        <p>Biến thể #${sku.variantId} · Mã này định danh một chiếc hàng. Mã này được sử dụng để gán đúng chiếc hàng cho đơn.</p>
-                                        <input type="hidden" name="variantId" value="${sku.variantId}">
-                                        <input type="hidden" name="oldCode" value="<c:out value='${sku.skuCode}'/>">
-                                        <input type="hidden" name="oldActive" value="${sku.active}">
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold">
-                                                Trạng thái
-                                            </label>
-                                            <select name="isActive" class="form-select">
-                                                <option value="true"
-                                                        ${sku.active ? 'selected' : ''}>
-                                                    Đang kinh doanh
-                                                </option>
-                                                <option value="false"
-                                                        ${not sku.active ? 'selected' : ''}>
-                                                    Ngừng kinh doanh
-                                                </option>
-                                            </select>
-                                        </div>
-                                    </div>
-
-                                    <div class="modal-footer">
-                                        <button type="button" class="btn btn-secondary"
-                                                data-bs-dismiss="modal">
-                                            Hủy
-                                        </button>
-                                        <button type="submit" class="btn btn-primary">
-                                            Lưu thay đổi
-                                        </button>
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
-                    </div>
-
-                </c:if>
-                <!-- =================================== -->
-                <!-- MODAL QUẢN LÝ ẢNH SKU             -->
-                <!-- =================================== -->
-
                 <c:set var="skuImages"
                        value="${skuImagesBySkuId[sku.skuId]}"/>
 
