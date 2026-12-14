@@ -80,7 +80,7 @@
 
                         <div>
                             <h4 class="fw-bold mb-1">
-                                Tạo SKU Hàng Loạt
+                                Tạo Biến Thể Hàng Loạt
                             </h4>
 
                             <div class="text-muted">
@@ -116,6 +116,7 @@
                 <i class="bi bi-info-circle me-2"></i>
                 Cách sử dụng
             </h6>
+            <p>Mỗi tổ hợp tạo một biến thể kèm một mã vật lý đầu tiên. Để thêm nhiều chiếc cùng cấu hình, quay lại Quản lý SKU và nhập các mã vật lý riêng vào biến thể đó. Tồn kho được cập nhật riêng tại Quản lý tồn kho.</p>
 
             <p class="mb-2">
                 <strong>Bước 1:</strong>
@@ -126,7 +127,7 @@
             <p class="mb-0">
                 <strong>Bước 2:</strong>
                 Kiểm tra các tổ hợp, điều chỉnh thông tin
-                từng SKU và chọn
+                từng biến thể và chọn
                 <strong>Xác nhận lưu tất cả</strong>.
             </p>
         </div>
@@ -149,7 +150,7 @@
 
                     <div>
                         <h5 class="fw-bold mb-0">
-                            Cấu Hình Tạo SKU
+                            Cấu hình tạo biến thể
                         </h5>
 
                         <small class="text-muted">
@@ -172,7 +173,7 @@
 
                             Vui lòng cấu hình thuộc tính
                             VARIANT hoặc BOTH trước khi sử dụng
-                            tính năng tạo SKU hàng loạt.
+                            tính năng tạo biến thể hàng loạt.
                         </div>
 
                     </c:when>
@@ -327,7 +328,7 @@
                                     <div class="col-md-6">
 
                                         <label class="form-label fw-semibold">
-                                            Tiền tố mã SKU
+                                            Tiền tố mã vật lý đầu tiên
                                             <span class="text-danger">*</span>
                                         </label>
 
@@ -495,7 +496,7 @@
 
                                 <div>
                                     <h5 class="fw-bold mb-1">
-                                        Xem Trước Các SKU
+                                        Xem trước biến thể và mã vật lý đầu tiên
                                     </h5>
 
                                     <small class="text-muted">
@@ -507,7 +508,7 @@
                             <span class="badge bg-primary-subtle
                                   text-primary border p-2">
 
-                                ${fn:length(previewSkuList)} SKU mới
+                                ${fn:length(previewSkuList)} biến thể mới
                             </span>
 
                         </div>
@@ -522,11 +523,11 @@
                             <i class="bi bi-exclamation-triangle me-2"></i>
 
                             Đây mới là bản xem trước.
-                            Các SKU chưa được lưu vào database.
+                            Các biến thể và mã vật lý đầu tiên chưa được lưu.
 
-                            Nếu một SKU bị trùng hoặc không hợp lệ
+                            Nếu một mã vật lý bị trùng hoặc không hợp lệ
                             khi xác nhận, toàn bộ thao tác lưu
-                            sẽ thất bại và transaction rollback.
+                            sẽ được hủy, không lưu một phần danh sách.
                         </div>
                     </div>
 
@@ -567,7 +568,7 @@
                                         </th>
 
                                         <th style="min-width:180px;">
-                                            MÃ SKU
+                                            MÃ VẬT LÝ ĐẦU TIÊN
                                         </th>
 
                                         <th style="min-width:160px;">
@@ -749,8 +750,7 @@
 
                                     <i class="bi bi-shield-check me-1"></i>
 
-                                    Tất cả SKU sẽ được lưu
-                                    trong một transaction SQL.
+                                    Các biến thể và mã vật lý đầu tiên sẽ được lưu cùng lúc.
                                 </div>
 
                                 <button type="submit"
@@ -1027,7 +1027,7 @@
 
                         event.preventDefault();
 
-                        alert("Mã SKU không được để trống.");
+                        alert("Mã vật lý đầu tiên không được để trống.");
 
                         input.focus();
                         return;
@@ -1040,7 +1040,7 @@
                         event.preventDefault();
 
                         alert(
-                                "Mã SKU bị trùng trong danh sách: "
+                                "Mã vật lý bị trùng trong danh sách: "
                                 + code
                                 );
 

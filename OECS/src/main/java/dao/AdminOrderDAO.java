@@ -12,7 +12,12 @@ public class AdminOrderDAO extends DBContext {
     private static final String SUMMARY_COLUMNS =
             "o.order_id, o.customer_id, c.account_id, o.recipient_name, "
             + "o.total_amount, o.shipping_fee, o.order_status, "
-            + "o.payment_status, o.cancel_request_status, o.created_at ";
+            + "o.payment_status, o.cancel_request_status, o.created_at, "
+            + "CASE WHEN o.order_status IN ('CANCELLED', 'EXPIRED') "
+            + "AND ((o.payment_status = 'PAID' AND o.total_amount > 0) "
+            + "OR EXISTS (SELECT 1 FROM dbo.PAYMENT_TRANSACTION t "
+            + "WHERE t.order_id = o.order_id AND t.status = 'SUCCESS' AND t.amount > 0)) "
+            + "THEN 1 ELSE 0 END AS needs_payment_review ";
 
     private static final String ORDER_TABLES =
             "FROM dbo.[ORDER] o "
@@ -154,6 +159,7 @@ public class AdminOrderDAO extends DBContext {
 
         order.setOrderStatus(rs.getString("order_status"));
         order.setPaymentStatus(rs.getString("payment_status"));
+        order.setNeedsPaymentReview(rs.getBoolean("needs_payment_review"));
 
         order.setCancelRequestStatus(
                 rs.getString("cancel_request_status")
@@ -180,7 +186,7 @@ public class AdminOrderDAO extends DBContext {
                 + "THEN N'Chưa gán' "
                 + "WHEN o.order_status IN ('CANCELLED', 'EXPIRED') "
                 + "AND i.sku_code_snapshot IS NULL THEN N'Không gán' "
-                + "ELSE COALESCE(i.sku_code_snapshot, s.sku_code) "
+                + "ELSE COALESCE(i.sku_code_snapshot, N'Chưa xác định SKU vật lý') "
                 + "END AS sku_code "
                 + "FROM dbo.ORDER_PRODUCT i "
                 + "JOIN dbo.[ORDER] o ON o.order_id = i.order_id "

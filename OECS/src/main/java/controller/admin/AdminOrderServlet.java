@@ -196,41 +196,27 @@ public class AdminOrderServlet extends HttpServlet {
         request.setAttribute("canAdvanceOrder", canAdvance);
         request.setAttribute("canStaffCancel", canCancel);
 
-        // BR-15, BR-16: Preview choices only.
-        // Assignment happens on approval.
+        request.setAttribute("paidOnline", paidOnline);
+        if (!canAdvance) {
+            return;
+        }
 
-        if (canAdvance && "PENDING_CONFIRMATION".equals(status)) {
-
-            try {
-
-                request.setAttribute(
-                        "skuGroups",
-                        new SkuAssignmentDAO().preview(
-                                staff.getAccountId(),
-                                order.getOrderId()
-                        )
-                );
-
-            } catch (IllegalArgumentException ex) {
-
-                request.setAttribute(
-                        "skuProblem",
-                        ex.getMessage()
-                );
-
-            } catch (SQLException ex) {
-
-                LOGGER.log(
-                        Level.SEVERE,
-                        "Cannot load SKU choices",
-                        ex
-                );
-
-                request.setAttribute(
-                        "skuProblem",
-                        "Không tải được SKU. Vui lòng tải lại đơn."
-                );
+        // BR-15 / BR-16: Preview at confirmation, verify assigned units afterwards.
+        SkuAssignmentDAO skus = new SkuAssignmentDAO();
+        try {
+            if ("PENDING_CONFIRMATION".equals(status)) {
+                request.setAttribute("skuGroups",
+                        skus.preview(staff.getAccountId(), order.getOrderId()));
+            } else {
+                skus.validateAssigned(staff.getAccountId(), order.getOrderId());
             }
+        } catch (IllegalArgumentException ex) {
+            request.setAttribute("skuProblem", ex.getMessage());
+            request.setAttribute("canAdvanceOrder", false);
+        } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE, "Cannot check order SKUs", ex);
+            request.setAttribute("skuProblem", "Không kiểm tra được SKU. Vui lòng tải lại đơn.");
+            request.setAttribute("canAdvanceOrder", false);
         }
     }
 

@@ -104,6 +104,8 @@ public final class OrderWorkflowService {
                     new SkuAssignmentDAO().assign(
                             connection, staffId, orderId, physicalSkus
                     );
+                } else {
+                    new SkuAssignmentDAO().validateAssigned(connection, orderId);
                 }
 
                 // BR-58: Deduct stock only on PACKING -> SHIPPING.

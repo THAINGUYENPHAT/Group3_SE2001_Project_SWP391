@@ -1,6 +1,7 @@
 <%@page pageEncoding="UTF-8"%>
+
 <div class="alert alert-info">
-    <strong>Đối soát hoàn tiền thủ công.</strong> Danh sách này nhận diện các đơn cần kiểm tra, không xác nhận đơn chưa hoàn hoặc đã hoàn tiền.
-    Đối chiếu kết quả hoàn tiền trong chi tiết yêu cầu trả hàng và chứng từ/cổng thanh toán trước khi xử lý.
-    Trang này không thực hiện chuyển tiền. Số thu online được ghi nhận không phải số tiền được phép hoàn.
+    Hệ thống ghi nhận thông tin và trạng thái xử lý hoàn tiền.
+    Nhân viên cần xác minh giao dịch và kết quả hoàn tiền thực tế
+    trước khi cập nhật trạng thái.
 </div>

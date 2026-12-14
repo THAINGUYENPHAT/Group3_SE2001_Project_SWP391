@@ -732,6 +732,17 @@
     .order-action-row form {
         margin:0;
     }
+    .order-action-row .order-advance-form { flex:1 1 100%; min-width:0; }
+    .sku-assignment-group { border:1px solid #dbe3ef; border-radius:10px; background:#fff; padding:18px; margin:0 0 16px; min-width:0; }
+    .sku-assignment-group legend { float:none; width:auto; padding:0 4px; margin:0 0 10px; font-size:16px; font-weight:700; color:#0f172a; }
+    .sku-assignment-group .sku-availability { margin:0 0 14px; color:#64748b; font-size:13px; line-height:1.7; }
+    .sku-unit-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+    .sku-unit-grid label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:#334155; }
+    .sku-unit-grid select { width:100%; min-height:44px; padding:10px 36px 10px 10px; border:1px solid #cbd5e1; border-radius:8px; color:#0f172a; background-color:#fff; }
+    .sku-unit-grid select:focus { outline:2px solid #93c5fd; outline-offset:2px; }
+    .sku-assignment-group .sku-assignment-error { margin:0 0 8px; color:#b91c1c; }
+    .order-advance-form .sku-selection-status { color:#475569; font-size:13px; margin:0 0 14px; }
+    .order-advance-form > .btn { margin-right:8px; margin-bottom:8px; }
     .order-action-row .btn {
         display:inline-flex;
         align-items:center;
@@ -761,6 +772,8 @@
         margin:0;
     }
     @media (max-width:600px) {
+        .sku-unit-grid { grid-template-columns:1fr; }
+        .sku-assignment-group { padding:14px; }
         .order-action-row {
             flex-direction:column;
             align-items:stretch;
@@ -941,6 +954,9 @@
                         </span>
                     </div>
 
+                    <c:if test="${not empty skuProblem and status ne 'PENDING_CONFIRMATION'}">
+                        <p class="alert alert-warning" role="alert"><c:out value="${skuProblem}"/></p>
+                    </c:if>
                     <c:if test="${canAdvanceOrder or canStaffCancel or pendingCancel or needsManualRefund}">
                         <div class="action-box">
                             <c:if test="${needsManualRefund}">
@@ -981,12 +997,13 @@
                                     </button>
                                 </c:if>
                                 <c:if test="${canAdvanceOrder}">
-                                    <form method="post" action="${pageContext.request.contextPath}/admin/orders">
+                                    <form id="orderAdvanceForm" class="order-advance-form" method="post" action="${pageContext.request.contextPath}/admin/orders">
                                         <input type="hidden" name="csrfToken" value="${sessionScope.staffOrderToken}">
                                         <input type="hidden" name="orderId" value="${order.orderId}">
                                         <input type="hidden" name="action" value="${status eq 'PENDING_CONFIRMATION' ? 'confirm' : 'nextStep'}">
                                         <input type="hidden" name="expectedStatus" value="<c:out value='${status}' />">
                                         <c:set var="skuBlocked" value="${false}"/>
+                                        <c:set var="requiredSkuCount" value="${0}"/>
                                         <c:if test="${status eq 'PENDING_CONFIRMATION'}">
                                             <c:set var="skuBlocked" value="${empty skuGroups}"/>
 
@@ -997,88 +1014,61 @@
                                             </c:if>
 
                                             <c:forEach var="group" items="${skuGroups}">
-
-                                                <fieldset class="border rounded p-3 mb-3">
-
-                                                    <legend class="fs-6 fw-semibold">
-                                                        <c:out value="${group.name}"/>
-                                                        · Biến thể #${group.variantId}
-                                                    </legend>
-
+                                                <c:set var="requiredSkuCount" value="${requiredSkuCount + group.quantity}"/>
+                                                <fieldset class="sku-assignment-group">
+                                                    <legend><c:out value="${group.name}"/> · Biến thể #${group.variantId}</legend>
+                                                    <p class="sku-availability">Cần giao: <strong>${group.quantity}</strong> chiếc · SKU khả dụng: <strong>${group.availableCount}</strong></p>
                                                     <c:choose>
-
                                                         <c:when test="${group.ready}">
-
-                                                            <p>
-                                                                Chọn đúng
-                                                                <strong>${group.quantity}</strong>
-                                                                SKU khác nhau để giao hàng.
-                                                            </p>
-
-                                                            <div class="d-flex flex-wrap gap-3 overflow-auto"
-                                                                 style="max-height:16rem">
-
-                                                                <c:forEach items="${group.choices}" var="choice">
-
-                                                                    <label class="form-check-label">
-
-                                                                        <input type="checkbox"
-                                                                               class="form-check-input"
-                                                                               name="physicalSku"
-                                                                               value="${group.variantId}:${choice.key}">
-
-                                                                        <c:out value="${choice.value}"/>
-
-                                                                    </label>
-
+                                                            <div class="sku-unit-grid">
+                                                                <c:forEach begin="1" end="${group.quantity}" var="unit">
+                                                                    <div>
+                                                                        <label for="physical-sku-${group.variantId}-${unit}">Mã vật lý / Serial cho chiếc ${unit}</label>
+                                                                        <select id="physical-sku-${group.variantId}-${unit}" name="physicalSku" class="form-select physical-sku-select" required>
+                                                                            <option value="">Chọn mã vật lý / Serial</option>
+                                                                            <c:forEach items="${group.choices}" var="choice">
+                                                                                <option value="${group.variantId}:${choice.key}"><c:out value="${choice.value}"/></option>
+                                                                            </c:forEach>
+                                                                        </select>
+                                                                    </div>
                                                                 </c:forEach>
-
                                                             </div>
-
                                                         </c:when>
-
                                                         <c:otherwise>
-
                                                             <c:set var="skuBlocked" value="${true}"/>
-
-                                                            <c:if test="${order.paymentStatus eq 'PAID'
-                                                                          and order.totalAmount gt 0
-                                                                          and order.paymentMethod ne 'COD'}">
-
-                                                                  <p class="alert alert-warning">
-                                                                      Đơn đã thanh toán.
-                                                                      Nếu không thể cấp đủ SKU, hãy chuyển đơn
-                                                                      cho người phụ trách xử lý hoàn tiền.
-                                                                  </p>
-
-                                                            </c:if>
-
-                                                            <p class="text-danger">
-                                                                Cần ${group.quantity} đơn vị.
-                                                                Kiểm tra SKU khả dụng, tồn kho
-                                                                và số lượng giữ chỗ.
+                                                            <p class="sku-assignment-error" role="alert">
+                                                                <c:choose>
+                                                                    <c:when test="${group.availableCount lt group.quantity}">Chưa đủ mã vật lý khả dụng để gán cho ${group.quantity} chiếc hàng.</c:when>
+                                                                    <c:otherwise>Biến thể chưa đủ điều kiện cấp hàng. Vui lòng kiểm tra trước khi xác nhận.</c:otherwise>
+                                                                </c:choose>
                                                             </p>
-
+                                                            <c:url var="managePhysicalSkus" value="/product-sku">
+                                                                <c:param name="productId" value="${group.productId}"/>
+                                                                <c:param name="variantId" value="${group.variantId}"/>
+                                                                <c:param name="scope" value="all"/>
+                                                            </c:url>
+                                                            <a class="btn btn-outline-primary btn-sm mt-2" href="${managePhysicalSkus}">${sessionScope.loggedInUser.admin ? 'Bổ sung mã vật lý cho biến thể này' : 'Tra cứu mã vật lý của biến thể này'}</a>
+                                                            <c:if test="${order.paymentStatus eq 'PAID' and order.totalAmount gt 0 and order.paymentMethod ne 'COD'}">
+                                                                <p class="small mb-0">Đơn đã thanh toán. Nếu không thể cấp đủ SKU, chuyển cho người phụ trách đối soát và xử lý hoàn tiền.</p>
+                                                            </c:if>
                                                         </c:otherwise>
-
                                                     </c:choose>
-
                                                 </fieldset>
-
                                             </c:forEach>
+                                            <p id="skuSelectionStatus" class="sku-selection-status" role="status" aria-live="polite" data-required="${requiredSkuCount}" data-blocked="${skuBlocked}">Mỗi chiếc hàng cần một SKU riêng. SKU sẽ được gán khi xác nhận đơn.</p>
 
                                             <c:if test="${not empty skuGroups}">
 
                                                 <button type="reset"
                                                         class="btn btn-outline-secondary">
-                                                    Hủy lựa chọn SKU
+                                                    Đặt lại lựa chọn
                                                 </button>
 
                                             </c:if>
                                         </c:if>
-                                        <button type="submit" class="btn btn-primary" ${skuBlocked ? 'disabled' : ''}>
+                                        <button id="orderAdvanceSubmit" type="submit" class="btn btn-primary" ${skuBlocked ? 'disabled' : ''}>
                                             <c:choose>
-                                                <c:when test="${status eq 'PENDING_CONFIRMATION'}"><i class="bi bi-check-circle" aria-hidden="true"></i> Xác nhận đơn hàng</c:when>
+                                                <c:when test="${status eq 'PENDING_CONFIRMATION'}"><i class="bi bi-check-circle" aria-hidden="true"></i> Gán SKU và xác nhận đơn</c:when>
                                                 <c:when test="${status eq 'CONFIRMED'}"><i class="bi bi-box-seam" aria-hidden="true"></i> Chuyển sang đóng gói</c:when>
                                                 <c:when test="${status eq 'PACKING'}"><i class="bi bi-truck" aria-hidden="true"></i> Chuyển sang giao hàng</c:when>
                                                 <c:otherwise><i class="bi bi-check2-circle" aria-hidden="true"></i> Xác nhận giao thành công</c:otherwise>
@@ -1203,6 +1193,50 @@
         });
     </script>
 
+
+    <script id="sku-assignment-script">
+        (() => {
+            const form = document.getElementById('orderAdvanceForm');
+            const status = document.getElementById('skuSelectionStatus');
+            const submit = document.getElementById('orderAdvanceSubmit');
+            if (!form || !status || !submit) return;
+            const selects = Array.from(form.querySelectorAll('.physical-sku-select'));
+            const required = Number(status.dataset.required);
+            const blocked = status.dataset.blocked === 'true';
+            function syncSelection() {
+                const selected = selects.filter(select => select.value);
+                const used = new Set(selected.map(select => select.value.split(':')[1]));
+                selects.forEach(select => {
+                    const current = select.value.split(':')[1];
+                    Array.from(select.options).forEach(option => {
+                        const id = option.value.split(':')[1];
+                        option.disabled = !!option.value && used.has(id) && id !== current;
+                    });
+                });
+                const complete = !blocked && required > 0 && selected.length === required && used.size === required;
+                submit.disabled = !complete;
+                status.textContent = blocked
+                    ? 'Chưa thể xác nhận: có sản phẩm chưa đủ điều kiện cấp SKU.'
+                    : complete
+                        ? 'Đã chọn đủ ' + required + ' SKU khác nhau. Xác nhận để gán vào đơn hàng.'
+                        : 'Đã chọn ' + selected.length + '/' + required + ' SKU. Chọn một SKU khác nhau cho mỗi chiếc hàng.';
+                return complete;
+            }
+            form.addEventListener('change', syncSelection);
+            form.addEventListener('reset', () => setTimeout(syncSelection, 0));
+            form.addEventListener('submit', event => {
+                if (!syncSelection()) {
+                    event.preventDefault();
+                    const missing = selects.find(select => !select.value);
+                    if (missing) missing.focus();
+                    return;
+                }
+                submit.disabled = true;
+                submit.textContent = 'Đang xác nhận...';
+            });
+            syncSelection();
+        })();
+    </script>
 
 </body>
 
