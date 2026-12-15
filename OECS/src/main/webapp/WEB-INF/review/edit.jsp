@@ -1,4 +1,3 @@
-
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
@@ -183,7 +182,7 @@
         <div class="review-card-body">
 
             <form action="${pageContext.request.contextPath}/review"
-                  method="post"
+                  method="post" data-turbo="false"
                   enctype="multipart/form-data"
                   id="reviewEditForm">
 
@@ -291,7 +290,8 @@
 </div>
 
 <script>
-    document.addEventListener("DOMContentLoaded", function () {
+    (() => {
+        function initPage() {
         const input = document.getElementById("newReviewImages");
         const preview = document.getElementById("editImagePreview");
         const label = document.getElementById("editImageCount");
@@ -351,10 +351,20 @@
             box.addEventListener("change", refresh));
 
         input.addEventListener("change", refresh);
-        window.addEventListener("pagehide", clearPreview);
+        window.addEventListener("pagehide", clearPreview, {once: true});
+        document.addEventListener("turbo:before-render", () => {
+            window.removeEventListener("pagehide", clearPreview);
+            clearPreview();
+        }, {once: true});
 
         refresh();
-    });
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initPage, {once: true});
+        } else {
+            initPage();
+        }
+    })();
 </script>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>

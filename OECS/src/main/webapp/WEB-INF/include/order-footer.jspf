@@ -2,6 +2,6 @@
 <% if (orderFragment) { %>
 </main>
 <% } else { %>
-<script type="module" src="${pageContext.request.contextPath}/assets/js/navigation.js?v=2"></script>
+<%-- The common header owns storefront and management navigation. --%>
 <%@ include file="/WEB-INF/include/footer.jsp" %>
 <% } %>

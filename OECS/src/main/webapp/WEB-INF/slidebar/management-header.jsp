@@ -17,8 +17,9 @@
     <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/store-layout.css">
     <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/slidebar/css/management-shell.css">
     <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-shell.js" defer></script>
+    <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-navigation.js?v=10" defer></script>
 </head>
-<body class="oecs-management">
+<body class="oecs-management" data-oecs-context-path="${pageContext.request.contextPath}" data-oecs-management-account="${managementUser.accountId}">
 <header class="management-topbar">
     <div class="d-flex align-items-center gap-3">
         <button type="button" class="management-mobile-toggle" id="management-menu-toggle" aria-label="Mở menu" aria-controls="management-sidebar" aria-expanded="false"><i class="bi bi-list" aria-hidden="true"></i></button>

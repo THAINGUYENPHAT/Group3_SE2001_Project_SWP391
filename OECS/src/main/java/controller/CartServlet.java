@@ -160,10 +160,7 @@ public class CartServlet extends HttpServlet {
                     // Luu san pham thanh cong
                     if (success) {
 
-                        response.sendRedirect(
-                                request.getContextPath()
-                                + "/checkout"
-                        );
+                        redirectAfterPost(response, request.getContextPath() + "/checkout");
 
                         return;
                     }
@@ -316,10 +313,7 @@ public class CartServlet extends HttpServlet {
                     if ("checkout".equals(
                             request.getParameter("next"))) {
 
-                        response.sendRedirect(
-                                request.getContextPath()
-                                + "/checkout"
-                        );
+                        redirectAfterPost(response, request.getContextPath() + "/checkout");
 
                         return;
                     }
@@ -353,7 +347,7 @@ public class CartServlet extends HttpServlet {
 
             // Nếu xảy ra lỗi khi thêm từ Detail, vẫn quay về Detail.
             int productId = parsePositiveInt(request.getParameter("productId"));
-            if ("add".equals(action) || "buyNow".equals(action) && productId > 0) {
+            if (("add".equals(action) || "buyNow".equals(action)) && productId > 0) {
                 session.setAttribute(
                         "cartAddMessage",
                         "Không thể thêm sản phẩm. Vui lòng thử lại."
@@ -967,9 +961,7 @@ public class CartServlet extends HttpServlet {
             url += "&variantId=" + variantId;
         }
 
-        response.sendRedirect(
-                response.encodeRedirectURL(url + "#cartAddFeedback")
-        );
+        redirectAfterPost(response, url + "#cartAddFeedback");
     }
 
     private void redirectCart(
@@ -977,8 +969,13 @@ public class CartServlet extends HttpServlet {
             HttpServletResponse response)
             throws IOException {
 
-        response.sendRedirect(
-                request.getContextPath() + "/cart"
-        );
+        redirectAfterPost(response, request.getContextPath() + "/cart");
+    }
+
+    // POST/Redirect/GET: compatible with native navigation, Fetch and Turbo.
+    private void redirectAfterPost(HttpServletResponse response, String url)
+            throws IOException {
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", response.encodeRedirectURL(url));
     }
 }

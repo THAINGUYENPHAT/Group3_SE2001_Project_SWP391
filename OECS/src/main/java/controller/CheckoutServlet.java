@@ -887,8 +887,8 @@ public class CheckoutServlet extends HttpServlet {
 
     private void redirectToCheckout(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        response.sendRedirect(
-                request.getContextPath() + "/checkout"
-        );
+        String url = request.getContextPath() + "/checkout";
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", response.encodeRedirectURL(url));
     }
 }

@@ -1,4 +1,6 @@
 (() => {
+    const charts = window.OECSManagementCharts ||= {};
+    charts.dashboard = function initDashboardChart() {
     const canvas = document.getElementById('dashboard-revenue-chart');
     const table = document.getElementById('dashboard-revenue-data');
     const chartArea = document.getElementById('dashboard-chart-area');
@@ -8,6 +10,7 @@
         chartArea.hidden = true;
         return;
     }
+    if (Chart.getChart(canvas)) return;
     const data = Array.from(table.querySelectorAll('tbody tr')).map(row => ({
         date: row.dataset.period,
         revenue: Number(row.dataset.amount)
@@ -33,6 +36,7 @@
     try {
         const money = new Intl.NumberFormat('vi-VN', {style: 'currency', currency: 'VND'});
         const theme = getComputedStyle(document.body);
+        chartArea.hidden = false;
         new Chart(canvas, {
             type: 'bar',
             data: {labels: data.map(row => row.date), datasets: [{
@@ -48,7 +52,10 @@
         });
         fallback.hidden = true;
     } catch (error) {
+        Chart.getChart(canvas)?.destroy();
         chartArea.hidden = true;
         fallback.hidden = false;
     }
+    };
+    charts.dashboard();
 })();
