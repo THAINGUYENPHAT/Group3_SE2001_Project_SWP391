@@ -121,6 +121,11 @@ public class ReturnExchangeDAO {
                 + "s.sku_code) AS sku_code, "
                 + "COALESCE(op.product_name_snapshot, "
                 + "p.product_name) AS product_name, "
+                + "COALESCE((SELECT TOP (1) img.image_url "
+                + "FROM dbo.PRODUCT_IMAGES img "
+                + "WHERE img.variant_id = v.variant_id AND img.product_id = p.product_id "
+                + "ORDER BY img.is_primary DESC, img.display_order, img.image_id), "
+                + "p.image_url) AS image_url, "
                 + "(SELECT COALESCE(SUM(CONVERT(bigint, x.quantity)), 0) "
                 + "FROM dbo.ORDER_PRODUCT x WHERE x.order_id = o.order_id) "
                 + "AS total_order_skus "
@@ -142,49 +147,94 @@ public class ReturnExchangeDAO {
                 + RETURNABLE_SKU
                 + "ORDER BY op.order_product_id";
 
-        try (Connection conn = getConnection(); PreparedStatement ps = prepare(
-                conn, sql, orderId, accountId); ResultSet rs = ps.executeQuery()) {
+        try (Connection conn = getConnection()) {
+            try (PreparedStatement ps = prepare(conn, sql, orderId, accountId);
+                    ResultSet rs = ps.executeQuery()) {
 
-            while (rs.next()) {
+                while (rs.next()) {
 
-                Map<String, Object> item
-                        = new LinkedHashMap<>();
+                    Map<String, Object> item
+                            = new LinkedHashMap<>();
 
-                item.put("orderItemId",
-                        rs.getInt("order_product_id"));
+                    item.put("orderItemId",
+                            rs.getInt("order_product_id"));
 
-                item.put("orderProductId",
-                        rs.getInt("order_product_id"));
+                    item.put("orderProductId",
+                            rs.getInt("order_product_id"));
 
-                item.put("skuId",
-                        rs.getInt("sku_id"));
+                    item.put("skuId",
+                            rs.getInt("sku_id"));
 
-                item.put("variantId",
-                        rs.getInt("variant_id"));
+                    item.put("variantId",
+                            rs.getInt("variant_id"));
 
-                item.put("quantity",
-                        rs.getInt("quantity"));
+                    item.put("quantity",
+                            rs.getInt("quantity"));
 
-                item.put("price",
-                        rs.getBigDecimal("price"));
+                    item.put("price",
+                            rs.getBigDecimal("price"));
 
-                item.put("skuCode",
-                        rs.getString("sku_code"));
+                    item.put("skuCode",
+                            rs.getString("sku_code"));
 
-                item.put("productId",
-                        rs.getInt("product_id"));
+                    item.put("productId",
+                            rs.getInt("product_id"));
 
-                item.put("productName",
-                        rs.getString("product_name"));
+                    item.put("productName",
+                            rs.getString("product_name"));
 
-                item.put("totalOrderSkuCount",
-                        rs.getLong("total_order_skus"));
+                    item.put("totalOrderSkuCount",
+                            rs.getLong("total_order_skus"));
 
-                items.add(item);
+                    item.put("imageUrl", rs.getString("image_url"));
+                    items.add(item);
+                }
+            }
+            Map<Integer, String> labels = new HashMap<>();
+            for (Map<String, Object> item : items) {
+                int variantId = ((Number) item.get("variantId")).intValue();
+                if (!labels.containsKey(variantId)) {
+                    labels.put(variantId, readReturnVariantLabel(conn, variantId));
+                }
+                item.put("variantLabel", labels.get(variantId));
             }
         }
 
         return items;
+    }
+
+    // Display only: attributes for customer identification, not return eligibility.
+    private String readReturnVariantLabel(Connection conn, int variantId)
+            throws SQLException {
+        String sql = "SELECT a.attribute_name, a.unit, av.text_value, "
+                + "av.numeric_value, av.boolean_value "
+                + "FROM dbo.VARIANT_ATTRIBUTE_VALUE av "
+                + "JOIN dbo.ATTRIBUTE a ON a.attribute_id = av.attribute_id "
+                + "WHERE av.variant_id = ? ORDER BY a.attribute_id";
+        StringJoiner label = new StringJoiner(" | ");
+        try (PreparedStatement ps = prepare(conn, sql, variantId);
+                ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                String name = rs.getString("attribute_name");
+                String value = rs.getString("text_value");
+                BigDecimal number = rs.getBigDecimal("numeric_value");
+                if (value == null && number != null) {
+                    value = number.stripTrailingZeros().toPlainString();
+                    String unit = rs.getString("unit");
+                    if (unit != null && !unit.trim().isEmpty()) {
+                        value += " " + unit.trim();
+                    }
+                } else if (value == null) {
+                    boolean flag = rs.getBoolean("boolean_value");
+                    if (!rs.wasNull()) value = flag ? "Có" : "Không";
+                }
+                if (name != null && !name.trim().isEmpty()
+                        && value != null && !value.trim().isEmpty()) {
+                    label.add(name.trim() + ": " + value.trim());
+                }
+            }
+        }
+        return label.toString();
     }
 
     // =====================================================

@@ -251,29 +251,35 @@
             display: none !important;
         }
     }
+    #order-detail .review-action-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        margin-top: 10px;
+        padding: 7px 14px;
+        border: 1px solid #bfdbfe;
+        border-radius: 8px;
+        background: #eff6ff;
+        color: #205be7;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: all 0.2s ease;
+    }
+
+    #order-detail .review-action-btn:hover {
+        background: #205be7;
+        border-color: #205be7;
+        color: #ffffff;
+    }
+
+    #order-detail .review-action-btn i {
+        font-size: 15px;
+    }
 </style>
 
 <section id="order-detail" aria-labelledby="order-title">
-
-    <%-- 1. UC-8.3: Order overview --%>
-
-    <div class="bar mb-2">
-
-        <a class="btn btn-link text-decoration-none px-0"
-           href="${ctx}/my-orders">
-
-            ← Đơn hàng của tôi
-
-        </a>
-
-        <a class="btn btn-link text-decoration-none px-0"
-           href="${ctx}/my-orders/detail?id=${order.orderId}">
-
-            Tải lại
-
-        </a>
-
-    </div>
 
     <div class="bar mb-4">
 
@@ -456,19 +462,20 @@
                             <%-- Product review --%>
 
                             <c:if test="${(status eq 'COMPLETED'
-                                         or status eq 'DELIVERED')
-                                         and not empty item.orderItemId}">
+                                          or status eq 'DELIVERED')
+                                          and not empty item.orderItemId}">
 
-                                <div>
+                                  <div>
 
-                                    <a class="btn btn-link px-0"
-                                       href="${ctx}/review?view=create&amp;orderItemId=${item.orderItemId}">
+                                      <a class="review-action-btn"
+                                         href="${ctx}/review?view=create&amp;orderItemId=${item.orderItemId}">
 
-                                        Đánh giá
+                                          <i class="bi bi-star"></i>
+                                          Đánh giá
 
-                                    </a>
+                                      </a>
 
-                                </div>
+                                  </div>
 
                             </c:if>
 
@@ -588,9 +595,9 @@
                         <c:choose>
 
                             <c:when test="${order.paymentStatus eq 'PAID'
-                                          and order.totalAmount eq 0}">
+                                            and order.totalAmount eq 0}">
 
-                                Không cần thanh toán
+                                    Không cần thanh toán
 
                             </c:when>
 
@@ -732,14 +739,42 @@
 
                 </div>
 
-                <small>
+                <c:set var="historyReason"
+                       value="${approved
+                                and not empty order.cancelReviewNote
+                                ? order.cancelReviewNote
+                                : entry.reason}"/>
 
-                    <c:out value="${approved
-                                    and not empty order.cancelReviewNote
-                                    ? order.cancelReviewNote
-                                    : entry.reason}"/>
+                <c:if test="${not empty historyReason}">
 
-                </small>
+                    <c:choose>
+
+                        <c:when test="${entry.status eq 'CANCELLED'}">
+
+                            <div class="mt-2 px-3 py-2 rounded-3"
+                                 style="background: #fef2f2;
+                                 color: #b91c1c;
+                                 font-size: 14px;">
+
+                                <strong>Lý do hủy đơn:</strong>
+                                <c:out value="${historyReason}"/>
+
+                            </div>
+
+                        </c:when>
+
+                        <c:otherwise>
+
+                            <small class="text-secondary">
+                                <strong>Ghi chú:</strong>
+                                <c:out value="${historyReason}"/>
+                            </small>
+
+                        </c:otherwise>
+
+                    </c:choose>
+
+                </c:if>
 
             </div>
 
@@ -752,227 +787,227 @@
     <c:if test="${canRequestReturnExchange
                   or not empty returnExchangeRequests}">
 
-        <section class="panel mt-3">
+          <section class="panel mt-3">
 
-            <h2>Trả hàng và hoàn tiền</h2>
-            <c:if test="${canRequestReturnExchange}">
+              <h2>Trả hàng và hoàn tiền</h2>
+              <c:if test="${canRequestReturnExchange}">
 
-                <p>
-                    Bạn có thể yêu cầu trả hàng trong 7 ngày
-                    kể từ khi nhận hàng.
-                    Mỗi SKU chỉ được gửi yêu cầu một lần. Trả một phần tối đa 5 SKU hoặc chọn toàn bộ đơn hàng.
-                </p>
+                  <p>
+                      Bạn có thể yêu cầu trả hàng trong 7 ngày
+                      kể từ khi nhận hàng.
+                      Mỗi SKU chỉ được gửi yêu cầu một lần. Trả một phần tối đa 5 SKU hoặc chọn toàn bộ đơn hàng.
+                  </p>
 
-                <a class="btn btn-outline-primary"
-                   href="${ctx}/return-exchange?orderId=${order.orderId}">
+                  <a class="btn btn-outline-primary"
+                     href="${ctx}/return-exchange?orderId=${order.orderId}">
 
-                    Yêu cầu trả hàng
+                      Yêu cầu trả hàng
 
-                </a>
+                  </a>
 
-            </c:if>
+              </c:if>
 
-            <c:forEach var="r" items="${returnExchangeRequests}">
+              <c:forEach var="r" items="${returnExchangeRequests}">
 
-                <div class="border-top mt-3 pt-3">
+                  <div class="border-top mt-3 pt-3">
 
-                    <div class="bar">
+                      <div class="bar">
 
-                        <strong>
-                            <c:url var="returnDetailUrl" value="/return-exchange">
-                                <c:param name="view" value="detail"/>
-                                <c:param name="id" value="${r.requestId}"/>
-                            </c:url>
-                            <a href="<c:out value='${returnDetailUrl}'/>">Yêu cầu #${r.requestId}</a>
-                        </strong>
+                          <strong>
+                              <c:url var="returnDetailUrl" value="/return-exchange">
+                                  <c:param name="view" value="detail"/>
+                                  <c:param name="id" value="${r.requestId}"/>
+                              </c:url>
+                              <a href="<c:out value='${returnDetailUrl}'/>">Yêu cầu #${r.requestId}</a>
+                          </strong>
 
-                        <small>
+                          <small>
 
-                            Gửi lúc
+                              Gửi lúc
 
-                            <fmt:formatDate
-                                value="${r.createdAt}"
-                                pattern="dd/MM/yyyy HH:mm"/>
+                              <fmt:formatDate
+                                  value="${r.createdAt}"
+                                  pattern="dd/MM/yyyy HH:mm"/>
 
-                        </small>
+                          </small>
 
-                    </div>
+                      </div>
 
-                    <p class="my-2">
-                        <c:out value="${r.reason}"/>
-                    </p>
+                      <p class="my-2">
+                          <c:out value="${r.reason}"/>
+                      </p>
 
-                    <c:choose>
+                      <c:choose>
 
-                        <c:when test="${r.requestStatus eq 'PENDING'}">
+                          <c:when test="${r.requestStatus eq 'PENDING'}">
 
-                            Đang chờ xử lý.
-                            Vui lòng chờ cửa hàng hướng dẫn trả hàng.
+                              Đang chờ xử lý.
+                              Vui lòng chờ cửa hàng hướng dẫn trả hàng.
 
-                        </c:when>
+                          </c:when>
 
-                        <c:when test="${r.requestStatus eq 'APPROVED'}">
+                          <c:when test="${r.requestStatus eq 'APPROVED'}">
 
-                            Đã chấp nhận.
-                            Theo dõi kết quả từng sản phẩm bên dưới.
+                              Đã chấp nhận.
+                              Theo dõi kết quả từng sản phẩm bên dưới.
 
-                        </c:when>
+                          </c:when>
 
-                        <c:when test="${r.requestStatus eq 'REJECTED'}">
+                          <c:when test="${r.requestStatus eq 'REJECTED'}">
 
-                            Đã từ chối.
-                            Bạn có thể gửi yêu cầu cho SKU khác chưa từng được yêu cầu trả, nếu đơn vẫn đủ điều kiện.
+                              Đã từ chối.
+                              Bạn có thể gửi yêu cầu cho SKU khác chưa từng được yêu cầu trả, nếu đơn vẫn đủ điều kiện.
 
-                        </c:when>
+                          </c:when>
 
-                        <c:otherwise>
+                          <c:otherwise>
 
-                            Đang xác minh yêu cầu.
+                              Đang xác minh yêu cầu.
 
-                        </c:otherwise>
+                          </c:otherwise>
 
-                    </c:choose>
+                      </c:choose>
 
-                    <c:if test="${not empty r.reviewedAt}">
+                      <c:if test="${not empty r.reviewedAt}">
 
-                        <small class="d-block">
+                          <small class="d-block">
 
-                            Xử lý lúc
+                              Xử lý lúc
 
-                            <fmt:formatDate
-                                value="${r.reviewedAt}"
-                                pattern="dd/MM/yyyy HH:mm"/>
+                              <fmt:formatDate
+                                  value="${r.reviewedAt}"
+                                  pattern="dd/MM/yyyy HH:mm"/>
 
-                        </small>
+                          </small>
 
-                    </c:if>
+                      </c:if>
 
-                    <c:if test="${not empty r.staffNote}">
+                      <c:if test="${not empty r.staffNote}">
 
-                        <div>
+                          <div>
 
-                            Ghi chú của cửa hàng —
-                            <c:out value="${r.staffNote}"/>
+                              Ghi chú của cửa hàng —
+                              <c:out value="${r.staffNote}"/>
 
-                        </div>
+                          </div>
 
-                    </c:if>
+                      </c:if>
 
-                    <%-- Individual return items --%>
+                      <%-- Individual return items --%>
 
-                    <c:forEach var="line" items="${r.items}">
+                      <c:forEach var="line" items="${r.items}">
 
-                        <div class="bg-light rounded-3 p-3 mt-2">
+                          <div class="bg-light rounded-3 p-3 mt-2">
 
-                            <strong>
+                              <strong>
 
-                                <c:out value="${line.productName}"/>
-                                × ${line.quantity}
+                                  <c:out value="${line.productName}"/>
+                                  × ${line.quantity}
 
-                            </strong>
+                              </strong>
 
-                            <small class="d-block mb-2">
+                              <small class="d-block mb-2">
 
-                                SKU · <c:out value="${line.skuCode}"/>
+                                  SKU · <c:out value="${line.skuCode}"/>
 
-                            </small>
+                              </small>
 
-                            <c:choose>
+                              <c:choose>
 
-                                <c:when test="${line.itemStatus eq 'PENDING'}">
+                                  <c:when test="${line.itemStatus eq 'PENDING'}">
 
-                                    Đang chờ duyệt
+                                      Đang chờ duyệt
 
-                                </c:when>
+                                  </c:when>
 
-                                <c:when test="${line.itemStatus eq 'APPROVED'
-                                              or line.itemStatus eq 'WAITING_CUSTOMER_SHIP'}">
+                                  <c:when test="${line.itemStatus eq 'APPROVED'
+                                                  or line.itemStatus eq 'WAITING_CUSTOMER_SHIP'}">
 
-                                    Chờ gửi hàng về cửa hàng
+                                          Chờ gửi hàng về cửa hàng
 
-                                </c:when>
+                                  </c:when>
 
-                                <c:when test="${line.itemStatus eq 'RECEIVED_PENDING_QC'}">
+                                  <c:when test="${line.itemStatus eq 'RECEIVED_PENDING_QC'}">
 
-                                    Đã nhận hàng, chờ kiểm tra
+                                      Đã nhận hàng, chờ kiểm tra
 
-                                </c:when>
+                                  </c:when>
 
-                                <c:when test="${line.itemStatus eq 'REFUND_PENDING'}">
+                                  <c:when test="${line.itemStatus eq 'REFUND_PENDING'}">
 
-                                    Đang xử lý hoàn tiền
+                                      Đang xử lý hoàn tiền
 
-                                </c:when>
+                                  </c:when>
 
-                                <c:when test="${line.itemStatus eq 'REFUND_DONE'
-                                              and line.refundStatus eq 'SUCCESS'}">
+                                  <c:when test="${line.itemStatus eq 'REFUND_DONE'
+                                                  and line.refundStatus eq 'SUCCESS'}">
 
-                                    <strong class="text-success">
+                                          <strong class="text-success">
 
-                                        Đã hoàn tiền
+                                              Đã hoàn tiền
 
-                                        <c:if test="${line.refundAmount ne null}">
+                                              <c:if test="${line.refundAmount ne null}">
 
-                                            <fmt:formatNumber
-                                                value="${line.refundAmount}"
-                                                pattern="#,##0"/> ₫
+                                                  <fmt:formatNumber
+                                                      value="${line.refundAmount}"
+                                                      pattern="#,##0"/> ₫
 
-                                        </c:if>
+                                              </c:if>
 
-                                    </strong>
+                                          </strong>
 
-                                </c:when>
+                                  </c:when>
 
-                                <c:when test="${line.itemStatus eq 'REFUND_FAILED'}">
+                                  <c:when test="${line.itemStatus eq 'REFUND_FAILED'}">
 
-                                    Hoàn tiền chưa thành công.
-                                    Vui lòng liên hệ cửa hàng để kiểm tra.
+                                      Hoàn tiền chưa thành công.
+                                      Vui lòng liên hệ cửa hàng để kiểm tra.
 
-                                </c:when>
+                                  </c:when>
 
-                                <c:when test="${line.itemStatus eq 'QC_FAILED'}">
+                                  <c:when test="${line.itemStatus eq 'QC_FAILED'}">
 
-                                    Không đạt điều kiện hoàn tiền
+                                      Không đạt điều kiện hoàn tiền
 
-                                </c:when>
+                                  </c:when>
 
-                                <c:when test="${line.itemStatus eq 'REJECTED'}">
+                                  <c:when test="${line.itemStatus eq 'REJECTED'}">
 
-                                    Đã từ chối
+                                      Đã từ chối
 
-                                </c:when>
+                                  </c:when>
 
-                                <c:otherwise>
+                                  <c:otherwise>
 
-                                    Đang xác minh trạng thái
+                                      Đang xác minh trạng thái
 
-                                </c:otherwise>
+                                  </c:otherwise>
 
-                            </c:choose>
+                              </c:choose>
 
-                            <c:if test="${not empty line.updatedAt}">
+                              <c:if test="${not empty line.updatedAt}">
 
-                                <small class="d-block text-secondary">
+                                  <small class="d-block text-secondary">
 
-                                    Cập nhật
+                                      Cập nhật
 
-                                    <fmt:formatDate
-                                        value="${line.updatedAt}"
-                                        pattern="dd/MM/yyyy HH:mm"/>
+                                      <fmt:formatDate
+                                          value="${line.updatedAt}"
+                                          pattern="dd/MM/yyyy HH:mm"/>
 
-                                </small>
+                                  </small>
 
-                            </c:if>
+                              </c:if>
 
-                        </div>
+                          </div>
 
-                    </c:forEach>
+                      </c:forEach>
 
-                </div>
+                  </div>
 
-            </c:forEach>
+              </c:forEach>
 
-        </section>
+          </section>
 
     </c:if>
 

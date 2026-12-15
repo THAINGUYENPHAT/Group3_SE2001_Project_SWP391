@@ -2,7 +2,6 @@ package controller;
 
 import dao.OrderDAO;
 import model.Order;
-import model.Customer;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -13,9 +12,11 @@ import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import service.OrderService;
+import model.Customer;
 
 @WebServlet(
         name = "OrderSuccessServlet",
@@ -94,24 +95,33 @@ public class OrderSuccessServlet extends HttpServlet {
                 return;
             }
 
-            // Reopened links must not show success for an unpaid online or closed order.
-            String status = OrderService.normalizeStatus(order.getOrderStatus());
-            if ("PENDING_PAYMENT".equals(status) || "CANCELLED".equals(status)
-                    || "EXPIRED".equals(status) || "RETURNED".equals(status)) {
-                response.sendRedirect(request.getContextPath() + "/my-orders/detail?id=" + orderId);
-                return;
+            // Lấy tên sản phẩm từ đơn hàng đã lưu, không lấy từ giỏ hàng.
+            Map<Integer, String> productNames = new LinkedHashMap<>();
+            long totalQuantity = 0;
+
+            for (Map<String, Object> item : orderDAO.findItems(
+                    orderId, user.getAccountId())) {
+                int productId = ((Number) item.get("productId")).intValue();
+                String name = (String) item.get("productName");
+                productNames.putIfAbsent(productId,
+                        name == null || name.trim().isEmpty()
+                                ? "Sản phẩm" : name.trim());
+                totalQuantity += ((Number) item.get("quantity")).longValue();
             }
+
+            String productTitle = "";
+            if (!productNames.isEmpty()) {
+                productTitle = productNames.values().iterator().next();
+                if (productNames.size() > 1) {
+                    productTitle += " và " + (productNames.size() - 1)
+                            + " loại sản phẩm khác";
+                }
+            }
+
+            request.setAttribute("productTitle", productTitle);
+            request.setAttribute("totalQuantity", totalQuantity);
 
             request.setAttribute("order", order);
-            request.setAttribute("orderStatus", status);
-            request.setAttribute("orderStatusLabel", OrderService.statusLabel(status));
-
-            // Keep the confirmation and detail link available if the quick view fails.
-            try {
-                request.setAttribute("orderItems", orderDAO.findItems(orderId, user.getAccountId()));
-            } catch (SQLException ex) {
-                LOGGER.log(Level.WARNING, "Cannot load order preview " + orderId, ex);
-            }
 
             request.getRequestDispatcher(
                     "/WEB-INF/checkout/order-success.jsp"

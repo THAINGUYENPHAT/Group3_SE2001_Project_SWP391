@@ -3,6 +3,7 @@
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<fmt:setLocale value="vi_VN"/>
 
 <style>
     .return-form-page {
@@ -251,6 +252,21 @@
             width: 100%;
         }
     }
+
+    .return-form-page .device-group { border:1px solid #dfe7f1; border-radius:12px; padding:16px; margin:12px 0; }
+    .return-form-page .device-header { display:flex; align-items:center; gap:14px; }
+    .return-form-page .device-image { width:68px; height:68px; object-fit:contain; border:1px solid #e5eaf1; border-radius:10px; padding:4px; flex:none; }
+    .return-form-page .device-info { flex:1; min-width:0; overflow-wrap:anywhere; }
+    .return-form-page .device-price { text-align:right; font-weight:700; white-space:nowrap; }
+    .return-form-page .device-option { display:flex; align-items:center; gap:12px; padding:12px; margin-top:8px; border:1px solid #dfe7f1; border-radius:9px; cursor:pointer; overflow-wrap:anywhere; }
+    .return-form-page .device-option:hover, .return-form-page .device-option:has(:checked) { border-color:#2563eb; background:#eff6ff; }
+    .return-form-page .device-option:focus-within { outline:2px solid #2563eb; outline-offset:2px; }
+    .return-form-page .device-code { font-size:14px; font-weight:600; color:#334155; }
+    .return-form-page .device-code-help { font-size:13px; color:#526784; background:#f5f8fc; border-radius:8px; padding:12px; margin:12px 0; }
+    @media (max-width:576px) {
+        .return-form-page .device-header { flex-wrap:wrap; }
+        .return-form-page .device-price { flex-basis:100%; text-align:right; }
+    }
 </style>
 
 <div class="return-form-page container py-4">
@@ -329,46 +345,13 @@
 
 
             <div class="notice-box mb-4">
-
-                <div class="fw-bold mb-1">
-
-                    <i class="bi bi-info-circle-fill me-2"></i>
-                    Lưu ý trước khi gửi yêu cầu
-
-                </div>
-
-                Chỉ đơn hàng đã giao thành công và hoàn tất
-                mới đủ điều kiện yêu cầu trả hàng.
-
-                <div class="mt-1">
-                    Thời hạn trả hàng là 7 ngày kể từ
-                    ngày nhận hàng.
-                </div>
-
-                <div class="mt-1">
-                    Mỗi SKU vật lý trong cùng đơn hàng chỉ được gửi yêu cầu
-                    trả một lần, kể cả khi yêu cầu trước đó bị từ chối.
-                </div>
-
-                <div class="mt-1">
-                    Trả một phần: tối đa 5 SKU mỗi yêu cầu.
-                    Trả toàn bộ: chọn tất cả SKU đã mua trong cùng một yêu cầu,
-                    không giới hạn 5 SKU.
-                </div>
-
-                <div class="mt-1">
-                    Bạn có thể gửi nhiều yêu cầu cho các SKU khác nhau
-                    trong cùng một đơn hàng.
-                </div>
-
-                <div class="mt-1">
-                    Nhân viên sẽ xem xét yêu cầu trước khi hướng dẫn gửi hàng.
-                    Sau khi nhận và kiểm tra sản phẩm, cửa hàng sẽ xác định
-                    điều kiện hoàn tiền. Việc hoàn tiền được xử lý ngoài hệ thống.
-                </div>
-
+                <div class="fw-bold mb-2"><i class="bi bi-info-circle-fill me-2"></i>Chính sách trả hàng</div>
+                <div>Chỉ áp dụng cho đơn đã giao thành công, trong vòng 7 ngày kể từ ngày nhận hàng.</div>
+                <div>Mỗi thiết bị chỉ được gửi yêu cầu trả một lần, kể cả khi yêu cầu bị từ chối.</div>
+                <div>Tối đa 5 sản phẩm mỗi yêu cầu trả một phần, hoặc trả toàn bộ đơn hàng trong một yêu cầu.</div>
+                <div>Bạn có thể gửi yêu cầu riêng cho các thiết bị khác chưa từng yêu cầu trả.</div>
+                <div>Cửa hàng xem xét yêu cầu, kiểm tra hàng nhận lại rồi mới xác định điều kiện hoàn tiền. Việc chuyển tiền hoàn được xử lý ngoài hệ thống.</div>
             </div>
-
 
             <c:if test="${not empty errorMessage}">
 
@@ -401,31 +384,6 @@
 
                 <div class="form-card">
 
-                    <h5 class="section-title">
-
-                        <i class="bi bi-receipt
-                           text-primary me-2"></i>
-
-                        Thông tin yêu cầu
-
-                    </h5>
-
-                    <div class="alert alert-light border
-                         rounded-3 mb-0 small">
-
-                        <i class="bi bi-shield-check
-                           text-success me-2"></i>
-
-                        Yêu cầu trả hàng sẽ được nhân viên
-                        kiểm tra trước khi chấp nhận.
-
-                    </div>
-
-                </div>
-
-
-                <div class="form-card">
-
                     <div class="d-flex flex-column
                          flex-sm-row
                          justify-content-between
@@ -443,15 +401,17 @@
 
                         <div class="d-flex flex-wrap gap-2 align-items-center">
                             <span class="text-muted small">
-                                Tối đa 5 SKU hoặc trả toàn bộ đơn hàng
+                                Tối đa 5 sản phẩm hoặc trả toàn bộ đơn hàng
                             </span>
+                            <c:if test="${orderItems.size() eq totalOrderSkuCount or orderItems.size() le 5}">
                             <button type="button" id="selectAllSkuButton"
                                     class="btn btn-outline-primary btn-sm">
                                 <c:choose>
                                     <c:when test="${orderItems.size() eq totalOrderSkuCount}">Chọn toàn bộ đơn hàng</c:when>
-                                    <c:otherwise>Chọn tối đa 5 SKU</c:otherwise>
+                                    <c:otherwise>Chọn tất cả còn đủ điều kiện</c:otherwise>
                                 </c:choose>
                             </button>
+                            </c:if>
                             <button type="button" id="clearSkuButton"
                                     class="btn btn-outline-secondary btn-sm">Bỏ chọn</button>
                         </div>
@@ -460,109 +420,50 @@
 
                     <p id="skuSelectionSummary" class="small text-muted" role="status" aria-live="polite"></p>
 
-                    <c:choose>
-
-                        <c:when test="${not empty orderItems}">
-
-                            <c:forEach var="item"
-                                       items="${orderItems}">
-
-                                <div class="product-item">
-
-                                    <div class="product-heading">
-
-                                        <input type="checkbox"
-                                               name="orderItemId"
-                                               value="${item.orderItemId}"
-                                               class="form-check-input
-                                               product-checkbox
-                                               item-checkbox"
-                                               aria-label="Chọn SKU trả hàng">
-
-                                        <div class="flex-grow-1">
-
-                                            <div class="product-name">
-
-                                                <c:out value="${item.productName}"/>
-
-
-
-                                            </div>
-
-
-                                            <div class="product-meta">
-
-                                                <span class="meta-item">
-
-                                                    <i class="bi bi-upc me-1"></i>
-
-                                                    SKU:
-                                                    <c:out value="${item.skuCode}"/>
-
-                                                </span>
-
-                                                <span class="meta-item">
-
-                                                    <i class="bi bi-box me-1"></i>
-
-                                                    Đã mua:
-                                                    <c:out value="${item.quantity}"/>
-
-                                                </span>
-
-                                                <span class="meta-item">
-
-                                                    <i class="bi bi-cash-coin me-1"></i>
-
-                                                    Đơn giá:
-                                                    <fmt:formatNumber
-                                                        value="${item.price}"
-                                                        pattern="#,##0"/> đ
-
-                                                </span>
-
-                                            </div>
-
-
-                                            <div class="mt-3 text-muted small">
-                                                <i class="bi bi-box-seam me-1"></i>
-                                                Số lượng trả khi chọn: <strong>1</strong>
-                                            </div>
-
-                                        </div>
-
-                                    </div>
-
+                    <div class="device-code-help">
+                        <i class="bi bi-info-circle me-1"></i>
+                        <strong>Cách nhận biết thiết bị:</strong> Đối chiếu mã định danh OECS trên tem của thiết bị hoặc hộp sản phẩm.
+                        Nếu không tìm thấy mã hoặc không chắc chắn, hãy liên hệ cửa hàng trước khi gửi yêu cầu.
+                    </div>
+                    <c:forEach var="group" items="${returnGroups}">
+                        <div class="device-group">
+                            <div class="device-header">
+                                <c:choose>
+                                    <c:when test="${not empty group.imageUrl}">
+                                        <img class="device-image" src="${pageContext.request.contextPath}/<c:out value='${group.imageUrl}'/>" alt="" loading="lazy">
+                                    </c:when>
+                                    <c:otherwise>
+                                        <div class="device-image d-flex align-items-center justify-content-center"><i class="bi bi-box-seam fs-4"></i></div>
+                                    </c:otherwise>
+                                </c:choose>
+                                <div class="device-info">
+                                    <div class="product-name"><c:out value="${group.productName}"/></div>
+                                    <div class="small text-muted"><c:out value="${group.variantLabel}" default=""/></div>
+                                    <div class="small text-muted">Có thể chọn: ${group.eligibleCount} sản phẩm</div>
                                 </div>
-
-                            </c:forEach>
-
-                        </c:when>
-
-                        <c:otherwise>
-
-                            <div class="text-center py-5">
-
-                                <i class="bi bi-inbox
-                                   display-4
-                                   text-secondary
-                                   d-block mb-3"></i>
-
-                                <h6 class="fw-bold">
-                                    Không có sản phẩm
-                                </h6>
-
-                                <p class="text-muted small mb-0">
-                                    Đơn hàng không có sản phẩm
-                                    để tạo yêu cầu trả hàng.
-                                </p>
-
+                                <div class="device-price">
+                                    <fmt:formatNumber value="${group.price}" pattern="#,##0"/> ₫
+                                    <div class="small text-muted fw-normal">Đơn giá</div>
+                                </div>
                             </div>
-
-                        </c:otherwise>
-
-                    </c:choose>
-
+                            <div class="small text-muted mt-3">Chọn đúng thiết bị theo mã trên tem:</div>
+                            <c:forEach var="item" items="${group.devices}" varStatus="loop">
+                                <label class="device-option">
+                                    <input type="checkbox" name="orderItemId" value="${item.orderItemId}"
+                                           class="form-check-input product-checkbox item-checkbox"
+                                           data-price="<c:out value='${item.price}'/>" />
+                                    <span>
+                                        <span class="d-block fw-semibold">Thiết bị ${loop.count}</span>
+                                        <span class="device-code">Mã định danh: <c:out value="${item.skuCode}"/></span>
+                                    </span>
+                                </label>
+                            </c:forEach>
+                        </div>
+                    </c:forEach>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-3 border-top">
+                        <div><strong>Tổng giá trị sản phẩm đã chọn</strong><div class="small text-muted">Chưa phải số tiền hoàn thực tế.</div></div>
+                        <strong id="selectedReturnValue" class="text-primary fs-5" aria-live="polite">0 ₫</strong>
+                    </div>
                 </div>
 
                 <div class="form-card">
@@ -729,13 +630,18 @@
         function updateSelection() {
             const count = selectedCount();
             const full = totalOrderSkus > 0 && count === totalOrderSkus;
+            const value = allCheckboxes.reduce(function (sum, checkbox) {
+                return sum + (checkbox.checked ? Number(checkbox.dataset.price || 0) : 0);
+            }, 0);
+            const valueLabel = document.getElementById("selectedReturnValue");
+            if (valueLabel) valueLabel.textContent = new Intl.NumberFormat("vi-VN").format(value) + " ₫";
             if (!summary) return;
             summary.classList.toggle("text-danger", count > 5 && !full);
             summary.classList.toggle("text-muted", !(count > 5 && !full));
             summary.textContent = "Đã chọn " + count + "/" + totalOrderSkus
-                    + " SKU ban đầu của đơn hàng."
+                    + " sản phẩm trong đơn hàng."
                     + (full ? " Trả toàn bộ đơn hàng."
-                    : count > 5 ? " Trả một phần chỉ được chọn tối đa 5 SKU." : "");
+                    : count > 5 ? " Trả một phần chỉ được chọn tối đa 5 sản phẩm." : "");
         }
 
         allCheckboxes.forEach(function (checkbox) {
@@ -770,13 +676,13 @@
                     const count = selectedCount();
                     if (count === 0) {
                         event.preventDefault();
-                        showValidationToast("Vui lòng chọn ít nhất một SKU muốn trả.");
+                        showValidationToast("Vui lòng chọn ít nhất một sản phẩm muốn trả.");
                         return;
                     }
 
                     if (count > 5 && count !== totalOrderSkus) {
                         event.preventDefault();
-                        showValidationToast("Trả một phần chỉ được chọn tối đa 5 SKU.");
+                        showValidationToast("Trả một phần chỉ được chọn tối đa 5 sản phẩm.");
                         return;
                     }
 

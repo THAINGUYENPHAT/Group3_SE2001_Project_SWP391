@@ -189,3 +189,49 @@ dialog[inert] { opacity:.85; cursor:wait }
 dialog:has([role="alert"]:not([hidden])) { scroll-padding:3rem }
 dialog [role="alert"] { position:sticky; top:0; background:white; padding:6px; z-index:1 }
 body:has(dialog[open]) { overflow:hidden }
+#items .item {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 18px;
+}
+
+#items .item-payment {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    text-align: right;
+}
+
+#items .item-quantity {
+    font-size: 14px;
+    color: #64748b;
+    font-weight: 400;
+}
+
+#items .item-total {
+    font-size: 18px;
+    font-weight: 700;
+    color: #14223b;
+    white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+    #items .item {
+        grid-template-columns: 56px minmax(0, 1fr);
+        gap: 10px;
+    }
+
+    #items .thumbnail + div {
+        grid-column: 2;
+    }
+
+    #items .item-payment {
+        grid-column: 2;
+        grid-row: 2;
+    }
+
+    #items .item-total {
+        font-size: 16px;
+    }
+}
