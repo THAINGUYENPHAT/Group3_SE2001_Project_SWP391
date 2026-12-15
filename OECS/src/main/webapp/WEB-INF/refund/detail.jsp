@@ -1,7 +1,10 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
-<%@include file="/WEB-INF/include/header.jsp"%>
+<c:set var="orderLayout" value="management"/>
+<c:set var="orderPage" value="refund-detail"/>
+<c:set var="orderTitle" value="Chi tiết hoàn tiền #RF${refundCase.refundId}"/>
+<%@ include file="/WEB-INF/include/order-header.jspf" %>
 
 <fmt:setLocale value="vi_VN"/>
 
@@ -13,7 +16,7 @@
 
     <div class="d-flex gap-2 flex-wrap">
         <a class="btn btn-outline-secondary btn-sm"
-           href="${pageContext.request.contextPath}/staff/refunds">Về danh sách</a>
+           data-order-back href="${pageContext.request.contextPath}/staff/refunds">Về danh sách</a>
 
         <c:if test="${sessionScope.loggedInUser.staff}">
             <a class="btn btn-outline-primary btn-sm"
@@ -321,7 +324,11 @@
     </section>
 </c:if>
 
+<<<<<<< HEAD
 <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=2"
         data-oecs-detail="refundDetail"></script>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>
+=======
+<%@include file="/WEB-INF/include/order-footer.jspf"%>
+>>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b

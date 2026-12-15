@@ -1,7 +1,10 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
-<%@include file="/WEB-INF/include/header.jsp"%>
+<c:set var="orderLayout" value="management"/>
+<c:set var="orderPage" value="staff-detail"/>
+<c:set var="orderTitle" value="Chi tiết đơn hàng #${order.orderId}"/>
+<%@ include file="/WEB-INF/include/order-header.jspf" %>
 <fmt:setLocale value="vi_VN"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="paymentLabels" value="${{'PAID':'Đã thanh toán','UNPAID':'Chưa thanh toán','PENDING':'Chờ thanh toán',
@@ -9,19 +12,24 @@
 <link rel="stylesheet" href="${ctx}/assets/css/admin-orders.css">
 
 <%-- UC-16.2: Order detail and payment reconciliation. --%>
+<<<<<<< HEAD
 <section class="staff-orders" id="orderDetail"
          data-order-id="${order.orderId}">
     <a class="so-back" href="${ctx}/admin/orders"><i class="bi bi-arrow-left" aria-hidden="true"></i> Danh sách đơn hàng</a>
+=======
+<section class="staff-orders" id="orderDetail" data-order-state="${order.orderId}|<c:out value='${status}'/>|<c:out value='${order.paymentStatus}'/>|<c:out value='${order.cancelRequestStatus}'/>">
+    <a class="so-back" data-order-back href="${ctx}/admin/orders"><i class="bi bi-arrow-left" aria-hidden="true"></i> Danh sách đơn hàng</a>
+>>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b
     <div class="so-heading">
         <h1>Đơn hàng #${order.orderId}</h1>
         <span class="so-status" data-state="<c:out value='${status}'/>"><c:out value="${statusLabels[status]}" default="${order.orderStatus}"/></span>
         <span class="so-muted so-created">Ngày đặt <fmt:formatDate value="${order.createdAt}" pattern="dd/MM/yyyy · HH:mm"/></span>
     </div>
-    <c:if test="${not empty sessionScope.successMessage}">
+    <c:if test="${empty header['X-OECS-Refresh'] and not empty sessionScope.successMessage}">
         <p class="alert alert-success" role="status"><c:out value="${sessionScope.successMessage}"/></p>
         <c:remove var="successMessage" scope="session"/>
     </c:if>
-    <c:if test="${not empty sessionScope.errorMessage}">
+    <c:if test="${empty header['X-OECS-Refresh'] and not empty sessionScope.errorMessage}">
         <p class="alert alert-danger" role="alert"><c:out value="${sessionScope.errorMessage}"/></p>
         <c:remove var="errorMessage" scope="session"/>
     </c:if>
@@ -78,9 +86,7 @@
                             <strong>Khách hàng yêu cầu hủy đơn</strong>
                             <div><c:out value="${order.cancelRequestReason}"/></div>
                         </div>
-                        <c:if test="${not paidOnline}">
-                            <button type="button" class="btn btn-danger" data-action="approveCancel">Duyệt hủy</button>
-                        </c:if>
+                        <button type="button" class="btn btn-danger" data-action="approveCancel">Duyệt hủy</button>
                         <button type="button" class="btn btn-outline-secondary" data-action="rejectCancel">Từ chối yêu cầu</button>
                     </c:if>
                     <c:if test="${canAdvanceOrder}">
@@ -145,7 +151,7 @@
                         </form>
                     </c:if>
                     <c:if test="${canStaffCancel and not canAdvanceOrder}"><button type="button" class="btn btn-outline-danger" data-action="cancel">Hủy đơn hàng</button></c:if>
-                    <c:if test="${paidOnline}"><p class="so-muted mt-3 mb-0">Đơn đã thanh toán online. Nếu cần hủy, hãy chuyển cho bộ phận phụ trách đối soát và hoàn tiền.</p></c:if>
+                    <c:if test="${paidOnline and (canStaffCancel or pendingCancel)}"><p class="so-muted mt-3 mb-0">Chấp nhận hủy đơn đã thanh toán VNPay sẽ tạo hồ sơ chờ hoàn tiền trong Quản lý hoàn tiền. Tiền chưa được hoàn tự động.</p></c:if>
                 </section>
             </c:if>
         </div>
@@ -215,6 +221,10 @@
         </dialog>
     </c:if>
 </section>
+<<<<<<< HEAD
 <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=2"
         data-oecs-detail="orderDetail"></script>
 <%@include file="/WEB-INF/include/footer.jsp"%>
+=======
+<%@include file="/WEB-INF/include/order-footer.jspf"%>
+>>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b

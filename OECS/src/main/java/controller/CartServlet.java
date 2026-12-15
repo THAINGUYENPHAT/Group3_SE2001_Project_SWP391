@@ -33,9 +33,12 @@ public class CartServlet extends HttpServlet {
 
     private final CartDAO cartDAO = new CartDAO();
 
+<<<<<<< HEAD
     // =========================================
     // 1. DO GET
     // =========================================
+=======
+>>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b
     @Override
     protected void doGet(
             HttpServletRequest request,
@@ -53,9 +56,12 @@ public class CartServlet extends HttpServlet {
         showCart(request, response, user);
     }
 
+<<<<<<< HEAD
     // =========================================
     // 2. DO POST
     // =========================================
+=======
+>>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b
     @Override
     protected void doPost(
             HttpServletRequest request,
@@ -122,28 +128,90 @@ public class CartServlet extends HttpServlet {
                     success = addItem(request, customerId);
 
                     if (success) {
+                        session.removeAttribute("checkoutSelectedItemIds");
+                        invalidateCheckout(session);
+                    }
 
-                        session.removeAttribute(
-                                "checkoutSelectedItemIds"
+                    String message = success
+                            ? "Đã thêm sản phẩm vào giỏ hàng."
+                            : "Không thể thêm sản phẩm. Vui lòng kiểm tra tồn kho.";
+
+                    int productId = parsePositiveInt(
+                            request.getParameter("productId")
+                    );
+
+                    // Thêm từ trang chi tiết: ở lại trang sản phẩm sau POST.
+                    if (productId > 0) {
+                        session.setAttribute("cartAddMessage", message);
+                        session.setAttribute("cartAddSuccess", success);
+
+                        redirectProductDetail(
+                                request,
+                                response,
+                                productId,
+                                parsePositiveInt(request.getParameter("variantId"))
+                        );
+                        return;
+                    }
+
+                    // Hỗ trợ các form thêm giỏ khác nếu có.
+                    session.setAttribute(
+                            success ? "successMessage" : "errorMessage",
+                            message
+                    );
+                    break;
+
+                case "buyNow":
+
+                    success = prepareBuyNow(
+                            request,
+                            customerId,
+                            session
+                    );
+
+                    // Luu san pham thanh cong
+                    if (success) {
+
+                        response.sendRedirect(
+                                request.getContextPath()
+                                + "/checkout"
                         );
 
-                        invalidateCheckout(session);
+                        return;
+                    }
 
-                        session.setAttribute(
-                                "successMessage",
-                                "Đã thêm sản phẩm vào giỏ hàng."
+                    // Neu loi thi quay ve Product Detail
+                    session.setAttribute(
+                            "cartAddMessage",
+                            "Không thể mua ngay. Vui lòng kiểm tra phiên bản và tồn kho."
+                    );
+
+                    session.setAttribute(
+                            "cartAddSuccess",
+                            false
+                    );
+
+                    int buyProductId = parsePositiveInt(
+                            request.getParameter("productId")
+                    );
+
+                    if (buyProductId > 0) {
+
+                        redirectProductDetail(
+                                request,
+                                response,
+                                buyProductId,
+                                parsePositiveInt(
+                                        request.getParameter("variantId")
+                                )
                         );
 
                     } else {
 
-                        session.setAttribute(
-                                "errorMessage",
-                                "Không thể thêm sản phẩm. "
-                                + "Vui lòng kiểm tra tồn kho."
-                        );
+                        redirectCart(request, response);
                     }
 
-                    break;
+                    return;
 
                 // Cập nhật số lượng.
                 case "update":
@@ -185,6 +253,37 @@ public class CartServlet extends HttpServlet {
 
                     break;
 
+<<<<<<< HEAD
+=======
+                // Xoa nhieu san pham duoc chon
+                case "removeSelected":
+
+                    success = removeSelectedItems(request, customerId);
+
+                    if (success) {
+
+                        // Xoa danh sach san pham Checkout cu
+                        session.removeAttribute("checkoutSelectedItemIds");
+
+                        // Huy thong tin Voucher va Checkout cu
+                        invalidateCheckout(session);
+
+                        session.setAttribute(
+                                "successMessage",
+                                "Đã xóa các sản phẩm được chọn."
+                        );
+
+                    } else {
+
+                        session.setAttribute(
+                                "errorMessage",
+                                "Chọn ít nhất một sản phẩm hợp lệ để xóa."
+                        );
+                    }
+
+                    break;
+
+>>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b
                 // Xóa toàn bộ giỏ hàng.
                 case "clear":
 
@@ -273,6 +372,23 @@ public class CartServlet extends HttpServlet {
                     "Lỗi xử lý giỏ hàng",
                     ex
             );
+
+            // Nếu xảy ra lỗi khi thêm từ Detail, vẫn quay về Detail.
+            int productId = parsePositiveInt(request.getParameter("productId"));
+            if ("add".equals(action) || "buyNow".equals(action) && productId > 0) {
+                session.setAttribute(
+                        "cartAddMessage",
+                        "Không thể thêm sản phẩm. Vui lòng thử lại."
+                );
+                session.setAttribute("cartAddSuccess", false);
+                redirectProductDetail(
+                        request,
+                        response,
+                        productId,
+                        parsePositiveInt(request.getParameter("variantId"))
+                );
+                return;
+            }
 
             session.setAttribute(
                     "errorMessage",
@@ -410,6 +526,100 @@ public class CartServlet extends HttpServlet {
         );
     }
 
+    private boolean prepareBuyNow(
+            HttpServletRequest request,
+            int customerId,
+            HttpSession session) {
+
+        int variantId = parsePositiveInt(
+                request.getParameter("variantId")
+        );
+
+        int quantity = parsePositiveInt(
+                request.getParameter("quantity")
+        );
+
+        // Kiem tra du lieu
+        if (variantId <= 0 || quantity <= 0) {
+            return false;
+        }
+
+        // Kiem tra phien ban da co trong Cart chua
+        CartItem existing = null;
+
+        for (CartItem item : cartDAO.getCartItems(customerId)) {
+
+            if (item.getVariantId() == variantId) {
+
+                existing = item;
+                break;
+            }
+        }
+
+        boolean saved;
+
+        if (existing == null) {
+
+            // Chua co thi them vao Cart
+            saved = cartDAO.addToCart(
+                    customerId,
+                    variantId,
+                    quantity
+            );
+
+        } else {
+
+            // Da co thi cap nhat dung so luong Mua ngay
+            // Khong cong don so luong cu
+            saved = cartDAO.updateQuantity(
+                    existing.getCartItemId(),
+                    customerId,
+                    quantity
+            );
+        }
+
+        if (!saved) {
+            return false;
+        }
+
+        // Lay lai san pham vua luu
+        CartItem selected = null;
+
+        for (CartItem item : cartDAO.getCartItems(customerId)) {
+
+            if (item.getVariantId() == variantId) {
+
+                selected = item;
+                break;
+            }
+        }
+
+        // Kiem tra ton kho lan nua
+        if (selected == null
+                || selected.getQuantity() != quantity
+                || !selected.isPurchasable()) {
+
+            return false;
+        }
+
+        // Huy thong tin Checkout/Voucher cu
+        invalidateCheckout(session);
+
+        // Chi chon san pham vua bam Mua ngay
+        List<Integer> onlyThisItem = new ArrayList<>();
+
+        onlyThisItem.add(
+                selected.getCartItemId()
+        );
+
+        session.setAttribute(
+                "checkoutSelectedItemIds",
+                onlyThisItem
+        );
+
+        return true;
+    }
+
     // =========================================
     // 5. UPDATE ITEM
     // =========================================
@@ -512,6 +722,38 @@ public class CartServlet extends HttpServlet {
                 cartItemId,
                 customerId
         );
+    }
+
+    // UC-7.4: Xoa cac san pham Customer da chon
+    private boolean removeSelectedItems(
+            HttpServletRequest request,
+            int customerId) {
+
+        // Lay danh sach ID san pham muon xoa
+        String[] values = request.getParameterValues("removeItems");
+
+        // Khong chon san pham nao
+        if (values == null || values.length == 0) {
+            return false;
+        }
+
+        List<Integer> ids = new ArrayList<>();
+
+        // Chuyen ID tu String sang int
+        for (String value : values) {
+
+            int id = parsePositiveInt(value);
+
+            // Kiem tra ID khong hop le hoac trung
+            if (id <= 0 || ids.contains(id)) {
+                return false;
+            }
+
+            ids.add(id);
+        }
+
+        // Goi DAO xoa cac san pham duoc chon
+        return cartDAO.deleteSelectedCartItems(customerId, ids);
     }
 
     // =========================================
@@ -731,6 +973,25 @@ public class CartServlet extends HttpServlet {
 
             return -1;
         }
+    }
+
+    // Redirect về trang chi tiết; không dùng AJAX.
+    private void redirectProductDetail(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            int productId,
+            int variantId) throws IOException {
+
+        String url = request.getContextPath()
+                + "/shop?action=detail&id=" + productId;
+
+        if (variantId > 0) {
+            url += "&variantId=" + variantId;
+        }
+
+        response.sendRedirect(
+                response.encodeRedirectURL(url + "#cartAddFeedback")
+        );
     }
 
     private void redirectCart(

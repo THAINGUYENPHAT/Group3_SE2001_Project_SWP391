@@ -4,6 +4,7 @@ import dao.NotificationDAO;
 import dao.OrderInventoryDAO;
 import dao.OrderPolicyDAO;
 import dao.OrderWorkflowDAO;
+import dao.RefundDAO;
 import dao.SkuAssignmentDAO;
 import db.CheckoutConnectionFactory;
 import db.DBContext;
@@ -173,8 +174,33 @@ public final class OrderWorkflowService {
     private static boolean requiresCancellationApproval(
             OrderWorkflowState order) {
 
-        return "CONFIRMED".equals(order.getOrderStatus())
-                || "PACKING".equals(order.getOrderStatus());
+        return requiresCancellationReview(order.getOrderStatus(),
+                order.getPaymentMethod(), order.getPaymentStatus(),
+                order.getTotalAmount());
+    }
+
+    public static boolean canCustomerCancel(String status, String method,
+            String paymentStatus, BigDecimal amount) {
+        String current = OrderService.normalizeStatus(status);
+        if (!canCancel(current)) {
+            return false;
+        }
+        if (isPaidOnline(method, paymentStatus, amount)) {
+            return "VNPAY".equals(method)
+                    && ("PENDING_CONFIRMATION".equals(current)
+                    || "CONFIRMED".equals(current));
+        }
+        return true;
+    }
+
+    public static boolean requiresCancellationReview(String status, String method,
+            String paymentStatus, BigDecimal amount) {
+        if (!canCustomerCancel(status, method, paymentStatus, amount)) {
+            return false;
+        }
+        String current = OrderService.normalizeStatus(status);
+        return isPaidOnline(method, paymentStatus, amount)
+                || "CONFIRMED".equals(current) || "PACKING".equals(current);
     }
 
     public String customerCancel(int userId, int orderId,
@@ -290,7 +316,8 @@ public final class OrderWorkflowService {
 
     /**
      * BR-13: Cancel eligible pending orders directly.
-     * Confirmed and packing orders require a reason and staff approval.
+     * Paid VNPay orders before packing require a reason and staff approval.
+     * Unpaid confirmed/packing orders retain their existing review workflow.
      */
     private String cancelAsCustomer(Connection connection,
             OrderWorkflowState order, int userId,
@@ -300,13 +327,11 @@ public final class OrderWorkflowService {
             return "REQUESTED";
         }
 
-        if (isPaidOnline(
-                order.getPaymentMethod(),
-                order.getPaymentStatus(),
-                order.getTotalAmount())) {
+        if (!canCustomerCancel(order.getOrderStatus(), order.getPaymentMethod(),
+                order.getPaymentStatus(), order.getTotalAmount())) {
 
             throw new IllegalArgumentException(
-                    "Đơn đã thanh toán online. Vui lòng liên hệ cửa hàng."
+                    "Đơn không còn đủ điều kiện gửi yêu cầu hủy."
             );
         }
 
@@ -399,13 +424,17 @@ public final class OrderWorkflowService {
             );
         }
 
-        if (isPaidOnline(
+        boolean paidOnline = isPaidOnline(
                 order.getPaymentMethod(),
                 order.getPaymentStatus(),
+                order.getTotalAmount());
+
+        if (paidOnline && !canCustomerCancel(order.getOrderStatus(),
+                order.getPaymentMethod(), order.getPaymentStatus(),
                 order.getTotalAmount())) {
 
             throw new IllegalArgumentException(
-                    "Đơn đã thanh toán online cần xử lý hoàn tiền."
+                    "Đơn đã thanh toán online chỉ được hủy trước khi đóng gói."
             );
         }
 
@@ -423,6 +452,13 @@ public final class OrderWorkflowService {
         workflow.cancel(connection, order, customerSource, false);
 
         inventory.releaseReservation(connection, orderId);
+
+        // BR-66: Create the refund obligation atomically with cancellation.
+        // The existing Refund screen processes repayment outside the website.
+        if (paidOnline) {
+            int employeeId = workflow.requireStaffEmployeeId(connection, actorId);
+            RefundDAO.createOrderCancellationRefunds(connection, orderId, employeeId);
+        }
 
         workflow.addHistory(
                 connection, order,

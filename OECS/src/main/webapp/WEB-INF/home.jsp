@@ -2,12 +2,10 @@
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
 
-<%@include file="/WEB-INF/include/header.jsp"%>
-
-<script>
-    document.querySelector(".page-main")
-            ?.classList.add("home-main");
-</script>
+<c:set var="orderLayout" value="${not empty sessionScope.loggedInUser and not sessionScope.loggedInUser.customer ? 'management' : 'store'}"/>
+<c:set var="orderPage" value="home"/>
+<c:set var="orderTitle" value="Trang chủ"/>
+<%@ include file="/WEB-INF/include/order-header.jspf" %>
 
 <style>
 
@@ -925,6 +923,7 @@
     </div>
 </div>
 
+<<<<<<< HEAD
 <script>
     (function () {
         const slider = document.getElementById("homeSlider");
@@ -993,3 +992,6 @@
 </script>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>
+=======
+<%@include file="/WEB-INF/include/order-footer.jspf"%>
+>>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b

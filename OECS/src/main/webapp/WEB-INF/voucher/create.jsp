@@ -261,6 +261,9 @@
             </div>
 
         </form>
+        <input type="hidden"
+               name="csrfToken"
+               value="${sessionScope.voucherCsrfToken}">
 
     </div>
 

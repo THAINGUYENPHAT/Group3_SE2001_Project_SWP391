@@ -18,6 +18,7 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import model.Employee;
+import java.util.UUID;
 
 @WebServlet(
         name = "VoucherServlet", urlPatterns = {"/staff/voucher"}
@@ -33,6 +34,30 @@ public class VoucherServlet extends HttpServlet {
             = DateTimeFormatter.ofPattern(
                     "yyyy-MM-dd'T'HH:mm"
             );
+
+    private void ensureVoucherToken(HttpSession session) {
+        if (session.getAttribute("voucherCsrfToken") == null) {
+            session.setAttribute(
+                    "voucherCsrfToken",
+                    UUID.randomUUID().toString()
+            );
+        }
+    }
+
+    private boolean validVoucherToken(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+
+        if (session == null) {
+            return false;
+        }
+
+        String expected
+                = (String) session.getAttribute("voucherCsrfToken");
+
+        String actual = request.getParameter("csrfToken");
+
+        return expected != null && expected.equals(actual);
+    }
 
     @Override
     public void init()
@@ -52,13 +77,10 @@ public class VoucherServlet extends HttpServlet {
                 "UTF-8"
         );
 
-        if (!checkStaff(
-                request,
-                response
-        )) {
-
+        if (!checkStaff(request, response)) {
             return;
         }
+        ensureVoucherToken(request.getSession(false));
 
         String view
                 = request.getParameter(
@@ -137,6 +159,13 @@ public class VoucherServlet extends HttpServlet {
         );
 
         if (!requireAdmin(request, response)) {
+            return;
+        }
+        if (!validVoucherToken(request)) {
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "CSRF token không hợp lệ. Vui lòng tải lại trang."
+            );
             return;
         }
 

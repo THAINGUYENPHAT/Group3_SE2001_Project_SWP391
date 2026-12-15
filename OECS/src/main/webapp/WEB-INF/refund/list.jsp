@@ -1,7 +1,10 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
-<%@include file="/WEB-INF/include/header.jsp"%>
+<c:set var="orderLayout" value="management"/>
+<c:set var="orderPage" value="refunds"/>
+<c:set var="orderTitle" value="Quản lý hoàn tiền"/>
+<%@ include file="/WEB-INF/include/order-header.jspf" %>
 
 <fmt:setLocale value="vi_VN"/>
 
@@ -223,4 +226,4 @@
     </div>
 </section>
 
-<%@include file="/WEB-INF/include/footer.jsp"%>
+<%@include file="/WEB-INF/include/order-footer.jspf"%>

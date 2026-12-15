@@ -1,7 +1,10 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
-<%@include file="/WEB-INF/include/header.jsp"%>
+<c:set var="orderLayout" value="management"/>
+<c:set var="orderPage" value="staff-dashboard"/>
+<c:set var="orderTitle" value="Staff Dashboard"/>
+<%@ include file="/WEB-INF/include/order-header.jspf" %>
 <fmt:setLocale value="vi_VN"/>
 <div class="dashboard-heading">
     <div><h1>Staff Dashboard</h1><p class="dashboard-subtitle">Công việc cần xử lý</p></div>
@@ -69,4 +72,4 @@
         </table>
     </div>
 </section>
-<%@include file="/WEB-INF/include/footer.jsp"%>
+<%@include file="/WEB-INF/include/order-footer.jspf"%>

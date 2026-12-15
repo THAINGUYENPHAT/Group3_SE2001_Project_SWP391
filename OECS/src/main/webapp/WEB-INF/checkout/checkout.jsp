@@ -10,6 +10,7 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Xác nhận đơn hàng · OECS</title>
+<<<<<<< HEAD
         <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css" data-turbo-track="dynamic">
         <link rel="stylesheet" href="${ctx}/assets/css/checkout.css?v=2" data-turbo-track="dynamic">
         <meta name="turbo-root" content="${ctx}/">
@@ -20,6 +21,14 @@
         <script type="module" src="${ctx}/assets/js/oecs-navigation.js?v=6" data-turbo-track="reload"></script>
     </head>
     <body data-turbo="false" data-oecs-context-path="${ctx}">
+=======
+        <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
+        <link rel="stylesheet" href="${ctx}/assets/css/checkout.css?v=2">
+        <script type="module" src="${ctx}/assets/js/navigation.js?v=2"></script>
+    </head>
+    <body>
+        <span hidden data-order-page="checkout" data-layout="checkout" data-account="${sessionScope.loggedInUser.accountId}"></span>
+>>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b
         <%@ include file="checkout-header.jspf" %>
         <main class="wrap">
             <p id="checkoutNavigationNotice" class="notice danger" role="alert" hidden></p>
