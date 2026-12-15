@@ -1,5 +1,6 @@
 package controller;
 
+import com.google.gson.Gson;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -71,6 +72,10 @@ public class ReturnExchangeServlet extends HttpServlet {
         }
 
         String view = request.getParameter("view");
+        if ("refundPreview".equals(view)) {
+            showRefundPreview(request, response, user.getAccountId());
+            return;
+        }
         if ("list".equals(view) || "detail".equals(view)) {
             showCustomerRequests(request, response, user.getAccountId(), view);
             return;
@@ -110,6 +115,27 @@ public class ReturnExchangeServlet extends HttpServlet {
 
             throw new ServletException(
                     "Không thể tải biểu mẫu trả hàng.", ex);
+        }
+    }
+
+    // GET only: estimate, never creates a request or refund.
+    private void showRefundPreview(HttpServletRequest request, HttpServletResponse response,
+            int accountId) throws IOException {
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        Gson gson = new Gson();
+        try {
+            Map<String, Object> result = returnExchangeService.previewRefund(
+                    parsePositiveInt(request.getParameter("orderId")), accountId,
+                    request.getParameterValues("orderItemId"));
+            response.getWriter().write(gson.toJson(result));
+        } catch (IllegalArgumentException ex) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write(gson.toJson(Map.of("error", ex.getMessage())));
+        } catch (SQLException ex) {
+            getServletContext().log("Cannot calculate refund preview", ex);
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            response.getWriter().write(gson.toJson(Map.of("error", "Chưa tính được tiền hoàn. Vui lòng thử lại.")));
         }
     }
 

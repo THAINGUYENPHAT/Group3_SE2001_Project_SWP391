@@ -460,9 +460,14 @@
                             </c:forEach>
                         </div>
                     </c:forEach>
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-3 border-top">
-                        <div><strong>Tổng giá trị sản phẩm đã chọn</strong><div class="small text-muted">Chưa phải số tiền hoàn thực tế.</div></div>
-                        <strong id="selectedReturnValue" class="text-primary fs-5" aria-live="polite">0 ₫</strong>
+                    <div class="mt-3 pt-3 border-top" id="refundPreview" aria-live="polite">
+                        <h5 class="section-title mb-3">Chi tiết hoàn tiền dự kiến</h5>
+                        <div class="d-flex justify-content-between gap-2 mb-2"><span>Giá trị sản phẩm trả</span><strong id="selectedReturnValue">0 ₫</strong></div>
+                        <div class="d-flex justify-content-between gap-2 mb-2"><span>Giảm giá phân bổ</span><strong id="previewDiscount" class="text-danger">0 ₫</strong></div>
+                        <div class="d-flex justify-content-between gap-2 mb-2"><span>Hoàn phí giao hàng ban đầu</span><strong id="previewShipping">0 ₫</strong></div>
+                        <div class="d-flex justify-content-between align-items-center gap-2 border-top pt-3 mt-3"><strong>Tiền hoàn dự kiến</strong><strong id="previewTotal" class="text-primary fs-5">0 ₫</strong></div>
+                        <div id="previewStatus" class="small text-muted mt-2">Chọn sản phẩm để tính tiền hoàn.</div>
+                        <div class="small text-muted mt-2">Chỉ hoàn phí giao hàng ban đầu khi toàn bộ đơn được trả trong cùng một yêu cầu và tất cả sản phẩm đủ điều kiện hoàn tiền. Phí gửi hàng trả về được xử lý riêng: cửa hàng chịu nếu lỗi sản phẩm/cửa hàng, khách hàng chịu nếu lỗi thuộc về khách hàng.</div>
                     </div>
                 </div>
 
@@ -621,6 +626,58 @@
         const selectAllButton = document.getElementById("selectAllSkuButton");
         const clearButton = document.getElementById("clearSkuButton");
 
+        const previewStatus = document.getElementById("previewStatus");
+        const previewSubmit = document.getElementById("submitReturnButton");
+        let previewSequence = 0;
+        let previewReady = false;
+        let previewAbort = null;
+        const money = value => new Intl.NumberFormat("vi-VN", {maximumFractionDigits: 0}).format(value) + " ₫";
+        function setPreviewMoney(id, value, deduction) {
+            document.getElementById(id).textContent = value == null ? "—" : (deduction && Number(value) > 0 ? "−" : "") + money(Number(value));
+        }
+        async function updateRefundPreview(count, full) {
+            const sequence = ++previewSequence;
+            if (previewAbort) previewAbort.abort();
+            previewAbort = null;
+            previewReady = false;
+            previewSubmit.disabled = true;
+            for (const id of ["previewDiscount", "previewShipping", "previewTotal"]) setPreviewMoney(id, count === 0 ? 0 : null, false);
+            previewStatus.classList.remove("text-danger");
+            if (!count || (count > 5 && !full)) {
+                previewStatus.textContent = !count ? "Chọn sản phẩm để tính tiền hoàn." : "Vượt giới hạn số lượng trả một phần.";
+                return;
+            }
+            previewStatus.textContent = "Đang tính tiền hoàn dự kiến…";
+            const controller = new AbortController();
+            previewAbort = controller;
+            try {
+                const url = new URL(form.getAttribute("action"), window.location.href);
+                url.searchParams.set("view", "refundPreview");
+                url.searchParams.set("orderId", form.querySelector('[name="orderId"]').value);
+                allCheckboxes.filter(c => c.checked).forEach(c => url.searchParams.append("orderItemId", c.value));
+                const response = await fetch(url, {headers: {Accept: "application/json"}, cache: "no-store", signal: controller.signal});
+                if (response.redirected || !(response.headers.get("content-type") || "").includes("application/json")) {
+                    throw new Error("Phiên đăng nhập hoặc kết nối không còn hợp lệ. Vui lòng tải lại trang.");
+                }
+                const data = await response.json();
+                if (sequence !== previewSequence) return;
+                if (!response.ok || data.error || ![data.gross, data.discount, data.shipping, data.total].every(v => typeof v === "number" && Number.isFinite(v))) {
+                    throw new Error(data.error || "Chưa tính được tiền hoàn. Vui lòng thử lại.");
+                }
+                setPreviewMoney("selectedReturnValue", data.gross, false);
+                setPreviewMoney("previewDiscount", data.discount, true);
+                setPreviewMoney("previewShipping", data.shipping, false);
+                setPreviewMoney("previewTotal", data.total, false);
+                previewStatus.textContent = "Áp dụng nếu tất cả sản phẩm đã chọn đạt kiểm tra. Số tiền chính thức được tính lại khi xử lý hoàn tiền.";
+                previewReady = true;
+                previewSubmit.disabled = false;
+            } catch (error) {
+                if (sequence !== previewSequence || error.name === "AbortError") return;
+                previewStatus.classList.add("text-danger");
+                previewStatus.textContent = "Không tính được tiền hoàn: " + (error.message || "Vui lòng thử lại.");
+            }
+        }
+
         function selectedCount() {
             return allCheckboxes.filter(function (checkbox) {
                 return checkbox.checked;
@@ -635,6 +692,7 @@
             }, 0);
             const valueLabel = document.getElementById("selectedReturnValue");
             if (valueLabel) valueLabel.textContent = new Intl.NumberFormat("vi-VN").format(value) + " ₫";
+            updateRefundPreview(count, full);
             if (!summary) return;
             summary.classList.toggle("text-danger", count > 5 && !full);
             summary.classList.toggle("text-muted", !(count > 5 && !full));
@@ -683,6 +741,12 @@
                     if (count > 5 && count !== totalOrderSkus) {
                         event.preventDefault();
                         showValidationToast("Trả một phần chỉ được chọn tối đa 5 sản phẩm.");
+                        return;
+                    }
+
+                    if (!previewReady) {
+                        event.preventDefault();
+                        showValidationToast("Vui lòng đợi hệ thống tính tiền hoàn hoặc chọn lại sản phẩm.");
                         return;
                     }
 

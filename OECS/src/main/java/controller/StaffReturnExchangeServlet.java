@@ -139,9 +139,17 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                         selectedRequest
                 );
 
+                Map<String, Object> staffReturnDetail
+                        = returnExchangeService.getStaffRequestDetail(requestId);
+
                 request.setAttribute(
                         "requestItems",
-                        returnExchangeService.getRequestItems(requestId)
+                        staffReturnDetail.get("items")
+                );
+
+                request.setAttribute(
+                        "staffRefundSummary",
+                        staffReturnDetail
                 );
 
                 HttpSession session = request.getSession(false);

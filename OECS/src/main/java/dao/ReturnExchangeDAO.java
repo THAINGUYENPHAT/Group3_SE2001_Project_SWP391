@@ -237,6 +237,119 @@ public class ReturnExchangeDAO {
         return label.toString();
     }
 
+    // BR-48/50: read original prices and every allocated refund (all statuses).
+    private static final class RefundBasis {
+        BigDecimal subtotal, discount, shipping, total, previousGross, previousMerchandise;
+        long totalUnits, allocatedUnits, sameRequestUnits;
+        RefundCalculator.Amounts calculate(BigDecimal gross, boolean full) {
+            // A new allocation is possible only while units remain. Under BR-48,
+            // no previous allocation can contain original shipping at that point:
+            // shipping is added only to the last eligible unit of a full-order request.
+            if (allocatedUnits >= totalUnits) {
+                throw new IllegalArgumentException("Đơn hàng đã phân bổ hoàn tiền cho toàn bộ sản phẩm.");
+            }
+            return RefundCalculator.calculateCumulative(subtotal, discount, shipping, total,
+                    previousGross, previousMerchandise, BigDecimal.ZERO, gross, full);
+        }
+    }
+
+    private RefundBasis readRefundBasis(Connection conn, int orderId, int requestId)
+            throws SQLException {
+        String sql = "SELECT o.discount_amount, o.shipping_fee, o.total_amount, "
+                + "totals.subtotal, totals.total_units, allocated.gross, allocated.merchandise, "
+                + "allocated.units, allocated.same_request_units "
+                + "FROM dbo.[ORDER] o CROSS APPLY (SELECT "
+                + "COALESCE(SUM(op.price * op.quantity), 0) AS subtotal, "
+                + "COALESCE(SUM(CONVERT(bigint, op.quantity)), 0) AS total_units "
+                + "FROM dbo.ORDER_PRODUCT op WHERE op.order_id=o.order_id) totals "
+                + "CROSS APPLY (SELECT COALESCE(SUM(op.price * rp.quantity), 0) AS gross, "
+                + "COALESCE(SUM(f.refund_amount), 0) AS merchandise, "
+                + "COALESCE(SUM(CONVERT(bigint, rp.quantity)), 0) AS units, "
+                + "COALESCE(SUM(CASE WHEN r.request_id=? THEN CONVERT(bigint, rp.quantity) ELSE 0 END), 0) AS same_request_units "
+                + "FROM dbo.REFUND f JOIN dbo.RETURN_REQUEST_PRODUCT rp ON rp.request_product_id=f.request_product_id "
+                + "JOIN dbo.RETURN_REQUEST r ON r.request_id=rp.request_id AND r.order_id=f.order_id "
+                + "JOIN dbo.ORDER_PRODUCT op ON op.order_id=f.order_id AND op.sku_id=rp.sku_id "
+                + "WHERE f.order_id=o.order_id AND f.refund_reason='RETURN') allocated "
+                + "WHERE o.order_id=? AND o.order_status='COMPLETED' AND o.payment_status='PAID'";
+        try (PreparedStatement ps = prepare(conn, sql, requestId, orderId);
+                ResultSet rs = ps.executeQuery()) {
+            if (!rs.next()) throw new IllegalArgumentException("Đơn hàng chưa đủ điều kiện hoàn tiền.");
+            RefundBasis b = new RefundBasis();
+            b.subtotal=rs.getBigDecimal("subtotal"); b.discount=rs.getBigDecimal("discount_amount");
+            b.shipping=rs.getBigDecimal("shipping_fee"); b.total=rs.getBigDecimal("total_amount");
+            b.previousGross=rs.getBigDecimal("gross"); b.previousMerchandise=rs.getBigDecimal("merchandise");
+            b.totalUnits=rs.getLong("total_units");
+            b.allocatedUnits=rs.getLong("units"); b.sameRequestUnits=rs.getLong("same_request_units");
+            if (b.totalUnits <= 0 || b.allocatedUnits > b.totalUnits) {
+                throw new IllegalArgumentException("Dữ liệu sản phẩm đã hoàn cần đối soát.");
+            }
+            return b;
+        }
+    }
+
+    private boolean allOrderUnitsEligible(Connection conn, int orderId, int requestId,
+            int currentRequestProductId) throws SQLException {
+        String sql = "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT op "
+                + "WHERE op.order_id=? AND (op.quantity<>1 OR NOT EXISTS (SELECT 1 "
+                + "FROM dbo.RETURN_REQUEST_PRODUCT rp WHERE rp.request_id=? AND rp.sku_id=op.sku_id "
+                + "AND rp.quantity=1 AND (rp.request_product_id=? OR EXISTS (SELECT 1 FROM dbo.REFUND f "
+                + "WHERE f.request_product_id=rp.request_product_id AND f.order_id=op.order_id "
+                + "AND f.refund_reason='RETURN')))))";
+        try (PreparedStatement ps = prepare(conn, sql, orderId, requestId, currentRequestProductId);
+                ResultSet rs = ps.executeQuery()) {
+            return rs.next();
+        }
+    }
+
+    // Read-only estimate: the server verifies each selected physical device.
+    public Map<String, Object> previewRefund(int orderId, int accountId, Set<Integer> selected)
+            throws SQLException {
+        if (orderId <= 0 || accountId <= 0 || selected == null || selected.isEmpty()) {
+            throw new IllegalArgumentException("Vui lòng chọn sản phẩm muốn trả.");
+        }
+        try (Connection conn = getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                // Serialize with creation/QC so the estimate uses one allocation state.
+                String lockSql = "SELECT o.order_id FROM dbo.[ORDER] o WITH (UPDLOCK,HOLDLOCK) "
+                        + "JOIN dbo.CUSTOMER c ON c.customer_id=o.customer_id "
+                        + "WHERE o.order_id=? AND c.account_id=?";
+                try (PreparedStatement ps = prepare(conn, lockSql, orderId, accountId);
+                        ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) throw new IllegalArgumentException("Không tìm thấy đơn hàng.");
+                }
+                if (eligibleCustomer(conn, orderId, accountId) == null) {
+                    throw new IllegalArgumentException("Đơn hàng không còn đủ điều kiện trả hàng.");
+                }
+                RefundBasis b = readRefundBasis(conn, orderId, 0);
+                boolean full = selected.size() == b.totalUnits;
+                if (!full && selected.size() > 5) {
+                    throw new IllegalArgumentException("Trả một phần chỉ được chọn tối đa 5 sản phẩm.");
+                }
+                String sql = "SELECT op.order_product_id, op.price FROM dbo.ORDER_PRODUCT op "
+                        + "WHERE op.order_id=? " + RETURNABLE_SKU;
+                Set<Integer> remaining = new HashSet<>(selected);
+                BigDecimal gross = BigDecimal.ZERO;
+                try (PreparedStatement ps = prepare(conn, sql, orderId); ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        if (remaining.remove(rs.getInt("order_product_id"))) gross = gross.add(rs.getBigDecimal("price"));
+                    }
+                }
+                if (!remaining.isEmpty()) throw new IllegalArgumentException("Sản phẩm đã chọn không còn đủ điều kiện trả.");
+                RefundCalculator.Amounts amounts = b.calculate(gross, full && b.allocatedUnits == 0);
+                Map<String, Object> result = new LinkedHashMap<>();
+                result.put("gross", amounts.gross); result.put("discount", amounts.discount);
+                result.put("merchandise", amounts.merchandise); result.put("shipping", amounts.shipping);
+                result.put("total", amounts.total); result.put("fullOrder", full);
+                conn.commit();
+                return result;
+            } catch (SQLException | RuntimeException ex) {
+                rollback(conn, ex);
+                throw ex;
+            }
+        }
+    }
+
     // =====================================================
     // 3. CUSTOMER TẠO YÊU CẦU TRẢ HÀNG
     // =====================================================
@@ -544,39 +657,25 @@ public class ReturnExchangeDAO {
                 + "rp.sku_id, "
                 + "rp.quantity, "
                 + "op.price, "
-                + "op.quantity AS purchased_quantity, "
-                + "s.variant_id, "
-                + "o.total_amount, "
-                + "o.discount_amount, "
-                + "o.shipping_fee, "
-                + "o.payment_status, "
-                + "o.order_status, "
-                + "r.request_status, "
-                + "totals.subtotal, "
-                + "previous_lines.gross_before, "
+                + "s.variant_id, r.order_id, r.request_status, "
+                + "COALESCE((SELECT TOP (1) img.image_url "
+                + "FROM dbo.PRODUCT_IMAGES img "
+                + "WHERE img.variant_id = v.variant_id AND img.product_id = p.product_id "
+                + "ORDER BY img.is_primary DESC, img.display_order, img.image_id), "
+                + "p.image_url) AS image_url, "
                 + "f.refund_id, "
                 + "f.refund_status, "
                 + "f.refund_amount AS stored_refund_amount, "
+                + "CASE WHEN f.refund_id IS NULL THEN NULL "
+                + "WHEN allocation.last_refund_id=f.refund_id "
+                + "AND allocation.first_request_id=r.request_id "
+                + "AND allocation.last_request_id=r.request_id "
+                + "AND allocation.units=original_order.total_units "
+                + "AND allocation.amount=o.total_amount "
+                + "AND o.shipping_fee>0 THEN o.shipping_fee ELSE 0 END AS display_shipping_refund, "
                 + "f.reference_code, "
                 + "f.processed_at AS refund_processed_at, "
                 + "f.note AS refund_note, "
-                + "CASE WHEN EXISTS ( "
-                + "SELECT 1 "
-                + "FROM dbo.RETURN_REQUEST_PRODUCT rp2 "
-                + "JOIN dbo.RETURN_REQUEST r2 "
-                + "ON r2.request_id = rp2.request_id "
-                + "JOIN dbo.RETURN_REQUEST_HISTORY h2 "
-                + "ON h2.request_product_id "
-                + "= rp2.request_product_id "
-                + "WHERE r2.order_id = r.order_id "
-                + "AND rp2.sku_id = rp.sku_id "
-                + "AND rp2.request_product_id "
-                + "<> rp.request_product_id "
-                + "AND h2.status IN "
-                + "('REFUND_PENDING', "
-                + "'REFUND_DONE', 'REFUND_FAILED') "
-                + ") THEN 1 ELSE 0 END "
-                + "AS has_previous_return, "
                 + "COALESCE(op.product_name_snapshot, "
                 + "p.product_name) AS product_name, "
                 + "COALESCE(op.sku_code_snapshot, "
@@ -602,19 +701,16 @@ public class ReturnExchangeDAO {
                 // Tính tổng tiền gốc của toàn bộ đơn.
                 + "LEFT JOIN dbo.REFUND f "
                 + "ON f.request_product_id = rp.request_product_id "
-                + "CROSS APPLY ( "
-                + "SELECT COALESCE(SUM(x.price * x.quantity), 0) "
-                + "AS subtotal "
-                + "FROM dbo.ORDER_PRODUCT x "
-                + "WHERE x.order_id = o.order_id "
-                + ") totals "
-                + "CROSS APPLY ( "
-                + "SELECT COALESCE(SUM(x.price * x.quantity), 0) "
-                + "AS gross_before "
-                + "FROM dbo.ORDER_PRODUCT x "
-                + "WHERE x.order_id = o.order_id "
-                + "AND x.order_product_id < op.order_product_id "
-                + ") previous_lines "
+                + "OUTER APPLY (SELECT COALESCE(SUM(CONVERT(bigint, p0.quantity)),0) AS total_units "
+                + "FROM dbo.ORDER_PRODUCT p0 WHERE p0.order_id=o.order_id) original_order "
+                + "OUTER APPLY (SELECT MAX(f0.refund_id) AS last_refund_id, "
+                + "MIN(r0.request_id) AS first_request_id, MAX(r0.request_id) AS last_request_id, "
+                + "COALESCE(SUM(CONVERT(bigint, rp0.quantity)),0) AS units, "
+                + "COALESCE(SUM(f0.refund_amount),0) AS amount "
+                + "FROM dbo.REFUND f0 "
+                + "JOIN dbo.RETURN_REQUEST_PRODUCT rp0 ON rp0.request_product_id=f0.request_product_id "
+                + "JOIN dbo.RETURN_REQUEST r0 ON r0.request_id=rp0.request_id AND r0.order_id=f0.order_id "
+                + "WHERE f0.order_id=o.order_id AND f0.refund_reason='RETURN') allocation "
                 + "OUTER APPLY ( "
                 + "SELECT TOP 1 status, note, updated_at "
                 + "FROM dbo.RETURN_REQUEST_HISTORY "
@@ -673,6 +769,10 @@ public class ReturnExchangeDAO {
                 item.put("quantity", quantity);
 
                 item.put("price", price);
+                item.put("purchasePrice", price);
+                item.put("orderId", rs.getInt("order_id"));
+                item.put("requestStatus", rs.getString("request_status"));
+                item.put("imageUrl", rs.getString("image_url"));
 
                 item.put(
                         "productName",
@@ -713,76 +813,17 @@ public class ReturnExchangeDAO {
 
                 item.put("refundCalculationError", null);
 
-                // =====================================
-                // 3. TÍNH TIỀN HOÀN DỰ KIẾN
-                // =====================================
-                if ("REFUND_PENDING".equals(itemStatus)) {
-
-                    try {
-
-                        if (!"APPROVED".equals(
-                                rs.getString("request_status"))
-                                || !"COMPLETED".equals(
-                                        rs.getString("order_status"))
-                                || !"PAID".equals(
-                                        rs.getString("payment_status"))) {
-
-                            throw new IllegalArgumentException(
-                                    "Đơn hàng chưa đủ điều kiện "
-                                    + "hoàn tiền."
-                            );
-                        }
-
-                        // Chưa hỗ trợ nhiều lần hoàn tiền
-                        // cho cùng SKU trong cùng đơn.
-                        if (rs.getBoolean(
-                                "has_previous_return")) {
-
-                            throw new IllegalArgumentException(
-                                    "SKU đã có lần xử lý trả hàng "
-                                    + "trước đó. Cần đối soát "
-                                    + "trước khi tính tiền hoàn."
-                            );
-                        }
-
-                        BigDecimal refundAmount
-                                = RefundCalculator.calculate(
-                                        rs.getBigDecimal(
-                                                "subtotal"),
-                                        rs.getBigDecimal(
-                                                "discount_amount"),
-                                        rs.getBigDecimal(
-                                                "shipping_fee"),
-                                        rs.getBigDecimal(
-                                                "total_amount"),
-                                        rs.getBigDecimal(
-                                                "gross_before"),
-                                        price,
-                                        rs.getInt(
-                                                "purchased_quantity"),
-                                        0,
-                                        quantity
-                                );
-
-                        item.put(
-                                "refundAmount",
-                                refundAmount
-                        );
-
-                        item.put(
-                                "allocatedDiscount",
-                                returnGross.subtract(refundAmount)
-                        );
-
-                    } catch (IllegalArgumentException
-                            | IllegalStateException
-                            | ArithmeticException ex) {
-
-                        item.put(
-                                "refundCalculationError",
-                                ex.getMessage()
-                        );
-                    }
+                // Stored total is authoritative. The shipping component is reconstructed
+                // for a complete single-request return, using this version's last-unit rule.
+                BigDecimal stored = rs.getBigDecimal("stored_refund_amount");
+                item.put("allocatedRefundAmount", stored);
+                BigDecimal shippingRefund = rs.getBigDecimal("display_shipping_refund");
+                item.put("originalShippingRefund", shippingRefund);
+                if (stored != null && shippingRefund != null) {
+                    BigDecimal merchandise = stored.subtract(shippingRefund);
+                    item.put("refundAmount", stored);
+                    item.put("merchandiseRefund", merchandise);
+                    item.put("allocatedDiscount", returnGross.subtract(merchandise));
                 }
                 item.put("refundId", rs.getObject("refund_id"));
 
@@ -814,7 +855,38 @@ public class ReturnExchangeDAO {
             }
         }
 
+        // Reuse the same dynamic variant attributes as the customer form.
+        // Close the first result set before querying labels (no MARS required).
+        if (!items.isEmpty()) {
+            try (Connection conn = getConnection()) {
+                Map<Integer, String> labels = new HashMap<>();
+                for (Map<String, Object> item : items) {
+                    int variantId = ((Number) item.get("variantId")).intValue();
+                    if (!labels.containsKey(variantId)) {
+                        labels.put(variantId, readReturnVariantLabel(conn, variantId));
+                    }
+                    item.put("variantLabel", labels.get(variantId));
+                }
+            }
+        }
         return items;
+    }
+
+    // Staff detail view only: reuse the customer summary calculation, without
+    // creating any refund. The caller must enforce staff/admin view permissions.
+    public Map<String, Object> getStaffRequestDetail(int requestId) throws SQLException {
+        List<Map<String, Object>> items = getRequestItems(requestId);
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("items", items);
+        if (!items.isEmpty()) {
+            detail.put("requestId", requestId);
+            detail.put("orderId", items.get(0).get("orderId"));
+            detail.put("requestStatus", items.get(0).get("requestStatus"));
+            try (Connection conn = getConnection()) {
+                addRefundSummary(conn, detail);
+            }
+        }
+        return detail;
     }
 
     // =====================================================
@@ -1450,7 +1522,7 @@ public class ReturnExchangeDAO {
         String sql = "SELECT r.*, "
                 + "rp.request_product_id, "
                 + "rp.quantity AS return_quantity, "
-                + "rp.sku_id, "
+                + "rp.sku_id, op.order_product_id, op.price AS purchase_price, "
                 + "COALESCE(op.product_name_snapshot, "
                 + "p.product_name) AS product_name, "
                 + "COALESCE(op.sku_code_snapshot, "
@@ -1476,6 +1548,7 @@ public class ReturnExchangeDAO {
                 + "ON p.product_id = v.product_id "
                 + "LEFT JOIN dbo.REFUND f "
                 + "ON f.request_product_id = rp.request_product_id "
+                + "AND f.order_id = r.order_id AND f.refund_reason = 'RETURN' "
                 + "OUTER APPLY ( "
                 + "SELECT TOP 1 status, updated_at, note "
                 + "FROM dbo.RETURN_REQUEST_HISTORY "
@@ -1587,6 +1660,9 @@ public class ReturnExchangeDAO {
 
                 item.put("latestNote", rs.getString("item_note"));
 
+                item.put("orderItemId", rs.getInt("order_product_id"));
+                item.put("purchasePrice", rs.getBigDecimal("purchase_price"));
+
                 // 4. Thông tin hoàn tiền.
                 String refundStatus = rs.getString(
                         "refund_status"
@@ -1605,11 +1681,105 @@ public class ReturnExchangeDAO {
                         : null
                 );
 
+                // Keep refundAmount as SUCCESS-only for existing callers.
+                item.put("allocatedRefundAmount", rs.getBigDecimal("refund_amount"));
+                item.put("displayStatus", customerReturnItemLabel(
+                        (String) item.get("itemStatus"), refundStatus));
                 currentItems.add(item);
             }
         }
 
+        // Only detail views need the live estimate; keep the list lightweight.
+        if (orderId != null || requestIdFilter != null) {
+            try (Connection conn = getConnection()) {
+                for (Map<String, Object> request : requests) {
+                    addRefundSummary(conn, request);
+                }
+            }
+        }
         return requests;
+    }
+
+    private static String customerReturnItemLabel(String status, String refundStatus) {
+        if ("SUCCESS".equals(refundStatus)) return "Đã hoàn tiền";
+        if ("FAILED".equals(refundStatus)) return "Hoàn tiền chưa thành công";
+        if ("PROCESSING".equals(refundStatus)) return "Đang hoàn tiền";
+        if ("PENDING".equals(refundStatus)) return "Chờ hoàn tiền";
+        if (status == null) return "Đang xác minh";
+        switch (status) {
+            case "PENDING": return "Chờ duyệt trả hàng";
+            case "APPROVED": case "ACCEPTED": case "WAITING_CUSTOMER_SHIP":
+                return "Chờ gửi hàng về cửa hàng";
+            case "RECEIVED_PENDING_QC": case "PENDING_INSPECTION":
+                return "Đã nhận hàng, chờ kiểm tra";
+            case "QC_FAILED": case "INSPECTION_REJECTED": return "Không đạt điều kiện hoàn tiền";
+            case "REJECTED": return "Đã từ chối trả hàng";
+            case "REFUND_PENDING": return "Chờ ghi nhận hoàn tiền";
+            case "REFUND_FAILED": return "Hoàn tiền chưa thành công";
+            default: return "Đang xác minh trạng thái";
+        }
+    }
+
+    private static boolean awaitingRefundEligibility(String status) {
+        return "PENDING".equals(status) || "APPROVED".equals(status)
+                || "ACCEPTED".equals(status) || "WAITING_CUSTOMER_SHIP".equals(status)
+                || "RECEIVED_PENDING_QC".equals(status) || "PENDING_INSPECTION".equals(status)
+                || "REFUND_PENDING".equals(status);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void addRefundSummary(Connection conn, Map<String, Object> request)
+            throws SQLException {
+        List<Map<String, Object>> items = (List<Map<String, Object>>) request.get("items");
+        BigDecimal gross = BigDecimal.ZERO, allocated = BigDecimal.ZERO, paid = BigDecimal.ZERO;
+        BigDecimal candidateGross = BigDecimal.ZERO;
+        long candidateUnits = 0;
+        boolean pricesKnown = true;
+        boolean candidatePricesKnown = true;
+        for (Map<String, Object> item : items) {
+            BigDecimal price = (BigDecimal) item.get("purchasePrice");
+            int quantity = ((Number) item.get("quantity")).intValue();
+            BigDecimal lineGross = price == null || quantity <= 0 ? null
+                    : price.multiply(BigDecimal.valueOf(quantity));
+            item.put("purchaseGross", lineGross);
+            if (lineGross == null) pricesKnown = false;
+            else gross = gross.add(lineGross);
+            BigDecimal stored = (BigDecimal) item.get("allocatedRefundAmount");
+            if (stored != null) {
+                allocated = allocated.add(stored);
+                if ("SUCCESS".equals(item.get("refundStatus"))) paid = paid.add(stored);
+            } else if (!"REJECTED".equals(request.get("requestStatus"))
+                    && awaitingRefundEligibility((String) item.get("itemStatus"))) {
+                candidateUnits += Math.max(1, quantity);
+                if (lineGross == null) candidatePricesKnown = false;
+                else candidateGross = candidateGross.add(lineGross);
+            }
+        }
+        request.put("purchaseGross", pricesKnown ? gross : null);
+        request.put("allocatedRefundTotal", allocated);
+        request.put("paidRefundTotal", paid);
+        request.put("unpaidAllocatedTotal", allocated.subtract(paid));
+        request.put("hasPendingEstimate", candidateUnits > 0);
+        request.put("estimatedRefundTotal", null);
+        if (candidateUnits == 0 || !candidatePricesKnown) return;
+
+        int orderId = ((Number) request.get("orderId")).intValue();
+        int requestId = ((Number) request.get("requestId")).intValue();
+        try {
+            // Same formula as QC allocation. This is a live, read-only estimate,
+            // not a new allocation and not a guarantee of the final refund.
+            RefundBasis basis = readRefundBasis(conn, orderId, requestId);
+            boolean full = basis.allocatedUnits == basis.sameRequestUnits
+                    && basis.sameRequestUnits + candidateUnits == basis.totalUnits;
+            RefundCalculator.Amounts amounts = basis.calculate(candidateGross, full);
+            request.put("estimatedRefundTotal", allocated.add(amounts.total));
+            request.put("pendingEstimateGross", amounts.gross);
+            request.put("pendingEstimateDiscount", amounts.discount);
+            request.put("pendingEstimateShipping", amounts.shipping);
+        } catch (IllegalArgumentException ex) {
+            // Legacy/inconsistent data or an allocation changed during page load.
+            // Never invent a refund amount; the actual stored amounts remain visible.
+        }
     }
 
     public boolean inspectReturnProduct(
@@ -2071,14 +2241,11 @@ public class ReturnExchangeDAO {
 
         // 3. Khóa Order trước khi xử lý Refund.
         BigDecimal totalAmount;
-        BigDecimal discountAmount;
-        BigDecimal shippingFee;
 
         String paymentMethod;
 
         String orderSql
-                = "SELECT total_amount, discount_amount, "
-                + "shipping_fee, payment_method, "
+                = "SELECT total_amount, payment_method, "
                 + "payment_status, order_status "
                 + "FROM dbo.[ORDER] "
                 + "WITH (UPDLOCK, HOLDLOCK) "
@@ -2099,12 +2266,6 @@ public class ReturnExchangeDAO {
             }
 
             totalAmount = rs.getBigDecimal("total_amount");
-
-            discountAmount = rs.getBigDecimal(
-                    "discount_amount"
-            );
-
-            shippingFee = rs.getBigDecimal("shipping_fee");
 
             paymentMethod = rs.getString("payment_method");
         }
@@ -2138,7 +2299,6 @@ public class ReturnExchangeDAO {
         }
 
         // 5. Kiểm tra SKU và trạng thái QC.
-        int orderProductId;
         int skuId;
         int quantity;
         int purchasedQuantity;
@@ -2179,8 +2339,6 @@ public class ReturnExchangeDAO {
                         + "hoặc đã được xử lý hoàn tiền."
                 );
             }
-
-            orderProductId = rs.getInt("order_product_id");
 
             skuId = rs.getInt("sku_id");
 
@@ -2224,43 +2382,18 @@ public class ReturnExchangeDAO {
             }
         }
 
-        // 7. Tính lại số tiền từ Database.
-        BigDecimal subtotal;
-        BigDecimal grossBefore;
-
-        String totalsSql
-                = "SELECT "
-                + "COALESCE(SUM(price * quantity), 0) "
-                + "AS subtotal, "
-                + "COALESCE(SUM(CASE "
-                + "WHEN order_product_id < ? "
-                + "THEN price * quantity ELSE 0 END), 0) "
-                + "AS gross_before "
-                + "FROM dbo.ORDER_PRODUCT "
-                + "WHERE order_id = ?";
-
-        try (PreparedStatement ps = prepare(
-                conn, totalsSql,
-                orderProductId, orderId); ResultSet rs = ps.executeQuery()) {
-
-            rs.next();
-
-            subtotal = rs.getBigDecimal("subtotal");
-
-            grossBefore = rs.getBigDecimal("gross_before");
+        // 7. BR-48/50: allocate money in QC order under the existing order lock.
+        if (quantity != 1 || purchasedQuantity != 1) {
+            throw new IllegalArgumentException("Chỉ hoàn tiền cho từng SKU vật lý đã được gán.");
         }
-
-        BigDecimal amount = RefundCalculator.calculate(
-                subtotal,
-                discountAmount,
-                shippingFee,
-                totalAmount,
-                grossBefore,
-                price,
-                purchasedQuantity,
-                0,
-                quantity
-        );
+        RefundBasis basis = readRefundBasis(conn, orderId, requestId);
+        // Only the last eligible unit of ONE full-order request gets original shipping.
+        boolean fullRequestEligible = basis.sameRequestUnits + quantity == basis.totalUnits
+                && basis.allocatedUnits == basis.sameRequestUnits
+                && allOrderUnitsEligible(conn, orderId, requestId, requestProductId);
+        RefundCalculator.Amounts breakdown = basis.calculate(price.multiply(BigDecimal.valueOf(quantity)),
+                fullRequestEligible);
+        BigDecimal amount = breakdown.total;
 
         // 8. Xác minh giao dịch thanh toán gốc.
         Long transactionId = null;
@@ -2314,19 +2447,8 @@ public class ReturnExchangeDAO {
             }
         }
 
-        // 10. Giữ giới hạn hoàn tiền hàng của thiết kế hiện tại.
-        // Tính tất cả hồ sơ đã phân bổ, kể cả FAILED và PROCESSING.
-        String capSql = "SELECT COALESCE(SUM(refund_amount), 0) "
-                + "FROM dbo.REFUND WHERE order_id = ? AND refund_reason = 'RETURN'";
-
-        try (PreparedStatement ps = prepare(conn, capSql, orderId);
-                ResultSet rs = ps.executeQuery()) {
-            rs.next();
-            BigDecimal allocated = rs.getBigDecimal(1);
-            if (allocated.add(amount).compareTo(totalAmount.subtract(shippingFee)) > 0) {
-                throw new IllegalArgumentException("Tổng số tiền hoàn hàng vượt giới hạn.");
-            }
-        }
+        // 10. Merchandise and original shipping are capped independently by the shared calculator.
+        // The payment cap below also includes non-return refund obligations.
 
         // 11. Kiểm tra cả các nghĩa vụ hoàn tiền khác trên cùng nguồn thanh toán.
         String paymentCapSql = "SELECT COALESCE(SUM(refund_amount), 0) "
