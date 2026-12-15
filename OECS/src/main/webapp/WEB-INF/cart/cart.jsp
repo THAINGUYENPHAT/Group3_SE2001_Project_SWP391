@@ -172,6 +172,27 @@
 
                             </form>
 
+                            <!-- Form xoa nhieu san pham -->
+                            <form id="removeSelectedForm"
+                                  method="post"
+                                  action="${pageContext.request.contextPath}/cart"
+                                  onsubmit="if (!document.querySelector('input[name=removeItems]:checked')) {
+                                              alert('Vui lòng chọn ít nhất một sản phẩm để xóa.');
+                                              return false;
+                                          }
+                                          return confirm('Xóa các sản phẩm đã chọn khỏi giỏ hàng?');">
+
+                                <input type="hidden"
+                                       name="action"
+                                       value="removeSelected">
+
+                                <input type="hidden"
+                                       name="csrfToken"
+                                       value="<c:out value='${csrfToken}'/>">
+
+                            </form>        
+
+
                             <div class="table-responsive">
 
                                 <table class="table cart-table
@@ -194,7 +215,7 @@
                                             <th>Đơn giá</th>
                                             <th>Số lượng</th>
                                             <th>Thành tiền</th>
-                                            <th></th>
+                                            <th>Xóa chọn</th>
 
                                         </tr>
 
@@ -304,6 +325,13 @@
                                                 <!-- REMOVE ITEM -->
 
                                                 <td>
+                                                    <!-- Checkbox chon san pham can xoa -->
+                                                    <input type="checkbox"
+                                                           name="removeItems"
+                                                           form="removeSelectedForm"
+                                                           class="form-check-input"
+                                                           value="${item.cartItemId}"
+                                                           aria-label="Chọn xóa sản phẩm">
 
                                                     <form method="post"
                                                           action="${pageContext.request.contextPath}/cart">
@@ -366,8 +394,15 @@
                                     </button>
 
                                 </form>
+                                <button type="submit"
+                                        form="removeSelectedForm"
+                                        class="btn btn-outline-danger">
 
+                                    <i class="bi bi-trash me-1"></i>
+                                    Xóa mục đã chọn
 
+                                </button>
+                              
                             </div>
 
                         </div>

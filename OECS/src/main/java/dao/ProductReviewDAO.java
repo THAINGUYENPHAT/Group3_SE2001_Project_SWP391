@@ -1,3 +1,4 @@
+
 package dao;
 
 import db.DBContext;
@@ -13,6 +14,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -28,14 +31,10 @@ public class ProductReviewDAO {
     public static final int NOT_ELIGIBLE = -4;
 
     /*
-     * Tạm thời giữ userId trong Model và Controller.
-     * userId ở đây được hiểu là account_id.
-     *
-     * orderItemId được hiểu là order_product_id.
-     *
-     * skuId vẫn là sku_id thực tế.
+     * userId trong Model và Controller là account_id.
+     * orderItemId là order_product_id.
+     * skuId là sku_id thực tế.
      */
-
     private static final String REVIEW_SELECT
             = "SELECT "
             + "pr.review_id, "
@@ -52,13 +51,11 @@ public class ProductReviewDAO {
     // =====================================================
     // 1. GET CONNECTION
     // =====================================================
-
     private Connection getConnection() throws SQLException {
 
         Connection conn = new DBContext().getConnection();
 
         if (conn == null) {
-
             throw new SQLException(
                     "Cannot connect to OECS database"
             );
@@ -68,9 +65,190 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 2. GET CUSTOMER ID BY ACCOUNT ID
+    // 2. UC-12.4: VIEW REVIEW LIST OF CUSTOMER
     // =====================================================
+    public List<Map<String, Object>> getReviewsByCustomerAccountId(
+            int accountId) throws SQLException {
 
+        List<Map<String, Object>> reviews = new ArrayList<>();
+
+        Map<Integer, Map<String, Object>> byReviewId
+                = new HashMap<>();
+
+        if (accountId <= 0) {
+            return reviews;
+        }
+
+        // Lấy danh sách đánh giá của Customer
+        String sql
+                = "SELECT pr.review_id, "
+                + "COALESCE(op.product_name_snapshot, "
+                + "p.product_name) AS product_name, "
+                + "pr.rating, "
+                + "pr.comment, "
+                + "pr.created_at, "
+                + "pr.is_hidden, "
+                + "CASE WHEN pr.created_at >= "
+                + "DATEADD(DAY, -7, SYSDATETIME()) "
+                + "AND pr.created_at <= SYSDATETIME() "
+                + "THEN CAST(1 AS BIT) "
+                + "ELSE CAST(0 AS BIT) END AS can_edit "
+                + "FROM dbo.PRODUCT_REVIEW pr "
+                + "JOIN dbo.CUSTOMER c "
+                + "ON c.customer_id = pr.customer_id "
+                + "JOIN dbo.ORDER_PRODUCT op "
+                + "ON op.order_product_id = pr.order_product_id "
+                + "JOIN dbo.PRODUCT_SKU sku "
+                + "ON sku.sku_id = pr.sku_id "
+                + "JOIN dbo.PRODUCT_VARIANT pv "
+                + "ON pv.variant_id = sku.variant_id "
+                + "JOIN dbo.PRODUCT p "
+                + "ON p.product_id = pv.product_id "
+                + "WHERE c.account_id = ? "
+                + "ORDER BY pr.created_at DESC, "
+                + "pr.review_id DESC";
+
+        // Lấy ảnh của từng đánh giá
+        String imageSql
+                = "SELECT ri.review_id, ri.image_url "
+                + "FROM dbo.REVIEW_IMAGES ri "
+                + "JOIN dbo.PRODUCT_REVIEW pr "
+                + "ON pr.review_id = ri.review_id "
+                + "JOIN dbo.CUSTOMER c "
+                + "ON c.customer_id = pr.customer_id "
+                + "WHERE c.account_id = ? "
+                + "ORDER BY ri.image_id";
+
+        try (Connection conn = getConnection()) {
+
+            // Lấy danh sách Review
+            try (PreparedStatement ps
+                    = conn.prepareStatement(sql)) {
+
+                ps.setInt(1, accountId);
+
+                try (ResultSet rs = ps.executeQuery()) {
+
+                    while (rs.next()) {
+
+                        int reviewId = rs.getInt("review_id");
+
+                        Map<String, Object> item
+                                = new HashMap<>();
+
+                        item.put("reviewId", reviewId);
+
+                        item.put(
+                                "productName",
+                                rs.getString("product_name")
+                        );
+
+                        item.put(
+                                "rating",
+                                rs.getInt("rating")
+                        );
+
+                        item.put(
+                                "comment",
+                                rs.getString("comment")
+                        );
+
+                        item.put(
+                                "createdAt",
+                                rs.getTimestamp("created_at")
+                        );
+
+                        item.put(
+                                "isHidden",
+                                rs.getBoolean("is_hidden")
+                        );
+
+                        // Có thể sửa trong vòng 7 ngày
+                        item.put(
+                                "canEdit",
+                                rs.getBoolean("can_edit")
+                        );
+
+                        item.put(
+                                "images",
+                                new ArrayList<String>()
+                        );
+
+                        reviews.add(item);
+
+                        byReviewId.put(reviewId, item);
+                    }
+                }
+            }
+
+            // Lấy hình ảnh của Review
+            try (PreparedStatement ps
+                    = conn.prepareStatement(imageSql)) {
+
+                ps.setInt(1, accountId);
+
+                try (ResultSet rs = ps.executeQuery()) {
+
+                    while (rs.next()) {
+
+                        int reviewId = rs.getInt("review_id");
+
+                        Map<String, Object> item
+                                = byReviewId.get(reviewId);
+
+                        if (item != null) {
+
+                            @SuppressWarnings("unchecked")
+                            List<String> images
+                                    = (List<String>) item.get("images");
+
+                            images.add(
+                                    rs.getString("image_url")
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        return reviews;
+    }
+
+    // =====================================================
+    // 3. CHECK EDIT REVIEW - BR-46
+    // =====================================================
+    public boolean canEditReview(int reviewId, int accountId)
+            throws SQLException {
+
+        if (reviewId <= 0 || accountId <= 0) {
+            return false;
+        }
+
+        String sql = "SELECT 1 "
+                + "FROM dbo.PRODUCT_REVIEW pr "
+                + "JOIN dbo.CUSTOMER c "
+                + "ON c.customer_id = pr.customer_id "
+                + "WHERE pr.review_id = ? "
+                + "AND c.account_id = ? "
+                + "AND pr.created_at >= "
+                + "DATEADD(DAY, -7, SYSDATETIME()) "
+                + "AND pr.created_at <= SYSDATETIME()";
+
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, reviewId);
+            ps.setInt(2, accountId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    // =====================================================
+    // 4. GET CUSTOMER ID BY ACCOUNT ID
+    // =====================================================
     private int getCustomerId(
             Connection conn,
             int accountId)
@@ -89,7 +267,6 @@ public class ProductReviewDAO {
             try (ResultSet rs = ps.executeQuery()) {
 
                 if (rs.next()) {
-
                     return rs.getInt("customer_id");
                 }
             }
@@ -99,9 +276,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 3. GET SKU ID BY ORDER PRODUCT ID
+    // 5. GET SKU ID BY ORDER PRODUCT ID
     // =====================================================
-
     public int getSkuIdByOrderItemId(int orderItemId) {
 
         String sql
@@ -117,7 +293,6 @@ public class ProductReviewDAO {
             try (ResultSet rs = ps.executeQuery()) {
 
                 if (rs.next()) {
-
                     return rs.getInt("sku_id");
                 }
             }
@@ -135,9 +310,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 4. CHECK REVIEW ELIGIBILITY
+    // 6. UC-12.1: CHECK REVIEW ELIGIBILITY
     // =====================================================
-
     public boolean canReview(
             int userId,
             int orderItemId,
@@ -154,11 +328,13 @@ public class ProductReviewDAO {
                 + "AND op.sku_id = ? "
                 + "AND c.account_id = ? "
                 + "AND o.order_status = 'COMPLETED' "
+                + "AND o.delivered_at >= "
+                + "DATEADD(DAY, -7, SYSDATETIME()) "
+                + "AND o.delivered_at <= SYSDATETIME() "
                 + "AND NOT EXISTS ( "
-                + "    SELECT 1 "
-                + "    FROM dbo.PRODUCT_REVIEW pr "
-                + "    WHERE pr.order_product_id "
-                + "          = op.order_product_id "
+                + "SELECT 1 "
+                + "FROM dbo.PRODUCT_REVIEW pr "
+                + "WHERE pr.order_product_id = op.order_product_id "
                 + ")";
 
         try (Connection conn = getConnection();
@@ -169,7 +345,6 @@ public class ProductReviewDAO {
             ps.setInt(3, userId);
 
             try (ResultSet rs = ps.executeQuery()) {
-
                 return rs.next();
             }
 
@@ -186,9 +361,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 5. CHECK ALREADY REVIEWED
+    // 7. CHECK ALREADY REVIEWED
     // =====================================================
-
     public boolean alreadyReviewed(int orderItemId) {
 
         String sql
@@ -202,7 +376,6 @@ public class ProductReviewDAO {
             ps.setInt(1, orderItemId);
 
             try (ResultSet rs = ps.executeQuery()) {
-
                 return rs.next();
             }
 
@@ -219,9 +392,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 6. INSERT REVIEW
+    // 8. UC-12.1: INSERT REVIEW
     // =====================================================
-
     public int insertReview(ProductReview review) {
 
         if (review == null
@@ -250,7 +422,10 @@ public class ProductReviewDAO {
                 + "WHERE op.order_product_id = ? "
                 + "AND op.sku_id = ? "
                 + "AND o.customer_id = ? "
-                + "AND o.order_status = 'COMPLETED'";
+                + "AND o.order_status = 'COMPLETED' "
+                + "AND o.delivered_at >= "
+                + "DATEADD(DAY, -7, SYSDATETIME()) "
+                + "AND o.delivered_at <= SYSDATETIME()";
 
         String existingSql
                 = "SELECT 1 "
@@ -293,16 +468,14 @@ public class ProductReviewDAO {
                         if (!rs.next()) {
 
                             conn.rollback();
-
                             return NOT_ELIGIBLE;
                         }
 
-                        customerId
-                                = rs.getInt("customer_id");
+                        customerId = rs.getInt("customer_id");
                     }
                 }
 
-                // Check order ownership and status
+                // Kiểm tra đơn hàng và quyền sở hữu
                 try (PreparedStatement ps
                         = conn.prepareStatement(eligibleSql)) {
 
@@ -315,13 +488,12 @@ public class ProductReviewDAO {
                         if (!rs.next()) {
 
                             conn.rollback();
-
                             return NOT_ELIGIBLE;
                         }
                     }
                 }
 
-                // Check duplicate review
+                // Kiểm tra đánh giá trùng
                 try (PreparedStatement ps
                         = conn.prepareStatement(existingSql)) {
 
@@ -332,13 +504,12 @@ public class ProductReviewDAO {
                         if (rs.next()) {
 
                             conn.rollback();
-
                             return ALREADY_REVIEWED;
                         }
                     }
                 }
 
-                // Check review rate limit
+                // Kiểm tra giới hạn 10 đánh giá / 10 phút
                 try (PreparedStatement ps
                         = conn.prepareStatement(countSql)) {
 
@@ -351,13 +522,12 @@ public class ProductReviewDAO {
                         if (rs.getInt(1) >= 10) {
 
                             conn.rollback();
-
                             return RATE_LIMIT_REACHED;
                         }
                     }
                 }
 
-                // Insert review
+                // Thêm Review
                 try (PreparedStatement ps
                         = conn.prepareStatement(
                                 insertSql,
@@ -372,17 +542,14 @@ public class ProductReviewDAO {
                     if (ps.executeUpdate() != 1) {
 
                         conn.rollback();
-
                         return SAVE_FAILED;
                     }
 
-                    try (ResultSet keys
-                            = ps.getGeneratedKeys()) {
+                    try (ResultSet keys = ps.getGeneratedKeys()) {
 
                         if (!keys.next()) {
 
                             conn.rollback();
-
                             return SAVE_FAILED;
                         }
 
@@ -397,11 +564,8 @@ public class ProductReviewDAO {
             } catch (SQLException | RuntimeException ex) {
 
                 try {
-
                     conn.rollback();
-
                 } catch (SQLException rollbackError) {
-
                     ex.addSuppressed(rollbackError);
                 }
 
@@ -421,9 +585,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 7. INSERT REVIEW IMAGE
+    // 9. INSERT REVIEW IMAGE
     // =====================================================
-
     public boolean insertReviewImage(
             int reviewId,
             String imageUrl) {
@@ -458,6 +621,7 @@ public class ProductReviewDAO {
 
             try {
 
+                // Kiểm tra Review tồn tại
                 try (PreparedStatement ps
                         = conn.prepareStatement(lockSql)) {
 
@@ -468,12 +632,12 @@ public class ProductReviewDAO {
                         if (!rs.next()) {
 
                             conn.rollback();
-
                             return false;
                         }
                     }
                 }
 
+                // Kiểm tra tối đa 3 ảnh
                 try (PreparedStatement ps
                         = conn.prepareStatement(countSql)) {
 
@@ -486,12 +650,12 @@ public class ProductReviewDAO {
                         if (rs.getInt(1) >= 3) {
 
                             conn.rollback();
-
                             return false;
                         }
                     }
                 }
 
+                // Thêm ảnh
                 try (PreparedStatement ps
                         = conn.prepareStatement(insertSql)) {
 
@@ -501,19 +665,16 @@ public class ProductReviewDAO {
                     if (ps.executeUpdate() != 1) {
 
                         conn.rollback();
-
                         return false;
                     }
                 }
 
                 conn.commit();
-
                 return true;
 
             } catch (SQLException | RuntimeException ex) {
 
                 conn.rollback();
-
                 throw ex;
             }
 
@@ -530,9 +691,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 8. GET REVIEW BY ID AND ACCOUNT ID
+    // 10. GET REVIEW BY ID AND ACCOUNT ID
     // =====================================================
-
     public ProductReview getReviewByIdAndUserId(
             int reviewId,
             int userId) {
@@ -552,7 +712,6 @@ public class ProductReviewDAO {
             try (ResultSet rs = ps.executeQuery()) {
 
                 if (rs.next()) {
-
                     review = mapReview(rs);
                 }
             }
@@ -567,19 +726,15 @@ public class ProductReviewDAO {
         }
 
         if (review != null) {
-
-            review.setImages(
-                    getReviewImages(reviewId)
-            );
+            review.setImages(getReviewImages(reviewId));
         }
 
         return review;
     }
 
     // =====================================================
-    // 9. GET REVIEW IMAGES
+    // 11. GET REVIEW IMAGES
     // =====================================================
-
     public List<String> getReviewImages(int reviewId) {
 
         List<String> images = new ArrayList<>();
@@ -598,10 +753,7 @@ public class ProductReviewDAO {
             try (ResultSet rs = ps.executeQuery()) {
 
                 while (rs.next()) {
-
-                    images.add(
-                            rs.getString("image_url")
-                    );
+                    images.add(rs.getString("image_url"));
                 }
             }
 
@@ -618,9 +770,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 10. UPDATE REVIEW
+    // 12. UC-12.2: UPDATE REVIEW
     // =====================================================
-
     public boolean updateReview(ProductReview review) {
 
         if (review == null
@@ -632,15 +783,19 @@ public class ProductReviewDAO {
             return false;
         }
 
+        // Chỉ sửa Review thuộc Customer và còn hạn 7 ngày
         String sql
                 = "UPDATE dbo.PRODUCT_REVIEW "
                 + "SET rating = ?, comment = ? "
                 + "WHERE review_id = ? "
                 + "AND customer_id = ( "
-                + "    SELECT customer_id "
-                + "    FROM dbo.CUSTOMER "
-                + "    WHERE account_id = ? "
-                + ")";
+                + "SELECT customer_id "
+                + "FROM dbo.CUSTOMER "
+                + "WHERE account_id = ? "
+                + ") "
+                + "AND created_at >= "
+                + "DATEADD(DAY, -7, SYSDATETIME()) "
+                + "AND created_at <= SYSDATETIME()";
 
         try (Connection conn = getConnection();
                 PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -665,9 +820,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 11. UPDATE REVIEW WITH IMAGES
+    // 13. UC-12.2: UPDATE REVIEW WITH IMAGES
     // =====================================================
-
     public boolean updateReviewWithImages(
             ProductReview review,
             List<String> removeImages,
@@ -687,20 +841,23 @@ public class ProductReviewDAO {
 
         List<String> toRemove
                 = removeImages == null
-                ? new ArrayList<>()
-                : removeImages;
+                        ? new ArrayList<>()
+                        : removeImages;
 
         List<String> toAdd
                 = newImages == null
-                ? new ArrayList<>()
-                : newImages;
+                        ? new ArrayList<>()
+                        : newImages;
 
         String lockSql
                 = "SELECT review_id "
                 + "FROM dbo.PRODUCT_REVIEW "
                 + "WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE review_id = ? "
-                + "AND customer_id = ?";
+                + "AND customer_id = ? "
+                + "AND created_at >= "
+                + "DATEADD(DAY, -7, SYSDATETIME()) "
+                + "AND created_at <= SYSDATETIME()";
 
         String imageSql
                 = "SELECT image_url "
@@ -712,7 +869,10 @@ public class ProductReviewDAO {
                 = "UPDATE dbo.PRODUCT_REVIEW "
                 + "SET rating = ?, comment = ? "
                 + "WHERE review_id = ? "
-                + "AND customer_id = ?";
+                + "AND customer_id = ? "
+                + "AND created_at >= "
+                + "DATEADD(DAY, -7, SYSDATETIME()) "
+                + "AND created_at <= SYSDATETIME()";
 
         String removeSql
                 = "DELETE FROM dbo.REVIEW_IMAGES "
@@ -738,11 +898,10 @@ public class ProductReviewDAO {
                 if (customerId <= 0) {
 
                     conn.rollback();
-
                     return false;
                 }
 
-                // Lock review and check ownership
+                // Kiểm tra Review thuộc Customer và còn hạn
                 try (PreparedStatement ps
                         = conn.prepareStatement(lockSql)) {
 
@@ -754,13 +913,12 @@ public class ProductReviewDAO {
                         if (!rs.next()) {
 
                             conn.rollback();
-
                             return false;
                         }
                     }
                 }
 
-                // Load current images
+                // Lấy các ảnh hiện tại
                 List<String> currentImageList
                         = new ArrayList<>();
 
@@ -772,7 +930,6 @@ public class ProductReviewDAO {
                     try (ResultSet rs = ps.executeQuery()) {
 
                         while (rs.next()) {
-
                             currentImageList.add(
                                     rs.getString("image_url")
                             );
@@ -786,6 +943,7 @@ public class ProductReviewDAO {
                 Set<String> removalSet
                         = new HashSet<>(toRemove);
 
+                // Không được xóa ảnh không thuộc Review
                 if (removalSet.size() != toRemove.size()
                         || !currentImages.containsAll(removalSet)) {
 
@@ -799,7 +957,6 @@ public class ProductReviewDAO {
                 for (String url : currentImageList) {
 
                     if (removalSet.contains(url)) {
-
                         removedCount++;
                     }
                 }
@@ -816,6 +973,7 @@ public class ProductReviewDAO {
                     );
                 }
 
+                // Kiểm tra đường dẫn ảnh mới
                 for (String url : toAdd) {
 
                     if (url == null
@@ -828,7 +986,7 @@ public class ProductReviewDAO {
                     }
                 }
 
-                // Update review
+                // Cập nhật số sao và nội dung
                 try (PreparedStatement ps
                         = conn.prepareStatement(updateSql)) {
 
@@ -840,22 +998,17 @@ public class ProductReviewDAO {
                     if (ps.executeUpdate() != 1) {
 
                         conn.rollback();
-
                         return false;
                     }
                 }
 
-                // Remove selected images
+                // Xóa các ảnh được chọn
                 try (PreparedStatement ps
                         = conn.prepareStatement(removeSql)) {
 
                     for (String url : removalSet) {
 
-                        ps.setInt(
-                                1,
-                                review.getReviewId()
-                        );
-
+                        ps.setInt(1, review.getReviewId());
                         ps.setNString(2, url);
 
                         if (ps.executeUpdate() <= 0) {
@@ -867,17 +1020,13 @@ public class ProductReviewDAO {
                     }
                 }
 
-                // Add new images
+                // Thêm các ảnh mới
                 try (PreparedStatement ps
                         = conn.prepareStatement(addSql)) {
 
                     for (String url : toAdd) {
 
-                        ps.setInt(
-                                1,
-                                review.getReviewId()
-                        );
-
+                        ps.setInt(1, review.getReviewId());
                         ps.setNString(2, url);
 
                         if (ps.executeUpdate() != 1) {
@@ -890,17 +1039,13 @@ public class ProductReviewDAO {
                 }
 
                 conn.commit();
-
                 return true;
 
             } catch (SQLException | RuntimeException ex) {
 
                 try {
-
                     conn.rollback();
-
                 } catch (SQLException rollbackError) {
-
                     ex.addSuppressed(rollbackError);
                 }
 
@@ -910,9 +1055,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 12. DELETE REVIEW
+    // 14. UC-12.3: DELETE REVIEW
     // =====================================================
-
     public boolean deleteReview(
             int reviewId,
             int userId) {
@@ -939,19 +1083,15 @@ public class ProductReviewDAO {
 
             try {
 
-                int customerId = getCustomerId(
-                        conn,
-                        userId
-                );
+                int customerId = getCustomerId(conn, userId);
 
                 if (customerId <= 0) {
 
                     conn.rollback();
-
                     return false;
                 }
 
-                // Check review ownership
+                // Kiểm tra quyền sở hữu Review
                 try (PreparedStatement ps
                         = conn.prepareStatement(lockSql)) {
 
@@ -963,22 +1103,20 @@ public class ProductReviewDAO {
                         if (!rs.next()) {
 
                             conn.rollback();
-
                             return false;
                         }
                     }
                 }
 
-                // Delete review images
+                // Xóa ảnh của Review
                 try (PreparedStatement ps
                         = conn.prepareStatement(deleteImagesSql)) {
 
                     ps.setInt(1, reviewId);
-
                     ps.executeUpdate();
                 }
 
-                // Delete review
+                // Xóa Review
                 try (PreparedStatement ps
                         = conn.prepareStatement(deleteReviewSql)) {
 
@@ -988,19 +1126,16 @@ public class ProductReviewDAO {
                     if (ps.executeUpdate() != 1) {
 
                         conn.rollback();
-
                         return false;
                     }
                 }
 
                 conn.commit();
-
                 return true;
 
             } catch (SQLException | RuntimeException ex) {
 
                 conn.rollback();
-
                 throw ex;
             }
 
@@ -1017,11 +1152,9 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 13. GET REVIEWS BY SKU ID
+    // 15. GET REVIEWS BY SKU ID
     // =====================================================
-
-    public List<ProductReview> getReviewsBySkuId(
-            int skuId) {
+    public List<ProductReview> getReviewsBySkuId(int skuId) {
 
         List<ProductReview> reviews = new ArrayList<>();
 
@@ -1039,7 +1172,6 @@ public class ProductReviewDAO {
             try (ResultSet rs = ps.executeQuery()) {
 
                 while (rs.next()) {
-
                     reviews.add(mapReview(rs));
                 }
             }
@@ -1056,9 +1188,7 @@ public class ProductReviewDAO {
         for (ProductReview review : reviews) {
 
             review.setImages(
-                    getReviewImages(
-                            review.getReviewId()
-                    )
+                    getReviewImages(review.getReviewId())
             );
         }
 
@@ -1066,9 +1196,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 14. GET REVIEWS BY PRODUCT ID
+    // 16. GET REVIEWS BY PRODUCT ID
     // =====================================================
-
     public List<ProductReview> getReviewsByProductId(
             int productId) {
 
@@ -1092,7 +1221,6 @@ public class ProductReviewDAO {
             try (ResultSet rs = ps.executeQuery()) {
 
                 while (rs.next()) {
-
                     reviews.add(mapReview(rs));
                 }
             }
@@ -1109,9 +1237,7 @@ public class ProductReviewDAO {
         for (ProductReview review : reviews) {
 
             review.setImages(
-                    getReviewImages(
-                            review.getReviewId()
-                    )
+                    getReviewImages(review.getReviewId())
             );
         }
 
@@ -1119,9 +1245,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 15. GET AVERAGE RATING
+    // 17. GET AVERAGE RATING
     // =====================================================
-
     public double getAverageRating(int skuId) {
 
         String sql
@@ -1139,10 +1264,7 @@ public class ProductReviewDAO {
             try (ResultSet rs = ps.executeQuery()) {
 
                 if (rs.next()) {
-
-                    return rs.getDouble(
-                            "average_rating"
-                    );
+                    return rs.getDouble("average_rating");
                 }
             }
 
@@ -1159,9 +1281,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 16. COUNT REVIEWS BY SKU ID
+    // 18. COUNT REVIEWS BY SKU ID
     // =====================================================
-
     public int countReviewsBySkuId(int skuId) {
 
         String sql
@@ -1178,7 +1299,6 @@ public class ProductReviewDAO {
             try (ResultSet rs = ps.executeQuery()) {
 
                 if (rs.next()) {
-
                     return rs.getInt("total");
                 }
             }
@@ -1196,9 +1316,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 17. GET PURCHASE COUNT BY PRODUCT ID
+    // 19. GET PURCHASE COUNT BY PRODUCT ID
     // =====================================================
-
     public int getPurchaseCountByProductId(
             int productId) {
 
@@ -1224,10 +1343,7 @@ public class ProductReviewDAO {
             try (ResultSet rs = ps.executeQuery()) {
 
                 if (rs.next()) {
-
-                    return rs.getInt(
-                            "purchase_count"
-                    );
+                    return rs.getInt("purchase_count");
                 }
             }
 
@@ -1244,9 +1360,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 18. MAP PRODUCT REVIEW
+    // 20. MAP PRODUCT REVIEW
     // =====================================================
-
     private ProductReview mapReview(ResultSet rs)
             throws SQLException {
 
@@ -1284,9 +1399,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 19. GET REVIEW BY ORDER PRODUCT AND ACCOUNT ID
+    // 21. GET REVIEW BY ORDER ITEM AND ACCOUNT ID
     // =====================================================
-
     public ProductReview getReviewByOrderItemIdAndUserId(
             int orderItemId,
             int userId) {
@@ -1311,7 +1425,6 @@ public class ProductReviewDAO {
             try (ResultSet rs = ps.executeQuery()) {
 
                 if (rs.next()) {
-
                     review = mapReview(rs);
                 }
             }
@@ -1327,9 +1440,7 @@ public class ProductReviewDAO {
         if (review != null) {
 
             review.setImages(
-                    getReviewImages(
-                            review.getReviewId()
-                    )
+                    getReviewImages(review.getReviewId())
             );
         }
 
@@ -1337,9 +1448,8 @@ public class ProductReviewDAO {
     }
 
     // =====================================================
-    // 20. COUNT RECENT REVIEWS
+    // 22. COUNT RECENT REVIEWS
     // =====================================================
-
     public int countRecentReviews(int userId) {
 
         String sql
@@ -1359,7 +1469,6 @@ public class ProductReviewDAO {
             try (ResultSet rs = ps.executeQuery()) {
 
                 if (rs.next()) {
-
                     return rs.getInt("total");
                 }
             }

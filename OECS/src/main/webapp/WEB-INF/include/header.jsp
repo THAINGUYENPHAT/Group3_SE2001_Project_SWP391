@@ -91,7 +91,7 @@
                                     <ul class="dropdown-menu dropdown-menu-dark shadow-lg border-secondary mt-2 p-2"
                                         style="min-width: 270px;">
 
-                                       <c:if test="${sessionScope.loggedInUser.roleId eq 1}">
+                                        <c:if test="${sessionScope.loggedInUser.roleId eq 1}">
                                             <li>
                                                 <hr class="dropdown-divider border-secondary my-1">
                                             </li>
@@ -151,6 +151,15 @@
 
                                                 </a>
                                             </li>
+
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/staff/reviews">
+                                                    <i class="bi bi-chat-square-text text-info me-2"></i>
+                                                    Quản lý đánh giá &amp; bình luận
+                                                </a>
+                                            </li>
+
 
                                             <li>
                                                 <a class="dropdown-item rounded-2 py-2"
@@ -235,7 +244,7 @@
                                                 <a class="dropdown-item rounded-2 py-2"
                                                    href="${pageContext.request.contextPath}/staff/voucher">
                                                     <i class="bi bi-ticket-perforated text-warning me-2"></i>
-                                                    Quản lý Voucher / Mã giảm giá
+                                                    Quản lý Voucher
                                                 </a>
                                             </li>
 
@@ -437,6 +446,13 @@
                                                     <i class="bi bi-clock-history me-2"></i>Lịch sử mua hàng
                                                 </a>
                                             </li>
+                                            <li>
+                                                <a class="dropdown-item py-2"
+                                                   href="${pageContext.request.contextPath}/review?view=list">
+                                                    <i class="bi bi-star me-2"></i>
+                                                    Lịch sử đánh giá
+                                                </a>
+                                            </li>
                                         </c:if>
                                         <li><hr class="dropdown-divider border-secondary"></li>
                                         <li><a class="dropdown-item py-2 text-danger" href="${pageContext.request.contextPath}/logout"><i class="bi bi-box-arrow-right me-2"></i>Đăng xuất</a></li>
@@ -468,7 +484,8 @@
             document.addEventListener("DOMContentLoaded", function () {
                 const searchInput = document.getElementById('headerSearchInput');
                 const searchSuggestions = document.getElementById('searchSuggestions');
-                if (!searchInput || !searchSuggestions) return;
+                if (!searchInput || !searchSuggestions)
+                    return;
                 let timeoutId = null;
                 let revision = 0;
                 function searchNotice(message) {
@@ -500,11 +517,13 @@
                     timeoutId = setTimeout(() => {
                         fetch(`${pageContext.request.contextPath}/api/search?q=` + encodeURIComponent(keyword))
                                 .then(response => {
-                                    if (!response.ok) throw new Error(String(response.status));
+                                    if (!response.ok)
+                                        throw new Error(String(response.status));
                                     return response.json();
                                 })
                                 .then(data => {
-                                    if (current !== revision) return;
+                                    if (current !== revision)
+                                        return;
                                     searchSuggestions.innerHTML = '';
 
                                     if (data.length === 0) {
@@ -542,7 +561,8 @@
                                     searchSuggestions.classList.remove('d-none');
                                 })
                                 .catch(err => {
-                                    if (current !== revision) return;
+                                    if (current !== revision)
+                                        return;
                                     searchNotice(err.message === '400'
                                             ? 'Vui lòng nhập từ khóa có chữ hoặc số.'
                                             : 'Không thể tải gợi ý. Vui lòng thử lại hoặc nhấn Enter để tìm kiếm.');
