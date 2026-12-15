@@ -41,6 +41,7 @@ public class RefundServlet extends HttpServlet {
                     } else {
                         AdminOrderDAO orderDAO = new AdminOrderDAO();
                         request.setAttribute("refundCase", refund);
+                        request.setAttribute("refundProduct", dao.getRefundProduct(refundId));
                         request.setAttribute("order", orderDAO.getById(refund.getOrderId()));
                         request.setAttribute("paymentTransactions", dao.getPayments(refund.getOrderId()));
                         request.setAttribute("statusLabels", OrderService.statusLabels());

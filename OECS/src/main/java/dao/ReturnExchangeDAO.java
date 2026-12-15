@@ -10,9 +10,7 @@ import java.util.*;
 public class ReturnExchangeDAO {
 
     private final CheckoutConnectionFactory connections;
-
-    // BR-47: mỗi SKU vật lý chỉ được yêu cầu trả một lần trong cùng đơn.
-    // Kiểm tra cả yêu cầu đã bị từ chối; không lọc theo request_status.
+   
     private static final String RETURNABLE_SKU
             = "AND op.quantity = 1 "
             + "AND NULLIF(LTRIM(RTRIM(op.sku_code_snapshot)), '') IS NOT NULL "
@@ -22,7 +20,6 @@ public class ReturnExchangeDAO {
             + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id "
             + ") ";
 
-    // BR-03 / BR-18: đơn thuộc Customer, hoàn thành và còn trong 7 ngày.
     private static final String ELIGIBLE_ORDER_CONDITIONS
             = "AND a.is_active = 1 "
             + "AND a.deleted_at IS NULL "
@@ -247,6 +244,15 @@ public class ReturnExchangeDAO {
             // shipping is added only to the last eligible unit of a full-order request.
             if (allocatedUnits >= totalUnits) {
                 throw new IllegalArgumentException("Đơn hàng đã phân bổ hoàn tiền cho toàn bộ sản phẩm.");
+            }
+            // Verify prior allocations so a historical discrepancy is not
+            // transferred to the SKU currently being inspected.
+            BigDecimal expectedPrevious = RefundCalculator.calculateCumulative(
+                    subtotal, discount, shipping, total, BigDecimal.ZERO,
+                    BigDecimal.ZERO, BigDecimal.ZERO, previousGross, false).merchandise;
+            if (previousMerchandise.compareTo(expectedPrevious) != 0) {
+                throw new IllegalArgumentException(
+                        "Số tiền hoàn đã phân bổ không khớp. Cần đối soát trước khi tiếp tục.");
             }
             return RefundCalculator.calculateCumulative(subtotal, discount, shipping, total,
                     previousGross, previousMerchandise, BigDecimal.ZERO, gross, full);
@@ -701,6 +707,7 @@ public class ReturnExchangeDAO {
                 // Tính tổng tiền gốc của toàn bộ đơn.
                 + "LEFT JOIN dbo.REFUND f "
                 + "ON f.request_product_id = rp.request_product_id "
+                + "AND f.order_id = r.order_id AND f.refund_reason = 'RETURN' "
                 + "OUTER APPLY (SELECT COALESCE(SUM(CONVERT(bigint, p0.quantity)),0) AS total_units "
                 + "FROM dbo.ORDER_PRODUCT p0 WHERE p0.order_id=o.order_id) original_order "
                 + "OUTER APPLY (SELECT MAX(f0.refund_id) AS last_refund_id, "
@@ -1703,7 +1710,6 @@ public class ReturnExchangeDAO {
     private static String customerReturnItemLabel(String status, String refundStatus) {
         if ("SUCCESS".equals(refundStatus)) return "Đã hoàn tiền";
         if ("FAILED".equals(refundStatus)) return "Hoàn tiền chưa thành công";
-        if ("PROCESSING".equals(refundStatus)) return "Đang hoàn tiền";
         if ("PENDING".equals(refundStatus)) return "Chờ hoàn tiền";
         if (status == null) return "Đang xác minh";
         switch (status) {
@@ -1766,8 +1772,6 @@ public class ReturnExchangeDAO {
         int orderId = ((Number) request.get("orderId")).intValue();
         int requestId = ((Number) request.get("requestId")).intValue();
         try {
-            // Same formula as QC allocation. This is a live, read-only estimate,
-            // not a new allocation and not a guarantee of the final refund.
             RefundBasis basis = readRefundBasis(conn, orderId, requestId);
             boolean full = basis.allocatedUnits == basis.sameRequestUnits
                     && basis.sameRequestUnits + candidateUnits == basis.totalUnits;
@@ -1777,8 +1781,7 @@ public class ReturnExchangeDAO {
             request.put("pendingEstimateDiscount", amounts.discount);
             request.put("pendingEstimateShipping", amounts.shipping);
         } catch (IllegalArgumentException ex) {
-            // Legacy/inconsistent data or an allocation changed during page load.
-            // Never invent a refund amount; the actual stored amounts remain visible.
+            
         }
     }
 
@@ -1804,11 +1807,10 @@ public class ReturnExchangeDAO {
                 ? ""
                 : note.trim();
 
-        if (normalizedNote.isEmpty()
-                || normalizedNote.length() > 900) {
+        if (normalizedNote.length() > 900) {
 
             throw new IllegalArgumentException(
-                    "Ghi chú QC phải từ 1 đến 900 ký tự."
+                    "Ghi chú QC tối đa 900 ký tự."
             );
         }
 
@@ -2100,18 +2102,18 @@ public class ReturnExchangeDAO {
 
                 if (!passed) {
 
-                    historyNote = "QC FAIL: "
-                            + normalizedNote;
+                    historyNote = "QC FAIL";
 
                 } else if (restock) {
 
-                    historyNote = "QC PASS - Đã nhập kho: "
-                            + normalizedNote;
+                    historyNote = "QC PASS - Đã nhập kho";
 
                 } else {
 
-                    historyNote = "QC PASS - Không nhập kho: "
-                            + normalizedNote;
+                    historyNote = "QC PASS - Không nhập kho";
+                }
+                if (!normalizedNote.isEmpty()) {
+                    historyNote += ": " + normalizedNote;
                 }
 
                 // 10. Ghi lịch sử trả hàng.
@@ -2123,8 +2125,6 @@ public class ReturnExchangeDAO {
                         historyNote
                 );
 
-                // UC-24.5: QC đạt phải tạo hồ sơ hoàn tiền trong cùng transaction.
-                // Nếu tạo Refund thất bại, rollback cả QC, tồn kho và lịch sử.
                 if (passed) {
                     createReturnRefund(conn, requestId, requestProductId, employeeId);
                 }
