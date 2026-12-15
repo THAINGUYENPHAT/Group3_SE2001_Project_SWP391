@@ -18,9 +18,8 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h1 id="return-list-title" class="h3 fw-bold mb-1">Yêu cầu trả hàng của tôi</h1>
-            <p class="text-muted mb-0">Theo dõi quyết định và tiến độ xử lý từng SKU trong tất cả đơn hàng.</p>
+            <p class="text-muted mb-0">Theo dõi quyết định và tiến độ xử lý từng sản phẩm trong tất cả đơn hàng.</p>
         </div>
-        <a class="btn btn-outline-primary" href="${ctx}/my-orders"><i class="bi bi-arrow-left me-1"></i> Đơn hàng của tôi</a>
     </div>
     <c:choose>
         <c:when test="${empty returnRequests}">

@@ -9,48 +9,70 @@
 <style>
     .return-detail-page { max-width: 960px; color: #10213b; }
     .return-detail-page .return-card { background: #fff; border: 1px solid #dfe7f1; border-radius: 14px; padding: 20px; margin-bottom: 16px; }
-    .return-detail-page .return-status { color: #24558a; background: #edf6ff; padding: 5px 10px; border-radius: 8px; font-size: .85rem; }
-    .return-detail-page .note { white-space: pre-wrap; overflow-wrap: anywhere; }
-    .return-detail-page .return-line { border-top: 1px solid #edf1f5; padding: 14px 0; }
-    .return-detail-page .return-line:last-child { padding-bottom: 0; }
+
+    .return-request-card { border: 1px solid #dfe7f1; border-radius: 12px; padding: 18px; margin-top: 16px; }
+    .return-reason { background: #f5f8fc; border-radius: 8px; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .return-device { border-top: 1px solid #e5eaf1; padding: 12px 0; }
+    .return-device:first-child { border-top: 0; }
+    .return-device-code { display: block; color: #526784; font-size: 13px; overflow-wrap: anywhere; }
+    .return-chip { display: inline-block; color: #24558a; background: #edf6ff; padding: 4px 9px; border-radius: 7px; font-size: 12px; font-weight: 600; }
+    .return-chip-wait { background: #fff7df; color: #946200; }
+    .return-chip-ok { background: #e4f8ec; color: #187744; }
+    .return-chip-fail { background: #ffebeb; color: #b42318; }
+    .return-money { padding: 14px; background: #f5f8fc; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 14px; }
+    .return-total { color: #205be7; font-size: 18px; text-align: right; }
+
 </style>
 <main class="return-detail-page container py-4" aria-labelledby="return-detail-title">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h1 id="return-detail-title" class="h3 fw-bold mb-1">Yêu cầu trả hàng #${r.requestId}</h1>
-            <div class="text-muted">Gửi lúc <fmt:formatDate value="${r.createdAt}" pattern="dd/MM/yyyy HH:mm"/></div>
+            <div class="text-muted">Gửi lúc <fmt:formatDate value="${r.createdAt}" pattern="dd/MM/yyyy · HH:mm"/></div>
         </div>
-        <a class="btn btn-outline-primary" href="${ctx}/return-exchange?view=list"><i class="bi bi-arrow-left me-1"></i> Danh sách yêu cầu</a>
     </div>
     <section class="return-card">
-        <h2 class="h5 fw-bold mb-3">Thông tin yêu cầu</h2>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><h2 class="h5 fw-bold mb-0">Thông tin yêu cầu</h2><span class="return-chip ${r.requestStatus eq 'APPROVED' ? 'return-chip-ok' : (r.requestStatus eq 'REJECTED' ? 'return-chip-fail' : 'return-chip-wait')}"><c:choose><c:when test="${r.requestStatus eq 'APPROVED'}">Đã chấp nhận</c:when><c:when test="${r.requestStatus eq 'REJECTED'}">Đã từ chối</c:when><c:when test="${r.requestStatus eq 'PENDING'}">Chờ duyệt</c:when><c:otherwise>Đang xác minh</c:otherwise></c:choose></span></div>
         <p>Đơn hàng: <a href="<c:out value='${orderUrl}'/>">#${r.orderId}</a></p>
-        <p>Quyết định của cửa hàng: <span class="return-status"><c:out value="${returnLabels[r.requestStatus]}" default="Đang xác minh"/></span></p>
-        <h3 class="h6 fw-bold">Lý do trả hàng</h3>
-        <div class="note mb-3"><c:out value="${r.reason}"/></div>
-        <c:if test="${not empty r.reviewedAt}">
-            <p class="small text-muted">Xử lý lúc: <fmt:formatDate value="${r.reviewedAt}" pattern="dd/MM/yyyy HH:mm"/></p>
-        </c:if>
-        <c:if test="${not empty r.staffNote}">
-            <h3 class="h6 fw-bold">Ghi chú của nhân viên</h3>
-            <div class="note"><c:out value="${r.staffNote}"/></div>
-        </c:if>
+        <div class="return-reason"><strong>Lý do trả hàng:</strong> <c:out value="${r.reason}"/></div>
+        <c:if test="${not empty r.reviewedAt}"><div class="small text-muted mt-2">Xử lý lúc: <fmt:formatDate value="${r.reviewedAt}" pattern="dd/MM/yyyy HH:mm"/></div></c:if>
+        <c:if test="${not empty r.staffNote}"><div class="return-reason mt-3"><strong>Ghi chú của cửa hàng:</strong> <c:out value="${r.staffNote}"/></div></c:if>
+        <c:if test="${r.requestStatus eq 'PENDING'}"><p class="small text-muted mt-3 mb-0">Cửa hàng đang xem xét yêu cầu. Vui lòng chờ hướng dẫn gửi trả sản phẩm.</p></c:if>
     </section>
     <section class="return-card">
         <h2 class="h5 fw-bold mb-3">Sản phẩm yêu cầu trả</h2>
-        <c:forEach var="line" items="${r.items}">
-            <article class="return-line">
-                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
-                    <div><strong><c:out value="${line.productName}"/></strong><div class="small text-muted">Số lượng: ${line.quantity}</div></div>
-                    <span class="return-status"><c:choose><c:when test="${line.itemStatus eq 'REFUND_DONE' and line.refundStatus ne 'SUCCESS'}">Đang xác minh hoàn tiền</c:when><c:otherwise><c:out value="${returnLabels[line.itemStatus]}" default="Đang xác minh"/></c:otherwise></c:choose></span>
-                </div>
-                <c:if test="${not empty line.updatedAt}"><div class="small text-muted mt-2">Cập nhật: <fmt:formatDate value="${line.updatedAt}" pattern="dd/MM/yyyy HH:mm"/></div></c:if>
-                <c:if test="${line.refundStatus eq 'SUCCESS' and line.refundAmount ne null}">
-                    <div class="mt-2 text-success fw-bold">Đã hoàn: <fmt:formatNumber value="${line.refundAmount}" pattern="#,##0"/> ₫</div>
-                </c:if>
-            </article>
-        </c:forEach>
+        <div>
+            <c:forEach var="line" items="${r.items}">
+                <article class="return-device">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+        <div>
+            <strong><c:out value="${line.productName}"/> × <c:out value="${line.quantity}"/></strong>
+            <c:if test="${not empty line.skuCode}"><span class="return-device-code">Mã định danh: <c:out value="${line.skuCode}"/></span></c:if>
+        </div>
+        <div class="text-end">
+            <c:if test="${line.purchaseGross ne null}"><div class="fw-bold mb-1"><fmt:formatNumber value="${line.purchaseGross}" pattern="#,##0"/> ₫</div></c:if>
+            <span class="return-chip ${line.refundStatus eq 'SUCCESS' ? 'return-chip-ok' : (line.refundStatus eq 'FAILED' or line.itemStatus eq 'QC_FAILED' or line.itemStatus eq 'REJECTED' ? 'return-chip-fail' : 'return-chip-wait')}"><c:out value="${line.displayStatus}" default="Đang xác minh"/></span>
+        </div>
+    </div>
+    <c:if test="${not empty line.updatedAt}"><div class="small text-muted mt-1">Cập nhật: <fmt:formatDate value="${line.updatedAt}" pattern="dd/MM/yyyy HH:mm"/></div></c:if>
+    <c:if test="${line.allocatedRefundAmount ne null}"><div class="small mt-2 ${line.refundStatus eq 'SUCCESS' ? 'text-success' : 'text-secondary'}"><strong>${line.refundStatus eq 'SUCCESS' ? 'Đã hoàn:' : 'Khoản hoàn đã ghi nhận:'}</strong> <fmt:formatNumber value="${line.allocatedRefundAmount}" pattern="#,##0"/> ₫</div></c:if>
+</article>
+            </c:forEach>
+        </div>
     </section>
-    <a class="btn btn-outline-secondary" href="<c:out value='${orderUrl}'/>">Xem đơn hàng gốc</a>
+    <section class="return-card">
+        <h2 class="h5 fw-bold mb-0">Trả hàng và hoàn tiền</h2>
+        <div class="return-money mt-3">
+    <c:if test="${r.purchaseGross ne null}">
+        <div class="d-flex justify-content-between gap-2 mb-2"><span>Giá trị hàng yêu cầu trả</span><strong><fmt:formatNumber value="${r.purchaseGross}" pattern="#,##0"/> ₫</strong></div>
+    </c:if>
+    <c:if test="${r.hasPendingEstimate}">
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><strong>Tổng tiền hoàn dự kiến</strong><strong class="return-total"><c:choose><c:when test="${r.estimatedRefundTotal ne null}"><fmt:formatNumber value="${r.estimatedRefundTotal}" pattern="#,##0"/> ₫</c:when><c:otherwise>Đang xác minh</c:otherwise></c:choose></strong></div>
+        <div class="small text-muted mb-2">Bao gồm khoản đã ghi nhận (nếu có), sau khi phân bổ giảm giá và phí giao hàng đủ điều kiện hoàn. Số tiền có thể thay đổi theo kết quả kiểm tra và các yêu cầu trả khác.</div>
+    </c:if>
+    <div class="d-flex justify-content-between gap-2 mb-2"><span>Đã ghi nhận hoàn, chưa hoàn thành</span><strong><fmt:formatNumber value="${r.unpaidAllocatedTotal}" pattern="#,##0"/> ₫</strong></div>
+    <div class="d-flex justify-content-between gap-2"><span>Đã hoàn thành công</span><strong class="text-success"><fmt:formatNumber value="${r.paidRefundTotal}" pattern="#,##0"/> ₫</strong></div>
+    <div class="small text-muted mt-2">Phí gửi hàng trả về được xử lý riêng theo nguyên nhân trả hàng.</div>
+</div>
+    </section>
 </main>
 <%@include file="/WEB-INF/include/footer.jsp" %>

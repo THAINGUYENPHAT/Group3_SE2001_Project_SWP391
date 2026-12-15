@@ -1,5 +1,6 @@
 package controller;
 
+import com.google.gson.Gson;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -13,6 +14,9 @@ import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Arrays;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -68,6 +72,10 @@ public class ReturnExchangeServlet extends HttpServlet {
         }
 
         String view = request.getParameter("view");
+        if ("refundPreview".equals(view)) {
+            showRefundPreview(request, response, user.getAccountId());
+            return;
+        }
         if ("list".equals(view) || "detail".equals(view)) {
             showCustomerRequests(request, response, user.getAccountId(), view);
             return;
@@ -107,6 +115,27 @@ public class ReturnExchangeServlet extends HttpServlet {
 
             throw new ServletException(
                     "Không thể tải biểu mẫu trả hàng.", ex);
+        }
+    }
+
+    // GET only: estimate, never creates a request or refund.
+    private void showRefundPreview(HttpServletRequest request, HttpServletResponse response,
+            int accountId) throws IOException {
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        Gson gson = new Gson();
+        try {
+            Map<String, Object> result = returnExchangeService.previewRefund(
+                    parsePositiveInt(request.getParameter("orderId")), accountId,
+                    request.getParameterValues("orderItemId"));
+            response.getWriter().write(gson.toJson(result));
+        } catch (IllegalArgumentException ex) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write(gson.toJson(Map.of("error", ex.getMessage())));
+        } catch (SQLException ex) {
+            getServletContext().log("Cannot calculate refund preview", ex);
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            response.getWriter().write(gson.toJson(Map.of("error", "Chưa tính được tiền hoàn. Vui lòng thử lại.")));
         }
     }
 
@@ -218,7 +247,7 @@ public class ReturnExchangeServlet extends HttpServlet {
             // BR-47: chấp nhận nhiều SKU; DAO kiểm tra giới hạn.
             if (selectedItems == null || selectedItems.length == 0) {
                 throw new IllegalArgumentException(
-                        "Vui lòng chọn ít nhất một SKU muốn trả.");
+                        "Vui lòng chọn ít nhất một sản phẩm muốn trả.");
             }
 
             // Mỗi dòng ORDER_PRODUCT đã gán SKU đại diện cho một đơn vị.
@@ -341,6 +370,23 @@ public class ReturnExchangeServlet extends HttpServlet {
 
         request.setAttribute("orderId", orderId);
         request.setAttribute("orderItems", orderItems);
+        // Group eligible physical devices for display only. Each checkbox
+        // still submits its original ORDER_PRODUCT identifier.
+        Map<List<Object>, List<Map<String, Object>>> groups = new LinkedHashMap<>();
+        for (Map<String, Object> item : orderItems) {
+            BigDecimal price = (BigDecimal) item.get("price");
+            List<Object> key = Arrays.asList(item.get("variantId"),
+                    item.get("productName"), price.stripTrailingZeros());
+            groups.computeIfAbsent(key, k -> new ArrayList<>()).add(item);
+        }
+        List<Map<String, Object>> returnGroups = new ArrayList<>();
+        for (List<Map<String, Object>> devices : groups.values()) {
+            Map<String, Object> group = new LinkedHashMap<>(devices.get(0));
+            group.put("devices", devices);
+            group.put("eligibleCount", devices.size());
+            returnGroups.add(group);
+        }
+        request.setAttribute("returnGroups", returnGroups);
         request.setAttribute("totalOrderSkuCount",
                 orderItems.get(0).get("totalOrderSkuCount"));
     }

@@ -63,11 +63,26 @@
     .quantity-form {
         display: flex;
         gap: 6px;
-        min-width: 130px;
+        min-width: 140px;
+        align-items: center;
     }
 
     .quantity-form input {
-        width: 75px;
+        width: 65px;
+        text-align: center;
+        appearance: textfield;
+        -moz-appearance: textfield;
+    }
+
+    .quantity-form input::-webkit-inner-spin-button,
+    .quantity-form input::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+
+    .quantity-form .btn {
+        min-width: 30px;
+        flex-shrink: 0;
     }
 
     @media (max-width: 991px) {
@@ -126,6 +141,8 @@
             </div>
 
         </c:if>
+
+        <div id="cartAjaxMessage" class="alert d-none" role="status" aria-live="polite"></div>
 
         <c:choose>
 
@@ -209,7 +226,7 @@
                                         <c:forEach items="${cartItems}"
                                                    var="item">
 
-                                            <tr>
+                                            <tr data-cart-id="${item.cartItemId}">
 
                                                 <!-- CHECKBOX -->
 
@@ -244,57 +261,20 @@
 
                                                     </div>
 
-                                                    <c:choose>
-
-                                                        <c:when test="${not item.active}">
-
-                                                            <small class="text-danger">
-
-                                                                Ngừng kinh doanh
-
-                                                            </small>
-
-                                                        </c:when>
-
-                                                        <c:when test="${item.availableQuantity eq 0}">
-
-                                                            <small class="text-danger">
-
-                                                                Hết hàng
-
-                                                            </small>
-
-                                                        </c:when>
-
-                                                        <c:when test="${item.quantity gt item.availableQuantity}">
-
-                                                            <small class="text-danger">
-
-                                                                Không đủ tồn kho.
-                                                                Còn ${item.availableQuantity}
-
-                                                            </small>
-
-                                                        </c:when>
-
-                                                        <c:otherwise>
-
-                                                            <small class="text-success">
-
-                                                                Còn ${item.availableQuantity}
-                                                                sản phẩm
-
-                                                            </small>
-
-                                                        </c:otherwise>
-
-                                                    </c:choose>
+                                                    <small class="cart-stock-label ${item.purchasable ? 'text-success' : 'text-danger'}">
+                                                        <c:choose>
+                                                            <c:when test="${not item.active}">Ngừng kinh doanh</c:when>
+                                                            <c:when test="${item.availableQuantity eq 0}">Hết hàng</c:when>
+                                                            <c:when test="${item.quantity gt item.availableQuantity}">Không đủ tồn kho. Còn ${item.availableQuantity}</c:when>
+                                                            <c:otherwise>Còn ${item.availableQuantity} sản phẩm</c:otherwise>
+                                                        </c:choose>
+                                                    </small>
 
                                                 </td>
 
                                                 <!-- PRICE -->
 
-                                                <td class="cart-price">
+                                                <td class="cart-price cart-unit-price">
 
                                                     <fmt:formatNumber
                                                         value="${item.priceAmount}"
@@ -308,60 +288,31 @@
 
                                                 <td>
 
-                                                    <c:choose>
-
-                                                        <c:when test="${item.active and item.availableQuantity gt 0}">
-
-                                                            <form method="post"
-                                                                  class="quantity-form"
-                                                                  action="${pageContext.request.contextPath}/cart">
-
-                                                                <input type="hidden"
-                                                                       name="action"
-                                                                       value="update">
-
-                                                                <input type="hidden"
-                                                                       name="csrfToken"
-                                                                       value="<c:out value='${csrfToken}'/>">
-
-                                                                <input type="hidden"
-                                                                       name="cartItemId"
-                                                                       value="${item.cartItemId}">
-
-                                                                <input type="number"
-                                                                       name="quantity"
-                                                                       class="form-control form-control-sm"
-                                                                       min="1"
-                                                                       max="${item.availableQuantity}"
-                                                                       step="1"
-                                                                       value="${item.quantity}"
-                                                                       aria-label="Số lượng sản phẩm"
-                                                                       required>
-
-                                                                <button type="submit"
-                                                                        class="btn btn-outline-primary btn-sm">
-
-                                                                    Lưu
-
-                                                                </button>
-
-                                                            </form>
-
-                                                        </c:when>
-
-                                                        <c:otherwise>
-
-                                                            ${item.quantity}
-
-                                                        </c:otherwise>
-
-                                                    </c:choose>
+                                                    <form method="post" class="quantity-form"
+                                                          action="${pageContext.request.contextPath}/cart"
+                                                          data-editable="${item.active and item.availableQuantity gt 0}">
+                                                        <input type="hidden" name="action" value="update">
+                                                        <input type="hidden" name="csrfToken" value="<c:out value='${csrfToken}'/>">
+                                                        <input type="hidden" name="cartItemId" value="${item.cartItemId}">
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm qty-minus"
+                                                                aria-label="Giảm số lượng"
+                                                                ${not item.active or item.availableQuantity eq 0 or item.quantity le 1 ? 'disabled' : ''}>−</button>
+                                                        <input type="number" name="quantity" class="form-control form-control-sm"
+                                                               min="1" max="${item.availableQuantity}" step="1"
+                                                               value="${item.quantity}" data-saved="${item.quantity}"
+                                                               aria-label="Số lượng sản phẩm" required
+                                                               ${not item.active or item.availableQuantity eq 0 ? 'disabled' : ''}>
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm qty-plus"
+                                                                aria-label="Tăng số lượng"
+                                                                ${not item.active or item.quantity ge item.availableQuantity ? 'disabled' : ''}>+</button>
+                                                        <noscript><button type="submit" class="btn btn-outline-primary btn-sm">Lưu</button></noscript>
+                                                    </form>
 
                                                 </td>
 
                                                 <!-- SUBTOTAL -->
 
-                                                <td class="cart-price">
+                                                <td class="cart-price cart-subtotal">
 
                                                     <fmt:formatNumber
                                                         value="${item.subtotal}"
@@ -451,9 +402,7 @@
                                     Xóa mục đã chọn
 
                                 </button>
-
-                                
-
+                              
                             </div>
 
                         </div>
@@ -481,7 +430,7 @@
 
                                 </span>
 
-                                <strong>
+                                <strong id="cartTotal">
 
                                     <fmt:formatNumber
                                         value="${total}"
@@ -533,6 +482,7 @@
                                     form="selectCartForm"
                                     name="next"
                                     value="checkout"
+                                    id="checkoutButton"
                                     class="btn btn-primary w-100 mt-3">
 
                                 Thanh toán
@@ -590,100 +540,164 @@
 </div>
 
 <script>
-
     document.addEventListener("DOMContentLoaded", function () {
+        const page = document.querySelector(".cart-page");
+        const selectAll = document.getElementById("selectAll");
+        const selectedTotal = document.getElementById("selectedTotal");
+        const selectedCount = document.getElementById("selectedCount");
+        const cartTotal = document.getElementById("cartTotal");
+        const checkout = document.getElementById("checkoutButton");
+        const notice = document.getElementById("cartAjaxMessage");
+        if (!selectAll || !checkout || !page) return;
 
-        const selectAll =
-                document.getElementById("selectAll");
+        const forms = Array.from(page.querySelectorAll(".quantity-form"));
+        const rows = Array.from(page.querySelectorAll("tr[data-cart-id]"));
+        const formatter = new Intl.NumberFormat("vi-VN", {maximumFractionDigits: 2});
+        const money = value => formatter.format(Number(value)) + " ₫";
+        let busy = false;
+        let stale = false;
 
-        const selectedTotal =
-                document.getElementById("selectedTotal");
-
-        const selectedCount =
-                document.getElementById("selectedCount");
-
-        const checkboxes = Array.from(
-                document.querySelectorAll(
-                        ".cart-check:not(:disabled)"
-                        )
-                );
-
-        if (!selectAll
-                || !selectedTotal
-                || !selectedCount) {
-
-            return;
+        function showMessage(message, type) {
+            notice.className = "alert alert-" + type;
+            notice.textContent = message;
         }
-
-        const formatter = new Intl.NumberFormat(
-                "vi-VN",
-                {
-                    maximumFractionDigits: 2
-                }
-        );
-
+        function clearMessage() {
+            notice.className = "alert d-none";
+            notice.textContent = "";
+        }
+        function availableChecks() {
+            return Array.from(page.querySelectorAll(".cart-check:not(:disabled)"));
+        }
         function updateSummary() {
-
-            let total = 0;
-
-            let count = 0;
-
-            checkboxes.forEach(function (checkbox) {
-
-                if (checkbox.checked) {
-
-                    total += Number(
-                            checkbox.dataset.subtotal
-                            ) || 0;
-
-                    count++;
+            const checks = availableChecks();
+            const chosen = checks.filter(c => c.checked);
+            selectedCount.textContent = String(chosen.length);
+            selectedTotal.textContent = money(chosen.reduce((sum, c) =>
+                sum + Number(c.dataset.subtotal), 0));
+            selectAll.disabled = checks.length === 0;
+            selectAll.checked = checks.length > 0 && chosen.length === checks.length;
+            selectAll.indeterminate = chosen.length > 0 && chosen.length < checks.length;
+            checkout.disabled = busy || stale || chosen.length === 0;
+        }
+        function updateControls() {
+            forms.forEach(form => {
+                const input = form.elements.namedItem("quantity");
+                const locked = busy || stale || form.dataset.editable !== "true";
+                input.disabled = locked;
+                form.querySelector(".qty-minus").disabled = locked || Number(input.value) <= 1;
+                form.querySelector(".qty-plus").disabled = locked || Number(input.value) >= Number(input.max);
+            });
+            updateSummary();
+        }
+        function applySnapshot(data) {
+            if (!Array.isArray(data.items) || !Number.isFinite(Number(data.total))) {
+                throw new Error("Invalid cart snapshot");
+            }
+            const byId = new Map(data.items.map(item => [String(item.id), item]));
+            // Nếu giỏ thay đổi ở tab khác thì không tiếp tục với giao diện cũ.
+            if (byId.size !== rows.length || rows.some(row => !byId.has(row.dataset.cartId))) {
+                throw new Error("Cart changed in another tab");
+            }
+            rows.forEach(row => {
+                const item = byId.get(row.dataset.cartId);
+                const form = row.querySelector(".quantity-form");
+                const input = form.elements.namedItem("quantity");
+                input.value = item.quantity;
+                input.dataset.saved = String(item.quantity);
+                input.max = item.available;
+                form.dataset.editable = String(item.active && item.available > 0);
+                const checkbox = row.querySelector(".cart-check");
+                checkbox.dataset.subtotal = String(item.subtotal);
+                checkbox.disabled = !item.purchasable;
+                if (!item.purchasable) checkbox.checked = false;
+                row.querySelector(".cart-unit-price").textContent = money(item.price);
+                row.querySelector(".cart-subtotal").textContent = money(item.subtotal);
+                const stock = row.querySelector(".cart-stock-label");
+                stock.className = "cart-stock-label " + (item.purchasable ? "text-success" : "text-danger");
+                stock.textContent = !item.active ? "Ngừng kinh doanh" : item.available <= 0 ? "Hết hàng"
+                    : item.quantity > item.available ? "Không đủ tồn kho. Còn " + item.available
+                    : "Còn " + item.available + " sản phẩm";
+            });
+            cartTotal.textContent = money(data.total);
+        }
+        async function saveQuantity(form, value) {
+            const input = form.elements.namedItem("quantity");
+            const previous = Number(input.dataset.saved);
+            if (busy || stale) return;
+            if (!Number.isInteger(value) || value < 1 || value > Number(input.max)) {
+                input.value = previous;
+                showMessage("Số lượng phải từ 1 đến " + input.max + ".", "warning");
+                updateControls();
+                return;
+            }
+            if (value === previous) return;
+            // Lấy dữ liệu form trước khi khóa input (disabled không được submit).
+            const body = new URLSearchParams(new FormData(form));
+            body.set("quantity", String(value));
+            busy = true;
+            clearMessage();
+            input.value = value;
+            updateControls();
+            try {
+                const response = await fetch(form.getAttribute("action"), {
+                    method: "POST", credentials: "same-origin",
+                    headers: {"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"},
+                    body: body
+                });
+                if (response.redirected || response.status === 401 || response.status === 403) {
+                    throw new Error("Session expired");
+                }
+                if (!response.ok && response.status !== 409) throw new Error("Update failed");
+                const data = await response.json();
+                applySnapshot(data);
+                if (!data.success) {
+                    showMessage("Không thể cập nhật số lượng. Vui lòng kiểm tra tồn kho.", "warning");
+                }
+            } catch (error) {
+                // Request có thể đã ghi DB nhưng response bị mất: không giả định đã rollback.
+                input.value = previous;
+                stale = true;
+                showMessage("Không xác nhận được dữ liệu giỏ hàng. Vui lòng tải lại trang (hoặc đăng nhập lại) trước khi thanh toán.", "danger");
+            } finally {
+                busy = false;
+                updateControls();
+            }
+        }
+        forms.forEach(form => {
+            const input = form.elements.namedItem("quantity");
+            form.addEventListener("submit", event => {
+                event.preventDefault();
+                saveQuantity(form, Number(input.value));
+            });
+            input.addEventListener("change", () => saveQuantity(form, Number(input.value)));
+            input.addEventListener("keydown", event => {
+                if (event.key === "Enter") {
+                    event.preventDefault();
+                    saveQuantity(form, Number(input.value));
                 }
             });
-
-            selectedCount.textContent =
-                    String(count);
-
-            selectedTotal.textContent =
-                    formatter.format(total) + " ₫";
-
-            selectAll.disabled =
-                    checkboxes.length === 0;
-
-            selectAll.checked =
-                    checkboxes.length > 0
-                    && count === checkboxes.length;
-
-            selectAll.indeterminate =
-                    count > 0
-                    && count < checkboxes.length;
-        }
-
-        selectAll.addEventListener(
-                "change",
-                function () {
-
-                    checkboxes.forEach(function (checkbox) {
-
-                        checkbox.checked =
-                                selectAll.checked;
-                    });
-
-                    updateSummary();
-                }
-        );
-
-        checkboxes.forEach(function (checkbox) {
-
-            checkbox.addEventListener(
-                    "change",
-                    updateSummary
-                    );
+            form.querySelector(".qty-minus").addEventListener("click", () =>
+                saveQuantity(form, Number(input.dataset.saved) - 1));
+            form.querySelector(".qty-plus").addEventListener("click", () =>
+                saveQuantity(form, Number(input.dataset.saved) + 1));
         });
-
-        updateSummary();
-
+        // Không cho thao tác xóa hoặc checkout trong khi request cập nhật đang chạy.
+        page.addEventListener("submit", event => {
+            if (event.target.classList.contains("quantity-form")) return;
+            if (busy || stale) {
+                event.preventDefault();
+                showMessage(stale ? "Vui lòng tải lại trang trước khi tiếp tục." : "Đang cập nhật số lượng, vui lòng thử lại sau khi lưu xong.", "warning");
+            } else if (event.target.id === "selectCartForm" && !availableChecks().some(c => c.checked)) {
+                event.preventDefault();
+            }
+        }, true);
+        selectAll.addEventListener("change", () => {
+            availableChecks().forEach(c => c.checked = selectAll.checked);
+            updateSummary();
+        });
+        page.querySelectorAll(".cart-check").forEach(c => c.addEventListener("change", updateSummary));
+        updateControls();
     });
-
 </script>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>

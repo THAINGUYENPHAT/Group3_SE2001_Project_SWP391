@@ -24,6 +24,7 @@ public final class SkuAssignmentDAO {
         private final BigDecimal price;
         private final int stock, reserved;
         private int quantity;
+        private String variantLabel;
         private final Map<Integer, Integer> lines = new LinkedHashMap<>();
         private final Map<Integer, String> choices = new LinkedHashMap<>();
 
@@ -38,6 +39,11 @@ public final class SkuAssignmentDAO {
         public int getVariantId() { return variantId; }
         public int getProductId() { return productId; }
         public String getName() { return name; }
+        public String getVariantLabel() {
+            return variantLabel == null || variantLabel.isEmpty()
+                    ? "Chưa có thông tin biến thể (ID #" + variantId + ")"
+                    : variantLabel;
+        }
         public int getQuantity() { return quantity; }
         public int getStock() { return stock; }
         public int getReserved() { return reserved; }
@@ -58,7 +64,54 @@ public final class SkuAssignmentDAO {
     public List<Group> preview(int actorAccountId, int orderId) throws SQLException {
         try (Connection c = connections.open()) {
             if (c == null) throw new SQLException("Không có kết nối Database.");
-            return load(c, actorAccountId, orderId, false);
+            List<Group> groups = load(c, actorAccountId, orderId, false);
+            loadVariantLabels(c, groups);
+            return groups;
+        }
+    }
+
+    // Display-only data: do not change the transactional SKU assignment flow.
+    private void loadVariantLabels(Connection c, List<Group> groups)
+            throws SQLException {
+        String sql = "SELECT a.attribute_name, a.unit, "
+                + "av.text_value, av.numeric_value, av.boolean_value "
+                + "FROM dbo.VARIANT_ATTRIBUTE_VALUE av "
+                + "JOIN dbo.ATTRIBUTE a ON a.attribute_id = av.attribute_id "
+                + "WHERE av.variant_id = ? "
+                + "ORDER BY a.attribute_id";
+
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            for (Group group : groups) {
+                ps.setInt(1, group.variantId);
+                StringJoiner label = new StringJoiner(" | ");
+
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        String name = rs.getString("attribute_name");
+                        String value = rs.getString("text_value");
+                        BigDecimal number = rs.getBigDecimal("numeric_value");
+
+                        if (value == null && number != null) {
+                            value = number.stripTrailingZeros().toPlainString();
+                            String unit = rs.getString("unit");
+                            if (unit != null && !unit.trim().isEmpty()) {
+                                value += " " + unit.trim();
+                            }
+                        } else if (value == null) {
+                            boolean flag = rs.getBoolean("boolean_value");
+                            if (!rs.wasNull()) {
+                                value = flag ? "Có" : "Không";
+                            }
+                        }
+
+                        if (name != null && !name.trim().isEmpty()
+                                && value != null && !value.trim().isEmpty()) {
+                            label.add(name.trim() + ": " + value.trim());
+                        }
+                    }
+                }
+                group.variantLabel = label.toString();
+            }
         }
     }
 

@@ -1220,14 +1220,9 @@
 
                 <c:if test="${empty sessionScope.loggedInUser}">
 
-                    <div class="text-center mt-3">
-
-                        <a href="${pageContext.request.contextPath}/login">
-
-                            Đăng nhập để mua hàng
-
-                        </a>
-
+                    <div class="text-center text-warning mt-3 small">
+                        <i class="bi bi-exclamation-circle me-1"></i>
+                        Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng.
                     </div>
 
                 </c:if>

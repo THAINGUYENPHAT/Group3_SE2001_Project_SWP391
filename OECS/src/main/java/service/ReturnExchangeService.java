@@ -134,6 +134,23 @@ public class ReturnExchangeService {
         );
     }
 
+    public Map<String, Object> previewRefund(int orderId, int accountId, String[] selected)
+            throws SQLException {
+        if (selected == null || selected.length == 0) {
+            throw new IllegalArgumentException("Vui lòng chọn sản phẩm muốn trả.");
+        }
+        Set<Integer> ids = new HashSet<>();
+        for (String value : selected) {
+            try {
+                int id = Integer.parseInt(value);
+                if (id <= 0 || !ids.add(id)) throw new NumberFormatException();
+            } catch (NumberFormatException ex) {
+                throw new IllegalArgumentException("Danh sách sản phẩm không hợp lệ.");
+            }
+        }
+        return returnExchangeDAO.previewRefund(orderId, accountId, ids);
+    }
+
     // UC-13.2
     public List<Map<String, Object>> getCustomerRequests(int accountId)
             throws SQLException {
@@ -167,6 +184,14 @@ public class ReturnExchangeService {
         }
 
         return returnExchangeDAO.getRequestItems(requestId);
+    }
+
+    // UC-24: detail and read-only refund summary for the staff view.
+    public Map<String, Object> getStaffRequestDetail(int requestId) throws SQLException {
+        if (requestId <= 0) {
+            throw new IllegalArgumentException("Mã yêu cầu trả hàng không hợp lệ.");
+        }
+        return returnExchangeDAO.getStaffRequestDetail(requestId);
     }
 
     public boolean reviewRequest(
