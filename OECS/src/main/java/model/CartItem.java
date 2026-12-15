@@ -11,6 +11,7 @@ public class CartItem {
 
     private String productName;
     private String variantLabel;
+    private String imageUrl;
 
     private BigDecimal price = BigDecimal.ZERO;
 
@@ -61,6 +62,14 @@ public class CartItem {
 
     public void setProductName(String productName) {
         this.productName = productName;
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
     }
 
     public String getVariantLabel() {

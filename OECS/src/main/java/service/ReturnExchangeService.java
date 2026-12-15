@@ -3,8 +3,10 @@ package service;
 import dao.ReturnExchangeDAO;
 
 import java.sql.SQLException;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class ReturnExchangeService {
 
@@ -84,12 +86,14 @@ public class ReturnExchangeService {
                     + "1000 ký tự.");
         }
 
-        if (items == null || items.size() != 1) {
+        if (items == null || items.isEmpty()) {
             throw new IllegalArgumentException(
-                    "Mỗi yêu cầu trả hàng chỉ được chọn "
-                    + "một sản phẩm.");
+                    "Vui lòng chọn ít nhất một SKU muốn trả.");
         }
 
+        // BR-47: DAO kiểm tra giới hạn 5 SKU hoặc toàn bộ đơn hàng
+        // dựa trên dữ liệu gốc, trong cùng transaction tạo yêu cầu.
+        Set<Integer> selectedIds = new HashSet<>();
         for (Map<String, Integer> item : items) {
 
             if (item == null
@@ -110,9 +114,14 @@ public class ReturnExchangeService {
                         + "không hợp lệ.");
             }
 
-            if (quantity <= 0) {
+            if (quantity != 1) {
                 throw new IllegalArgumentException(
-                        "Số lượng trả hàng phải lớn hơn 0.");
+                        "Mỗi SKU vật lý chỉ có số lượng trả bằng 1.");
+            }
+
+            if (!selectedIds.add(orderItemId)) {
+                throw new IllegalArgumentException(
+                        "Không được chọn trùng SKU vật lý.");
             }
         }
 
@@ -123,6 +132,24 @@ public class ReturnExchangeService {
                 normalizedReason,
                 items
         );
+    }
+
+    // UC-13.2
+    public List<Map<String, Object>> getCustomerRequests(int accountId)
+            throws SQLException {
+        if (accountId <= 0) {
+            throw new IllegalArgumentException("Tài khoản không hợp lệ.");
+        }
+        return returnExchangeDAO.getCustomerRequests(accountId);
+    }
+
+    // UC-13.3
+    public Map<String, Object> getCustomerRequestDetail(int requestId, int accountId)
+            throws SQLException {
+        if (requestId <= 0 || accountId <= 0) {
+            return null;
+        }
+        return returnExchangeDAO.getCustomerRequestDetail(requestId, accountId);
     }
 
     public List<Map<String, Object>> getAllRequests()
@@ -284,10 +311,7 @@ public class ReturnExchangeService {
             );
         }
 
-        if (!"createRefund".equals(action)
-                && !"refundSuccess".equals(action)
-                && !"refundFail".equals(action)) {
-
+        if (!"createRefund".equals(action)) {
             throw new IllegalArgumentException(
                     "Thao tác hoàn tiền không hợp lệ."
             );

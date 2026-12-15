@@ -386,6 +386,7 @@
                               <div class="notification-wrapper">
                                   <button type="button"
                                           id="notificationBell"
+                                          aria-controls="notificationPanel"
                                           class="header-icon-btn"
                                           title="Thông báo đơn hàng"
                                           aria-label="Thông báo đơn hàng"
@@ -404,6 +405,7 @@
                                           <span id="notificationTotal"></span>
                                       </div>
 
+                                      <p id="notificationError" class="notification-empty text-danger mb-0" role="alert" hidden></p>
                                       <div id="notificationList"
                                            class="notification-list">
                                           <p class="notification-empty">
@@ -594,156 +596,126 @@
                       const badge = document.getElementById('notificationBadge');
                       const list = document.getElementById('notificationList');
                       const total = document.getElementById('notificationTotal');
+                      const errorMessage = document.getElementById('notificationError');
+                      if (!bell || !panel || !badge || !list || !total || !errorMessage) return;
 
-                      if (!bell || !panel || !badge || !list)
-                          return;
+                      function showError(error) {
+                          errorMessage.textContent = error.message || 'Không tải được thông báo. Vui lòng thử lại.';
+                          errorMessage.hidden = false;
+                      }
+
+                      async function requestJson(url, options = {}) {
+                          const response = await fetch(url, {credentials: 'same-origin', ...options});
+                          if (response.status === 401 || response.redirected) {
+                              window.location.href = contextPath + '/login';
+                              throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+                          }
+                          let data;
+                          try {
+                              data = await response.json();
+                          } catch (error) {
+                              throw new Error('Không tải được thông báo. Vui lòng thử lại.');
+                          }
+                          if (!response.ok) throw new Error(data.error || 'Không xử lý được thông báo. Vui lòng thử lại.');
+                          return data;
+                      }
 
                       async function loadCount() {
-                          try {
-                              const response = await fetch(
-                                      contextPath + '/notification?action=count',
-                                      {credentials: 'same-origin'}
-                              );
-
-                              if (!response.ok)
-                                  return;
-
-                              const data = await response.json();
-                              const count = Number(data.count) || 0;
-
-                              badge.textContent = count > 99 ? '99+' : String(count);
-                              badge.hidden = count === 0;
-                              total.textContent = count > 0 ? count + ' chưa đọc' : '';
-                          } catch (error) {
-                              console.error('Cannot load notification count.', error);
-                          }
+                          const data = await requestJson(contextPath + '/notification?action=count');
+                          const count = Number(data.count) || 0;
+                          badge.textContent = count > 99 ? '99+' : String(count);
+                          badge.hidden = count === 0;
+                          total.textContent = count > 0 ? count + ' chưa đọc' : '';
                       }
 
                       async function loadList() {
-                          list.replaceChildren();
-
                           const loading = document.createElement('p');
                           loading.className = 'notification-empty';
                           loading.textContent = 'Đang tải thông báo...';
-                          list.appendChild(loading);
-
+                          list.replaceChildren(loading);
+                          let notifications;
                           try {
-                              const response = await fetch(
-                                      contextPath + '/notification?action=list',
-                                      {credentials: 'same-origin'}
-                              );
-
-                              if (!response.ok) {
-                                  throw new Error('Không thể tải thông báo.');
-                              }
-
-                              const notifications = await response.json();
-                              list.replaceChildren();
-
-                              if (notifications.length === 0) {
-                                  const empty = document.createElement('p');
-                                  empty.className = 'notification-empty';
-                                  empty.textContent = 'Bạn chưa có thông báo nào.';
-                                  list.appendChild(empty);
-                                  total.textContent = '';
-                                  return;
-                              }
-
-                              await loadCount();
-
-                              notifications.forEach(n => {
-                                  const item = document.createElement('button');
-                                  item.type = 'button';
-                                  item.className = 'notification-item'
-                                          + (n.read ? '' : ' unread');
-
-                                  const title = document.createElement('span');
-                                  title.className = 'notification-item-title';
-                                  title.textContent = n.title || 'Thông báo';
-
-                                  const message = document.createElement('span');
-                                  message.className = 'notification-item-message';
-                                  message.textContent = n.message || '';
-
-                                  const time = document.createElement('span');
-                                  time.className = 'notification-item-time';
-                                  time.textContent = n.createdAt || '';
-
-                                  item.append(title, message, time);
-
-                                  item.addEventListener('click', async () => {
-                                      try {
-                                          const body = new URLSearchParams({
-                                              action: 'read',
-                                              id: String(n.id)
-                                          });
-
-                                          const readResponse = await fetch(
-                                                  contextPath + '/notification',
-                                                  {
-                                                      method: 'POST',
-                                                      credentials: 'same-origin',
-                                                      headers: {
-                                                          'Content-Type': 'application/x-www-form-urlencoded',
-                                                          'X-Requested-With': 'XMLHttpRequest'
-                                                      },
-                                                      body: body.toString()
-                                                  }
-                                          );
-
-                                          if (!readResponse.ok) {
-                                              throw new Error(
-                                                      'Không thể cập nhật trạng thái đã đọc.'
-                                                      );
-                                          }
-
-                                          await loadCount();
-
-                                          if (n.orderId != null) {
-                                              window.location.href =
-                                                      contextPath + '/my-orders/detail?id='
-                                                      + encodeURIComponent(n.orderId);
-                                          } else {
-                                              await loadList();
-                                          }
-                                      } catch (error) {
-                                          console.error(error);
-                                      }
-                                  });
-
-                                  list.appendChild(item);
-                              });
+                              notifications = await requestJson(contextPath + '/notification?action=list');
                           } catch (error) {
                               list.replaceChildren();
-
-                              const failed = document.createElement('p');
-                              failed.className = 'notification-empty';
-                              failed.textContent = 'Không tải được thông báo. Vui lòng thử lại.';
-                              list.appendChild(failed);
-
-                              console.error(error);
+                              throw error;
                           }
+                          list.replaceChildren();
+                          if (notifications.length === 0) {
+                              const empty = document.createElement('p');
+                              empty.className = 'notification-empty';
+                              empty.textContent = 'Bạn chưa có thông báo nào.';
+                              list.appendChild(empty);
+                              return;
+                          }
+                          notifications.forEach(notification => {
+                              const item = document.createElement('button');
+                              item.type = 'button';
+                              item.className = 'notification-item' + (notification.read ? '' : ' unread');
+                              const title = document.createElement('span');
+                              title.className = 'notification-item-title';
+                              title.textContent = notification.title || 'Thông báo';
+                              const message = document.createElement('span');
+                              message.className = 'notification-item-message';
+                              message.textContent = notification.message || '';
+                              const time = document.createElement('span');
+                              time.className = 'notification-item-time';
+                              time.textContent = notification.createdAt || '';
+                              item.append(title, message, time);
+
+                              item.addEventListener('click', async () => {
+                                  if (item.disabled) return;
+                                  item.disabled = true;
+                                  errorMessage.hidden = true;
+                                  try {
+                                      if (!notification.read) {
+                                          const result = await requestJson(contextPath + '/notification', {
+                                              method: 'POST',
+                                              headers: {
+                                                  'Content-Type': 'application/x-www-form-urlencoded',
+                                                  'X-Requested-With': 'XMLHttpRequest'
+                                              },
+                                              body: new URLSearchParams({action: 'read', id: String(notification.id)}).toString()
+                                          });
+                                          if (result.success !== true) throw new Error('Chưa đánh dấu được thông báo đã đọc.');
+                                          notification.read = true;
+                                          item.classList.remove('unread');
+                                      }
+                                      if (notification.orderId != null) {
+                                          window.location.href = contextPath + '/my-orders/detail?id=' + encodeURIComponent(notification.orderId);
+                                      } else {
+                                          await Promise.all([loadList(), loadCount()]);
+                                      }
+                                  } catch (error) {
+                                      showError(error);
+                                  } finally {
+                                      item.disabled = false;
+                                  }
+                              });
+                              list.appendChild(item);
+                          });
                       }
 
                       bell.addEventListener('click', async () => {
                           const isOpening = panel.hidden;
                           panel.hidden = !isOpening;
                           bell.setAttribute('aria-expanded', String(isOpening));
-
                           if (isOpening) {
-                              await loadList();
-                              await loadCount();
+                              errorMessage.hidden = true;
+                              try {
+                                  await Promise.all([loadList(), loadCount()]);
+                              } catch (error) {
+                                  showError(error);
+                              }
                           }
                       });
-
                       document.addEventListener('click', event => {
                           if (!event.target.closest('.notification-wrapper')) {
                               panel.hidden = true;
                               bell.setAttribute('aria-expanded', 'false');
                           }
                       });
-
-                      loadCount();
+                      loadCount().catch(showError);
                   })();
               </script>
         </c:if>

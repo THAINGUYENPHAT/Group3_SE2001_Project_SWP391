@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Set;
 
 public class CartDAO {
-
     private static final String CART_SELECT
             = "SELECT ci.CART_PRODUCT_id, "
             + "ci.customer_id, "
@@ -37,6 +36,9 @@ public class CartDAO {
             + "    AND s.is_active = 1 "
             + ") THEN 1 ELSE 0 END AS is_active, "
             + "COALESCE(( "
+    // Shared by cart and order history. Both queries use v for PRODUCT_VARIANT.
+    static final String VARIANT_LABEL_SQL =
+            "( "
             + "    SELECT STRING_AGG( "
             + "        CAST(CONCAT( "
             + "            a.attribute_name, N': ', "
@@ -60,6 +62,34 @@ public class CartDAO {
             + "    ON av.attribute_id = a.attribute_id "
             + "    WHERE av.variant_id = v.variant_id "
             + "), N'Phiên bản tiêu chuẩn') AS variant_label "
+            + ") AS variant_label ";
+
+    private static final String CART_SELECT
+            = "SELECT ci.CART_PRODUCT_id, "
+            + "ci.customer_id, "
+            + "ci.variant_id, "
+            + "v.product_id, "
+            + "ci.quantity, "
+            + "p.product_name, "
+            + "COALESCE((SELECT TOP (1) pi.image_url FROM dbo.PRODUCT_IMAGES pi "
+            + "          WHERE pi.variant_id = v.variant_id AND pi.product_id = p.product_id "
+            + "          ORDER BY pi.is_primary DESC, pi.display_order, pi.image_id), "
+            + "         p.image_url) AS image_url, "
+            + "v.price, "
+            + "v.stock_quantity, "
+            + "v.reserved_quantity, "
+
+            + "CASE WHEN v.is_active = 1 "
+            + "AND p.is_active = 1 "
+            + "AND c.is_active = 1 "
+            + "AND b.is_active = 1 "
+            + "AND EXISTS ( "
+            + "    SELECT 1 FROM dbo.PRODUCT_SKU s "
+            + "    WHERE s.variant_id = v.variant_id "
+            + "    AND s.is_active = 1 "
+            + ") THEN 1 ELSE 0 END AS is_active, "
+
+            + VARIANT_LABEL_SQL
             + "FROM dbo.CART_PRODUCT ci "
             + "INNER JOIN dbo.PRODUCT_VARIANT v "
             + "ON ci.variant_id = v.variant_id "
@@ -114,6 +144,8 @@ public class CartDAO {
         item.setProductName(
                 rs.getString("product_name")
         );
+
+        item.setImageUrl(rs.getString("image_url"));
 
         item.setVariantLabel(
                 rs.getString("variant_label")

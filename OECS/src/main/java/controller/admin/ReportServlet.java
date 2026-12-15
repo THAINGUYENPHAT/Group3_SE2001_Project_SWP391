@@ -1,6 +1,5 @@
 package controller.admin;
 
-import model.Account;
 import jakarta.servlet.http.HttpSession;
 import model.SalesReport;
 import service.ReportService;
@@ -65,18 +64,12 @@ public class ReportServlet extends HttpServlet {
 
         try {
             SalesReport data = range == null ? new SalesReport()
-                    : reportService.loadFullReport(range.start, range.end);
+                    : reportService.loadRevenueReport(range.start, range.end);
+            request.setAttribute("grossRevenue", data.getGrossRevenue());
+            request.setAttribute("refundAmount", data.getRefundAmount());
             request.setAttribute("totalRevenue", data.getRevenue());
-            request.setAttribute("totalOrders", data.getTotalOrders());
             request.setAttribute("revenueOrders", data.getRevenueOrders());
-            request.setAttribute("totalProductsSold", data.getProductsSold());
-            request.setAttribute("averageOrderValue",
-                    ReportService.calculateAverageOrderValue(data.getRevenue(), data.getRevenueOrders()));
             request.setAttribute("revenueByDate", data.getRevenueByDate());
-            request.setAttribute("orderStatusStats", data.getStatuses());
-            request.setAttribute("topSellingProducts", data.getTopProducts());
-            request.setAttribute("inventory", data.getInventory());
-            request.setAttribute("payments", data.getPayments());
             request.setAttribute("startDate", start);
             request.setAttribute("endDate", end);
             request.setAttribute("filterError", filterError);

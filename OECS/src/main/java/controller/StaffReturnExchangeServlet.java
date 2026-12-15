@@ -144,6 +144,15 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                         returnExchangeService.getRequestItems(requestId)
                 );
 
+                HttpSession session = request.getSession(false);
+                if (session != null && Integer.valueOf(requestId).equals(
+                        session.getAttribute("returnValidationRequestId"))) {
+                    request.setAttribute("returnValidationError",
+                            session.getAttribute("returnValidationError"));
+                    session.removeAttribute("returnValidationError");
+                    session.removeAttribute("returnValidationRequestId");
+                }
+
                 request.getRequestDispatcher(
                         "/WEB-INF/staff/return-exchange/detail.jsp"
                 ).forward(request, response);
@@ -200,6 +209,13 @@ public class StaffReturnExchangeServlet extends HttpServlet {
         if (staff == null) {
             return;
         }
+        // BR-19 / BR-22: Admin chỉ được xem, không được thay đổi Return.
+        if (!staff.isStaff()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Staff được phép xử lý yêu cầu trả hàng.");
+            return;
+        }
+
         Object expected = request.getSession()
                 .getAttribute("returnCsrfToken");
 
@@ -217,7 +233,7 @@ public class StaffReturnExchangeServlet extends HttpServlet {
         }
         String contextPath = request.getContextPath();
         String action = request.getParameter("action");
-        
+
         int requestId;
 
         try {
@@ -262,18 +278,8 @@ public class StaffReturnExchangeServlet extends HttpServlet {
             return;
         }
 
-        if ("createRefund".equals(action)
-                || "refundSuccess".equals(action)
-                || "refundFail".equals(action)) {
-
-            processRefund(
-                    request,
-                    response,
-                    staff,
-                    requestId,
-                    action
-            );
-
+        if ("createRefund".equals(action)) {
+            processRefund(request, response, staff, requestId, action);
             return;
         }
         // Chi cho phep duyet hoac tu choi Return.
@@ -369,6 +375,9 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                     "Invalid return review request",
                     ex
             );
+
+            request.getSession().setAttribute("returnValidationError", ex.getMessage());
+            request.getSession().setAttribute("returnValidationRequestId", requestId);
 
             response.sendRedirect(
                     detailUrl(contextPath, requestId)
@@ -470,6 +479,9 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                     ex
             );
 
+            request.getSession().setAttribute("returnValidationError", ex.getMessage());
+            request.getSession().setAttribute("returnValidationRequestId", requestId);
+
             response.sendRedirect(
                     detailUrl(contextPath, requestId)
                     + "&error=invalid"
@@ -546,6 +558,9 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                     ex
             );
 
+            request.getSession().setAttribute("returnValidationError", ex.getMessage());
+            request.getSession().setAttribute("returnValidationRequestId", requestId);
+
             response.sendRedirect(
                     detailUrl(contextPath, requestId)
                     + "&error=invalid"
@@ -599,31 +614,8 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                     note
             );
 
-            String message;
-
-            switch (action) {
-
-                case "createRefund":
-                    message = "refundCreated";
-                    break;
-
-                case "refundSuccess":
-                    message = "refundSuccess";
-                    break;
-
-                case "refundFail":
-                    message = "refundFailed";
-                    break;
-
-                default:
-                    throw new IllegalArgumentException(
-                            "Action không hợp lệ."
-                    );
-            }
-
             response.sendRedirect(
-                    detailUrl(contextPath, requestId)
-                    + "&message=" + message
+                    detailUrl(contextPath, requestId) + "&message=refundCreated"
             );
 
         } catch (IllegalArgumentException ex) {
@@ -633,6 +625,9 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                     "Invalid refund request",
                     ex
             );
+
+            request.getSession().setAttribute("returnValidationError", ex.getMessage());
+            request.getSession().setAttribute("returnValidationRequestId", requestId);
 
             response.sendRedirect(
                     detailUrl(contextPath, requestId)

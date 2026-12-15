@@ -263,37 +263,11 @@ public class PaymentServlet extends HttpServlet {
 
             if ("pay".equals(action)) {
 
-                PaymentDAO.Attempt attempt = payments.begin(
-                        user.getAccountId(),
-                        orderId
-                );
-
-                String paymentUrl = attempt.url;
-
-                if (paymentUrl == null) {
-                    paymentUrl = PaymentGateway.create(
-                            attempt.method,
-                            attempt.ref,
-                            attempt.amount,
-                            attempt.seconds,
-                            request.getRemoteAddr()
-                    );
-
-                    payments.saveUrl(
-                            attempt.ref,
-                            paymentUrl
-                    );
-                }
-
-                response.setStatus(
-                        HttpServletResponse.SC_SEE_OTHER
-                );
-
-                response.setHeader(
-                        "Location",
-                        paymentUrl
-                );
-
+                // BR-52: Retry the same order without extending its payment deadline.
+                String paymentUrl = payments.getOrCreatePaymentUrl(
+                        user.getAccountId(), orderId, request.getRemoteAddr());
+                response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+                response.setHeader("Location", paymentUrl);
                 return;
 
             } else if ("cod".equals(action)

@@ -65,7 +65,7 @@
     </div>
 </div>
 
-<c:if test="${param.section eq 'sku'}"><div class="alert alert-info">Chọn biểu tượng SKU của một sản phẩm để xem danh sách SKU tương ứng.</div></c:if>
+
 <div class="card-custom overflow-hidden">
 
     <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
@@ -148,7 +148,7 @@
 
                                 <td class="text-end">
                                     <div class="d-inline-flex gap-1">
-                                        <a href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}" class="btn btn-sm btn-light text-success border rounded-2" title="Quản lý SKU (Giá & Tồn kho)">
+                                        <a href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}" class="btn btn-sm btn-light text-success border rounded-2" title="Xem mã SKU vật lý">
                                             <i class="bi bi-tags"></i>
                                         </a>
                                         <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/product?view=edit&id=${product.productId}" class="btn btn-sm btn-light text-primary border rounded-2" title="Chỉnh sửa">

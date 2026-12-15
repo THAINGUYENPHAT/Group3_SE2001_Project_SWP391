@@ -1,274 +1,131 @@
 package controller;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import dao.NotificationDAO;
-import model.Notification;
-import model.Account;
-
-import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-
 import java.io.IOException;
-import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import model.Customer;
+import model.Notification;
 
-@WebServlet(
-        name = "NotificationServlet",
-        urlPatterns = "/notification"
-)
+@WebServlet(name = "NotificationServlet", urlPatterns = "/notification")
 public class NotificationServlet extends HttpServlet {
 
-    private final NotificationDAO notificationDAO =
-            new NotificationDAO();
-
-    // 1. XEM THÔNG BÁO
+    private static final Logger LOGGER = Logger.getLogger(NotificationServlet.class.getName());
+    private final NotificationDAO notificationDAO = new NotificationDAO();
 
     @Override
-    protected void doGet(
-            HttpServletRequest request,
-            HttpServletResponse response)
-            throws ServletException, IOException {
-
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         prepareResponse(response);
-
-        Customer user = authorizeCustomer(request, response);
-
-        if (user == null) {
-            return;
-        }
-
-        int accountId = user.getAccountId();
-        String action = request.getParameter("action");
+        Customer customer = authorizeCustomer(request, response);
+        if (customer == null) return;
 
         try {
-
+            String action = request.getParameter("action");
             if ("count".equals(action)) {
-
-                int count = notificationDAO.countUnread(
-                        accountId);
-
-                response.getWriter().write(
-                        "{\"count\":" + count + "}");
-
+                JsonObject result = new JsonObject();
+                result.addProperty("count", notificationDAO.countUnread(customer.getAccountId()));
+                response.getWriter().write(result.toString());
             } else if ("list".equals(action)) {
-
-                List<Notification> list =
-                        notificationDAO.findLatest(accountId);
-
-                StringBuilder json = new StringBuilder("[");
-
-                boolean first = true;
-
-                for (Notification n : list) {
-
-                    if (!first) {
-                        json.append(",");
-                    }
-
-                    first = false;
-
-                    json.append("{")
-                        .append("\"id\":")
-                        .append(n.getNotificationId())
-                        .append(",\"orderId\":")
-                        .append(n.getOrderId() == null
-                                ? "null" : n.getOrderId())
-                        .append(",\"title\":\"")
-                        .append(escapeJson(n.getTitle()))
-                        .append("\",\"message\":\"")
-                        .append(escapeJson(n.getMessage()))
-                        .append("\",\"read\":")
-                        .append(n.isRead())
-                        .append(",\"createdAt\":\"")
-                        .append(escapeJson(
-                                n.getFormattedCreatedAt()))
-                        .append("\"}");
+                JsonArray result = new JsonArray();
+                for (Notification notification : notificationDAO.findLatest(customer.getAccountId())) {
+                    JsonObject item = new JsonObject();
+                    item.addProperty("id", notification.getNotificationId());
+                    item.addProperty("orderId", notification.getOrderId());
+                    item.addProperty("title", notification.getTitle() == null ? "" : notification.getTitle());
+                    item.addProperty("message", notification.getMessage() == null ? "" : notification.getMessage());
+                    item.addProperty("read", notification.isRead());
+                    item.addProperty("createdAt", notification.getFormattedCreatedAt());
+                    result.add(item);
                 }
-
-                json.append("]");
-
-                response.getWriter().write(json.toString());
-
+                response.getWriter().write(result.toString());
             } else {
-
-                response.sendError(
-                        HttpServletResponse.SC_BAD_REQUEST);
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Thao tác thông báo không hợp lệ.");
             }
-
         } catch (RuntimeException ex) {
-
-            throw new ServletException(
-                    "Không thể tải thông báo.", ex);
+            LOGGER.log(Level.SEVERE, "Không thể tải thông báo.", ex);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Không tải được thông báo. Vui lòng thử lại.");
         }
     }
 
-    // 2. ĐÁNH DẤU ĐÃ ĐỌC
-
     @Override
-    protected void doPost(
-            HttpServletRequest request,
-            HttpServletResponse response)
-            throws ServletException, IOException {
-
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         request.setCharacterEncoding("UTF-8");
-
         prepareResponse(response);
+        Customer customer = authorizeCustomer(request, response);
+        if (customer == null) return;
 
-        Customer user = authorizeCustomer(request, response);
-
-        if (user == null) {
+        if (!"XMLHttpRequest".equals(request.getHeader("X-Requested-With"))) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Yêu cầu không hợp lệ.");
             return;
         }
-
-        // Yêu cầu AJAX từ website.
-        // Không cho phép form bên ngoài gửi POST thông thường.
-
-        if (!"XMLHttpRequest".equals(
-                request.getHeader("X-Requested-With"))) {
-
-            response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN);
-            return;
-        }
-
-        String action = request.getParameter("action");
-
-        if (!"read".equals(action)) {
-
-            response.sendError(
-                    HttpServletResponse.SC_BAD_REQUEST);
+        if (!"read".equals(request.getParameter("action"))) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Thao tác thông báo không hợp lệ.");
             return;
         }
 
         try {
-
-            int id = Integer.parseInt(
-                    request.getParameter("id"));
-
+            int id = Integer.parseInt(request.getParameter("id"));
             if (id <= 0) {
-                response.sendError(
-                        HttpServletResponse.SC_BAD_REQUEST);
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Mã thông báo không hợp lệ.");
                 return;
             }
-
-            boolean updated = notificationDAO.markAsRead(
-                    id, user.getAccountId());
-
+            boolean updated = notificationDAO.markAsRead(id, customer.getAccountId());
+            JsonObject result = new JsonObject();
+            result.addProperty("success", updated);
             if (!updated) {
-
-                response.setStatus(
-                        HttpServletResponse.SC_NOT_FOUND);
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                result.addProperty("error", "Không tìm thấy thông báo của bạn.");
             }
-
-            response.getWriter().write(
-                    "{\"success\":" + updated + "}");
-
+            response.getWriter().write(result.toString());
         } catch (NumberFormatException ex) {
-
-            response.sendError(
-                    HttpServletResponse.SC_BAD_REQUEST);
-
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Mã thông báo không hợp lệ.");
         } catch (RuntimeException ex) {
-
-            throw new ServletException(
-                    "Không thể cập nhật thông báo.", ex);
+            LOGGER.log(Level.SEVERE, "Không thể cập nhật thông báo.", ex);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Chưa đánh dấu được thông báo đã đọc. Vui lòng thử lại.");
         }
     }
 
-    // 3. KIỂM TRA CUSTOMER
-
-    private Customer authorizeCustomer(
-            HttpServletRequest request,
-            HttpServletResponse response)
+    private Customer authorizeCustomer(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-
         HttpSession session = request.getSession(false);
-
-        Object value = session == null
-                ? null
-                : session.getAttribute("loggedInUser");
-
+        Object value = session == null ? null : session.getAttribute("loggedInUser");
+        if (value == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Phiên đăng nhập đã hết hạn.");
+            return null;
+        }
         if (!(value instanceof Customer)) {
-
-            response.sendError(
-                    HttpServletResponse.SC_UNAUTHORIZED);
-
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền xem thông báo này.");
             return null;
         }
-
-        Customer user = (Customer) value;
-
-        if (!user.isActive()
-                || user.getCustomerId() <= 0) {
-
-            response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN);
-
+        Customer customer = (Customer) value;
+        if (!customer.isActive() || customer.getCustomerId() <= 0 || customer.getAccountId() <= 0) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Tài khoản không hợp lệ.");
             return null;
         }
-
-        return user;
+        return customer;
     }
 
-    // 4. RESPONSE JSON
-
-    private void prepareResponse(
-            HttpServletResponse response) {
-
+    private void prepareResponse(HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
     }
 
-    // 5. ESCAPE JSON
-
-    private String escapeJson(String value) {
-
-        if (value == null) {
-            return "";
-        }
-
-        StringBuilder result = new StringBuilder();
-
-        for (int i = 0; i < value.length(); i++) {
-
-            char ch = value.charAt(i);
-
-            switch (ch) {
-                case '\\':
-                    result.append("\\\\");
-                    break;
-
-                case '"':
-                    result.append("\\\"");
-                    break;
-
-                case '\n':
-                    result.append("\\n");
-                    break;
-
-                case '\r':
-                    result.append("\\r");
-                    break;
-
-                case '\t':
-                    result.append("\\t");
-                    break;
-
-                default:
-                    if (ch < 32) {
-                        result.append(
-                                String.format("\\u%04x", (int) ch));
-                    } else {
-                        result.append(ch);
-                    }
-                    break;
-            }
-        }
-
-        return result.toString();
+    private void writeError(HttpServletResponse response, int status, String message) throws IOException {
+        response.setStatus(status);
+        JsonObject result = new JsonObject();
+        result.addProperty("error", message);
+        response.getWriter().write(result.toString());
     }
 }
