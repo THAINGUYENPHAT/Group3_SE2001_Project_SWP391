@@ -66,11 +66,26 @@
     .quantity-form {
         display: flex;
         gap: 6px;
-        min-width: 130px;
+        min-width: 140px;
+        align-items: center;
     }
 
     .quantity-form input {
-        width: 75px;
+        width: 65px;
+        text-align: center;
+        appearance: textfield;
+        -moz-appearance: textfield;
+    }
+
+    .quantity-form input::-webkit-inner-spin-button,
+    .quantity-form input::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+
+    .quantity-form .btn {
+        min-width: 30px;
+        flex-shrink: 0;
     }
 
     @media (max-width: 991px) {
@@ -130,6 +145,8 @@
 
         </c:if>
 
+        <div id="cartAjaxMessage" class="alert d-none" role="status" aria-live="polite"></div>
+
         <c:choose>
 
             <c:when test="${not empty cartItems}">
@@ -158,6 +175,27 @@
 
                             </form>
 
+                            <!-- Form xoa nhieu san pham -->
+                            <form id="removeSelectedForm"
+                                  method="post"
+                                  action="${pageContext.request.contextPath}/cart"
+                                  onsubmit="if (!document.querySelector('input[name=removeItems]:checked')) {
+                                              alert('Vui lòng chọn ít nhất một sản phẩm để xóa.');
+                                              return false;
+                                          }
+                                          return confirm('Xóa các sản phẩm đã chọn khỏi giỏ hàng?');">
+
+                                <input type="hidden"
+                                       name="action"
+                                       value="removeSelected">
+
+                                <input type="hidden"
+                                       name="csrfToken"
+                                       value="<c:out value='${csrfToken}'/>">
+
+                            </form>
+
+
                             <div class="table-responsive">
 
                                 <table class="table cart-table
@@ -180,7 +218,7 @@
                                             <th>Đơn giá</th>
                                             <th>Số lượng</th>
                                             <th>Thành tiền</th>
-                                            <th></th>
+                                            <th>Xóa chọn</th>
 
                                         </tr>
 
@@ -191,7 +229,7 @@
                                         <c:forEach items="${cartItems}"
                                                    var="item">
 
-                                            <tr>
+                                            <tr data-cart-id="${item.cartItemId}">
 
                                                 <!-- CHECKBOX -->
 
@@ -226,57 +264,20 @@
 
                                                     </div>
 
-                                                    <c:choose>
-
-                                                        <c:when test="${not item.active}">
-
-                                                            <small class="text-danger">
-
-                                                                Ngừng kinh doanh
-
-                                                            </small>
-
-                                                        </c:when>
-
-                                                        <c:when test="${item.availableQuantity eq 0}">
-
-                                                            <small class="text-danger">
-
-                                                                Hết hàng
-
-                                                            </small>
-
-                                                        </c:when>
-
-                                                        <c:when test="${item.quantity gt item.availableQuantity}">
-
-                                                            <small class="text-danger">
-
-                                                                Không đủ tồn kho.
-                                                                Còn ${item.availableQuantity}
-
-                                                            </small>
-
-                                                        </c:when>
-
-                                                        <c:otherwise>
-
-                                                            <small class="text-success">
-
-                                                                Còn ${item.availableQuantity}
-                                                                sản phẩm
-
-                                                            </small>
-
-                                                        </c:otherwise>
-
-                                                    </c:choose>
+                                                    <small class="cart-stock-label ${item.purchasable ? 'text-success' : 'text-danger'}">
+                                                        <c:choose>
+                                                            <c:when test="${not item.active}">Ngừng kinh doanh</c:when>
+                                                            <c:when test="${item.availableQuantity eq 0}">Hết hàng</c:when>
+                                                            <c:when test="${item.quantity gt item.availableQuantity}">Không đủ tồn kho. Còn ${item.availableQuantity}</c:when>
+                                                            <c:otherwise>Còn ${item.availableQuantity} sản phẩm</c:otherwise>
+                                                        </c:choose>
+                                                    </small>
 
                                                 </td>
 
                                                 <!-- PRICE -->
 
-                                                <td class="cart-price">
+                                                <td class="cart-price cart-unit-price">
 
                                                     <fmt:formatNumber
                                                         value="${item.priceAmount}"
@@ -290,60 +291,31 @@
 
                                                 <td>
 
-                                                    <c:choose>
-
-                                                        <c:when test="${item.active and item.availableQuantity gt 0}">
-
-                                                            <form method="post"
-                                                                  class="quantity-form"
-                                                                  action="${pageContext.request.contextPath}/cart">
-
-                                                                <input type="hidden"
-                                                                       name="action"
-                                                                       value="update">
-
-                                                                <input type="hidden"
-                                                                       name="csrfToken"
-                                                                       value="<c:out value='${csrfToken}'/>">
-
-                                                                <input type="hidden"
-                                                                       name="cartItemId"
-                                                                       value="${item.cartItemId}">
-
-                                                                <input type="number"
-                                                                       name="quantity"
-                                                                       class="form-control form-control-sm"
-                                                                       min="1"
-                                                                       max="${item.availableQuantity}"
-                                                                       step="1"
-                                                                       value="${item.quantity}"
-                                                                       aria-label="Số lượng sản phẩm"
-                                                                       required>
-
-                                                                <button type="submit"
-                                                                        class="btn btn-outline-primary btn-sm">
-
-                                                                    Lưu
-
-                                                                </button>
-
-                                                            </form>
-
-                                                        </c:when>
-
-                                                        <c:otherwise>
-
-                                                            ${item.quantity}
-
-                                                        </c:otherwise>
-
-                                                    </c:choose>
+                                                    <form method="post" class="quantity-form"
+                                                          action="${pageContext.request.contextPath}/cart"
+                                                          data-editable="${item.active and item.availableQuantity gt 0}">
+                                                        <input type="hidden" name="action" value="update">
+                                                        <input type="hidden" name="csrfToken" value="<c:out value='${csrfToken}'/>">
+                                                        <input type="hidden" name="cartItemId" value="${item.cartItemId}">
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm qty-minus"
+                                                                aria-label="Giảm số lượng"
+                                                                ${not item.active or item.availableQuantity eq 0 or item.quantity le 1 ? 'disabled' : ''}>−</button>
+                                                        <input type="number" name="quantity" class="form-control form-control-sm"
+                                                               min="1" max="${item.availableQuantity}" step="1"
+                                                               value="${item.quantity}" data-saved="${item.quantity}"
+                                                               aria-label="Số lượng sản phẩm" required
+                                                               ${not item.active or item.availableQuantity eq 0 ? 'disabled' : ''}>
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm qty-plus"
+                                                                aria-label="Tăng số lượng"
+                                                                ${not item.active or item.quantity ge item.availableQuantity ? 'disabled' : ''}>+</button>
+                                                        <noscript><button type="submit" class="btn btn-outline-primary btn-sm">Lưu</button></noscript>
+                                                    </form>
 
                                                 </td>
 
                                                 <!-- SUBTOTAL -->
 
-                                                <td class="cart-price">
+                                                <td class="cart-price cart-subtotal">
 
                                                     <fmt:formatNumber
                                                         value="${item.subtotal}"
@@ -356,6 +328,13 @@
                                                 <!-- REMOVE ITEM -->
 
                                                 <td>
+                                                    <!-- Checkbox chon san pham can xoa -->
+                                                    <input type="checkbox"
+                                                           name="removeItems"
+                                                           form="removeSelectedForm"
+                                                           class="form-check-input"
+                                                           value="${item.cartItemId}"
+                                                           aria-label="Chọn xóa sản phẩm">
 
                                                     <form method="post"
                                                           action="${pageContext.request.contextPath}/cart">
@@ -418,12 +397,12 @@
                                     </button>
 
                                 </form>
-
                                 <button type="submit"
-                                        form="selectCartForm"
-                                        class="btn btn-primary">
+                                        form="removeSelectedForm"
+                                        class="btn btn-outline-danger">
 
-                                    Lưu sản phẩm đã chọn
+                                    <i class="bi bi-trash me-1"></i>
+                                    Xóa mục đã chọn
 
                                 </button>
 
@@ -454,7 +433,7 @@
 
                                 </span>
 
-                                <strong>
+                                <strong id="cartTotal">
 
                                     <fmt:formatNumber
                                         value="${total}"
@@ -506,6 +485,7 @@
                                     form="selectCartForm"
                                     name="next"
                                     value="checkout"
+                                    id="checkoutButton"
                                     class="btn btn-primary w-100 mt-3">
 
                                 Thanh toán

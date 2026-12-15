@@ -12,24 +12,24 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import model.Employee;
 
 public class StaffReviewDAO extends DBContext {
 
     // =====================================================
     // 1. LẤY DANH SÁCH ĐÁNH GIÁ
     // =====================================================
-
     public List<Map<String, Object>> getAllReviewsForStaff()
             throws SQLException {
 
-        List<Map<String, Object>> reviews =
-                new ArrayList<>();
+        List<Map<String, Object>> reviews
+                = new ArrayList<>();
 
-        Map<Integer, Map<String, Object>> byId =
-                new LinkedHashMap<>();
+        Map<Integer, Map<String, Object>> byId
+                = new LinkedHashMap<>();
 
-        String sql =
-                "SELECT pr.review_id, "
+        String sql
+                = "SELECT pr.review_id, "
                 + "c.account_id AS user_id, "
                 + "pr.customer_id, "
                 + "a.username AS reviewer_name, "
@@ -66,14 +66,13 @@ public class StaffReviewDAO extends DBContext {
                         "Không kết nối được database.");
             }
 
-            try (PreparedStatement ps =
-                    conn.prepareStatement(sql);
-                    ResultSet rs = ps.executeQuery()) {
+            try (PreparedStatement ps
+                    = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
 
                 while (rs.next()) {
 
-                    Map<String, Object> review =
-                            new HashMap<>();
+                    Map<String, Object> review
+                            = new HashMap<>();
 
                     int reviewId = rs.getInt("review_id");
 
@@ -139,28 +138,25 @@ public class StaffReviewDAO extends DBContext {
             }
 
             // Lấy danh sách hình ảnh đánh giá.
-
-            String imageSql =
-                    "SELECT review_id, image_url "
+            String imageSql
+                    = "SELECT review_id, image_url "
                     + "FROM dbo.REVIEW_IMAGES "
                     + "ORDER BY review_id, image_id";
 
-            try (PreparedStatement ps =
-                    conn.prepareStatement(imageSql);
-                    ResultSet rs = ps.executeQuery()) {
+            try (PreparedStatement ps
+                    = conn.prepareStatement(imageSql); ResultSet rs = ps.executeQuery()) {
 
                 while (rs.next()) {
 
-                    Map<String, Object> review =
-                            byId.get(
+                    Map<String, Object> review
+                            = byId.get(
                                     rs.getInt("review_id"));
 
                     if (review != null) {
 
                         @SuppressWarnings("unchecked")
-                        List<String> images =
-                                (List<String>)
-                                review.get("images");
+                        List<String> images
+                                = (List<String>) review.get("images");
 
                         images.add(
                                 rs.getString("image_url"));
@@ -175,36 +171,123 @@ public class StaffReviewDAO extends DBContext {
     // =====================================================
     // 2. ẨN / HIỆN ĐÁNH GIÁ
     // =====================================================
-
     public boolean setReviewHidden(
             int reviewId,
-            boolean hidden)
-            throws SQLException {
+            boolean hidden,
+            Employee admin,
+            String ipAddress) throws SQLException {
 
-        if (reviewId <= 0) {
+        // 1. Kiem tra Admin
+        if (reviewId <= 0
+                || admin == null
+                || !admin.isActive()
+                || !admin.isAdmin()) {
+
             return false;
         }
 
-        String sql =
-                "UPDATE dbo.PRODUCT_REVIEW "
+        // 2. SQL an/hien Review
+        String updateSql
+                = "UPDATE dbo.PRODUCT_REVIEW "
                 + "SET is_hidden = ? "
-                + "WHERE review_id = ?";
+                + "WHERE review_id = ? "
+                + "AND is_hidden = ?";
+
+        // 3. SQL ghi lich su thao tac
+        String auditSql
+                = "INSERT INTO dbo.AUDIT_LOG "
+                + "(actor_account_id, actor_identifier, "
+                + "action, entity_type, entity_id, "
+                + "description, ip_address) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?)";
 
         try (Connection conn = getConnection()) {
 
             if (conn == null) {
-
-                throw new SQLException(
-                        "Không kết nối được database.");
+                throw new SQLException("Không kết nối được database.");
             }
 
-            try (PreparedStatement ps =
-                    conn.prepareStatement(sql)) {
+            // Bat dau transaction
+            conn.setAutoCommit(false);
 
-                ps.setBoolean(1, hidden);
-                ps.setInt(2, reviewId);
+            try {
 
-                return ps.executeUpdate() == 1;
+                int affected;
+
+                // 4. Cap nhat trang thai Review
+                try (PreparedStatement ps
+                        = conn.prepareStatement(updateSql)) {
+
+                    ps.setBoolean(1, hidden);
+                    ps.setInt(2, reviewId);
+                    ps.setBoolean(3, !hidden);
+
+                    affected = ps.executeUpdate();
+                }
+
+                // Review khong ton tai hoac da doi trang thai
+                if (affected != 1) {
+
+                    conn.rollback();
+                    return false;
+                }
+
+                // 5. Lay thong tin Admin
+                String identifier = admin.getEmail();
+
+                if (identifier == null
+                        || identifier.trim().isEmpty()) {
+
+                    identifier = admin.getUsername();
+                }
+
+                // 6. Ghi vao AUDIT_LOG
+                try (PreparedStatement ps
+                        = conn.prepareStatement(auditSql)) {
+
+                    ps.setInt(1, admin.getAccountId());
+
+                    ps.setString(2, identifier);
+
+                    ps.setString(
+                            3,
+                            hidden ? "HIDE_REVIEW" : "SHOW_REVIEW"
+                    );
+
+                    ps.setString(4, "PRODUCT_REVIEW");
+
+                    ps.setLong(5, reviewId);
+
+                    ps.setString(
+                            6,
+                            hidden
+                                    ? "Admin đã ẩn đánh giá #" + reviewId
+                                    : "Admin đã hiện lại đánh giá #" + reviewId
+                    );
+
+                    ps.setString(7, ipAddress);
+
+                    if (ps.executeUpdate() != 1) {
+
+                        throw new SQLException(
+                                "Không thể ghi Audit Log cho Review."
+                        );
+                    }
+                }
+
+                // 7. Luu transaction
+                conn.commit();
+
+                return true;
+
+            } catch (SQLException | RuntimeException ex) {
+
+                conn.rollback();
+                throw ex;
+
+            } finally {
+
+                conn.setAutoCommit(true);
             }
         }
     }

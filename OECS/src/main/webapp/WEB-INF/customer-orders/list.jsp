@@ -282,7 +282,6 @@
             <a class="btn btn-outline-primary" href="${ctx}/return-exchange?view=list">
                  Yêu cầu trả hàng của tôi
             </a>
-            <a class="btn btn-outline-primary" href="${ctx}/shop">Tiếp tục mua sắm</a>
         </div>
 
     </div>

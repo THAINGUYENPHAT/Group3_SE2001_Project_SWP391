@@ -94,13 +94,13 @@
                                 <c:if test="${empty skuGroups}"><p class="so-alert">Chưa tìm thấy sản phẩm để gán SKU.</p></c:if>
                                 <c:forEach var="group" items="${skuGroups}">
                                     <div class="so-skus" role="group" aria-labelledby="sku-group-${group.variantId}">
-                                        <div class="so-sku-heading"><div><h3 id="sku-group-${group.variantId}"><c:out value="${group.name}"/></h3><span class="so-sku-variant">Biến thể #${group.variantId}</span></div><span class="so-sku-needed">Cần ${group.quantity} mã SKU</span></div>
-                                        <p class="so-sku-availability">${group.availableCount} mã khả dụng</p>
+                                        <div class="so-sku-heading"><div><h3 id="sku-group-${group.variantId}"><c:out value="${group.name}"/></h3><span class="so-sku-variant" style="overflow-wrap:anywhere;"><c:out value="${group.variantLabel}"/></span></div><span class="so-sku-needed">Cần ${group.quantity} mã SKU</span></div>
+                                        <p class="so-sku-availability">${group.availableCount} mã SKU khả dụng</p>
                                         <c:choose>
                                             <c:when test="${group.ready}">
                                                 <div class="so-choices">
                                                     <c:forEach begin="1" end="${group.quantity}" var="unit">
-                                                        <label>Mã SKU cho chiếc ${unit}
+                                                        <label>Mã SKU cho sản phẩm ${unit}
                                                             <select name="physicalSku" class="form-select" required>
                                                                 <option value="">Chọn mã SKU</option>
                                                                 <c:forEach items="${group.choices}" var="choice">

@@ -3,6 +3,7 @@
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<fmt:setLocale value="vi_VN"/>
 
 <style>
     .return-detail {
@@ -402,6 +403,14 @@
             width: 100%;
         }
     }
+    .return-detail .return-products-table tbody td { vertical-align: top; padding: 14px; }
+    .return-detail .return-products-table .item-history-note { margin-top: 8px; }
+    .return-detail .return-product-heading { display:flex; align-items:flex-start; gap:12px; }
+    .return-detail .return-product-photo { width:60px; height:60px; object-fit:contain; border:1px solid #e5eaf1; border-radius:8px; padding:4px; flex:none; background:#fff; }
+    .return-detail .return-product-info { min-width:0; overflow-wrap:anywhere; }
+    .return-detail .return-refund-summary { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px; margin-top:16px; }
+    .return-detail .return-refund-summary .summary-line { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:8px; }
+    .return-detail .return-refund-summary .summary-line:last-child { margin-bottom:0; }
 </style>
 
 <div class="return-detail container py-4">
@@ -1005,33 +1014,15 @@
 
                 <div class="table-responsive">
 
-                    <table class="table table-custom align-middle">
+                    <table class="table table-custom align-middle return-products-table">
 
                         <thead>
 
                             <tr>
 
                                 <th>SẢN PHẨM</th>
-
-                                <th>SKU</th>
-
-                                <th class="text-center">
-
-                                    SỐ LƯỢNG TRẢ
-
-                                </th>
-
-                                <th class="text-end">
-
-                                    ĐƠN GIÁ
-
-                                </th>
-
-                                <th class="text-end">
-
-                                    GIÁ TRỊ
-
-                                </th>
+                                <th>MÃ SKU</th>
+                                <th class="text-end">GIÁ MUA</th>
 
                             </tr>
 
@@ -1056,10 +1047,24 @@
 
                                     <td>
 
-                                        <div class="fw-semibold text-dark">
-
-                                            <c:out value="${item.productName}"/>
-
+                                        <div class="return-product-heading">
+                                            <c:choose>
+                                                <c:when test="${not empty item.imageUrl}">
+                                                    <img class="return-product-photo" src="${pageContext.request.contextPath}/<c:out value='${item.imageUrl}'/>" alt="" loading="lazy">
+                                                </c:when>
+                                                <c:otherwise>
+                                                    <span class="return-product-photo d-flex align-items-center justify-content-center text-muted"><i class="bi bi-box-seam fs-4"></i></span>
+                                                </c:otherwise>
+                                            </c:choose>
+                                            <div class="return-product-info">
+                                                <div class="fw-semibold text-dark"><c:out value="${item.productName}"/></div>
+                                                <div class="small text-muted mt-1">
+                                                    <c:choose>
+                                                        <c:when test="${not empty item.variantLabel}"><c:out value="${item.variantLabel}"/></c:when>
+                                                        <c:otherwise>Chưa có thông tin thuộc tính phiên bản.</c:otherwise>
+                                                    </c:choose>
+                                                </div>
+                                            </div>
                                         </div>
 
                                         <%-- Product Return Status --%>
@@ -1191,18 +1196,13 @@
 
                                         </div>
 
-                                        <%-- Latest History Note --%>
+                                        <c:if test="${not empty item.updatedAt}">
+                                            <div class="small text-muted mt-1">Cập nhật: <fmt:formatDate value="${item.updatedAt}" pattern="dd/MM/yyyy HH:mm"/></div>
+                                        </c:if>
 
-                                        <c:if test="${not empty item.latestNote}">
-
-                                            <div class="item-history-note">
-
-                                                <i class="bi bi-chat-left-text me-1"></i>
-
-                                                <c:out value="${item.latestNote}"/>
-
-                                            </div>
-
+                                        <%-- Hide redundant automatic submission note; keep actual processing notes. --%>
+                                        <c:if test="${not empty item.latestNote and item.itemStatus ne 'PENDING'}">
+                                            <div class="item-history-note"><i class="bi bi-chat-left-text me-1"></i> <c:out value="${item.latestNote}"/></div>
                                         </c:if>
 
                                         <%-- =================================
@@ -1373,6 +1373,10 @@
                                                         <i class="bi bi-wallet2 me-1"></i>
                                                         Hồ sơ hoàn tiền
                                                     </div>
+                                                    <div class="small d-flex justify-content-between gap-2 mb-1"><span>Giá trị hàng trả</span><span><fmt:formatNumber value="${item.returnGross}" maxFractionDigits="0"/> đ</span></div>
+                                                    <div class="small d-flex justify-content-between gap-2 mb-1"><span>Giảm giá phân bổ</span><span><fmt:formatNumber value="${item.allocatedDiscount}" maxFractionDigits="0"/> đ</span></div>
+                                                    <div class="small d-flex justify-content-between gap-2 mb-2"><span>Hoàn phí giao hàng ban đầu</span><span><fmt:formatNumber value="${item.originalShippingRefund}" maxFractionDigits="0"/> đ</span></div>
+                                                    <div class="text-muted small mb-2">Phần phí giao hàng được xác định từ toàn bộ hồ sơ của đơn; tổng tiền hoàn đã lưu là số tiền chính thức.</div>
                                                     <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                                                         <span class="text-muted small">Số tiền hoàn</span>
                                                         <strong class="text-success fs-5 text-nowrap">
@@ -1412,7 +1416,7 @@
                                                         <c:when test="${not empty item.refundCalculationError}">
                                                             <div class="text-danger small"><c:out value="${item.refundCalculationError}"/></div>
                                                         </c:when>
-                                                        <c:when test="${sessionScope.loggedInUser.staff and item.refundAmount ne null}">
+                                                        <c:when test="${sessionScope.loggedInUser.staff}">
                                                             <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange"
                                                                   onsubmit="return confirm('Xác nhận tạo bổ sung hồ sơ hoàn tiền?');">
                                                                 <input type="hidden" name="action" value="createRefund">
@@ -1460,40 +1464,13 @@
 
                                     </td>
 
-                                    <%-- Quantity --%>
-
-                                    <td class="text-center">
-
-                                        <span class="badge
-                                              bg-primary-subtle
-                                              text-primary
-                                              rounded-pill px-3 py-2">
-
-                                            <c:out value="${item.quantity}"/>
-
-                                        </span>
-
-                                    </td>
-
-                                    <%-- Original Price --%>
-
-                                    <td class="text-end text-nowrap">
-
-                                        <fmt:formatNumber
-                                            value="${item.price}"
-                                            maxFractionDigits="0"/> đ
-
-                                    </td>
-
                                     <%-- Line Total --%>
 
                                     <td class="text-end
                                         fw-semibold
                                         text-nowrap">
 
-                                        <fmt:formatNumber
-                                            value="${lineTotal}"
-                                            maxFractionDigits="0"/> đ
+                                        <fmt:formatNumber value="${lineTotal}" maxFractionDigits="0"/> đ
 
                                     </td>
 
@@ -1507,7 +1484,7 @@
 
                                 <tr>
 
-                                    <td colspan="5"
+                                    <td colspan="3"
                                         class="text-center
                                         text-muted py-4">
 
@@ -1533,10 +1510,10 @@
 
                                 <tr>
 
-                                    <td colspan="4"
+                                    <td colspan="2"
                                         class="text-end fw-bold py-3">
 
-                                        Tổng giá trị sản phẩm yêu cầu:
+                                        Tổng giá trị hàng yêu cầu trả:
 
                                     </td>
 
@@ -1564,15 +1541,33 @@
 
                     <i class="bi bi-info-circle me-1"></i>
 
-                    Tổng giá trị trên được tính theo
-                    đơn giá sản phẩm trong đơn hàng
-                    để tham khảo, chưa bao gồm việc
-                    phân bổ Voucher và các khoản điều chỉnh.
-
-                    Đây không phải số tiền hoàn trả
-                    đã được xác nhận.
+                    Giá mua tại thời điểm đặt hàng, trước khi phân bổ voucher.
+                    Số tiền hoàn chính thức được xác định khi sản phẩm đạt QC.
 
                 </p>
+
+                <c:if test="${not empty requestItems and not empty staffRefundSummary}">
+                    <div class="return-refund-summary">
+                        <h6 class="fw-bold mb-3"><i class="bi bi-wallet2 me-2"></i>Chi tiết hoàn tiền</h6>
+                        <c:if test="${staffRefundSummary.hasPendingEstimate}">
+                            <c:choose>
+                                <c:when test="${staffRefundSummary.estimatedRefundTotal ne null}">
+                                    <div class="small text-muted mb-2">Các sản phẩm chưa được tạo hồ sơ hoàn tiền (giả sử đủ điều kiện QC):</div>
+                                    <div class="summary-line"><span>Giá trị hàng còn chờ xác định</span><strong><fmt:formatNumber value="${staffRefundSummary.pendingEstimateGross}" maxFractionDigits="0"/> ₫</strong></div>
+                                    <div class="summary-line"><span>Giảm giá phân bổ dự kiến</span><strong>−<fmt:formatNumber value="${staffRefundSummary.pendingEstimateDiscount}" maxFractionDigits="0"/> ₫</strong></div>
+                                    <div class="summary-line"><span>Hoàn phí giao hàng ban đầu dự kiến</span><strong><fmt:formatNumber value="${staffRefundSummary.pendingEstimateShipping}" maxFractionDigits="0"/> ₫</strong></div>
+                                    <div class="summary-line border-top pt-2"><strong>Tổng tiền hoàn dự kiến của yêu cầu</strong><strong class="text-primary fs-5"><fmt:formatNumber value="${staffRefundSummary.estimatedRefundTotal}" maxFractionDigits="0"/> ₫</strong></div>
+                                    <p class="small text-muted">Bao gồm khoản đã ghi nhận và phần còn dự kiến; có thể thay đổi theo QC và các yêu cầu trả khác.</p>
+                                </c:when>
+                                <c:otherwise><p class="small text-muted">Chưa xác định được tiền hoàn dự kiến. Vui lòng kiểm tra dữ liệu đơn hàng và các hồ sơ hoàn trước đó.</p></c:otherwise>
+                            </c:choose>
+                        </c:if>
+                        <div class="summary-line"><span>Đã ghi nhận hoàn tiền</span><strong><fmt:formatNumber value="${staffRefundSummary.allocatedRefundTotal}" maxFractionDigits="0"/> ₫</strong></div>
+                        <div class="summary-line"><span>Chưa hoàn thành công</span><strong><fmt:formatNumber value="${staffRefundSummary.unpaidAllocatedTotal}" maxFractionDigits="0"/> ₫</strong></div>
+                        <div class="summary-line"><span>Đã hoàn thành công</span><strong class="text-success"><fmt:formatNumber value="${staffRefundSummary.paidRefundTotal}" maxFractionDigits="0"/> ₫</strong></div>
+                        <div class="small text-muted border-top pt-2 mt-2">Phí gửi hàng trả về: cửa hàng chịu nếu lỗi thuộc về sản phẩm hoặc cửa hàng; khách hàng chịu nếu lỗi thuộc về khách hàng. Khoản phí này xử lý riêng.</div>
+                    </div>
+                </c:if>
 
             </div>
 

@@ -3,156 +3,54 @@ package service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
+/** BR-48/50: shared VND calculation for preview and official allocation. */
 public final class RefundCalculator {
+    private RefundCalculator() { }
 
-    private RefundCalculator() {
+    public static final class Amounts {
+        public final BigDecimal gross, discount, merchandise, shipping, total;
+        private Amounts(BigDecimal gross, BigDecimal merchandise, BigDecimal shipping) {
+            this.gross = gross;
+            this.merchandise = merchandise;
+            this.discount = gross.subtract(merchandise);
+            this.shipping = shipping;
+            this.total = merchandise.add(shipping);
+        }
     }
 
-    public static BigDecimal calculate(
-            BigDecimal subtotal,
-            BigDecimal discountAmount,
-            BigDecimal shippingFee,
-            BigDecimal totalAmount,
-            BigDecimal grossBefore,
-            BigDecimal unitPrice,
-            int purchasedQuantity,
-            int previousQuantity,
-            int returnQuantity) {
-
-        // 1. Validate dữ liệu tiền.
-
-        validateMoney(subtotal);
-        validateMoney(discountAmount);
-        validateMoney(shippingFee);
-        validateMoney(totalAmount);
-        validateMoney(grossBefore);
-        validateMoney(unitPrice);
-
-        if (discountAmount.compareTo(subtotal) > 0) {
-
-            throw new IllegalArgumentException(
-                    "Giá trị giảm giá vượt tổng tiền hàng."
-            );
+    public static Amounts calculateCumulative(BigDecimal subtotal, BigDecimal discount,
+            BigDecimal shipping, BigDecimal paidTotal, BigDecimal previousGross,
+            BigDecimal previousMerchandise, BigDecimal previousShipping,
+            BigDecimal newGross, boolean fullRequestEligible) {
+        for (BigDecimal amount : new BigDecimal[]{subtotal, discount, shipping, paidTotal,
+                previousGross, previousMerchandise, previousShipping, newGross}) {
+            if (amount == null || amount.signum() < 0) {
+                throw new IllegalArgumentException("Dữ liệu tiền hoàn không hợp lệ.");
+            }
         }
-
-        // 2. Validate số lượng trả.
-
-        if (purchasedQuantity <= 0
-                || previousQuantity < 0
-                || returnQuantity <= 0
-                || (long) previousQuantity + returnQuantity
-                > purchasedQuantity) {
-
-            throw new IllegalArgumentException(
-                    "Số lượng hoàn trả không hợp lệ."
-            );
+        BigDecimal net = subtotal.subtract(discount);
+        BigDecimal paidMerchandise = paidTotal.subtract(shipping);
+        BigDecimal cumulativeGross = previousGross.add(newGross);
+        if (net.signum() < 0 || paidMerchandise.signum() < 0
+                || net.add(shipping).setScale(0, RoundingMode.HALF_UP).compareTo(paidTotal) != 0
+                || cumulativeGross.compareTo(subtotal) > 0
+                || previousMerchandise.compareTo(paidMerchandise) > 0
+                || previousShipping.compareTo(shipping) > 0) {
+            throw new IllegalArgumentException("Dữ liệu đơn hàng hoặc tiền hoàn cần đối soát.");
         }
-
-        BigDecimal lineGross = unitPrice.multiply(
-                BigDecimal.valueOf(purchasedQuantity)
-        );
-
-        if (grossBefore.add(lineGross)
-                .compareTo(subtotal) > 0) {
-
-            throw new IllegalArgumentException(
-                    "Giá trị sản phẩm không khớp đơn hàng."
-            );
+        BigDecimal cumulative = subtotal.signum() == 0 ? BigDecimal.ZERO
+                : net.multiply(cumulativeGross).divide(subtotal, 0, RoundingMode.HALF_UP);
+        cumulative = cumulative.min(paidMerchandise);
+        BigDecimal merchandise = cumulative.subtract(previousMerchandise);
+        if (merchandise.signum() < 0) {
+            throw new IllegalArgumentException("Khoản hoàn trước đó vượt mức tích lũy. Cần đối soát.");
         }
-
-        // 3. Đối chiếu tổng tiền ban đầu.
-
-        BigDecimal expectedTotal = subtotal
-                .subtract(discountAmount)
-                .add(shippingFee)
-                .setScale(0, RoundingMode.HALF_UP);
-
-        if (expectedTotal.compareTo(totalAmount) != 0) {
-
-            throw new IllegalArgumentException(
-                    "Tổng tiền đơn hàng không khớp. "
-                    + "Cần kiểm tra dữ liệu trước khi hoàn tiền."
-            );
+        BigDecimal shipRefund = fullRequestEligible && previousShipping.signum() == 0
+                ? shipping : BigDecimal.ZERO;
+        if (previousMerchandise.add(previousShipping).add(merchandise).add(shipRefund)
+                .compareTo(paidTotal) > 0) {
+            throw new IllegalArgumentException("Tổng tiền hoàn vượt số tiền đã thanh toán.");
         }
-
-        // 4. Không hoàn phí vận chuyển.
-
-        BigDecimal paidGoods = totalAmount
-                .subtract(shippingFee);
-
-        if (paidGoods.signum() < 0) {
-
-            throw new IllegalArgumentException(
-                    "Số tiền hàng thực tế không hợp lệ."
-            );
-        }
-
-        paidGoods = paidGoods.setScale(
-                0,
-                RoundingMode.UNNECESSARY
-        );
-
-        if (subtotal.signum() == 0) {
-
-            return BigDecimal.ZERO;
-        }
-
-        // 5. Xác định khoảng giá trị sản phẩm trả
-        // trong tổng giá trị đơn hàng.
-
-        BigDecimal start = grossBefore.add(
-                unitPrice.multiply(
-                        BigDecimal.valueOf(previousQuantity)
-                )
-        );
-
-        BigDecimal end = start.add(
-                unitPrice.multiply(
-                        BigDecimal.valueOf(returnQuantity)
-                )
-        );
-
-        // 6. Phân bổ tích lũy để tránh sai số
-        // khi hoàn tiền nhiều lần.
-
-        BigDecimal before = paidGoods
-                .multiply(start)
-                .divide(
-                        subtotal,
-                        0,
-                        RoundingMode.DOWN
-                );
-
-        BigDecimal after = paidGoods
-                .multiply(end)
-                .divide(
-                        subtotal,
-                        0,
-                        RoundingMode.DOWN
-                );
-
-        BigDecimal refundAmount = after.subtract(before);
-
-        // 7. Kiểm tra giới hạn tiền hoàn.
-
-        if (refundAmount.signum() < 0
-                || refundAmount.compareTo(paidGoods) > 0) {
-
-            throw new IllegalStateException(
-                    "Số tiền hoàn vượt giới hạn cho phép."
-            );
-        }
-
-        return refundAmount;
-    }
-
-    private static void validateMoney(BigDecimal amount) {
-
-        if (amount == null || amount.signum() < 0) {
-
-            throw new IllegalArgumentException(
-                    "Dữ liệu số tiền không hợp lệ."
-            );
-        }
+        return new Amounts(newGross, merchandise, shipRefund);
     }
 }

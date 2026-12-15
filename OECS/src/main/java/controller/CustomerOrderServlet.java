@@ -16,6 +16,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -337,6 +338,23 @@ public class CustomerOrderServlet extends HttpServlet {
                 "returnExchangeRequests",
                 returns
         );
+
+        // Match each return line to the original order line, not the variant.
+        Map<Integer, Map<String, Object>> returnByOrderItemId = new HashMap<>();
+        for (Map<String, Object> returnRequest : returns) {
+            Object lines = returnRequest.get("items");
+            if (!(lines instanceof List<?>)) continue;
+            for (Object row : (List<?>) lines) {
+                if (!(row instanceof Map<?, ?>)) continue;
+                @SuppressWarnings("unchecked")
+                Map<String, Object> line = (Map<String, Object>) row;
+                Object id = line.get("orderItemId");
+                if (id instanceof Number && ((Number) id).intValue() > 0) {
+                    returnByOrderItemId.put(((Number) id).intValue(), line);
+                }
+            }
+        }
+        request.setAttribute("returnByOrderItemId", returnByOrderItemId);
 
         request.setAttribute(
                 "latestReturnExchangeRequest",

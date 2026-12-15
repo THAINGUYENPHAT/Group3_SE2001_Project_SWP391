@@ -197,7 +197,7 @@
     </h2>
 
     <p class="text-muted mb-4">
-        Kiểm duyệt đánh giá và xử lý báo cáo của khách hàng.
+        Xem đánh giá của khách hàng. Chỉ Admin được ẩn hoặc hiện đánh giá.
     </p>
 
     <c:if test="${not empty sessionScope.successMessage}">
@@ -340,48 +340,55 @@
                                         <i class="bi bi-eye"></i>
                                     </button>
 
-                                    <c:if test="${sessionScope.loggedInUser.admin}"><form method="post"
-                                          action="${pageContext.request.contextPath}/staff/reviews"
-                                          class="m-0">
+                                    <c:if test="${sessionScope.loggedInUser.admin}">
+                                        <form method="post"
+                                              action="${pageContext.request.contextPath}/staff/reviews"
+                                              class="m-0">
 
-                                        <input type="hidden"
-                                               name="csrfToken"
-                                               value="${sessionScope.reviewCsrfToken}">
-                                        <input type="hidden"
-                                               name="action"
-                                               value="visibility">
-                                        <input type="hidden"
-                                               name="reviewId"
-                                               value="${review.reviewId}">
-                                        <input type="hidden"
-                                               name="hidden"
-                                               value="${not review.isHidden}">
-                                        <input type="hidden"
-                                               name="reviewStatus"
-                                               value="${reviewStatusFilter}">
-                                        <input type="hidden"
-                                               name="reportStatus"
-                                               value="${reportStatusFilter}">
+                                            <input type="hidden"
+                                                   name="csrfToken"
+                                                   value="${sessionScope.reviewCsrfToken}">
 
-                                        <c:choose>
-                                            <c:when test="${review.isHidden}">
-                                                <button type="submit"
-                                                        title="Hiện lại"
-                                                        class="review-icon-button success">
-                                                    <i class="bi bi-eye-fill"></i>
-                                                </button>
-                                            </c:when>
+                                            <input type="hidden"
+                                                   name="action"
+                                                   value="visibility">
 
-                                            <c:otherwise>
-                                                <button type="submit"
-                                                        title="Ẩn đánh giá"
-                                                        class="review-icon-button danger">
-                                                    <i class="bi bi-eye-slash"></i>
-                                                </button>
-                                            </c:otherwise>
-                                        </c:choose>
-                                    </form></c:if>
+                                            <input type="hidden"
+                                                   name="reviewId"
+                                                   value="${review.reviewId}">
 
+                                            <input type="hidden"
+                                                   name="hidden"
+                                                   value="${not review.isHidden}">
+
+                                            <input type="hidden"
+                                                   name="reviewStatus"
+                                                   value="${reviewStatusFilter}">
+
+                                            <input type="hidden"
+                                                   name="reportStatus"
+                                                   value="${reportStatusFilter}">
+
+                                            <c:choose>
+                                                <c:when test="${review.isHidden}">
+                                                    <button type="submit"
+                                                            title="Hiện lại"
+                                                            class="review-icon-button success">
+                                                        <i class="bi bi-eye-fill"></i>
+                                                    </button>
+                                                </c:when>
+
+                                                <c:otherwise>
+                                                    <button type="submit"
+                                                            title="Ẩn đánh giá"
+                                                            class="review-icon-button danger">
+                                                        <i class="bi bi-eye-slash"></i>
+                                                    </button>
+                                                </c:otherwise>
+                                            </c:choose>
+
+                                        </form>
+                                    </c:if>
                                 </div>
                             </td>
 
@@ -507,53 +514,58 @@
                     </div>
 
                     <div class="modal-footer">
-
                         <button type="button"
                                 class="btn btn-outline-secondary"
                                 data-bs-dismiss="modal">
                             Đóng
                         </button>
 
-                        <c:if test="${sessionScope.loggedInUser.admin}"><form method="post"
-                              action="${pageContext.request.contextPath}/staff/reviews"
-                              class="m-0">
+                        <c:if test="${sessionScope.loggedInUser.admin}">
+                            <form method="post"
+                                  action="${pageContext.request.contextPath}/staff/reviews"
+                                  class="m-0">
 
-                            <input type="hidden"
-                                   name="csrfToken"
-                                   value="${sessionScope.reviewCsrfToken}">
-                            <input type="hidden"
-                                   name="action"
-                                   value="visibility">
-                            <input type="hidden"
-                                   name="reviewId"
-                                   value="${review.reviewId}">
-                            <input type="hidden"
-                                   name="hidden"
-                                   value="${not review.isHidden}">
-                            <input type="hidden"
-                                   name="reviewStatus"
-                                   value="${reviewStatusFilter}">
-                            <input type="hidden"
-                                   name="reportStatus"
-                                   value="${reportStatusFilter}">
+                                <input type="hidden"
+                                       name="csrfToken"
+                                       value="${sessionScope.reviewCsrfToken}">
 
-                            <c:choose>
-                                <c:when test="${review.isHidden}">
-                                    <button class="btn btn-outline-success"
-                                            type="submit">
-                                        Hiện lại
-                                    </button>
-                                </c:when>
+                                <input type="hidden"
+                                       name="action"
+                                       value="visibility">
 
-                                <c:otherwise>
-                                    <button class="btn btn-outline-danger"
-                                            type="submit">
-                                        Ẩn đánh giá
-                                    </button>
-                                </c:otherwise>
-                            </c:choose>
+                                <input type="hidden"
+                                       name="reviewId"
+                                       value="${review.reviewId}">
 
-                        </form></c:if>
+                                <input type="hidden"
+                                       name="hidden"
+                                       value="${not review.isHidden}">
+
+                                <input type="hidden"
+                                       name="reviewStatus"
+                                       value="${reviewStatusFilter}">
+
+                                <input type="hidden"
+                                       name="reportStatus"
+                                       value="${reportStatusFilter}">
+
+                                <c:choose>
+                                    <c:when test="${review.isHidden}">
+                                        <button class="btn btn-outline-success"
+                                                type="submit">
+                                            Hiện lại
+                                        </button>
+                                    </c:when>
+
+                                    <c:otherwise>
+                                        <button class="btn btn-outline-danger"
+                                                type="submit">
+                                            Ẩn đánh giá
+                                        </button>
+                                    </c:otherwise>
+                                </c:choose>
+                            </form>
+                        </c:if>
                     </div>
 
                 </div>
@@ -561,6 +573,7 @@
         </div>
 
     </c:forEach>
+
     <c:if test="${reviewReportsEnabled}">
         <section class="review-panel" id="reports">
 
@@ -663,24 +676,27 @@
                                             <i class="bi bi-eye"></i>
                                         </button>
 
-                                        <c:if test="${report.status eq 'PENDING'}">
-
-                                            <c:if test="${sessionScope.loggedInUser.admin}"><form method="post"
+                                        <c:if test="${report.status eq 'PENDING' and sessionScope.loggedInUser.admin}">
+                                            <form method="post"
                                                   action="${pageContext.request.contextPath}/staff/reviews"
                                                   class="d-flex gap-2 m-0">
 
                                                 <input type="hidden"
                                                        name="csrfToken"
                                                        value="${sessionScope.reviewCsrfToken}">
+
                                                 <input type="hidden"
                                                        name="action"
                                                        value="resolveReport">
+
                                                 <input type="hidden"
                                                        name="reportId"
                                                        value="${report.reportId}">
+
                                                 <input type="hidden"
                                                        name="reviewStatus"
                                                        value="${reviewStatusFilter}">
+
                                                 <input type="hidden"
                                                        name="reportStatus"
                                                        value="${reportStatusFilter}">
@@ -701,7 +717,7 @@
                                                     <i class="bi bi-x-lg"></i>
                                                 </button>
 
-                                            </form></c:if>
+                                            </form>
                                         </c:if>
                                     </div>
                                 </td>
@@ -723,6 +739,7 @@
 
         </section>
     </c:if>
+
     <c:forEach items="${reports}" var="report">
 
         <div class="modal fade"
@@ -823,31 +840,33 @@
                     </div>
 
                     <div class="modal-footer">
-
                         <button type="button"
                                 class="btn btn-outline-secondary"
                                 data-bs-dismiss="modal">
                             Đóng
                         </button>
 
-                        <c:if test="${report.status eq 'PENDING'}">
-
-                            <c:if test="${sessionScope.loggedInUser.admin}"><form method="post"
+                        <c:if test="${report.status eq 'PENDING' and sessionScope.loggedInUser.admin}">
+                            <form method="post"
                                   action="${pageContext.request.contextPath}/staff/reviews"
                                   class="d-flex gap-2 m-0">
 
                                 <input type="hidden"
                                        name="csrfToken"
                                        value="${sessionScope.reviewCsrfToken}">
+
                                 <input type="hidden"
                                        name="action"
                                        value="resolveReport">
+
                                 <input type="hidden"
                                        name="reportId"
                                        value="${report.reportId}">
+
                                 <input type="hidden"
                                        name="reviewStatus"
                                        value="${reviewStatusFilter}">
+
                                 <input type="hidden"
                                        name="reportStatus"
                                        value="${reportStatusFilter}">
@@ -866,7 +885,7 @@
                                     Từ chối
                                 </button>
 
-                            </form></c:if>
+                            </form>
                         </c:if>
                     </div>
 
@@ -875,6 +894,7 @@
         </div>
 
     </c:forEach>
+
 </div>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>

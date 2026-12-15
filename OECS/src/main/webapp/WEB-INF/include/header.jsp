@@ -55,7 +55,7 @@
 
                     <div class="d-flex align-items-center gap-3">
                         <a class="brand-logo-header d-flex align-items-center gap-3 text-decoration-none" href="${pageContext.request.contextPath}/home">
-                            <div class="d-flex align-items-center justify-content-center shadow-sm flex-shrink-0" 
+                            <div class="d-flex align-items-center justify-content-center shadow-sm flex-shrink-0"
                                  style="width: 40px; height: 40px; border-radius: 10px; background: rgba(37, 99, 235, 0.18); border: 1px solid rgba(59, 130, 246, 0.35);">
                                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                                 <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="#3B82F6"/>
@@ -91,7 +91,7 @@
                                     <ul class="dropdown-menu dropdown-menu-dark shadow-lg border-secondary mt-2 p-2"
                                         style="min-width: 270px;">
 
-                                       <c:if test="${sessionScope.loggedInUser.roleId eq 1}">
+                                        <c:if test="${sessionScope.loggedInUser.roleId eq 1}">
                                             <li>
                                                 <hr class="dropdown-divider border-secondary my-1">
                                             </li>
@@ -151,6 +151,15 @@
 
                                                 </a>
                                             </li>
+
+                                            <li>
+                                                <a class="dropdown-item rounded-2 py-2"
+                                                   href="${pageContext.request.contextPath}/staff/reviews">
+                                                    <i class="bi bi-chat-square-text text-info me-2"></i>
+                                                    Quản lý đánh giá &amp; bình luận
+                                                </a>
+                                            </li>
+
 
                                             <li>
                                                 <a class="dropdown-item rounded-2 py-2"
@@ -235,7 +244,7 @@
                                                 <a class="dropdown-item rounded-2 py-2"
                                                    href="${pageContext.request.contextPath}/staff/voucher">
                                                     <i class="bi bi-ticket-perforated text-warning me-2"></i>
-                                                    Quản lý Voucher / Mã giảm giá
+                                                    Quản lý Voucher
                                                 </a>
                                             </li>
 
@@ -345,7 +354,7 @@
                     <div class="header-search-wrapper d-none d-md-block flex-grow-1 px-3">
                         <form action="${pageContext.request.contextPath}/shop" method="GET" class="position-relative mb-0">
                             <i class="bi bi-search position-absolute text-secondary" style="left: 14px; top: 50%; transform: translateY(-50%);"></i>
-                            <input type="text" name="keyword" id="headerSearchInput" class="form-control header-search-input" 
+                            <input type="text" name="keyword" id="headerSearchInput" class="form-control header-search-input"
                                    placeholder="Tìm kiếm tên, danh mục..." autocomplete="off"
                                    value="<c:out value='${param.keyword}' />">
                             <span class="search-shortcut-badge">Enter ↵</span>
@@ -435,6 +444,13 @@
                                                 <a class="dropdown-item py-2"
                                                    href="${pageContext.request.contextPath}/my-orders">
                                                     <i class="bi bi-clock-history me-2"></i>Lịch sử mua hàng
+                                                </a>
+                                            </li>
+                                            <li>
+                                                <a class="dropdown-item py-2"
+                                                   href="${pageContext.request.contextPath}/review?view=list">
+                                                    <i class="bi bi-star me-2"></i>
+                                                    Lịch sử đánh giá
                                                 </a>
                                             </li>
                                         </c:if>

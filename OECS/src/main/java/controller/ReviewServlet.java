@@ -26,6 +26,9 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import model.Customer;
+import java.sql.SQLException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 @WebServlet(name = "ReviewServlet", urlPatterns = {"/review"})
 @MultipartConfig(
@@ -37,18 +40,10 @@ public class ReviewServlet extends HttpServlet {
 
     private ProductReviewDAO reviewDAO;
 
-    // =====================================================
-    // 1. INITIALIZATION
-    // =====================================================
-
     @Override
     public void init() throws ServletException {
         reviewDAO = new ProductReviewDAO();
     }
-
-    // =====================================================
-    // 2. DO GET
-    // =====================================================
 
     @Override
     protected void doGet(
@@ -58,7 +53,7 @@ public class ReviewServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        Customer  user = authorizeCustomer(request, response);
+        Customer user = authorizeCustomer(request, response);
 
         if (user == null) {
             return;
@@ -69,10 +64,13 @@ public class ReviewServlet extends HttpServlet {
         String view = request.getParameter("view");
 
         if (view == null || view.trim().isEmpty()) {
-            view = "create";
+            view = "list";
         }
 
         switch (view) {
+            case "list":
+                showList(request, response, user);
+                break;
 
             case "create":
                 showCreate(request, response, user);
@@ -95,7 +93,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 3. DO POST
     // =====================================================
-
     @Override
     protected void doPost(
             HttpServletRequest request,
@@ -105,14 +102,13 @@ public class ReviewServlet extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
 
-        Customer  user = authorizeCustomer(request, response);
+        Customer user = authorizeCustomer(request, response);
 
         if (user == null) {
             return;
         }
 
         // Chỉ kiểm tra reviewCsrfToken.
-
         if (!validReviewToken(request)) {
 
             response.sendError(
@@ -149,7 +145,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 4. AUTHORIZATION
     // =====================================================
-
     private Customer getLoggedInUser(
             HttpServletRequest request) {
 
@@ -199,7 +194,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 5. CSRF TOKEN
     // =====================================================
-
     private void ensureReviewToken(HttpSession session) {
 
         synchronized (session) {
@@ -224,11 +218,11 @@ public class ReviewServlet extends HttpServlet {
             return false;
         }
 
-        Object expected =
-                session.getAttribute("reviewCsrfToken");
+        Object expected
+                = session.getAttribute("reviewCsrfToken");
 
-        String actual =
-                request.getParameter("csrfToken");
+        String actual
+                = request.getParameter("csrfToken");
 
         return expected instanceof String
                 && expected.equals(actual);
@@ -237,7 +231,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 6. SHOW CREATE REVIEW
     // =====================================================
-
     private void showCreate(
             HttpServletRequest request,
             HttpServletResponse response,
@@ -303,7 +296,8 @@ public class ReviewServlet extends HttpServlet {
 
                 setError(
                         request,
-                        "Bạn không thể đánh giá sản phẩm này."
+                        "Chỉ được đánh giá sản phẩm thuộc đơn COMPLETED "
+                        + "trong 7 ngày kể từ khi giao hàng."
                 );
 
                 redirectOrders(request, response);
@@ -328,7 +322,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 7. CREATE REVIEW
     // =====================================================
-
     private void createReview(
             HttpServletRequest request,
             HttpServletResponse response,
@@ -345,8 +338,8 @@ public class ReviewServlet extends HttpServlet {
                     request.getParameter("rating")
             );
 
-            String comment =
-                    request.getParameter("comment");
+            String comment
+                    = request.getParameter("comment");
 
             if (orderItemId <= 0) {
 
@@ -416,7 +409,6 @@ public class ReviewServlet extends HttpServlet {
             }
 
             // Kiểm tra ảnh trước khi tạo đánh giá.
-
             List<Part> imageParts;
 
             try {
@@ -438,7 +430,6 @@ public class ReviewServlet extends HttpServlet {
 
             // userId trong ProductReview hiện đại diện
             // cho Account ID.
-
             ProductReview review = new ProductReview();
 
             review.setUserId(user.getAccountId());
@@ -449,7 +440,6 @@ public class ReviewServlet extends HttpServlet {
 
             // DAO tiếp tục kiểm tra quyền sở hữu,
             // trùng đánh giá và giới hạn tần suất.
-
             int reviewId = reviewDAO.insertReview(review);
 
             if (reviewId == ProductReviewDAO.ALREADY_REVIEWED) {
@@ -505,8 +495,8 @@ public class ReviewServlet extends HttpServlet {
                 return;
             }
 
-            String successMessage =
-                    "Đánh giá sản phẩm thành công.";
+            String successMessage
+                    = "Đánh giá sản phẩm thành công.";
 
             try {
 
@@ -520,8 +510,8 @@ public class ReviewServlet extends HttpServlet {
                         uploadEx
                 );
 
-                successMessage =
-                        "Đánh giá đã được lưu nhưng "
+                successMessage
+                        = "Đánh giá đã được lưu nhưng "
                         + "một số ảnh có thể chưa được tải lên.";
             }
 
@@ -562,7 +552,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 8. SHOW EDIT REVIEW
     // =====================================================
-
     private void showEdit(
             HttpServletRequest request,
             HttpServletResponse response,
@@ -582,6 +571,21 @@ public class ReviewServlet extends HttpServlet {
                     );
 
             if (review == null) {
+
+                try {
+                    if (!reviewDAO.canEditReview(
+                            reviewId, user.getAccountId())) {
+                        
+                        setError(request, "Đánh giá đã quá thời hạn sửa 7 ngày.");
+                        
+                        response.sendRedirect(
+                                request.getContextPath() + "/review?view=list"
+                        );
+                        return;
+                    }
+                } catch (SQLException ex) {
+                    Logger.getLogger(ReviewServlet.class.getName()).log(Level.SEVERE, null, ex);
+                }
 
                 setError(
                         request,
@@ -613,7 +617,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 9. UPDATE REVIEW
     // =====================================================
-
     private void updateReview(
             HttpServletRequest request,
             HttpServletResponse response,
@@ -661,8 +664,8 @@ public class ReviewServlet extends HttpServlet {
             return;
         }
 
-        String comment =
-                request.getParameter("comment");
+        String comment
+                = request.getParameter("comment");
 
         if (rating < 1 || rating > 5
                 || (comment != null
@@ -692,15 +695,15 @@ public class ReviewServlet extends HttpServlet {
         review.setRating(rating);
         review.setComment(comment);
 
-        String[] removalValues =
-                request.getParameterValues("removeImages");
+        String[] removalValues
+                = request.getParameterValues("removeImages");
 
         List<String> toRemove = removalValues == null
                 ? new ArrayList<>()
                 : Arrays.asList(removalValues);
 
-        Set<String> uniqueRemoval =
-                new HashSet<>(toRemove);
+        Set<String> uniqueRemoval
+                = new HashSet<>(toRemove);
 
         List<String> oldImages = review.getImages() == null
                 ? new ArrayList<>()
@@ -727,8 +730,8 @@ public class ReviewServlet extends HttpServlet {
 
         try {
 
-            int keptCount =
-                    oldImages.size() - uniqueRemoval.size();
+            int keptCount
+                    = oldImages.size() - uniqueRemoval.size();
 
             List<Part> newParts = getImageParts(request);
 
@@ -749,8 +752,8 @@ public class ReviewServlet extends HttpServlet {
 
                     uploadedFiles.add(file);
 
-                    try (InputStream input =
-                            part.getInputStream()) {
+                    try (InputStream input
+                            = part.getInputStream()) {
 
                         Files.copy(input, file);
                     }
@@ -763,7 +766,6 @@ public class ReviewServlet extends HttpServlet {
 
             // Rating, comment và thông tin ảnh được cập nhật
             // trong cùng Transaction tại DAO.
-
             if (!reviewDAO.updateReviewWithImages(
                     review,
                     toRemove,
@@ -778,7 +780,6 @@ public class ReviewServlet extends HttpServlet {
             committed = true;
 
             // Chỉ xóa ảnh cũ sau khi Database đã commit.
-
             for (String oldUrl : toRemove) {
 
                 deleteLocalReviewImage(oldUrl);
@@ -834,7 +835,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 10. SHOW DELETE REVIEW
     // =====================================================
-
     private void showDelete(
             HttpServletRequest request,
             HttpServletResponse response,
@@ -885,7 +885,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 11. DELETE REVIEW
     // =====================================================
-
     private void deleteReview(
             HttpServletRequest request,
             HttpServletResponse response,
@@ -924,7 +923,6 @@ public class ReviewServlet extends HttpServlet {
 
                 // Chỉ xóa file ảnh khi dữ liệu
                 // trong Database đã được xóa.
-
                 if (review.getImages() != null) {
 
                     for (String image : review.getImages()) {
@@ -966,7 +964,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 12. GET IMAGE PARTS
     // =====================================================
-
     private List<Part> getImageParts(
             HttpServletRequest request)
             throws IOException, ServletException {
@@ -988,7 +985,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 13. VALIDATE IMAGES
     // =====================================================
-
     private void validateImageParts(
             List<Part> parts,
             int keptCount)
@@ -1023,7 +1019,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 14. SAVE REVIEW IMAGES
     // =====================================================
-
     private void saveReviewImages(
             List<Part> parts,
             int reviewId)
@@ -1041,18 +1036,18 @@ public class ReviewServlet extends HttpServlet {
                     part.getSubmittedFileName()
             );
 
-            String fileName =
-                    UUID.randomUUID() + extension;
+            String fileName
+                    = UUID.randomUUID() + extension;
 
-            Path savedFile =
-                    directory.resolve(fileName);
+            Path savedFile
+                    = directory.resolve(fileName);
 
             boolean imageSaved = false;
 
             try {
 
-                try (InputStream input =
-                        part.getInputStream()) {
+                try (InputStream input
+                        = part.getInputStream()) {
 
                     Files.copy(input, savedFile);
                 }
@@ -1082,7 +1077,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 15. CHECK IMAGE SIGNATURE
     // =====================================================
-
     private boolean isRealImage(
             Part part,
             String extension)
@@ -1111,7 +1105,6 @@ public class ReviewServlet extends HttpServlet {
         }
 
         // JPEG
-
         if ((".jpg".equals(extension)
                 || ".jpeg".equals(extension))
                 && size >= 3) {
@@ -1122,7 +1115,6 @@ public class ReviewServlet extends HttpServlet {
         }
 
         // PNG
-
         if (".png".equals(extension) && size >= 8) {
 
             int[] png = {
@@ -1140,7 +1132,6 @@ public class ReviewServlet extends HttpServlet {
         }
 
         // WEBP
-
         if (".webp".equals(extension)
                 && size >= 12) {
 
@@ -1160,7 +1151,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 16. GET UPLOAD DIRECTORY
     // =====================================================
-
     private Path getUploadDirectory()
             throws IOException {
 
@@ -1186,7 +1176,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 17. DELETE LOCAL REVIEW IMAGE
     // =====================================================
-
     private void deleteLocalReviewImage(
             String imageUrl) {
 
@@ -1245,7 +1234,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 18. FILE HELPERS
     // =====================================================
-
     private String getFileExtension(
             String fileName) {
 
@@ -1275,7 +1263,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 19. MESSAGE HELPERS
     // =====================================================
-
     private void setSuccess(
             HttpServletRequest request,
             String message) {
@@ -1299,7 +1286,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 20. REDIRECT HELPERS
     // =====================================================
-
     private void redirectCreate(
             HttpServletRequest request,
             HttpServletResponse response,
@@ -1340,7 +1326,6 @@ public class ReviewServlet extends HttpServlet {
     // =====================================================
     // 21. CHECK SPAM
     // =====================================================
-
     private boolean containsSpam(
             String comment) {
 
@@ -1365,5 +1350,34 @@ public class ReviewServlet extends HttpServlet {
         }
 
         return false;
+    }
+
+// Customer chi duoc xem danh gia cua chinh minh
+    private void showList(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Customer customer)
+            throws ServletException, IOException {
+
+        try {
+
+            request.setAttribute(
+                    "myReviews",
+                    reviewDAO.getReviewsByCustomerAccountId(
+                            customer.getAccountId()
+                    )
+            );
+
+            request.getRequestDispatcher(
+                    "/WEB-INF/review/list.jsp"
+            ).forward(request, response);
+
+        } catch (SQLException ex) {
+
+            throw new ServletException(
+                    "Không thể tải danh sách đánh giá của bạn.",
+                    ex
+            );
+        }
     }
 }
