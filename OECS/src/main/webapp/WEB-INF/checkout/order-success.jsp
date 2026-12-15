@@ -17,7 +17,7 @@
         <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
         <link rel="stylesheet" href="${ctx}/assets/css/checkout.css">
         <link rel="stylesheet" href="${ctx}/assets/css/order-success.css">
-        <script type="module" src="${ctx}/assets/js/navigation.js?v=2"></script>
+        <script type="module" src="${ctx}/assets/js/navigation.js?v=3"></script>
     </head>
     <body>
         <span hidden data-order-page="order-success" data-layout="checkout" data-account="${sessionScope.loggedInUser.accountId}"></span>

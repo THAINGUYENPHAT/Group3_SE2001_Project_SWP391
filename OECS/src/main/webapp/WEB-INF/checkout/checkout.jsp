@@ -12,7 +12,7 @@
         <title>Xác nhận đơn hàng · OECS</title>
         <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
         <link rel="stylesheet" href="${ctx}/assets/css/checkout.css?v=2">
-        <script type="module" src="${ctx}/assets/js/navigation.js?v=2"></script>
+        <script type="module" src="${ctx}/assets/js/navigation.js?v=3"></script>
     </head>
     <body>
         <span hidden data-order-page="checkout" data-layout="checkout" data-account="${sessionScope.loggedInUser.accountId}"></span>
