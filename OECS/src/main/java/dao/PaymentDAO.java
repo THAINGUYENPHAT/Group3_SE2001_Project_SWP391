@@ -51,6 +51,7 @@ public class PaymentDAO {
     }
 
     public static final class Attempt {
+
         public final String ref;
         public final String method;
         public final String url;
@@ -68,6 +69,7 @@ public class PaymentDAO {
     }
 
     private static final class LockedOrder {
+
         int id;
         int owner;
         String status;
@@ -184,8 +186,8 @@ public class PaymentDAO {
     }
 
     /**
-     * BR-53: Block automatic expiry while a payment might have succeeded.
-     * A pending attempt without a saved URL was never sent to the browser.
+     * BR-53: Block automatic expiry while a payment might have succeeded. A
+     * pending attempt without a saved URL was never sent to the browser.
      */
     private boolean canExpire(Connection c, LockedOrder o) throws SQLException {
         if (!o.waiting() || !o.expired || !"VNPAY".equals(o.method)) {
@@ -243,8 +245,8 @@ public class PaymentDAO {
     }
 
     /**
-     * UC-10: Start or resume VNPay for both checkout and retry.
-     * Never send a new URL to the browser before it has been saved.
+     * UC-10: Start or resume VNPay for both checkout and retry. Never send a
+     * new URL to the browser before it has been saved.
      */
     public String getOrCreatePaymentUrl(int accountId, int orderId, String clientIp)
             throws SQLException {
@@ -260,8 +262,8 @@ public class PaymentDAO {
     }
 
     /**
-     * BR-51 and BR-52: Reuse an active payment URL or start a new attempt
-     * using only the time remaining on the original order.
+     * BR-51 and BR-52: Reuse an active payment URL or start a new attempt using
+     * only the time remaining on the original order.
      */
     public Attempt begin(int userId, int orderId) throws SQLException {
         requirePaymentEnabled();
@@ -362,8 +364,8 @@ public class PaymentDAO {
     }
 
     /**
-     * Switches a waiting order to COD or processes a customer cancellation.
-     * A COD switch preserves the existing inventory reservation.
+     * Switches a waiting order to COD or processes a customer cancellation. A
+     * COD switch preserves the existing inventory reservation.
      */
     public void changeOrCancel(int userId, int orderId, boolean toCod)
             throws SQLException {
@@ -406,9 +408,9 @@ public class PaymentDAO {
     }
 
     /**
-     * Accepts a signed IPN from the existing callback servlet.
-     * Its boolean flag cannot distinguish failure from an uncertain status,
-     * so a non-success callback is checked with QueryDR before marking FAILED.
+     * Accepts a signed IPN from the existing callback servlet. Its boolean flag
+     * cannot distinguish failure from an uncertain status, so a non-success
+     * callback is checked with QueryDR before marking FAILED.
      */
     public String settle(String method, String ref, BigDecimal amount,
             String providerId, String code, boolean success) throws SQLException {
@@ -467,8 +469,8 @@ public class PaymentDAO {
     }
 
     /**
-     * Applies a verified IPN or QueryDR result under the order lock.
-     * BR-54: Record late receipts for staff review without reopening an order.
+     * Applies a verified IPN or QueryDR result under the order lock. BR-54:
+     * Record late receipts for staff review without reopening an order.
      */
     private String applyResult(String ref, BigDecimal amount, String providerId,
             String code, boolean paid) throws SQLException {
@@ -541,6 +543,11 @@ public class PaymentDAO {
                         closePending(c, orderId, "CANCELLED");
                         history(c, o, "PENDING_CONFIRMATION", false, "VNPay đã xác nhận thu tiền");
                     } else {
+
+                        RefundDAO.createPaymentExceptionRefund(
+                                c, orderId, id, expected
+                        );
+
                         update(c, "INSERT INTO dbo.AUDIT_LOG "
                                 + "(action, entity_type, entity_id, description) "
                                 + "VALUES ('PAYMENT_REVIEW', 'PAYMENT_TRANSACTION', ?, "
@@ -599,8 +606,8 @@ public class PaymentDAO {
     }
 
     /**
-     * BR-53: Query outstanding attempts outside SQL transactions, then lock
-     * and recheck each order before releasing any inventory.
+     * BR-53: Query outstanding attempts outside SQL transactions, then lock and
+     * recheck each order before releasing any inventory.
      */
     public void expireBatch() throws SQLException {
         if (!PAYMENT_ENABLED) {

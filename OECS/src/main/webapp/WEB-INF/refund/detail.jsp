@@ -46,7 +46,7 @@
 <div class="dashboard-kpis">
     <div class="dashboard-kpi">
         <div>
-            <div class="dashboard-kpi-label">Số tiền hoàn</div>
+            <div class="dashboard-kpi-label">Số tiền hoàn của hồ sơ này</div>
             <div class="dashboard-kpi-value money">
                 <fmt:formatNumber value="${refundCase.refundAmount}" pattern="#,##0.##"/> đ
             </div>
@@ -55,15 +55,25 @@
 
     <div class="dashboard-kpi">
         <div>
-            <div class="dashboard-kpi-label">Tổng tiền đơn hàng</div>
-            <div class="dashboard-kpi-value money">
-                <c:choose>
-                    <c:when test="${not empty order}">
-                        <fmt:formatNumber value="${order.totalAmount}" pattern="#,##0.##"/> đ
-                    </c:when>
-                    <c:otherwise>—</c:otherwise>
-                </c:choose>
-            </div>
+            <c:choose>
+                <c:when test="${refundCase.refundReason eq 'RETURN'}">
+                    <div class="dashboard-kpi-label">SKU hoàn trả</div>
+                    <div class="dashboard-kpi-value" style="overflow-wrap: anywhere;">
+                        <c:out value="${refundProduct.skuCode}" default="Cần đối soát"/>
+                    </div>
+                </c:when>
+                <c:otherwise>
+                    <div class="dashboard-kpi-label">Tổng tiền đơn hàng</div>
+                    <div class="dashboard-kpi-value money">
+                        <c:choose>
+                            <c:when test="${not empty order}">
+                                <fmt:formatNumber value="${order.totalAmount}" pattern="#,##0.##"/> đ
+                            </c:when>
+                            <c:otherwise>—</c:otherwise>
+                        </c:choose>
+                    </div>
+                </c:otherwise>
+            </c:choose>
         </div>
     </div>
 
@@ -98,6 +108,81 @@
         </div>
     </div>
 </div>
+
+<!-- Sản phẩm hoàn trả: chỉ áp dụng cho hồ sơ RETURN -->
+<c:if test="${refundCase.refundReason eq 'RETURN'}">
+    <section class="dashboard-panel">
+        <div class="dashboard-panel-heading">
+            <h2>Sản phẩm hoàn trả</h2>
+        </div>
+        <div class="dashboard-panel-body">
+            <c:choose>
+                <c:when test="${not empty refundProduct}">
+                    <dl class="row mb-3">
+                        <dt class="col-sm-3">Mã yêu cầu trả hàng</dt>
+                        <dd class="col-sm-9">#<c:out value="${refundProduct.requestId}"/></dd>
+
+                        <dt class="col-sm-3">Sản phẩm</dt>
+                        <dd class="col-sm-9"><c:out value="${refundProduct.productName}" default="—"/></dd>
+
+                        <dt class="col-sm-3">Mã SKU</dt>
+                        <dd class="col-sm-9"><c:out value="${refundProduct.skuCode}" default="—"/></dd>
+
+                        <dt class="col-sm-3">Số lượng trả</dt>
+                        <dd class="col-sm-9"><c:out value="${refundProduct.quantity}"/></dd>
+
+                        <dt class="col-sm-3">Đơn giá mua ban đầu</dt>
+                        <dd class="col-sm-9">
+                            <fmt:formatNumber value="${refundProduct.purchasePrice}" pattern="#,##0.##"/> đ
+                        </dd>
+                    </dl>
+
+                    <h3 class="h6 fw-bold mb-3">Chi tiết số tiền hoàn</h3>
+                    <c:if test="${not empty refundProduct.refundCalculationError}">
+                        <div class="alert alert-warning" role="alert">
+                            <c:out value="${refundProduct.refundCalculationError}"/>
+                            Vui lòng đối soát trước khi thực hiện hoàn tiền.
+                        </div>
+                    </c:if>
+                    <dl class="row mb-0">
+                        <dt class="col-sm-6">Giá trị SKU trả lại trước giảm giá</dt>
+                        <dd class="col-sm-6 text-sm-end">
+                            <fmt:formatNumber value="${refundProduct.returnGross}" pattern="#,##0.##"/> đ
+                        </dd>
+
+                        <c:if test="${empty refundProduct.refundCalculationError}">
+                            <dt class="col-sm-6">Voucher phân bổ</dt>
+                            <dd class="col-sm-6 text-sm-end">
+                                <c:if test="${refundProduct.allocatedDiscount gt 0}">−</c:if><fmt:formatNumber value="${refundProduct.allocatedDiscount}" pattern="#,##0.##"/> đ
+                            </dd>
+
+                            <dt class="col-sm-6">Tiền hoàn hàng hóa sau giảm giá</dt>
+                            <dd class="col-sm-6 text-sm-end">
+                                <fmt:formatNumber value="${refundProduct.merchandiseRefund}" pattern="#,##0.##"/> đ
+                            </dd>
+
+                            <dt class="col-sm-6">Phí vận chuyển được hoàn</dt>
+                            <dd class="col-sm-6 text-sm-end">
+                                <fmt:formatNumber value="${refundProduct.shippingRefund}" pattern="#,##0.##"/> đ
+                            </dd>
+                        </c:if>
+
+                        <dt class="col-sm-6 border-top pt-3 mt-2">Tổng tiền hoàn của hồ sơ này</dt>
+                        <dd class="col-sm-6 border-top pt-3 mt-2 text-sm-end fw-bold money">
+                            <fmt:formatNumber value="${refundCase.refundAmount}" pattern="#,##0.##"/> đ
+                        </dd>
+                    </dl>
+                </c:when>
+                <c:otherwise>
+                    <div class="alert alert-warning mb-0" role="alert">
+                        Không xác định được SKU tương ứng với hồ sơ hoàn tiền này.
+                        Vui lòng đối soát trước khi thực hiện hoàn tiền.
+                    </div>
+                </c:otherwise>
+            </c:choose>
+        </div>
+    </section>
+</c:if>
 
 <!-- Thông tin đơn hàng -->
 <section class="dashboard-panel">
@@ -137,7 +222,7 @@
                     <dt class="col-sm-3">Trạng thái thanh toán</dt>
                     <dd class="col-sm-9"><c:out value="${order.paymentStatus}"/></dd>
 
-                    <dt class="col-sm-3">Tổng tiền đơn hàng</dt>
+                    <dt class="col-sm-3">Tổng tiền đơn hàng<c:if test="${refundCase.refundReason eq 'RETURN'}"> (tham khảo)</c:if></dt>
                     <dd class="col-sm-9">
                         <fmt:formatNumber value="${order.totalAmount}" pattern="#,##0.##"/> đ
                     </dd>
@@ -150,6 +235,21 @@
         </c:choose>
     </div>
 </section>
+
+<c:if test="${refundCase.refundReason eq 'ORDER_CANCELLED'
+        or refundCase.refundReason eq 'PAYMENT_EXCEPTION'}">
+
+    <section class="dashboard-panel">
+        <div class="dashboard-panel-heading">
+            <h2>Giao dịch thanh toán liên quan</h2>
+        </div>
+
+        <div class="dashboard-panel-body">
+            ...
+        </div>
+    </section>
+
+</c:if>
 
 <!-- Thông tin hoàn tiền -->
 <section class="dashboard-panel">
