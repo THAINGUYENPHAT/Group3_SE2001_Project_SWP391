@@ -981,7 +981,7 @@
                 <div class="contact-note mb-4">
                     <i class="bi bi-info-circle-fill me-2"></i>
                     Xác nhận đã nhận đủ hàng trước khi QC. Khi đạt QC, hệ thống tự tạo hồ sơ hoàn tiền;
-                    chỉ nhập kho nếu hàng còn đủ điều kiện bán lại.
+                    hàng bán lại được vào kho bán, hàng lỗi vào kho lỗi.
                 </div>
             </c:if>
 
@@ -1286,33 +1286,14 @@
 
                                                   </div>
 
-                                                  <div class="form-check mb-3">
-
-                                                      <input type="checkbox"
-                                                             name="restock"
-                                                             value="true"
-                                                             class="form-check-input restock-checkbox"
-                                                             id="restock-${item.requestProductId}">
-
-                                                      <label class="form-check-label"
-                                                             for="restock-${item.requestProductId}">
-
-                                                          Sản phẩm đủ chất lượng
-                                                          để nhập lại kho bán
-
-                                                      </label>
-
-                                                  </div>
-
-                                                  <div class="text-muted small mb-3">
-
-                                                      <i class="bi bi-info-circle me-1"></i>
-
-                                                      Chỉ chọn nhập kho nếu
-                                                      toàn bộ số lượng sản phẩm
-                                                      trả lại còn đủ điều kiện
-                                                      kinh doanh.
-
+                                                  <div class="mb-3">
+                                                      <label for="restock-${item.requestProductId}" class="form-label">Phân loại sau kiểm tra</label>
+                                                      <select name="stockDestination" id="restock-${item.requestProductId}" class="form-select qc-destination">
+                                                          <option value="">Không nhập kho (từ chối)</option>
+                                                          <option value="GOOD">Nhập kho bán</option>
+                                                          <option value="DEFECTIVE">Nhập kho lỗi</option>
+                                                      </select>
+                                                      <div class="form-text">Nếu đủ điều kiện hoàn tiền, hãy chọn kho theo tình trạng thực tế của SKU.</div>
                                                   </div>
 
                                                   <div class="mb-3">
@@ -1878,7 +1859,7 @@
 
 </div>
 
-<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=2"
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=6"
         data-oecs-detail="returnDetail"></script>
 
 <%@include file="/WEB-INF/include/footer.jsp" %>

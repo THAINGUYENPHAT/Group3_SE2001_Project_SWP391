@@ -18,10 +18,19 @@ public class CartItem {
     private int quantity;
     private int stockQuantity;
     private int reservedQuantity;
+    private int defectiveQuantity;
 
     private boolean active;
 
     public CartItem() {
+    }
+
+    public int getDefectiveQuantity() {
+        return defectiveQuantity;
+    }
+
+    public void setDefectiveQuantity(int defectiveQuantity) {
+        this.defectiveQuantity = defectiveQuantity;
     }
 
     public int getCartItemId() {
@@ -121,9 +130,12 @@ public class CartItem {
     }
 
     public int getAvailableQuantity() {
+
         return Math.max(
                 0,
-                stockQuantity - reservedQuantity
+                stockQuantity
+                - reservedQuantity
+                - defectiveQuantity
         );
     }
 

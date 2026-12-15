@@ -1785,6 +1785,14 @@ public class ReturnExchangeDAO {
         }
     }
 
+    static int[] returnBalance(int stock, int reserved, int defective, int quantity, boolean resalable) {
+        if (quantity <= 0 || reserved < 0 || defective < 0 || stock < (long) reserved + defective
+                || (long) stock + quantity > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Số lượng trả hoặc tồn kho không hợp lệ.");
+        }
+        return new int[]{stock + quantity, resalable ? defective : defective + quantity};
+    }
+
     public boolean inspectReturnProduct(
             int requestId,
             int requestProductId,
@@ -2025,72 +2033,27 @@ public class ReturnExchangeDAO {
                     }
                 }
 
-                // 8. Chỉ nhập kho nếu đạt QC
-                // và Staff xác nhận còn bán được.
-                if (passed && restock) {
-
-                    String stockSql
-                            = "SELECT stock_quantity, is_active "
-                            + "FROM dbo.PRODUCT_VARIANT "
-                            + "WITH (UPDLOCK, HOLDLOCK) "
-                            + "WHERE variant_id = ?";
-
-                    int before;
-
-                    try (PreparedStatement ps = prepare(
-                            conn,
-                            stockSql,
-                            variantId); ResultSet rs = ps.executeQuery()) {
-
-                        if (!rs.next()) {
-
-                            throw new SQLException(
-                                    "Không tìm thấy Variant."
-                            );
-                        }
-
-                        if (!rs.getBoolean("is_active")) {
-
-                            throw new IllegalArgumentException(
-                                    "Variant đã ngừng kinh doanh. "
-                                    + "Không thể nhập vào kho bán."
-                            );
-                        }
-
-                        before = rs.getInt("stock_quantity");
+                // BR-67. Đơn và dòng trả đã được khóa, trạng thái phải là RECEIVED_PENDING_QC.
+                // Đạt điều kiện hoàn tiền và có thể bán lại là hai quyết định khác nhau.
+                if (passed) {
+                    String stockSql = "SELECT stock_quantity, reserved_quantity, defective_quantity "
+                            + "FROM dbo.PRODUCT_VARIANT WITH (UPDLOCK,HOLDLOCK) WHERE variant_id=?";
+                    int stock, reserved, defective;
+                    try (PreparedStatement ps = prepare(conn, stockSql, variantId);
+                            ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next()) throw new SQLException("Không tìm thấy phiên bản trả hàng.");
+                        stock = rs.getInt("stock_quantity");
+                        reserved = rs.getInt("reserved_quantity");
+                        defective = rs.getInt("defective_quantity");
                     }
-
-                    if ((long) before + quantity
-                            > Integer.MAX_VALUE) {
-
-                        throw new IllegalArgumentException(
-                                "Số lượng tồn kho vượt giới hạn."
-                        );
-                    }
-
-                    int after = before + quantity;
-
-                    requireOne(update(
-                            conn,
-                            "UPDATE dbo.PRODUCT_VARIANT "
-                            + "SET stock_quantity = ? "
-                            + "WHERE variant_id = ?",
-                            after,
-                            variantId
-                    ));
-
-                    // Ghi lịch sử nhập kho.
-                    InventoryMovementHelper.record(
-                            conn,
-                            variantId,
-                            "IN",
-                            before,
-                            after,
-                            "Return #" + requestId
-                            + ", return product #"
-                            + requestProductId,
-                            employeeId
-                    );
+                    int[] next = returnBalance(stock, reserved, defective, quantity, restock);
+                    requireOne(update(conn, "UPDATE dbo.PRODUCT_VARIANT "
+                            + "SET stock_quantity=?, defective_quantity=? WHERE variant_id=?",
+                            next[0], next[1], variantId));
+                    InventoryMovementHelper.record(conn, variantId,
+                            restock ? "RETURN_GOOD" : "RETURN_DEFECTIVE",
+                            stock, next[0], reserved, reserved, defective, next[1],
+                            "Dòng trả #" + requestProductId + " | SKU #" + skuId, employeeId);
                 }
 
                 // 9. Xác định kết quả QC.
@@ -2106,11 +2069,11 @@ public class ReturnExchangeDAO {
 
                 } else if (restock) {
 
-                    historyNote = "QC PASS - Đã nhập kho";
+                    historyNote = "QC PASS - Đã nhập kho bán";
 
                 } else {
 
-                    historyNote = "QC PASS - Không nhập kho";
+                    historyNote = "QC PASS - Đã nhập kho lỗi";
                 }
                 if (!normalizedNote.isEmpty()) {
                     historyNote += ": " + normalizedNote;

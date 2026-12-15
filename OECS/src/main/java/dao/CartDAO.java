@@ -57,10 +57,10 @@ public class CartDAO {
             + "         p.image_url) AS image_url, "
             + "v.price, "
             + "v.stock_quantity, "
-            + "v.reserved_quantity, "
+            + "v.reserved_quantity, v.defective_quantity, "
 
             + "CASE WHEN v.is_active = 1 "
-            + "AND p.is_active = 1 "
+            + "AND p.is_active = 1 AND p.is_archived = 0 "
             + "AND c.is_active = 1 "
             + "AND b.is_active = 1 "
             + "AND EXISTS ( "
@@ -143,6 +143,7 @@ public class CartDAO {
                 rs.getInt("stock_quantity")
         );
 
+        item.setDefectiveQuantity(rs.getInt("defective_quantity"));
         item.setReservedQuantity(
                 rs.getInt("reserved_quantity")
         );
@@ -230,7 +231,7 @@ public class CartDAO {
 
         String sql
                 = "SELECT v.stock_quantity "
-                + "- v.reserved_quantity "
+                + "- v.reserved_quantity - v.defective_quantity "
                 + "AS available_quantity "
                 + "FROM dbo.PRODUCT_VARIANT v "
                 + "WITH (UPDLOCK, HOLDLOCK) "
@@ -242,7 +243,7 @@ public class CartDAO {
                 + "ON p.brand_id = b.brand_id "
                 + "WHERE v.variant_id = ? "
                 + "AND v.is_active = 1 "
-                + "AND p.is_active = 1 "
+                + "AND p.is_active = 1 AND p.is_archived = 0 "
                 + "AND c.is_active = 1 "
                 + "AND b.is_active = 1 "
                 + "AND EXISTS ( "
