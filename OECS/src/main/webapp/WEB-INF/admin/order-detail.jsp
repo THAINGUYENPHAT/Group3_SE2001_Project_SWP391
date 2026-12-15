@@ -9,7 +9,8 @@
 <link rel="stylesheet" href="${ctx}/assets/css/admin-orders.css">
 
 <%-- UC-16.2: Order detail and payment reconciliation. --%>
-<section class="staff-orders" id="orderDetail">
+<section class="staff-orders" id="orderDetail"
+         data-order-id="${order.orderId}">
     <a class="so-back" href="${ctx}/admin/orders"><i class="bi bi-arrow-left" aria-hidden="true"></i> Danh sách đơn hàng</a>
     <div class="so-heading">
         <h1>Đơn hàng #${order.orderId}</h1>
@@ -214,43 +215,6 @@
         </dialog>
     </c:if>
 </section>
-<script>
-(() => {
-    const form = document.getElementById('orderAdvanceForm');
-    const progress = document.getElementById('skuSelectionStatus');
-    if (progress) {
-        const selects = Array.from(form.querySelectorAll('[name="physicalSku"]'));
-        function updateSkuChoices() {
-            const selected = new Set(selects.map(field => field.value).filter(Boolean));
-            for (const field of selects) {
-                for (const option of field.options) {
-                    option.disabled = option.value !== field.value && selected.has(option.value);
-                }
-            }
-            const blocked = progress.dataset.blocked === 'true' || !selects.length;
-            document.getElementById('orderAdvanceSubmit').disabled = blocked || selected.size !== selects.length;
-            progress.textContent = blocked ? 'Chưa đủ điều kiện gán SKU cho đơn này.'
-                : 'Đã chọn ' + selected.size + '/' + selects.length + ' mã SKU';
-        }
-        form.addEventListener('change', updateSkuChoices);
-        updateSkuChoices();
-    }
-
-    const dialog = document.getElementById('cancelDialog');
-    if (!dialog) return;
-    const reason = document.getElementById('staffCancelReason');
-    document.querySelectorAll('#orderDetail [data-action]').forEach(button => {
-        button.onclick = () => {
-            document.getElementById('cancelAction').value = button.dataset.action;
-            document.getElementById('decisionTitle').textContent = button.textContent + ' · #${order.orderId}';
-            document.getElementById('confirmDecision').textContent = button.textContent;
-            reason.value = '';
-            reason.setCustomValidity('');
-            dialog.showModal();
-        };
-    });
-    reason.oninput = () => reason.setCustomValidity(reason.value.trim() ? '' : 'Vui lòng nhập lý do.');
-    document.getElementById('closeDecision').onclick = () => dialog.close();
-})();
-</script>
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=2"
+        data-oecs-detail="orderDetail"></script>
 <%@include file="/WEB-INF/include/footer.jsp"%>

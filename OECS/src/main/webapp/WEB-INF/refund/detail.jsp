@@ -264,8 +264,8 @@
 
                 <c:when test="${refundCase.refundStatus eq 'PENDING' or refundCase.refundStatus eq 'FAILED'}">
                     <form id="refundStatusForm" method="post"
-                          action="${pageContext.request.contextPath}/staff/refunds"
-                          data-has-refund-amount="${refundCase.refundAmount gt 0}">
+                          data-has-refund-amount="${refundCase.refundAmount gt 0}"
+                          action="${pageContext.request.contextPath}/staff/refunds">
                         <input type="hidden" name="refundId" value="${refundCase.refundId}">
                         <input type="hidden" name="currentStatus" value="${refundCase.refundStatus}">
                         <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.refundCsrfToken}'/>">
@@ -321,84 +321,7 @@
     </section>
 </c:if>
 
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        const form = document.getElementById('refundStatusForm');
-        if (!form) {
-            return;
-        }
-
-        const hasRefundAmount = form.dataset.hasRefundAmount === 'true';
-        const currentStatus = form.elements.currentStatus.value;
-        const newStatus = document.getElementById('newStatus');
-        const referenceCode = document.getElementById('referenceCode');
-        const referenceCodeGroup = document.getElementById('referenceCodeGroup');
-        const referenceRequired = document.getElementById('referenceRequired');
-        const note = document.getElementById('refundNote');
-        const noteLabel = document.getElementById('noteLabel');
-        const submitButton = form.querySelector('button[type="submit"]');
-
-        function validateFields() {
-            referenceCode.setCustomValidity(referenceCode.required && !referenceCode.value.trim()
-                    ? 'Vui lòng nhập mã giao dịch hoàn tiền.' : '');
-            note.setCustomValidity(note.required && !note.value.trim()
-                    ? 'Vui lòng nhập lý do hoàn tiền thất bại.' : '');
-        }
-
-        function updateForm() {
-            const success = newStatus.value === 'SUCCESS';
-            const failed = newStatus.value === 'FAILED';
-
-            referenceCodeGroup.hidden = !success;
-            referenceCode.disabled = !success;
-            referenceCode.required = success && hasRefundAmount;
-            referenceRequired.hidden = !referenceCode.required;
-
-            note.required = failed;
-            noteLabel.textContent = failed ? 'Lý do hoàn tiền thất bại *' : 'Ghi chú (không bắt buộc)';
-            note.placeholder = failed ? 'Nhập lý do hoàn tiền thất bại' : 'Nhập ghi chú nếu cần';
-            validateFields();
-        }
-
-        newStatus.addEventListener('change', updateForm);
-        referenceCode.addEventListener('input', validateFields);
-        note.addEventListener('input', validateFields);
-
-        form.addEventListener('submit', function (event) {
-            if (form.dataset.submitting === 'true') {
-                event.preventDefault();
-                return;
-            }
-
-            referenceCode.value = referenceCode.value.trim();
-            note.value = note.value.trim();
-            validateFields();
-            if (!form.reportValidity()) {
-                event.preventDefault();
-                return;
-            }
-
-            const success = newStatus.value === 'SUCCESS';
-            let message = success
-                    ? 'Xác nhận giao dịch hoàn tiền đã thành công? Trạng thái này không thể thay đổi.'
-                    : 'Xác nhận đã kiểm tra và giao dịch hoàn tiền thực sự thất bại?';
-
-            if (success && currentStatus === 'FAILED') {
-                message = 'Xác nhận giao dịch trước đã thất bại và lần hoàn tiền lại đã thành công? Trạng thái này không thể thay đổi.';
-            }
-
-            if (!window.confirm(message)) {
-                event.preventDefault();
-                return;
-            }
-
-            form.dataset.submitting = 'true';
-            submitButton.disabled = true;
-            submitButton.textContent = 'Đang lưu...';
-        });
-
-        updateForm();
-    });
-</script>
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=2"
+        data-oecs-detail="refundDetail"></script>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>

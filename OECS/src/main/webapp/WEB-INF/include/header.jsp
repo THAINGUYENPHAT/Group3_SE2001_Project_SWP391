@@ -9,6 +9,10 @@
 <% if (loggedInUser instanceof Employee && ((Employee) loggedInUser).isAdminOrStaff()) { %>
 <%@include file="/WEB-INF/slidebar/management-header.jsp"%>
 <% } else { %>
+<%-- S04.1: Opt-in Turbo for storefront and audited customer order/return pages. --%>
+<c:set var="oecsNavigationPath" value="${not empty requestScope['jakarta.servlet.forward.servlet_path'] ? requestScope['jakarta.servlet.forward.servlet_path'] : pageContext.request.servletPath}"/>
+<c:set var="oecsCustomerNavigation" value="${sessionScope.loggedInUser.customer and (oecsNavigationPath eq '/profile' or (oecsNavigationPath eq '/review' and (empty param.view or param.view eq 'create' or param.view eq 'edit' or param.view eq 'delete')) or oecsNavigationPath eq '/my-orders' or oecsNavigationPath eq '/my-orders/detail' or (oecsNavigationPath eq '/return-exchange' and (empty param.view or param.view eq 'create' or param.view eq 'list' or param.view eq 'detail')))}"/>
+<c:set var="oecsNavigationPilot" value="${oecsNavigationPath eq '/home' or oecsNavigationPath eq '/guide' or oecsNavigationPath eq '/shop' or oecsNavigationPath eq '/cart' or empty oecsNavigationPath or oecsCustomerNavigation}"/>
 <!DOCTYPE html>
 <html lang="vi">
     <head>
@@ -20,12 +24,25 @@
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/bootstrap.css">
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/bootstrap.css" data-turbo-track="dynamic">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" data-turbo-track="dynamic">
 
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/store-layout.css">
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/store-layout.css" data-turbo-track="dynamic">
+        <c:choose>
+            <c:when test="${oecsNavigationPilot}">
+                <meta name="turbo-root" content="${pageContext.request.contextPath}/">
+                <meta name="turbo-cache-control" content="no-cache">
+                <meta name="turbo-prefetch" content="false">
+                <script defer src="${pageContext.request.contextPath}/assets/js/bootstrap.bundle.js"></script>
+                <script defer src="${pageContext.request.contextPath}/assets/js/checkout.js?v=4"></script>
+                <script type="module" src="${pageContext.request.contextPath}/assets/js/oecs-navigation.js?v=6" data-turbo-track="reload"></script>
+            </c:when>
+            <c:otherwise>
+                <meta name="turbo-visit-control" content="reload">
+            </c:otherwise>
+        </c:choose>
     </head>
-    <body>
+    <body data-turbo="false" data-oecs-context-path="${pageContext.request.contextPath}">
 
         <div class="top-subbar d-none d-md-block">
             <div class="container-fluid px-4 px-lg-5">
@@ -450,6 +467,7 @@
             </div>
         </header>
         <script>
+            (() => {
             function escapeHTML(str) {
                 if (!str)
                     return '';
@@ -465,12 +483,18 @@
                 });
             }
 
-            document.addEventListener("DOMContentLoaded", function () {
                 const searchInput = document.getElementById('headerSearchInput');
                 const searchSuggestions = document.getElementById('searchSuggestions');
                 if (!searchInput || !searchSuggestions) return;
                 let timeoutId = null;
                 let revision = 0;
+                const lifecycle = new AbortController();
+                const signal = lifecycle.signal;
+                document.addEventListener('turbo:before-render', () => {
+                    ++revision;
+                    clearTimeout(timeoutId);
+                    lifecycle.abort();
+                }, {once: true, signal});
                 function searchNotice(message) {
                     const notice = document.createElement('div');
                     notice.className = 'suggestion-empty';
@@ -498,7 +522,7 @@
                     }
 
                     timeoutId = setTimeout(() => {
-                        fetch(`${pageContext.request.contextPath}/api/search?q=` + encodeURIComponent(keyword))
+                        fetch(`${pageContext.request.contextPath}/api/search?q=` + encodeURIComponent(keyword), {signal})
                                 .then(response => {
                                     if (!response.ok) throw new Error(String(response.status));
                                     return response.json();
@@ -556,15 +580,15 @@
                         clearTimeout(timeoutId);
                         searchSuggestions.classList.add('d-none');
                     }
-                });
+                }, {signal});
 
                 document.addEventListener('keydown', function (e) {
                     if (e.ctrlKey && e.key === 'k') {
                         e.preventDefault();
                         searchInput.focus();
                     }
-                });
-            });
+                }, {signal});
+            })();
         </script>
         <c:if test="${not empty sessionScope.loggedInUser
                       and sessionScope.loggedInUser.customer}">
@@ -578,14 +602,19 @@
                       const total = document.getElementById('notificationTotal');
                       const errorMessage = document.getElementById('notificationError');
                       if (!bell || !panel || !badge || !list || !total || !errorMessage) return;
+                      const lifecycle = new AbortController();
+                      const signal = lifecycle.signal;
+                      document.addEventListener('turbo:before-render', () => lifecycle.abort(), {once: true, signal});
 
                       function showError(error) {
+                          if (signal.aborted) return;
                           errorMessage.textContent = error.message || 'Không tải được thông báo. Vui lòng thử lại.';
                           errorMessage.hidden = false;
                       }
 
                       async function requestJson(url, options = {}) {
-                          const response = await fetch(url, {credentials: 'same-origin', ...options});
+                          const response = await fetch(url, {credentials: 'same-origin', ...options, signal});
+                          if (signal.aborted) throw new Error('Trang đã thay đổi.');
                           if (response.status === 401 || response.redirected) {
                               window.location.href = contextPath + '/login';
                               throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
@@ -596,6 +625,7 @@
                           } catch (error) {
                               throw new Error('Không tải được thông báo. Vui lòng thử lại.');
                           }
+                          if (signal.aborted) throw new Error('Trang đã thay đổi.');
                           if (!response.ok) throw new Error(data.error || 'Không xử lý được thông báo. Vui lòng thử lại.');
                           return data;
                       }
@@ -661,8 +691,16 @@
                                           notification.read = true;
                                           item.classList.remove('unread');
                                       }
+                                      if (signal.aborted) return;
                                       if (notification.orderId != null) {
-                                          window.location.href = contextPath + '/my-orders/detail?id=' + encodeURIComponent(notification.orderId);
+                                          const orderUrl = contextPath + '/my-orders/detail?id=' + encodeURIComponent(notification.orderId);
+                                          if (window.Turbo?.visit && document.querySelector('script[src*="/oecs-navigation.js"]')) {
+                                              panel.hidden = true;
+                                              bell.setAttribute('aria-expanded', 'false');
+                                              window.Turbo.visit(orderUrl);
+                                          } else {
+                                              window.location.href = orderUrl;
+                                          }
                                       } else {
                                           await Promise.all([loadList(), loadCount()]);
                                       }
@@ -694,7 +732,7 @@
                               panel.hidden = true;
                               bell.setAttribute('aria-expanded', 'false');
                           }
-                      });
+                      }, {signal});
                       loadCount().catch(showError);
                   })();
               </script>

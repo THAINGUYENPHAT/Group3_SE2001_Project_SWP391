@@ -953,6 +953,7 @@
         </dialog>
 
         <script>
+            (() => {
             const cancelDialog =
                     document.getElementById('cancelModal');
 
@@ -973,9 +974,15 @@
                         .disabled = true;
             };
 
+            document.addEventListener('turbo:before-render', () => {
+                cancelDialog.onclose = null;
+                if (cancelDialog.open) cancelDialog.close();
+            }, {once: true});
+
             if (location.hash === '#cancel-order') {
                 cancelDialog.showModal();
             }
+            })();
         </script>
 
     </c:if>

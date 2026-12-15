@@ -505,7 +505,7 @@
 </div>
 
 <script>
-    document.addEventListener("DOMContentLoaded", function () {
+    (function () {
         const page = document.querySelector(".cart-page");
         const selectAll = document.getElementById("selectAll");
         const selectedTotal = document.getElementById("selectedTotal");
@@ -521,6 +521,25 @@
         const money = value => formatter.format(Number(value)) + " ₫";
         let busy = false;
         let stale = false;
+        let mutationPending = false;
+        const lifecycle = new AbortController();
+        const signal = lifecycle.signal;
+        document.addEventListener("turbo:before-render", () => lifecycle.abort(), {once: true, signal});
+        // Do not abort an in-flight POST: the server may have already committed it.
+        // Prevent ordinary link navigation while a cart mutation is in flight.
+        document.addEventListener("click", event => {
+            if (!busy && !mutationPending) return;
+            const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+            if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+                    link.hasAttribute("target") || link.hasAttribute("download")) return;
+            event.preventDefault();
+            showMessage("Đang cập nhật giỏ hàng, vui lòng thử lại sau khi lưu xong.", "warning");
+        }, {capture: true, signal});
+        document.addEventListener("turbo:before-visit", event => {
+            if (!busy) return;
+            event.preventDefault();
+            showMessage("Đang cập nhật số lượng, vui lòng thử lại sau khi lưu xong.", "warning");
+        }, {signal});
 
         function showMessage(message, type) {
             notice.className = "alert alert-" + type;
@@ -542,12 +561,12 @@
             selectAll.disabled = checks.length === 0;
             selectAll.checked = checks.length > 0 && chosen.length === checks.length;
             selectAll.indeterminate = chosen.length > 0 && chosen.length < checks.length;
-            checkout.disabled = busy || stale || chosen.length === 0;
+            checkout.disabled = busy || mutationPending || stale || chosen.length === 0;
         }
         function updateControls() {
             forms.forEach(form => {
                 const input = form.elements.namedItem("quantity");
-                const locked = busy || stale || form.dataset.editable !== "true";
+                const locked = busy || mutationPending || stale || form.dataset.editable !== "true";
                 input.disabled = locked;
                 form.querySelector(".qty-minus").disabled = locked || Number(input.value) <= 1;
                 form.querySelector(".qty-plus").disabled = locked || Number(input.value) >= Number(input.max);
@@ -588,7 +607,7 @@
         async function saveQuantity(form, value) {
             const input = form.elements.namedItem("quantity");
             const previous = Number(input.dataset.saved);
-            if (busy || stale) return;
+            if (busy || mutationPending || stale) return;
             if (!Number.isInteger(value) || value < 1 || value > Number(input.max)) {
                 input.value = previous;
                 showMessage("Số lượng phải từ 1 đến " + input.max + ".", "warning");
@@ -612,20 +631,28 @@
                 if (response.redirected || response.status === 401 || response.status === 403) {
                     throw new Error("Session expired");
                 }
-                if (!response.ok && response.status !== 409) throw new Error("Update failed");
+                if (!response.ok && response.status !== 409) {
+                    throw new Error("Cart update failed: HTTP " + response.status);
+                }
+                if (!(response.headers.get("content-type") || "").includes("application/json")) {
+                    throw new Error("Cart update did not return JSON");
+                }
                 const data = await response.json();
+                if (!page.isConnected) return;
                 applySnapshot(data);
                 if (!data.success) {
                     showMessage("Không thể cập nhật số lượng. Vui lòng kiểm tra tồn kho.", "warning");
                 }
             } catch (error) {
+                if (!page.isConnected) return;
+                console.error("Cart quantity update failed:", error);
                 // Request có thể đã ghi DB nhưng response bị mất: không giả định đã rollback.
                 input.value = previous;
                 stale = true;
                 showMessage("Không xác nhận được dữ liệu giỏ hàng. Vui lòng tải lại trang (hoặc đăng nhập lại) trước khi thanh toán.", "danger");
             } finally {
                 busy = false;
-                updateControls();
+                if (page.isConnected) updateControls();
             }
         }
         forms.forEach(form => {
@@ -649,20 +676,40 @@
         // Không cho thao tác xóa hoặc checkout trong khi request cập nhật đang chạy.
         page.addEventListener("submit", event => {
             if (event.target.classList.contains("quantity-form")) return;
-            if (busy || stale) {
+            if (busy || mutationPending || stale) {
                 event.preventDefault();
                 showMessage(stale ? "Vui lòng tải lại trang trước khi tiếp tục." : "Đang cập nhật số lượng, vui lòng thử lại sau khi lưu xong.", "warning");
             } else if (event.target.id === "selectCartForm" && !availableChecks().some(c => c.checked)) {
                 event.preventDefault();
             }
         }, true);
+        page.addEventListener("turbo:submit-start", event => {
+            const action = event.target.elements?.namedItem("action")?.value;
+            if (action !== "remove" && action !== "clear" && action !== "select") return;
+            mutationPending = true;
+            clearMessage();
+            updateControls();
+        });
+        page.addEventListener("turbo:submit-end", event => {
+            const action = event.target.elements?.namedItem("action")?.value;
+            if (action !== "remove" && action !== "clear" && action !== "select") return;
+            if (!page.isConnected) return;
+            // Success will render a new cart. If the response is uncertain,
+            // require a fresh read instead of repeating a possible committed POST.
+            if (!event.detail.success) {
+                mutationPending = false;
+                stale = true;
+                showMessage("Không xác nhận được kết quả. Vui lòng tải lại giỏ hàng trước khi tiếp tục.", "danger");
+                updateControls();
+            }
+        });
         selectAll.addEventListener("change", () => {
             availableChecks().forEach(c => c.checked = selectAll.checked);
             updateSummary();
         });
         page.querySelectorAll(".cart-check").forEach(c => c.addEventListener("change", updateSummary));
         updateControls();
-    });
+    })();
 </script>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>
