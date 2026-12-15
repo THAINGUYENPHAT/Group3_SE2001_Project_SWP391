@@ -625,25 +625,30 @@ public class VoucherDAO extends DBContext {
 
         return false;
     }
+    
+    public boolean deleteVoucher(int voucherId) {
 
-    public boolean deleteVoucher(
-            int voucherId) {
-
+        // Chi xoa Voucher chua co lich su su dung
         String sql
-                = "DELETE FROM VOUCHER "
-                + "WHERE voucher_id = ?";
+                = "DELETE FROM dbo.VOUCHER "
+                + "WHERE voucher_id = ? "
+                + "AND NOT EXISTS ( "
+                + "SELECT 1 "
+                + "FROM dbo.VOUCHER_USAGE "
+                + "WHERE voucher_id = ? "
+                + ")";
 
-        try (
-                Connection conn
-                = getConnection(); PreparedStatement ps
+        try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql)) {
 
-            ps.setInt(
-                    1,
-                    voucherId
-            );
+            // ID Voucher can xoa
+            ps.setInt(1, voucherId);
 
-            return ps.executeUpdate() > 0;
+            // ID Voucher de kiem tra lich su
+            ps.setInt(2, voucherId);
+
+            // Chi thanh cong neu xoa dung 1 dong
+            return ps.executeUpdate() == 1;
 
         } catch (SQLException e) {
 

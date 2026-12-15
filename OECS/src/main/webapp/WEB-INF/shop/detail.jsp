@@ -465,6 +465,179 @@
         }
     }
 
+
+    /* BUY NOW - bottom sheet like the supplied mobile reference */
+    .oe-buy-now-overlay[hidden] {
+        display: none !important;
+    }
+
+    .oe-buy-now-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 3000;
+    }
+
+    .oe-buy-now-backdrop {
+        position: absolute;
+        inset: 0;
+        background: rgba(15, 23, 42, .66);
+    }
+
+    .oe-buy-now-sheet {
+        position: absolute;
+        bottom: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(100%, 630px);
+        max-height: 90vh;
+        max-height: 90dvh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border-radius: 22px 22px 0 0;
+        background: #fff;
+        box-shadow: 0 -10px 45px rgba(15, 23, 42, .22);
+        animation: oeBuyNowSlide .22s ease-out;
+    }
+
+    @keyframes oeBuyNowSlide {
+        from { transform: translate(-50%, 35px); opacity: .7; }
+        to   { transform: translate(-50%, 0); opacity: 1; }
+    }
+
+    body.oe-buy-now-open { overflow: hidden; }
+
+    .oe-buy-now-sheet > form {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        max-height: 90vh;
+        max-height: 90dvh;
+    }
+
+    .oe-buy-now-scroll {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 22px 22px 16px;
+    }
+
+    .oe-buy-now-close {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        border: none;
+        background: #fff;
+        color: #64748b;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        font-size: 23px;
+        z-index: 1;
+    }
+
+    .oe-buy-now-head {
+        display: flex;
+        align-items: end;
+        gap: 15px;
+        padding-right: 30px;
+        margin-bottom: 23px;
+    }
+
+    .oe-buy-now-image {
+        flex: 0 0 114px;
+        width: 114px;
+        height: 114px;
+        overflow: hidden;
+        border-radius: 12px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #94a3b8;
+    }
+
+    .oe-buy-now-image img { width: 100%; height: 100%; object-fit: contain; }
+    .oe-buy-now-image img[hidden],
+    .oe-buy-now-image i[hidden] { display: none !important; }
+
+    .oe-buy-now-product { font-size: 13px; color: #475569; line-height: 1.5; }
+    .oe-buy-now-price { color: #ee4d2d; font-size: 27px; font-weight: 750; }
+    .oe-buy-now-original { color: #94a3b8; font-size: 13px; text-decoration: line-through; }
+    .oe-buy-now-stock { color: #64748b; font-size: 13px; margin-top: 6px; }
+    .oe-buy-now-section { padding: 20px 0; border-top: 1px solid #edf2f7; }
+    .oe-buy-now-label { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
+    .oe-buy-now-variants { display: flex; flex-wrap: wrap; gap: 9px; }
+    .oe-buy-now-variant {
+        min-height: 42px;
+        border-radius: 8px;
+        padding: 8px 14px;
+        border: 1px solid #d7dce4;
+        background: #f8fafc;
+        color: #334155;
+        font-size: 14px;
+        cursor: pointer;
+        text-align: left;
+    }
+    .oe-buy-now-variant[aria-pressed="true"] {
+        color: #ee4d2d;
+        background: #fff7f3;
+        border-color: #ee4d2d;
+        box-shadow: inset 0 0 0 1px #ee4d2d;
+    }
+    .oe-buy-now-variant:disabled { opacity: .45; cursor: not-allowed; }
+    .oe-buy-now-quantity-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .oe-buy-now-quantity { display: flex; align-items: center; }
+    .oe-buy-now-quantity button,
+    .oe-buy-now-quantity input {
+        height: 40px;
+        width: 44px;
+        border: 1px solid #d5dae3;
+        background: #fff;
+        text-align: center;
+    }
+    .oe-buy-now-quantity button { font-size: 21px; }
+    .oe-buy-now-quantity button:first-child { border-radius: 7px 0 0 7px; }
+    .oe-buy-now-quantity button:last-child { border-radius: 0 7px 7px 0; }
+    .oe-buy-now-quantity input {
+        width: 60px;
+        border-left: 0;
+        border-right: 0;
+        border-radius: 0;
+        -moz-appearance: textfield;
+    }
+    .oe-buy-now-quantity input::-webkit-inner-spin-button,
+    .oe-buy-now-quantity input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    .oe-buy-now-footer {
+        flex: 0 0 auto;
+        background: #fff;
+        border-top: 1px solid #e2e8f0;
+        padding: 13px 22px max(13px, env(safe-area-inset-bottom));
+    }
+    .oe-buy-now-submit {
+        width: 100%;
+        min-height: 51px;
+        border: 0;
+        border-radius: 9px;
+        color: #fff;
+        font-size: 17px;
+        font-weight: 700;
+        background: #ee4d2d;
+    }
+    .oe-buy-now-submit:disabled { opacity: .45; cursor: not-allowed; }
+    .oe-buy-now-total { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 11px; font-size: 13px; }
+    .oe-buy-now-total strong { font-size: 19px; color: #ee4d2d; }
+
+    @media (max-width: 575.98px) {
+        .oe-buy-now-scroll { padding: 17px 17px 12px; }
+        .oe-buy-now-head { gap: 12px; }
+        .oe-buy-now-image { flex-basis: 104px; width: 104px; height: 104px; }
+        .oe-buy-now-footer { padding-left: 14px; padding-right: 14px; }
+        .oe-buy-now-price { font-size: 23px; }
+    }
+
 </style>
 
 <div class="detail-page"
@@ -963,8 +1136,8 @@
 
                 <%-- =================================
                      6. ADD TO CART
-                     Tạm khóa trong giai đoạn migration
                      ================================= --%>
+
 
                 <form id="addToCartForm"
                       method="post"
@@ -972,42 +1145,78 @@
                       data-can-buy="${not empty sessionScope.loggedInUser and sessionScope.loggedInUser.customer}">
 
                     <input type="hidden"
-                           name="action"
-                           value="add">
+                           name="productId"
+                           value="${product.productId}">
 
                     <input type="hidden"
                            name="csrfToken"
-                           value="<c:out value='${cartCsrfToken}'/>">
+                           value="${cartCsrfToken}">
 
                     <input type="hidden"
                            id="cartVariantId"
                            name="variantId"
                            value="${selectedVariantId}">
 
-                    <input type="hidden"
-                           name="quantity"
-                           value="1">
 
-                    <div class="d-grid mt-4">
+                    <!-- CHON SO LUONG -->
+                    <input type="hidden" name="quantity" value="1">
 
-                        <button type="submit"
-                                class="btn btn-primary btn-lg purchase-button"
-                                id="btnAddToCart"
-                                disabled>
+                    <div class="row g-2 mt-4">
 
-                            <i class="bi bi-cart-plus me-2"></i>
+                        <!-- THEM VAO GIO HANG -->
+                        <div class="col-6">
 
-                            <span id="addToCartText">
+                            <button type="submit"
+                                    name="action"
+                                    value="add"
+                                    class="btn btn-outline-primary btn-lg purchase-button w-100"
+                                    id="btnAddToCart"
+                                    disabled>
 
-                                THÊM VÀO GIỎ HÀNG
+                                <i class="bi bi-cart-plus me-1"></i>
 
-                            </span>
+                                <span id="addToCartText">
+                                    THÊM VÀO GIỎ
+                                </span>
 
-                        </button>
+                            </button>
+
+                        </div>
+
+                        <!-- MUA NGAY -->
+                        <div class="col-6">
+
+
+                            <button type="button"
+                                    class="btn btn-danger btn-lg purchase-button w-100"
+                                    id="btnBuyNow"
+                                    disabled>
+                                <i class="bi bi-bag-check me-1"></i>
+                                MUA NGAY
+                            </button>
+
+
+                        </div>
 
                     </div>
 
                 </form>
+
+                <%-- Thông báo sau khi thêm sản phẩm --%>
+                <c:if test="${not empty sessionScope.cartAddMessage}">
+
+                    <div id="cartAddFeedback"
+                         class="alert mt-3 ${sessionScope.cartAddSuccess ? 'alert-success' : 'alert-danger'}"
+                         role="status">
+
+                        <c:out value="${sessionScope.cartAddMessage}"/>
+
+                    </div>
+
+                    <c:remove var="cartAddMessage" scope="session"/>
+                    <c:remove var="cartAddSuccess" scope="session"/>
+
+                </c:if>
 
                 <c:if test="${empty sessionScope.loggedInUser}">
 
@@ -1683,9 +1892,109 @@
 
 </div>
 
+<%-- =====================================================
+     BUY NOW BOTTOM SHEET - HTML form POST, no AJAX
+     Outside the addToCartForm to avoid nested forms.
+     ===================================================== --%>
+<div id="buyNowOverlay" class="oe-buy-now-overlay" hidden>
+    <div id="buyNowBackdrop" class="oe-buy-now-backdrop"></div>
+
+    <section class="oe-buy-now-sheet"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="buyNowTitle"
+             tabindex="-1">
+
+        <button type="button" id="buyNowClose"
+                class="oe-buy-now-close"
+                aria-label="Đóng bảng Mua ngay">
+            <i class="bi bi-x-lg"></i>
+        </button>
+
+        <form id="buyNowForm" method="post"
+              action="${pageContext.request.contextPath}/cart">
+            <input type="hidden" name="action" value="buyNow">
+            <input type="hidden" name="csrfToken" value="${cartCsrfToken}">
+            <input type="hidden" name="productId" value="${product.productId}">
+            <input type="hidden" id="buyNowVariantId" name="variantId">
+
+            <div class="oe-buy-now-scroll">
+                <div class="oe-buy-now-head">
+                    <div class="oe-buy-now-image">
+                        <img id="buyNowImage"
+                             alt="Hình ảnh phiên bản đang chọn" hidden>
+                        <i id="buyNowImagePlaceholder" class="bi bi-image fs-1"></i>
+                    </div>
+                    <div>
+                        <div class="oe-buy-now-product" id="buyNowTitle">
+                            <c:out value="${product.productName}"/>
+                        </div>
+                        <div class="oe-buy-now-price" id="buyNowPrice">Chọn phiên bản</div>
+                        <span class="oe-buy-now-original" id="buyNowOriginalPrice" hidden></span>
+                        <div class="oe-buy-now-stock" id="buyNowStock">Chọn phiên bản để xem tồn kho</div>
+                    </div>
+                </div>
+
+                <div class="oe-buy-now-section">
+                    <div class="oe-buy-now-label">Chọn phiên bản</div>
+                    <div id="buyNowVariantOptions" class="oe-buy-now-variants">
+                        <c:forEach items="${variants}" var="variant">
+                            <button type="button"
+                                    class="oe-buy-now-variant"
+                                    data-variant-id="${variant.variantId}"
+                                    data-price="${variant.price}"
+                                    data-original-price="${variant.originalPrice}"
+                                    data-stock="${variant.availableQuantity}"
+                                    data-active="${variant.active}"
+                                    aria-pressed="false"
+                                    ${not variant.active or variant.availableQuantity le 0 ? 'disabled' : ''}>
+                                <c:choose>
+                                    <c:when test="${not empty variant.attributeValues}">
+                                        <c:forEach items="${variant.attributeValues}"
+                                                   var="attr" varStatus="s">
+                                            <c:if test="${not s.first}"> · </c:if>
+                                            <c:out value="${attr.displayValue}"/>
+                                        </c:forEach>
+                                    </c:when>
+                                    <c:otherwise>Phiên bản #${variant.variantId}</c:otherwise>
+                                </c:choose>
+                            </button>
+                        </c:forEach>
+                    </div>
+                </div>
+
+                <div class="oe-buy-now-section">
+                    <div class="oe-buy-now-quantity-row">
+                        <label class="oe-buy-now-label mb-0" for="buyNowQuantity">Số lượng</label>
+                        <div class="oe-buy-now-quantity">
+                            <button type="button" id="buyNowMinus" aria-label="Giảm số lượng">−</button>
+                            <input id="buyNowQuantity" type="number" name="quantity"
+                                   min="1" step="1" value="1" inputmode="numeric" required>
+                            <button type="button" id="buyNowPlus" aria-label="Tăng số lượng">+</button>
+                        </div>
+                    </div>
+                    <small id="buyNowQuantityHint" class="text-muted d-block mt-2"
+                           role="status">Chọn phiên bản để nhập số lượng.</small>
+                </div>
+            </div>
+
+            <div class="oe-buy-now-footer">
+                <div class="oe-buy-now-total">
+                    <span>Tổng cộng</span>
+                    <strong id="buyNowTotal">0 ₫</strong>
+                </div>
+                <button id="buyNowConfirm" type="submit"
+                        class="oe-buy-now-submit" disabled>
+                    MUA NGAY
+                </button>
+            </div>
+        </form>
+    </section>
+</div>
+
 <script>
 
-    document.addEventListener("DOMContentLoaded", function () {
+    (function () {
 
         "use strict";
         // =========================================
@@ -1698,6 +2007,14 @@
         if (!page) {
             return;
         }
+
+        const lifecycle = new AbortController();
+        const signal = lifecycle.signal;
+        document.addEventListener("turbo:before-render", function () {
+            const dialog = document.getElementById("productLightbox");
+            if (dialog?.open) dialog.close();
+            lifecycle.abort();
+        }, {once: true, signal});
 
         const contextPath =
                 page.dataset.contextPath || "";
@@ -1756,6 +2073,10 @@
         const btnAddToCart =
                 document.getElementById("btnAddToCart");
 
+        const btnBuyNow =
+                document.getElementById("btnBuyNow");
+
+
         const addToCartText =
                 document.getElementById("addToCartText");
 
@@ -1768,8 +2089,22 @@
 
         let currentImageIndex = 0;
 
+
         let currentVariantId =
                 page.dataset.selectedVariant || null;
+
+// Giữ lại phiên bản sản phẩm sau khi thêm vào giỏ
+        const variantFromUrl = new URLSearchParams(
+                window.location.search
+                ).get("variantId");
+
+        if (variantFromUrl && variantRadios.some(function (radio) {
+            return String(radio.value) === variantFromUrl
+                    && !radio.disabled;
+        })) {
+            currentVariantId = variantFromUrl;
+        }
+
 
         // =========================================
         // 2. XỬ LÝ ĐƯỜNG DẪN ẢNH
@@ -2248,7 +2583,7 @@
 
                         moveGalleryImage(1);
                     }
-                }
+                }, { signal }
         );
 
         // =========================================
@@ -2285,25 +2620,25 @@
         // 8. CẬP NHẬT THÔNG TIN VARIANT
         // =========================================
 
+
         function updateVariantInfo(radio) {
+
             const cartVariantInput =
                     document.getElementById("cartVariantId");
 
             cartVariantInput.value =
                     radio ? radio.value : "";
-            // Cart chưa được migration.
-            // Không cho gửi yêu cầu đặt mua.
 
+            // Mac dinh khoa hai nut
             btnAddToCart.disabled = true;
+            btnBuyNow.disabled = true;
 
             displayOriginalPrice.hidden = true;
-
             displayDiscount.hidden = true;
 
             if (!radio) {
 
-                displayPrice.textContent =
-                        "Liên hệ";
+                displayPrice.textContent = "Liên hệ";
 
                 displayStock.className =
                         "mt-3 fw-medium text-muted";
@@ -2331,6 +2666,7 @@
             const availableQuantity =
                     Number(radio.dataset.stock) || 0;
 
+            // Phien ban ngung ban
             if (!active) {
 
                 displayPrice.textContent =
@@ -2348,6 +2684,7 @@
                 return;
             }
 
+            // Cap nhat gia
             displayPrice.textContent =
                     formatPrice(price);
 
@@ -2360,12 +2697,10 @@
                 displayOriginalPrice.textContent =
                         formatPrice(originalPrice);
 
-                const discount =
-                        Math.round(
-                                (originalPrice - price)
-                                / originalPrice
-                                * 100
-                                );
+                const discount = Math.round(
+                        (originalPrice - price)
+                        / originalPrice * 100
+                        );
 
                 displayDiscount.hidden = false;
 
@@ -2373,6 +2708,7 @@
                         "-" + discount + "%";
             }
 
+            // Phien ban con hang
             if (availableQuantity > 0) {
 
                 displayStock.className =
@@ -2383,16 +2719,22 @@
                         + availableQuantity
                         + " sản phẩm";
 
+
                 const cartForm =
                         document.getElementById("addToCartForm");
 
-                btnAddToCart.disabled =
-                        cartForm.dataset.canBuy !== "true";
+                const canBuy = cartForm.dataset.canBuy === "true";
 
-                addToCartText.textContent =
-                        "THÊM VÀO GIỎ HÀNG";
+                btnAddToCart.disabled = !canBuy;
+                btnBuyNow.disabled = !canBuy;
+
+                addToCartText.textContent = "THÊM VÀO GIỎ HÀNG";
 
             } else {
+
+                // Het hang: khoa ca hai nut
+                btnAddToCart.disabled = true;
+                btnBuyNow.disabled = true;
 
                 displayStock.className =
                         "mt-3 fw-medium text-danger";
@@ -3017,7 +3359,7 @@
 
             window.addEventListener(
                     "resize",
-                    updateDescription
+                    updateDescription, { signal }
                     );
 
             content.querySelectorAll("img")
@@ -3031,6 +3373,194 @@
 
             updateDescription();
         }
+
+        // =========================================
+        // BUY NOW POPUP - khong dung AJAX
+        // =========================================
+        function setupBuyNowPopup() {
+            const overlay = document.getElementById("buyNowOverlay");
+            const backdrop = document.getElementById("buyNowBackdrop");
+            const closeButton = document.getElementById("buyNowClose");
+            const form = document.getElementById("buyNowForm");
+            const options = Array.from(document.querySelectorAll(".oe-buy-now-variant"));
+            const variantInput = document.getElementById("buyNowVariantId");
+            const priceText = document.getElementById("buyNowPrice");
+            const originalText = document.getElementById("buyNowOriginalPrice");
+            const stockText = document.getElementById("buyNowStock");
+            const image = document.getElementById("buyNowImage");
+            const placeholder = document.getElementById("buyNowImagePlaceholder");
+            const quantityInput = document.getElementById("buyNowQuantity");
+            const quantityHint = document.getElementById("buyNowQuantityHint");
+            const minus = document.getElementById("buyNowMinus");
+            const plus = document.getElementById("buyNowPlus");
+            const totalText = document.getElementById("buyNowTotal");
+            const confirmButton = document.getElementById("buyNowConfirm");
+
+            if (!overlay || !form || !options.length) {
+                return;
+            }
+
+            let currentOption = null;
+            let submitting = false;
+
+            function getStock() {
+                return currentOption ? Number(currentOption.dataset.stock) || 0 : 0;
+            }
+
+            function closePopup() {
+                if (submitting) {
+                    return;
+                }
+                overlay.hidden = true;
+                document.body.classList.remove("oe-buy-now-open");
+                btnBuyNow.focus();
+            }
+
+            function updateQuantity() {
+                const stock = getStock();
+                const raw = quantityInput.value.trim();
+                const quantity = Number(raw);
+                const valid = currentOption !== null
+                        && raw !== ""
+                        && Number.isSafeInteger(quantity)
+                        && quantity >= 1
+                        && quantity <= stock;
+
+                confirmButton.disabled = !valid || submitting;
+                minus.disabled = stock <= 0 || !Number.isFinite(quantity) || quantity <= 1;
+                plus.disabled = stock <= 0 || quantity >= stock;
+
+                const unitPrice = currentOption
+                        ? Number(currentOption.dataset.price) || 0 : 0;
+                totalText.textContent = formatPrice(valid ? unitPrice * quantity : 0);
+
+                quantityHint.textContent = !currentOption
+                        ? "Vui lòng chọn phiên bản."
+                        : (valid ? "Kho: " + stock + " sản phẩm."
+                        : "Số lượng phải từ 1 đến " + stock + ".");
+                quantityHint.className = valid
+                        ? "text-muted d-block mt-2" : "text-danger d-block mt-2";
+            }
+
+            function updateImage(variantId) {
+                const variantImages = variantGalleries.get(String(variantId)) || [];
+                const imageData = variantImages[0] || productGallery[0];
+                image.hidden = true;
+                placeholder.hidden = false;
+                image.removeAttribute("src");
+
+                if (imageData && imageData.url) {
+                    image.onload = function () {
+                        image.hidden = false;
+                        placeholder.hidden = true;
+                    };
+                    image.onerror = function () {
+                        image.hidden = true;
+                        placeholder.hidden = false;
+                    };
+                    image.src = imageData.url;
+                }
+            }
+
+            function chooseOption(option) {
+                if (!option || option.disabled) {
+                    return;
+                }
+                currentOption = option;
+                variantInput.value = option.dataset.variantId;
+                options.forEach(function (item) {
+                    item.setAttribute("aria-pressed", String(item === option));
+                });
+
+                const stock = getStock();
+                const price = Number(option.dataset.price) || 0;
+                const original = Number(option.dataset.originalPrice);
+                priceText.textContent = formatPrice(price);
+                originalText.hidden = !Number.isFinite(original) || original <= price;
+                originalText.textContent = originalText.hidden ? "" : formatPrice(original);
+                stockText.textContent = "Kho: " + stock + " sản phẩm";
+
+                // Giữ số lượng khách đã nhập nếu còn hợp lệ ở phiên bản mới.
+                const currentQty = Number(quantityInput.value);
+                quantityInput.max = String(stock);
+                quantityInput.value = String(
+                        Number.isSafeInteger(currentQty) && currentQty > 0
+                        ? Math.min(currentQty, stock) : 1
+                );
+                updateImage(variantInput.value);
+                updateQuantity();
+            }
+
+            function openPopup() {
+                if (btnBuyNow.disabled) {
+                    return;
+                }
+                submitting = false;
+                confirmButton.textContent = "MUA NGAY";
+                quantityInput.value = "1";
+                overlay.hidden = false;
+                document.body.classList.add("oe-buy-now-open");
+
+                const currentId = document.getElementById("cartVariantId").value;
+                const firstOption = options.find(function (option) {
+                    return option.dataset.variantId === currentId && !option.disabled;
+                }) || options.find(function (option) {
+                    return !option.disabled;
+                });
+                chooseOption(firstOption);
+                closeButton.focus();
+            }
+
+            btnBuyNow.addEventListener("click", openPopup);
+            closeButton.addEventListener("click", closePopup);
+            backdrop.addEventListener("click", closePopup);
+            document.addEventListener("keydown", function (event) {
+                if (event.key === "Escape" && !overlay.hidden) {
+                    closePopup();
+                }
+            }, { signal });
+
+            options.forEach(function (option) {
+                option.addEventListener("click", function () {
+                    chooseOption(option);
+                });
+            });
+
+            minus.addEventListener("click", function () {
+                const qty = Number(quantityInput.value) || 1;
+                quantityInput.value = String(Math.max(1, qty - 1));
+                updateQuantity();
+            });
+            plus.addEventListener("click", function () {
+                const qty = Number(quantityInput.value) || 1;
+                quantityInput.value = String(Math.min(getStock(), qty + 1));
+                updateQuantity();
+            });
+            quantityInput.addEventListener("input", updateQuantity);
+            quantityInput.addEventListener("change", function () {
+                const qty = Number(quantityInput.value);
+                if (!Number.isSafeInteger(qty) || qty < 1) {
+                    quantityInput.value = "1";
+                } else if (qty > getStock()) {
+                    quantityInput.value = String(getStock());
+                }
+                updateQuantity();
+            });
+
+            form.addEventListener("submit", function (event) {
+                updateQuantity();
+                if (confirmButton.disabled || submitting || !variantInput.value) {
+                    event.preventDefault();
+                    return;
+                }
+                // Form POST binh thuong. CartServlet xu ly action=buyNow.
+                submitting = true;
+                confirmButton.disabled = true;
+                confirmButton.textContent = "ĐANG CHUYỂN ĐẾN THANH TOÁN...";
+            });
+        }
+
+        setupBuyNowPopup();
 
         // =========================================
         // 12. KHỞI TẠO TRANG
@@ -3086,7 +3616,7 @@
 
         setupDescriptionToggle();
 
-    });
+    })();
 
 </script>
 

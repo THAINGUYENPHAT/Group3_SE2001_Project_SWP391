@@ -1362,7 +1362,7 @@
 </div>
 
 <script>
-    document.addEventListener("DOMContentLoaded", function () {
+    (function () {
 
        
 
@@ -1387,6 +1387,17 @@
         const applyButton =
                 document.getElementById("applyCatalogFilters");
 
+        if (!form) return;
+        const lifecycle = new AbortController();
+        const signal = lifecycle.signal;
+        document.addEventListener("turbo:before-render", function () {
+            if (sidebar && sidebar.classList.contains("is-open")) {
+                sidebar.classList.remove("is-open");
+                if (backdrop) backdrop.classList.remove("is-open");
+                document.body.style.overflow = "";
+            }
+            lifecycle.abort();
+        }, { once: true, signal });
         let previousFocus = null;
 
         
@@ -1479,7 +1490,7 @@
 
                         closeFilter();
                     }
-                }
+                }, { signal }
         );
 
         window.addEventListener(
@@ -1492,7 +1503,7 @@
 
                         closeFilter();
                     }
-                }
+                }, { signal }
         );
 
       
@@ -1559,9 +1570,13 @@
                         const query =
                                 params.toString();
 
-                        window.location.href =
-                                window.location.pathname
+                        const url = window.location.pathname
                                 + (query ? "?" + query : "");
+                        if (window.Turbo && form.getAttribute("data-turbo") === "true") {
+                            window.Turbo.visit(url);
+                        } else {
+                            window.location.assign(url);
+                        }
                     }
             );
         });
@@ -1569,7 +1584,13 @@
         
 
         if (form) {
-
+            const originalApplyHtml = applyButton ? applyButton.innerHTML : "";
+            form.addEventListener("turbo:submit-end", function () {
+                if (applyButton) {
+                    applyButton.disabled = false;
+                    applyButton.innerHTML = originalApplyHtml;
+                }
+            }, { signal });
             form.addEventListener(
                     "submit",
                     function () {
@@ -1591,7 +1612,7 @@
                     }
             );
         }
-    });
+    })();
 </script>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>

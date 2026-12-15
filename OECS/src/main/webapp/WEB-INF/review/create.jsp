@@ -383,7 +383,7 @@
 
     <form id="oeReviewForm"
           action="${pageContext.request.contextPath}/review"
-          method="post"
+          method="post" data-turbo="false"
           enctype="multipart/form-data">
 
         <input type="hidden" name="action" value="create">
@@ -605,7 +605,8 @@
 </main>
 
 <script>
-    document.addEventListener("DOMContentLoaded", function () {
+    (() => {
+        function initPage() {
 
         const ratings = document.querySelectorAll(
             'input[name="rating"]'
@@ -759,12 +760,22 @@
             submitButton.textContent = "Đang gửi...";
         });
 
-        window.addEventListener("pagehide", function () {
-            previewUrls.forEach(function (url) {
-                URL.revokeObjectURL(url);
-            });
-        });
-    });
+        function releasePreviewUrls() {
+            previewUrls.forEach(url => URL.revokeObjectURL(url));
+            previewUrls = [];
+        }
+        window.addEventListener("pagehide", releasePreviewUrls, {once: true});
+        document.addEventListener("turbo:before-render", () => {
+            window.removeEventListener("pagehide", releasePreviewUrls);
+            releasePreviewUrls();
+        }, {once: true});
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initPage, {once: true});
+        } else {
+            initPage();
+        }
+    })();
 </script>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>

@@ -1,7 +1,10 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
-<%@include file="/WEB-INF/include/header.jsp"%>
+<c:set var="orderLayout" value="management"/>
+<c:set var="orderPage" value="refunds"/>
+<c:set var="orderTitle" value="Quản lý hoàn tiền"/>
+<%@ include file="/WEB-INF/include/order-header.jspf" %>
 
 <fmt:setLocale value="vi_VN"/>
 
@@ -70,7 +73,7 @@
 
         <form method="get" action="${pageContext.request.contextPath}/staff/refunds" class="dashboard-filter">
             <div>
-                <label for="refund-keyword">Mã hoàn tiền / Mã đơn / Khách hàng</label>
+                <label for="refund-keyword">Mã hoàn tiền / Mã đơn / Khách hàng / Mã giao dịch/ Sản phẩm / SKU</label>
                 <input type="search" id="refund-keyword" name="keyword"
                        class="form-control form-control-sm" maxlength="100"
                        value="<c:out value='${keyword}'/>" placeholder="Tìm kiếm">
@@ -107,6 +110,7 @@
                 <tr>
                     <th>Mã hoàn tiền</th>
                     <th>Đơn hàng</th>
+                    <th>Sản phẩm / SKU</th>
                     <th>Lý do hoàn tiền</th>
                     <th>Phương thức thanh toán</th>
                     <th class="text-end">Số tiền hoàn</th>
@@ -118,6 +122,7 @@
 
             <tbody>
                 <c:forEach var="item" items="${refundCases}">
+                    <c:set var="refundProduct" value="${refundProducts[item.refundId]}"/>
                     <tr>
                         <td>
                             <a class="record-link" href="${pageContext.request.contextPath}/staff/refunds?view=detail&amp;refundId=${item.refundId}">
@@ -126,6 +131,36 @@
                         </td>
 
                         <td>#DH${item.orderId}</td>
+
+                        <td>
+                            <c:choose>
+                                <c:when test="${item.refundReason eq 'RETURN' and not empty refundProduct}">
+                                    <div class="fw-semibold">
+                                        <c:out value="${refundProduct.productName}" default="Sản phẩm"/>
+                                    </div>
+                                    <div class="small text-muted">
+                                        SKU: <c:out value="${refundProduct.skuCode}" default="Chưa xác định"/>
+                                        · SL: <c:out value="${refundProduct.quantity}"/>
+                                    </div>
+                                </c:when>
+                                <c:when test="${item.refundReason eq 'RETURN'}">
+                                    <span class="text-warning small">Cần đối soát SKU</span>
+                                </c:when>
+                                <c:when test="${item.refundReason eq 'ORDER_CANCELLED'}">
+                                    <span class="text-muted small">
+                                        Toàn bộ đơn hàng
+                                    </span>
+                                </c:when>
+                                <c:when test="${item.refundReason eq 'PAYMENT_EXCEPTION'}">
+                                    <span class="text-muted small">
+                                        Giao dịch thanh toán
+                                    </span>
+                                </c:when>
+                                <c:otherwise>
+                                    <span class="text-muted small">Không áp dụng</span>
+                                </c:otherwise>
+                            </c:choose>
+                        </td>
 
                         <td>
                             <c:choose>
@@ -181,7 +216,7 @@
 
                 <c:if test="${empty refundCases}">
                     <tr>
-                        <td colspan="8" class="dashboard-empty">
+                        <td colspan="9" class="dashboard-empty">
                             Không có hồ sơ hoàn tiền phù hợp bộ lọc.
                         </td>
                     </tr>
@@ -223,4 +258,4 @@
     </div>
 </section>
 
-<%@include file="/WEB-INF/include/footer.jsp"%>
+<%@include file="/WEB-INF/include/order-footer.jspf"%>

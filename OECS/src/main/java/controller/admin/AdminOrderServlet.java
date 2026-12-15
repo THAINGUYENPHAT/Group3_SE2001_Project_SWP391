@@ -188,8 +188,9 @@ public class AdminOrderServlet extends HttpServlet {
 
         boolean canCancel = enabled
                 && !pending
-                && !paidOnline
-                && OrderWorkflowService.canCancel(status);
+                && OrderWorkflowService.canCustomerCancel(status,
+                        order.getPaymentMethod(), order.getPaymentStatus(),
+                        order.getTotalAmount());
 
         request.setAttribute("orderWorkflowEnabled", enabled);
         request.setAttribute("pendingCancel", enabled && pending);

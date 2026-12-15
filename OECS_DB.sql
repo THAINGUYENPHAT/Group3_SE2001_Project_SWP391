@@ -293,7 +293,11 @@ CREATE TABLE dbo.[ORDER] (
          AND cancel_review_note IS NULL)
         OR (
             cancel_request_status IN ('PENDING','APPROVED','REJECTED')
-            AND (cancel_request_status <> 'PENDING' OR order_status IN ('CONFIRMED','PACKING'))
+            AND (cancel_request_status <> 'PENDING'
+                 OR order_status IN ('CONFIRMED','PACKING')
+                 OR (order_status = 'PENDING_CONFIRMATION'
+                     AND payment_method = 'VNPAY' AND payment_status = 'PAID'
+                     AND total_amount > 0))
             AND NULLIF(LTRIM(RTRIM(cancel_request_reason)), N'') IS NOT NULL
             AND cancel_requested_at IS NOT NULL
             AND (

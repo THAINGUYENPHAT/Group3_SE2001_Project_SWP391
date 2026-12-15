@@ -378,8 +378,12 @@
                                                          justify-content-end gap-1">
 
                                                         <c:if test="${skuStates[sku.skuId] ne 'ALLOCATED' and skuStates[sku.skuId] ne 'HISTORY'}">
-                                                            <c:url var="skuEditUrl" value="/product-sku"><c:param name="view" value="edit"/><c:param name="skuId" value="${sku.skuId}"/></c:url>
-                                                            <a class="btn btn-sm btn-outline-primary" href="${skuEditUrl}" title="Chỉnh sửa SKU" aria-label="Chỉnh sửa SKU <c:out value='${sku.skuCode}'/>"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
+                                                            <button type="button"
+                                                                    class="btn btn-sm btn-outline-primary"
+                                                                    data-bs-toggle="modal"
+                                                                    data-bs-target="#editModal${sku.skuId}">
+                                                                <i class="bi bi-pencil"></i> Sửa
+                                                            </button>
                                                         </c:if>
 
                                                         <button type="button"
@@ -446,6 +450,90 @@
 
         <c:if test="${canManageSku}">
             <c:forEach items="${skuList}" var="sku">
+                <c:if test="${skuStates[sku.skuId] ne 'ALLOCATED' and skuStates[sku.skuId] ne 'HISTORY'}">
+
+                    <!-- MODAL SỬA SKU -->
+                    <div class="modal fade"
+                         id="editModal${sku.skuId}"
+                         tabindex="-1"
+                         aria-hidden="true">
+
+                        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                            <div class="modal-content">
+
+                                <div class="modal-header">
+                                    <h5 class="modal-title fw-bold">
+                                        Sửa mã vật lý:
+                                        <c:out value="${sku.skuCode}"/>
+                                    </h5>
+                                    <button type="button" class="btn-close"
+                                            data-bs-dismiss="modal"
+                                            aria-label="Đóng"></button>
+                                </div>
+
+                                <form action="${pageContext.request.contextPath}/product-sku"
+                                      method="POST"
+                                      class="sku-form">
+
+                                    <input type="hidden" name="action" value="update">
+                                    <input type="hidden" name="productId"
+                                           value="${product.productId}">
+                                    <input type="hidden" name="skuId"
+                                           value="${sku.skuId}">
+
+                                    <div class="modal-body">
+
+                                        <div class="mb-3">
+                                            <label class="form-label fw-semibold">
+                                                Mã vật lý / Serial
+                                            </label>
+                                            <input type="text" name="skuCode"
+                                                   class="form-control" maxlength="100"
+                                                   value="<c:out value='${sku.skuCode}'/>"
+                                                   required>
+                                        </div>
+
+
+                                        <p>Biến thể #${sku.variantId} · Mã này định danh một chiếc hàng. Mã này được sử dụng để gán đúng chiếc hàng cho đơn.</p>
+                                        <input type="hidden" name="variantId" value="${sku.variantId}">
+                                        <input type="hidden" name="oldCode" value="<c:out value='${sku.skuCode}'/>">
+                                        <input type="hidden" name="oldActive" value="${sku.active}">
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-semibold">
+                                                Trạng thái
+                                            </label>
+                                            <select name="isActive" class="form-select">
+                                                <option value="true"
+                                                        ${sku.active ? 'selected' : ''}>
+                                                    Đang kinh doanh
+                                                </option>
+                                                <option value="false"
+                                                        ${not sku.active ? 'selected' : ''}>
+                                                    Ngừng kinh doanh
+                                                </option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary"
+                                                data-bs-dismiss="modal">
+                                            Hủy
+                                        </button>
+                                        <button type="submit" class="btn btn-primary">
+                                            Lưu thay đổi
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                </c:if>
+                <!-- =================================== -->
+                <!-- MODAL QUẢN LÝ ẢNH SKU             -->
+                <!-- =================================== -->
+
                 <c:set var="skuImages"
                        value="${skuImagesBySkuId[sku.skuId]}"/>
 
@@ -680,237 +768,6 @@
     </c:if>
 </div>
 
-<script>
-    document.addEventListener("DOMContentLoaded", function () {
-
-        // ========================================
-        // 1. ĐỊNH DẠNG TIỀN VNĐ
-        // ========================================
-
-        function formatMoney(input) {
-            const digits = input.value.replace(/\D/g, "");
-
-            input.value = digits === ""
-                    ? ""
-                    : digits.replace(
-                            /\B(?=(\d{3})+(?!\d))/g, "."
-                            );
-        }
-
-        document.querySelectorAll(".money-input").forEach(
-                function (input) {
-                    formatMoney(input);
-
-                    input.addEventListener("input", function () {
-                        formatMoney(this);
-                    });
-                }
-        );
-
-        // ========================================
-        // 2. PREVIEW ẢNH UPLOAD
-        // ========================================
-
-        document.querySelectorAll(".sku-image-upload-form")
-                .forEach(function (form) {
-
-                    const input = form.querySelector(".sku-image-input");
-                    const preview = form.querySelector(".sku-upload-preview");
-
-                    let objectUrls = [];
-
-                    function clearPreview() {
-                        objectUrls.forEach(function (url) {
-                            URL.revokeObjectURL(url);
-                        });
-
-                        objectUrls = [];
-                        preview.replaceChildren();
-                    }
-
-                    input.addEventListener("change", function () {
-                        clearPreview();
-
-                        const files = Array.from(input.files);
-
-                        if (files.length > 10) {
-                            alert("Chỉ được upload tối đa 10 ảnh/lần.");
-                            input.value = "";
-                            return;
-                        }
-
-                        const allowed = [
-                            "image/jpeg", "image/png", "image/webp"
-                        ];
-
-                        for (const file of files) {
-                            if (!allowed.includes(file.type)
-                                    || file.size > 10 * 1024 * 1024) {
-
-                                alert("Ảnh không hợp lệ hoặc vượt 10MB.");
-                                input.value = "";
-                                clearPreview();
-                                return;
-                            }
-
-                            const url = URL.createObjectURL(file);
-                            objectUrls.push(url);
-
-                            const image = document.createElement("img");
-                            image.src = url;
-                            image.alt = "Xem trước ảnh biến thể";
-                            image.className = "img-thumbnail";
-                            image.style.width = "85px";
-                            image.style.height = "85px";
-                            image.style.objectFit = "cover";
-
-                            preview.appendChild(image);
-                        }
-                    });
-
-                    form.addEventListener("submit", function (event) {
-                        const files = Array.from(input.files);
-
-                        if (!files.length || files.length > 10
-                                || files.some(function (file) {
-                                    return file.size > 10 * 1024 * 1024
-                                            || !["image/jpeg",
-                                                "image/png",
-                                                "image/webp"].includes(file.type);
-                                })) {
-
-                            event.preventDefault();
-                            alert("Danh sách ảnh upload không hợp lệ.");
-                            return;
-                        }
-
-                        if (form.checkValidity()) {
-                            const button = form.querySelector(
-                                    'button[type="submit"]'
-                                    );
-                            button.disabled = true;
-                            button.textContent = "Đang upload...";
-                        }
-                    });
-
-                    window.addEventListener("pagehide", clearPreview);
-                });
-
-        // ========================================
-        // 3. SẮP XẾP ẢNH
-        // ========================================
-
-        function refreshPositions(list) {
-            const items = list.querySelectorAll(".sku-image-item");
-
-            items.forEach(function (item, index) {
-
-                item.querySelector(".sku-image-position")
-                        .textContent = index + 1;
-
-                item.querySelector(".move-image-up")
-                        .disabled = index === 0;
-
-                item.querySelector(".move-image-down")
-                        .disabled = index === items.length - 1;
-            });
-        }
-
-        document.querySelectorAll(".sku-image-order-list")
-                .forEach(function (list) {
-
-                    refreshPositions(list);
-
-                    list.addEventListener("click", function (event) {
-
-                        const up = event.target.closest(".move-image-up");
-                        const down = event.target.closest(".move-image-down");
-
-                        if (!up && !down)
-                            return;
-
-                        const item = event.target.closest(".sku-image-item");
-
-                        if (up && item.previousElementSibling) {
-                            list.insertBefore(
-                                    item, item.previousElementSibling
-                                    );
-                        }
-
-                        if (down && item.nextElementSibling) {
-                            list.insertBefore(
-                                    item.nextElementSibling, item
-                                    );
-                        }
-
-                        refreshPositions(list);
-                    });
-                });
-
-        // ========================================
-        // 4. GỬI THỨ TỰ ẢNH VỀ SERVLET
-        // ========================================
-
-        document.querySelectorAll(".sku-reorder-form")
-                .forEach(function (form) {
-
-                    form.addEventListener("submit", function (event) {
-
-                        const modal = document.getElementById(
-                                "imagesModal" + form.dataset.skuId
-                                );
-
-                        const list = modal.querySelector(
-                                ".sku-image-order-list"
-                                );
-
-                        const container = form.querySelector(
-                                ".reorder-hidden-inputs"
-                                );
-
-                        if (!list) {
-                            event.preventDefault();
-                            return;
-                        }
-
-                        container.replaceChildren();
-
-                        list.querySelectorAll(".sku-image-item")
-                                .forEach(function (item) {
-
-                                    const input = document.createElement("input");
-                                    input.type = "hidden";
-                                    input.name = "imageIds";
-                                    input.value = item.dataset.imageId;
-
-                                    container.appendChild(input);
-                                });
-                    });
-                });
-
-        // ========================================
-        // 5. CHẶN SUBMIT SKU TRÙNG
-        // ========================================
-
-        document.querySelectorAll(".sku-form")
-                .forEach(function (form) {
-
-                    form.addEventListener("submit", function () {
-
-                        if (!form.checkValidity())
-                            return;
-
-                        const button = form.querySelector(
-                                'button[type="submit"]'
-                                );
-
-                        if (button) {
-                            button.disabled = true;
-                            button.textContent = "Đang lưu...";
-                        }
-                    });
-                });
-    });
-</script>
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-forms.js?v=1" data-oecs-form="skuList" defer></script>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>

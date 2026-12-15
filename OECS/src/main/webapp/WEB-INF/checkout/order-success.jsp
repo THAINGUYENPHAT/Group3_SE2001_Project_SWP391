@@ -17,26 +17,10 @@
         <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
         <link rel="stylesheet" href="${ctx}/assets/css/checkout.css">
         <link rel="stylesheet" href="${ctx}/assets/css/order-success.css">
-        <script defer src="${ctx}/assets/js/order-success.js"></script>
-        <style>
-            .success-product-title {
-                font-size: 22px;
-                font-weight: 700;
-                color: #14223b;
-                line-height: 1.4;
-                margin-top: 20px;
-                overflow-wrap: anywhere;
-            }
-
-            .success-product-quantity {
-                font-size: 14px;
-                color: #64748b;
-                margin-top: 4px;
-                margin-bottom: 12px;
-            }
-        </style>
+        <script type="module" src="${ctx}/assets/js/navigation.js?v=3"></script>
     </head>
     <body>
+        <span hidden data-order-page="order-success" data-layout="checkout" data-account="${sessionScope.loggedInUser.accountId}"></span>
         <%@ include file="checkout-header.jspf" %>
         <main class="success-page">
             <article>
