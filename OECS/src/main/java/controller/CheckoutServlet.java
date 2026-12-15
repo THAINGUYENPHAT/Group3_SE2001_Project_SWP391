@@ -5,7 +5,7 @@ import dao.CartDAO;
 import dao.VoucherDAO;
 
 import model.Address;
-import model.CartItem;
+import model.CartProduct;
 import model.Account;
 import model.Voucher;
 import dao.PaymentDAO;
@@ -190,7 +190,7 @@ public class CheckoutServlet extends HttpServlet {
 
         // Kiểm tra các sản phẩm có thuộc giỏ hàng
         // của Customer hiện tại hay không.
-        List<CartItem> cartItems = cartDAO.getCartItemsByIds(
+        List<CartProduct> cartItems = cartDAO.getCartItemsByIds(
                 customerId,
                 selectedIds
         );
@@ -209,7 +209,7 @@ public class CheckoutServlet extends HttpServlet {
         }
 
         // Kiểm tra tồn kho và trạng thái kinh doanh.
-        for (CartItem item : cartItems) {
+        for (CartProduct item : cartItems) {
 
             if (!item.isPurchasable()) {
 
@@ -898,7 +898,7 @@ public class CheckoutServlet extends HttpServlet {
         }
 
         // Lấy lại giá và số lượng hiện tại từ Database.
-        List<CartItem> items = cartDAO.getCartItemsByIds(
+        List<CartProduct> items = cartDAO.getCartItemsByIds(
                 customerId,
                 selectedIds
         );
@@ -917,7 +917,7 @@ public class CheckoutServlet extends HttpServlet {
             return;
         }
 
-        for (CartItem item : items) {
+        for (CartProduct item : items) {
 
             if (!item.isPurchasable()) {
 
@@ -1219,7 +1219,7 @@ public class CheckoutServlet extends HttpServlet {
     // 12. CALCULATE SUBTOTAL
     // =========================================
     private BigDecimal calculateSubtotal(
-            List<CartItem> items) {
+            List<CartProduct> items) {
 
         BigDecimal total = BigDecimal.ZERO;
 
@@ -1227,7 +1227,7 @@ public class CheckoutServlet extends HttpServlet {
             return total;
         }
 
-        for (CartItem item : items) {
+        for (CartProduct item : items) {
 
             total = total.add(
                     item.getSubtotal()

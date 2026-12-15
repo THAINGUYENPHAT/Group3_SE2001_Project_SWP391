@@ -2,7 +2,7 @@ package model;
 
 import java.math.BigDecimal;
 
-public class CartItem {
+public class CartProduct {
 
     private int cartItemId;
     private int customerId;
@@ -20,7 +20,7 @@ public class CartItem {
 
     private boolean active;
 
-    public CartItem() {
+    public CartProduct() {
     }
 
     public int getCartItemId() {

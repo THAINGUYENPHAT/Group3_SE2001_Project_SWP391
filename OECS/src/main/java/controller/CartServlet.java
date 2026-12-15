@@ -1,8 +1,7 @@
 package controller;
 
 import dao.CartDAO;
-import model.CartItem;
-import model.Account;
+import model.CartProduct;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -23,9 +22,7 @@ import java.util.logging.Logger;
 import model.Customer;
 
 @WebServlet(
-        name = "CartServlet",
-        urlPatterns = {"/cart"}
-)
+        name = "CartServlet", urlPatterns = {"/cart"})
 public class CartServlet extends HttpServlet {
 
     private static final Logger LOGGER
@@ -385,7 +382,7 @@ public class CartServlet extends HttpServlet {
 
         HttpSession session = request.getSession();
 
-        List<CartItem> items
+        List<CartProduct> items
                 = cartDAO.getCartItems(customerId);
 
         List<Integer> selectedIds
@@ -401,7 +398,7 @@ public class CartServlet extends HttpServlet {
                         "checkoutSelectedItemIds"
                 ) == null;
 
-        for (CartItem item : items) {
+        for (CartProduct item : items) {
 
             if (item.isPurchasable()
                     && (firstVisit
@@ -517,9 +514,9 @@ public class CartServlet extends HttpServlet {
         }
 
         // Kiem tra phien ban da co trong Cart chua
-        CartItem existing = null;
+        CartProduct existing = null;
 
-        for (CartItem item : cartDAO.getCartItems(customerId)) {
+        for (CartProduct item : cartDAO.getCartItems(customerId)) {
 
             if (item.getVariantId() == variantId) {
 
@@ -555,9 +552,9 @@ public class CartServlet extends HttpServlet {
         }
 
         // Lay lai san pham vua luu
-        CartItem selected = null;
+        CartProduct selected = null;
 
-        for (CartItem item : cartDAO.getCartItems(customerId)) {
+        for (CartProduct item : cartDAO.getCartItems(customerId)) {
 
             if (item.getVariantId() == variantId) {
 
@@ -712,7 +709,7 @@ public class CartServlet extends HttpServlet {
         }
 
         // Chỉ lấy sản phẩm trong giỏ của Customer hiện tại.
-        List<CartItem> selectedItems
+        List<CartProduct> selectedItems
                 = cartDAO.getCartItemsByIds(
                         customerId,
                         submittedIds
@@ -727,7 +724,7 @@ public class CartServlet extends HttpServlet {
 
         List<Integer> validIds = new ArrayList<>();
 
-        for (CartItem item : selectedItems) {
+        for (CartProduct item : selectedItems) {
 
             if (!item.isPurchasable()) {
                 return false;
