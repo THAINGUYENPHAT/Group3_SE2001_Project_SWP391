@@ -14,19 +14,24 @@ public final class OrderStatusPolicy {
     private OrderStatusPolicy() {
     }
 
+    // Older orders use PENDING for PENDING_CONFIRMATION.
+    private static String canonicalCode(String status) {
+        String code = status.trim().toUpperCase(Locale.ROOT);
+        return "PENDING".equals(code) ? "PENDING_CONFIRMATION" : code;
+    }
+
+    /** Preserve legacy labels in history without making them valid transitions. */
+    public static String statusKey(String status) {
+        return status == null ? "" : canonicalCode(status).replace(' ', '_');
+    }
+
+    /** BR-14: Accept only known workflow codes for a status transition. */
     public static String normalize(String status) {
         if (status == null) {
             return null;
         }
-
-        String value = status.trim().toUpperCase(Locale.ROOT);
-
-        // Keep the legacy PENDING alias for older orders.
-        if ("PENDING".equals(value)) {
-            return "PENDING_CONFIRMATION";
-        }
-
-        return VALID_STATUSES.contains(value) ? value : null;
+        String code = canonicalCode(status);
+        return VALID_STATUSES.contains(code) ? code : null;
     }
 
     /**

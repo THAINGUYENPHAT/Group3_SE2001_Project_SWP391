@@ -1,5 +1,6 @@
 package service;
 
+import dao.OrderWorkflowDAO;
 import dao.RefundDAO;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -42,6 +43,13 @@ public final class VnpayCancellationChecks {
     }
 
     private static void policyChecks() {
+        check("PENDING_CONFIRMATION".equals(OrderStatusPolicy.normalize(" pending ")), "Legacy pending code");
+        check("PENDING_CONFIRMATION".equals(OrderStatusPolicy.statusKey("pending confirmation")), "Display label");
+        check(OrderStatusPolicy.normalize("pending confirmation") == null, "Reject labels in transitions");
+        check(OrderStatusPolicy.normalize("DELIVERED") == null, "Reject legacy history status in transitions");
+        check("DELIVERED".equals(OrderStatusPolicy.statusKey("delivered")), "Keep legacy history label");
+        check(OrderStatusPolicy.statusKey(null).isEmpty(), "Missing display value");
+        check(OrderStatusPolicy.normalize(null) == null, "Missing workflow code");
         for (String state : new String[]{"PENDING_CONFIRMATION", "CONFIRMED"}) {
             check(OrderWorkflowService.canCustomerCancel(state, "VNPAY", "PAID", BigDecimal.TEN), "Paid VNPay request " + state);
             check(OrderWorkflowService.requiresCancellationReview(state, "VNPAY", "PAID", BigDecimal.TEN), "Paid VNPay needs review " + state);
@@ -72,10 +80,10 @@ public final class VnpayCancellationChecks {
                 "CREATE TABLE dbo.NOTIFICATION(notification_id INT IDENTITY PRIMARY KEY, customer_id INT, order_id INT, title NVARCHAR(200), message NVARCHAR(1000))",
                 "CREATE TABLE dbo.ORDER_CUSTOMER_POLICY(customer_id INT PRIMARY KEY, violation_count INT NOT NULL DEFAULT 0, blocked_until DATETIME2 NULL)",
                 "CREATE TABLE dbo.REFUND(refund_id BIGINT IDENTITY PRIMARY KEY, order_id INT, request_product_id INT NULL, transaction_id BIGINT NOT NULL UNIQUE, refund_reason VARCHAR(30), refund_amount DECIMAL(18,2) CHECK(refund_amount>0), refund_method VARCHAR(20), refund_status VARCHAR(20), created_by_employee_id INT, processed_by_employee_id INT NULL, processed_at DATETIME2 NULL, reference_code VARCHAR(150) NULL)",
-                "INSERT INTO dbo.ACCOUNT VALUES (1,'CUSTOMER',1,NULL,NULL),(2,'EMPLOYEE',1,NULL,NULL),(3,'CUSTOMER',1,NULL,NULL)",
+                "INSERT INTO dbo.ACCOUNT VALUES (1,'CUSTOMER',1,NULL,NULL),(2,'EMPLOYEE',1,NULL,NULL),(3,'CUSTOMER',1,NULL,NULL),(4,'EMPLOYEE',1,NULL,NULL)",
                 "INSERT INTO dbo.CUSTOMER VALUES (1,1),(3,3)",
-                "INSERT INTO dbo.[ROLE] VALUES (1,'STAFF')",
-                "INSERT INTO dbo.EMPLOYEE VALUES (20,2,1)"
+                "INSERT INTO dbo.[ROLE] VALUES (1,'STAFF'),(2,'ADMIN')",
+                "INSERT INTO dbo.EMPLOYEE VALUES (20,2,1),(40,4,2)"
             };
             for (String sql : schema) exec(c, sql);
             String migration = Files.readString(Path.of("scripts/migrate-vnpay-cancellation.sql"));
@@ -86,6 +94,15 @@ public final class VnpayCancellationChecks {
     }
 
     private static void integrationChecks() throws Exception {
+        // BR-22: Admin may read, but only Staff can process orders.
+        try (Connection c = open()) {
+            OrderWorkflowDAO access = new OrderWorkflowDAO();
+            access.requireOrderViewer(c, 4);
+            access.requireOrderViewer(c, 2);
+            check(access.requireStaffEmployeeId(c, 2) == 20, "Staff write access");
+            expectFailure(() -> access.requireStaffEmployeeId(c, 4), "Admin is read-only");
+            expectFailure(() -> access.requireOrderViewer(c, 1), "Customer cannot view staff orders");
+        }
         OrderWorkflowService s = new OrderWorkflowService(VnpayCancellationChecks::open);
         for (int id : new int[]{101,102}) {
             fixture(id, id == 101 ? "PENDING_CONFIRMATION" : "CONFIRMED", "VNPAY", "PAID", true);

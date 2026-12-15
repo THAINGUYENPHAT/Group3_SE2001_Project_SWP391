@@ -69,7 +69,7 @@
             </section>
 
             <%-- UC-16.3 / UC-16.4: Confirm with distinct physical SKUs or advance one step. --%>
-            <c:if test="${canAdvanceOrder or canStaffCancel or pendingCancel or not empty skuProblem or not orderWorkflowEnabled}">
+            <c:if test="${sessionScope.loggedInUser.staff and (canAdvanceOrder or canStaffCancel or pendingCancel or not empty skuProblem or not orderWorkflowEnabled)}">
                 <section class="so-panel so-actions">
                     <h2><i class="bi bi-clipboard-check" aria-hidden="true"></i>Xử lý đơn hàng</h2>
                     <c:if test="${canAdvanceOrder and status eq 'PENDING_CONFIRMATION'}"><p class="so-action-description">Chọn một mã SKU vật lý cho mỗi sản phẩm để xác nhận đơn.</p></c:if>
