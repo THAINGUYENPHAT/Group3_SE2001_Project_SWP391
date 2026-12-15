@@ -168,7 +168,7 @@ public final class OrderWorkflowService {
                 "PENDING_CONFIRMATION",
                 "CONFIRMED",
                 "PACKING"
-        ).contains(OrderService.normalizeStatus(status));
+        ).contains(OrderStatusPolicy.statusKey(status));
     }
 
     private static boolean requiresCancellationApproval(
@@ -181,7 +181,7 @@ public final class OrderWorkflowService {
 
     public static boolean canCustomerCancel(String status, String method,
             String paymentStatus, BigDecimal amount) {
-        String current = OrderService.normalizeStatus(status);
+        String current = OrderStatusPolicy.statusKey(status);
         if (!canCancel(current)) {
             return false;
         }
@@ -198,7 +198,7 @@ public final class OrderWorkflowService {
         if (!canCustomerCancel(status, method, paymentStatus, amount)) {
             return false;
         }
-        String current = OrderService.normalizeStatus(status);
+        String current = OrderStatusPolicy.statusKey(status);
         return isPaidOnline(method, paymentStatus, amount)
                 || "CONFIRMED".equals(current) || "PACKING".equals(current);
     }

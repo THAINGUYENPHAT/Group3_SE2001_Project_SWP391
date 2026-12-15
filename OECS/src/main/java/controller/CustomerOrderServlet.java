@@ -27,6 +27,7 @@ import model.Customer;
 import model.Order;
 
 import service.OrderService;
+import service.OrderStatusPolicy;
 import service.OrderWorkflowService;
 
 @WebServlet(name = "CustomerOrderServlet", urlPatterns = {
@@ -60,11 +61,7 @@ public class CustomerOrderServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        Customer user = customer(request, response);
-
-        if (user == null) {
-            return;
-        }
+        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
 
         int accountId = user.getAccountId();
 
@@ -174,7 +171,7 @@ public class CustomerOrderServlet extends HttpServlet {
         for (Order order : list) {
 
             order.setOrderStatus(
-                    OrderService.normalizeStatus(
+                    OrderStatusPolicy.statusKey(
                             order.getOrderStatus()
                     )
             );
@@ -236,7 +233,7 @@ public class CustomerOrderServlet extends HttpServlet {
         }
 
         order.setOrderStatus(
-                OrderService.normalizeStatus(
+                OrderStatusPolicy.statusKey(
                         order.getOrderStatus()
                 )
         );
@@ -392,11 +389,7 @@ public class CustomerOrderServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        Customer user = customer(request, response);
-
-        if (user == null) {
-            return;
-        }
+        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
 
         if (!"/my-orders/cancel".equals(request.getServletPath())) {
 
@@ -512,54 +505,6 @@ public class CustomerOrderServlet extends HttpServlet {
                 "Chưa xác định được kết quả hủy. "
                 + "Vui lòng kiểm tra lại."
         );
-    }
-
-    private Customer customer(HttpServletRequest request,
-            HttpServletResponse response) throws IOException {
-
-        HttpSession session = request.getSession(false);
-
-        Object value = session == null
-                ? null
-                : session.getAttribute("loggedInUser");
-
-        if (value == null) {
-
-            request.getSession().setAttribute(
-                    "redirectUrl",
-                    request.getContextPath() + "/my-orders"
-            );
-
-            response.sendRedirect(
-                    request.getContextPath() + "/login"
-            );
-
-            return null;
-        }
-
-        if (!(value instanceof Customer)) {
-
-            response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN
-            );
-
-            return null;
-        }
-
-        Customer user = (Customer) value;
-
-        if (!user.isActive()
-                || user.getAccountId() <= 0
-                || user.getCustomerId() <= 0) {
-
-            response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN
-            );
-
-            return null;
-        }
-
-        return user;
     }
 
     private void ensureOrderToken(HttpSession session) {

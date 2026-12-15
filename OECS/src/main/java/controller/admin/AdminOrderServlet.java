@@ -45,7 +45,7 @@ public class AdminOrderServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        Employee staff = requireStaff(request, response);
+        Employee staff = requireOrderAccess(request, response);
 
         if (staff == null) {
             return;
@@ -134,7 +134,7 @@ public class AdminOrderServlet extends HttpServlet {
             return;
         }
 
-        String status = OrderService.normalizeStatus(
+        String status = OrderStatusPolicy.statusKey(
                 order.getOrderStatus()
         );
 
@@ -151,9 +151,11 @@ public class AdminOrderServlet extends HttpServlet {
                 orders.getHistory(orderId)
         );
 
-        ensureStaffToken(request.getSession());
-
-        setOrderActions(request, staff, order, status);
+        // BR-22: Admin has read-only access, including pending cancellation requests.
+        if (staff.isStaff()) {
+            ensureStaffToken(request.getSession());
+            setOrderActions(request, staff, order, status);
+        }
 
         loadPaymentReview(request, orders, order, status);
 
@@ -261,7 +263,7 @@ public class AdminOrderServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        Employee staff = requireStaff(request, response);
+        Employee staff = requireOrderAccess(request, response);
 
         if (staff == null) {
             return;
@@ -475,7 +477,7 @@ public class AdminOrderServlet extends HttpServlet {
      * BR-02, BR-22: Check the session and verify
      * current staff access in the database.
      */
-    private Employee requireStaff(HttpServletRequest request,
+    private Employee requireOrderAccess(HttpServletRequest request,
             HttpServletResponse response) throws IOException {
 
         HttpSession session = request.getSession(false);
@@ -504,7 +506,9 @@ public class AdminOrderServlet extends HttpServlet {
 
         Employee staff = (Employee) user;
 
+        boolean write = "POST".equals(request.getMethod());
         if (!staff.isActive()
+                || (write && !staff.isStaff())
                 || !staff.isAdminOrStaff()
                 || staff.getAccountId() <= 0
                 || staff.getEmployeeId() <= 0) {
@@ -524,11 +528,12 @@ public class AdminOrderServlet extends HttpServlet {
                 );
             }
 
-            new OrderWorkflowDAO().requireStaff(
-                    conn,
-                    staff.getAccountId()
-            );
-
+            OrderWorkflowDAO access = new OrderWorkflowDAO();
+            if (write) {
+                access.requireStaff(conn, staff.getAccountId());
+            } else {
+                access.requireOrderViewer(conn, staff.getAccountId());
+            }
             return staff;
 
         } catch (IllegalArgumentException ex) {

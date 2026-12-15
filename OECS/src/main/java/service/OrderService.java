@@ -18,7 +18,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 public class OrderService {
@@ -79,39 +78,8 @@ public class OrderService {
         }
     }
 
-    // Legacy checkout methods.
-    @Deprecated
-    public int placeCodOrder(int userId, int addressId, String name, String phone, String address,
-            BigDecimal shippingFee) throws SQLException {
-        throw new IllegalArgumentException("Cần cập nhật CheckoutServlet sang luồng đặt hàng mới.");
-    }
-
-    @Deprecated
-    public int placeCodOrder(int userId, int addressId, String name, String phone, String address,
-            BigDecimal shippingFee, BigDecimal discountAmount) throws SQLException {
-        throw new IllegalArgumentException("Cần cập nhật CheckoutServlet sang luồng đặt hàng mới.");
-    }
-
-    @Deprecated
-    public int placeCodOrder(int userId, int addressId, String name, String phone, String address,
-            BigDecimal shippingFee, BigDecimal discountAmount,
-            List<Integer> selectedCartItemIds) throws SQLException {
-        throw new IllegalArgumentException("Cần cập nhật CheckoutServlet "
-                + "sang luồng Checkout Token + Voucher mới.");
-    }
-
-    public int placeCodOrder(int userId, int addressId, String checkoutToken, String voucherCode)
-            throws SQLException {
-        return placeCodOrder(userId, addressId, checkoutToken, voucherCode, null);
-    }
-
-    public int placeCodOrder(int userId, int addressId, String checkoutToken, String voucherCode,
-            List<Integer> selectedCartItemIds) throws SQLException {
-        return placeOrder(userId, addressId, checkoutToken, voucherCode, selectedCartItemIds, "COD");
-    }
-
     /**
-     * Places an order atomically, reusing the order ID for a repeated checkout token.
+     * UC-8.1: Place an order atomically, reusing the order ID for a repeated checkout token.
      * Only a positive online balance starts the payment window (BR-51 and BR-52).
      */
     public int placeOrder(int userId, int addressId, String checkoutToken, String voucherCode,
@@ -458,7 +426,7 @@ public class OrderService {
         for (Map<String, Object> entry : history) {
             String status = (String) entry.get("status");
             String label = statusLabel(status);
-            if ("CANCELLED".equals(normalizeStatus(status)) && "STAFF".equals(entry.get("actorType"))) {
+            if ("CANCELLED".equals(OrderStatusPolicy.statusKey(status)) && "STAFF".equals(entry.get("actorType"))) {
                 label = "Nhân viên đã hủy";
             } else if (java.util.Objects.equals(status, entry.get("oldStatus"))) {
                 if ("CUSTOMER".equals(entry.get("actorType"))) {
@@ -471,15 +439,6 @@ public class OrderService {
         }
 
         return history;
-    }
-
-    public static String normalizeStatus(String status) {
-        if (status == null) {
-            return "";
-        }
-
-        String value = status.trim().toUpperCase(Locale.ROOT).replace(' ', '_');
-        return "PENDING".equals(value) ? "PENDING_CONFIRMATION" : value;
     }
 
     public static Map<String, String> statusLabels() {
@@ -498,7 +457,7 @@ public class OrderService {
     }
 
     public static String statusLabel(String status) {
-        return statusLabels().getOrDefault(normalizeStatus(status), status);
+        return statusLabels().getOrDefault(OrderStatusPolicy.statusKey(status), status);
     }
 
     public static Map<String, String> purchaseTabs() {
@@ -541,7 +500,7 @@ public class OrderService {
         for (Map.Entry<String, Long> entry : statuses.entrySet()) {
             counts.put("ALL", counts.get("ALL") + entry.getValue());
             for (String tab : purchaseTabs().keySet()) {
-                if (statusesForTab(tab).contains(normalizeStatus(entry.getKey()))) {
+                if (statusesForTab(tab).contains(OrderStatusPolicy.statusKey(entry.getKey()))) {
                     counts.put(tab, counts.get(tab) + entry.getValue());
                 }
             }
@@ -555,7 +514,7 @@ public class OrderService {
             Order order, List<Map<String, Object>> history) {
         List<String> states = Arrays.asList(
                 "PENDING_CONFIRMATION", "CONFIRMED", "PACKING", "SHIPPING", "COMPLETED");
-        String status = normalizeStatus(order.getOrderStatus());
+        String status = OrderStatusPolicy.statusKey(order.getOrderStatus());
         int current = states.indexOf("DELIVERED".equals(status) ? "COMPLETED" : status);
         if (current < 0) {
             return Collections.emptyList();
@@ -578,7 +537,7 @@ public class OrderService {
                 if (java.util.Objects.equals(entry.get("status"), entry.get("oldStatus"))) {
                     continue;
                 }
-                String recorded = normalizeStatus((String) entry.get("status"));
+                String recorded = OrderStatusPolicy.statusKey((String) entry.get("status"));
                 if (states.get(i).equals(recorded) || (i == 4 && "DELIVERED".equals(recorded))) {
                     timestamp = entry.get("updatedAt");
                 }

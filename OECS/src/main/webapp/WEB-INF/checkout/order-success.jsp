@@ -114,7 +114,7 @@
             <a class="back" href="${ctx}/cart"><i class="bi bi-cart" aria-hidden="true"></i> Về giỏ hàng</a>
         </main>
 
-        <%-- Quick view. The detail link also works without JavaScript. --%>
+        <%-- UC-8.1: OrderSuccessServlet supplies orderItems for the preview in order-success.js. --%>
         <c:if test="${not empty orderItems}">
             <dialog id="orderPreview" aria-labelledby="previewTitle">
                 <div class="row">
