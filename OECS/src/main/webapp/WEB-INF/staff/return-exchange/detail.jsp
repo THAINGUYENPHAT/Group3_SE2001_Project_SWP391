@@ -1878,7 +1878,513 @@
 
 </div>
 
-<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=2"
-        data-oecs-detail="returnDetail"></script>
+<script>
+
+    // =========================================
+    // 1. REVIEW REQUEST MODAL
+    // =========================================
+
+    let reviewAction = null;
+
+    function validateReviewNote(action) {
+
+        const note = document.getElementById("staffNote");
+        const error = document.getElementById("noteError");
+        const errorText = document.getElementById("noteErrorText");
+
+        if (!note) {
+            return false;
+        }
+
+        const value = note.value.trim();
+
+        let message = "";
+
+        if (action === "reject" && value === "") {
+
+            message = "Vui lòng nhập lý do từ chối.";
+
+        } else if (value.length > 1000) {
+
+            message = "Ghi chú không được vượt quá 1000 ký tự.";
+        }
+
+        if (message !== "") {
+
+            if (errorText) {
+                errorText.textContent = message;
+            }
+
+            if (error) {
+                error.classList.add("show");
+            }
+
+            note.focus();
+
+            return false;
+        }
+
+        if (error) {
+            error.classList.remove("show");
+        }
+
+        return true;
+    }
+
+    function showReviewModal(action) {
+
+        if (action !== "approve" && action !== "reject") {
+            return;
+        }
+
+        const form = document.getElementById("reviewForm");
+
+        if (!form) {
+            return;
+        }
+
+        if (form.dataset.submitting === "true") {
+            return;
+        }
+
+        if (!validateReviewNote(action)) {
+            return;
+        }
+
+        reviewAction = action;
+
+        const modal = document.getElementById("reviewModal");
+
+        const icon = document.getElementById("reviewModalIcon");
+
+        const title = document.getElementById("reviewModalTitle");
+
+        const message = document.getElementById("reviewModalMessage");
+
+        const confirmButton =
+                document.getElementById("confirmReviewButton");
+
+        confirmButton.disabled = false;
+
+        if (action === "approve") {
+
+            icon.className = "review-modal-icon";
+
+            icon.innerHTML =
+                    '<i class="bi bi-check-circle-fill"></i>';
+
+            title.textContent =
+                    "Xác nhận chấp nhận yêu cầu trả hàng";
+
+            message.textContent =
+                    "Bạn có chắc chắn muốn chấp nhận "
+                    + "yêu cầu trả hàng này không? "
+                    + "Sau khi chấp nhận, sản phẩm sẽ được "
+                    + "chuyển sang chờ khách gửi hàng. "
+                    + "Hệ thống chưa thực hiện nhập kho "
+                    + "hoặc hoàn tiền.";
+
+            confirmButton.className =
+                    "review-modal-btn review-modal-btn-approve";
+
+            confirmButton.textContent = "Chấp nhận";
+
+        } else {
+
+            icon.className = "review-modal-icon reject";
+
+            icon.innerHTML =
+                    '<i class="bi bi-exclamation-triangle-fill"></i>';
+
+            title.textContent =
+                    "Xác nhận từ chối yêu cầu trả hàng";
+
+            message.textContent =
+                    "Bạn có chắc chắn muốn từ chối "
+                    + "yêu cầu này không? "
+                    + "Vui lòng kiểm tra lý do từ chối.";
+
+            confirmButton.className =
+                    "review-modal-btn review-modal-btn-reject";
+
+            confirmButton.textContent = "Từ chối";
+        }
+
+        modal.classList.add("show");
+
+        confirmButton.focus();
+    }
+
+    function closeReviewModal() {
+
+        const modal = document.getElementById("reviewModal");
+
+        const form = document.getElementById("reviewForm");
+
+        if (!modal) {
+            return;
+        }
+
+        if (form && form.dataset.submitting === "true") {
+            return;
+        }
+
+        modal.classList.remove("show");
+
+        reviewAction = null;
+    }
+
+    function confirmReview() {
+
+        if (reviewAction !== "approve"
+                && reviewAction !== "reject") {
+
+            return;
+        }
+
+        const form = document.getElementById("reviewForm");
+
+        if (!form || form.dataset.submitting === "true") {
+
+            return;
+        }
+
+        if (!validateReviewNote(reviewAction)) {
+
+            closeReviewModal();
+
+            return;
+        }
+
+        const actionInput =
+                document.getElementById("reviewAction");
+
+        const confirmButton =
+                document.getElementById("confirmReviewButton");
+
+        actionInput.value = reviewAction;
+
+        form.dataset.submitting = "true";
+
+        confirmButton.disabled = true;
+
+        confirmButton.textContent = "Đang xử lý...";
+
+        form.submit();
+    }
+
+    // =========================================
+    // 2. RECEIVE RETURN PRODUCT
+    // =========================================
+
+    function confirmReceiveProduct(form) {
+
+        if (form.dataset.submitting === "true") {
+
+            return false;
+        }
+
+        const confirmed = window.confirm(
+                "Xác nhận cửa hàng đã nhận đủ số lượng "
+                + "sản phẩm trả lại? "
+                + "Sản phẩm sẽ chuyển sang chờ "
+                + "kiểm tra chất lượng."
+                );
+
+        if (!confirmed) {
+
+            return false;
+        }
+
+        form.dataset.submitting = "true";
+
+        const button = form.querySelector(
+                'button[type="submit"]'
+                );
+
+        if (button) {
+
+            button.disabled = true;
+
+            button.textContent = "Đang xử lý...";
+        }
+
+        return true;
+    }
+
+    // =========================================
+    // 3. QUALITY CONTROL VALIDATION
+    // =========================================
+
+    function showQCError(form, message) {
+
+        const error = form.querySelector(".qc-error");
+
+        const errorText = form.querySelector(
+                ".qc-error-text"
+                );
+
+        if (errorText) {
+
+            errorText.textContent = message;
+        }
+
+        if (error) {
+
+            error.classList.add("show");
+        }
+    }
+
+    function clearQCError(form) {
+
+        const error = form.querySelector(".qc-error");
+
+        const errorText = form.querySelector(
+                ".qc-error-text"
+                );
+
+        if (error) {
+
+            error.classList.remove("show");
+        }
+
+        if (errorText) {
+
+            errorText.textContent = "";
+        }
+    }
+
+    function validateQCForm(event, form) {
+
+        if (form.dataset.submitting === "true") {
+
+            return false;
+        }
+
+        const actionInput = form.querySelector(
+                ".qc-action"
+                );
+
+        const restockInput = form.querySelector(
+                ".restock-checkbox"
+                );
+
+        const noteInput = form.querySelector(".qc-note");
+
+        const submitter = event.submitter;
+
+        const action = submitter
+                ? submitter.dataset.qcAction
+                : null;
+
+        clearQCError(form);
+
+        if (!actionInput || !restockInput) {
+
+            showQCError(
+                    form,
+                    "Thông tin biểu mẫu QC không hợp lệ."
+                    );
+
+            return false;
+        }
+
+        if (action !== "qcPass" && action !== "qcFail") {
+
+            showQCError(
+                    form,
+                    "Vui lòng chọn kết quả kiểm tra chất lượng."
+                    );
+
+            return false;
+        }
+
+        if (!noteInput || noteInput.value.trim().length < 1
+                || noteInput.value.trim().length > 900) {
+            showQCError(form, "Ghi chú QC phải từ 1 đến 900 ký tự.");
+            if (noteInput) {
+                noteInput.focus();
+            }
+            return false;
+        }
+        noteInput.value = noteInput.value.trim();
+
+        // QC Fail không được nhập lại kho.
+
+        if (action === "qcFail" && restockInput.checked) {
+
+            showQCError(
+                    form,
+                    "Sản phẩm không đạt QC không được nhập kho. "
+                    + "Vui lòng bỏ chọn nhập kho."
+                    );
+
+            restockInput.focus();
+
+            return false;
+        }
+
+        let confirmMessage;
+
+        if (action === "qcPass") {
+
+            if (restockInput.checked) {
+
+                confirmMessage =
+                        "Xác nhận sản phẩm đạt QC "
+                        + "và đủ điều kiện bán lại? "
+                        + "Hệ thống sẽ nhập lại số lượng "
+                        + "sản phẩm trả vào kho "
+                        + "và tự động tạo hồ sơ hoàn tiền.";
+
+            } else {
+
+                confirmMessage =
+                        "Xác nhận sản phẩm đạt QC? "
+                        + "Sản phẩm sẽ không được nhập lại kho "
+                        + "và hệ thống sẽ tự động tạo hồ sơ hoàn tiền.";
+            }
+
+        } else {
+
+            confirmMessage =
+                    "Xác nhận sản phẩm không đạt QC? "
+                    + "Sản phẩm sẽ không được nhập kho "
+                    + "và không được hoàn tiền.";
+        }
+
+        if (!window.confirm(confirmMessage)) {
+
+            return false;
+        }
+
+        // Sử dụng hidden input để giữ action
+        // khi các nút submit bị disable.
+
+        actionInput.value = action;
+
+        form.dataset.submitting = "true";
+
+        form.querySelectorAll(
+                'button[type="submit"]'
+                ).forEach(function (button) {
+
+            button.disabled = true;
+        });
+
+        if (submitter) {
+
+            submitter.textContent = "Đang xử lý...";
+        }
+
+        return true;
+    }
+
+    // =========================================
+    // 4. INITIALIZATION
+    // =========================================
+
+    document.addEventListener(
+            "DOMContentLoaded",
+            function () {
+
+                const note =
+                        document.getElementById("staffNote");
+
+                const error =
+                        document.getElementById("noteError");
+
+                if (note && error) {
+
+                    note.addEventListener(
+                            "input",
+                            function () {
+
+                                if (this.value.trim() !== ""
+                                        && this.value.trim().length <= 1000) {
+
+                                    error.classList.remove("show");
+                                }
+                            }
+                    );
+                }
+
+                // Xóa lỗi QC khi Staff thay đổi dữ liệu.
+
+                document.querySelectorAll(
+                        ".return-detail .qc-form"
+                        ).forEach(function (form) {
+
+                    const restockInput =
+                            form.querySelector(".restock-checkbox");
+
+                    if (restockInput) {
+
+                        restockInput.addEventListener(
+                                "change",
+                                function () {
+
+                                    clearQCError(form);
+                                }
+                        );
+                    }
+                });
+
+                // Tự động ẩn thông báo.
+
+                document.querySelectorAll(
+                        ".return-detail .notification"
+                        ).forEach(function (notification) {
+
+                    setTimeout(function () {
+
+                        notification.classList.add(
+                                "notification-hide"
+                                );
+
+                        setTimeout(function () {
+
+                            notification.remove();
+
+                        }, 300);
+
+                    }, 3500);
+                });
+
+                // Đóng modal khi click bên ngoài.
+
+                const modal =
+                        document.getElementById("reviewModal");
+
+                if (modal) {
+
+                    modal.addEventListener(
+                            "click",
+                            function (event) {
+
+                                if (event.target === modal) {
+
+                                    closeReviewModal();
+                                }
+                            }
+                    );
+                }
+            }
+    );
+
+    // Đóng modal bằng phím Escape.
+
+    document.addEventListener(
+            "keydown",
+            function (event) {
+
+                if (event.key === "Escape") {
+
+                    closeReviewModal();
+                }
+            }
+    );
+
+</script>
 
 <%@include file="/WEB-INF/include/footer.jsp" %>

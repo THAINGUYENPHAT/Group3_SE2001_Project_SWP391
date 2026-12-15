@@ -1,3 +1,4 @@
+
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 
@@ -82,7 +83,6 @@
                 </div>
 
                 <form id="createProductForm"
-                      data-selected-category-id="<c:out value='${selectedCategoryId}'/>"
                       action="${pageContext.request.contextPath}/product"
                       method="POST"
                       enctype="multipart/form-data">
@@ -123,7 +123,7 @@
                         </select>
 
                         <div class="form-text">
-                            Khi thay đổi danh mục, hệ thống sẽ tải lại
+                            Khi thay đổi danh mục, trang sẽ tải lại
                             danh sách thông số kỹ thuật.
                         </div>
                     </div>
@@ -473,8 +473,266 @@
     </div>
 </div>
 
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+
+        const categorySelect =
+                document.getElementById("categoryId");
+
+        const productForm =
+                document.getElementById("createProductForm");
+
+        const imageInput =
+                document.getElementById("imageFile");
+
+        const galleryInput =
+                document.getElementById("galleryFiles");
+
+        const imagePreview =
+                document.getElementById("imagePreview");
+
+        const previewImage =
+                document.getElementById("previewImage");
+
+        const galleryPreview =
+                document.getElementById("galleryPreview");
+
+     
+
+        let lastCategoryId = categorySelect.value;
+
+        categorySelect.addEventListener("change", function () {
+
+            const categoryId = this.value;
+
+            const nameInput = document.getElementById("productName");
+            const descriptionInput = document.getElementById("description");
+            const modelInput = document.getElementById("modelCode");
+            const brandInput = document.getElementById("brandId");
+
+            const hasEnteredData =
+                    nameInput.value.trim() !== ""
+                    || descriptionInput.value.trim() !== ""
+                    || modelInput.value.trim() !== ""
+                    || brandInput.value !== ""
+                    || imageInput.files.length > 0
+                    || galleryInput.files.length > 0;
+
+            if (hasEnteredData) {
+
+                const confirmed = confirm(
+                        "Thay đổi danh mục sẽ tải lại trang " +
+                        "và làm mất dữ liệu chưa lưu. Tiếp tục?"
+                        );
+
+                if (!confirmed) {
+                    categorySelect.value = lastCategoryId;
+                    return;
+                }
+            }
+
+            const baseUrl =
+                    "${pageContext.request.contextPath}/product?view=create";
+
+            if (categoryId) {
+                window.location.href =
+                        baseUrl + "&categoryId=" +
+                        encodeURIComponent(categoryId);
+            } else {
+                window.location.href = baseUrl;
+            }
+        });
+
+      
+
+        let imagePreviewUrl = null;
+
+        imageInput.addEventListener("change", function () {
+
+            if (imagePreviewUrl) {
+                URL.revokeObjectURL(imagePreviewUrl);
+                imagePreviewUrl = null;
+            }
+
+            const file = this.files[0];
+
+            if (!file) {
+                imagePreview.classList.add("d-none");
+                previewImage.removeAttribute("src");
+                return;
+            }
+
+            imagePreviewUrl = URL.createObjectURL(file);
+
+            previewImage.src = imagePreviewUrl;
+            imagePreview.classList.remove("d-none");
+        });
+
+
+        let galleryPreviewUrls = [];
+
+        galleryInput.addEventListener("change", function () {
+
+            galleryPreviewUrls.forEach(function (url) {
+                URL.revokeObjectURL(url);
+            });
+
+            galleryPreviewUrls = [];
+            galleryPreview.replaceChildren();
+
+            Array.from(this.files).forEach(function (file) {
+
+                const url = URL.createObjectURL(file);
+                galleryPreviewUrls.push(url);
+
+                const img = document.createElement("img");
+
+                img.src = url;
+                img.alt = "Ảnh gallery";
+                img.className = "img-thumbnail";
+
+                img.style.width = "90px";
+                img.style.height = "90px";
+                img.style.objectFit = "cover";
+
+                galleryPreview.appendChild(img);
+            });
+        });
+
+       
+
+        productForm.addEventListener("submit", function (event) {
+
+            const categoryId = categorySelect.value;
+
+            const selectedCategoryId =
+                    "${selectedCategoryId}";
+
+            if (!categoryId
+                    || categoryId !== selectedCategoryId) {
+
+                event.preventDefault();
+
+                alert(
+                        "Vui lòng chọn danh mục và tải " +
+                        "thông số kỹ thuật trước khi lưu."
+                        );
+
+                return;
+            }
+
+            const saveButton =
+                    document.getElementById("saveProductBtn");
+
+            if (productForm.checkValidity()) {
+
+                saveButton.disabled = true;
+                saveButton.innerHTML =
+                        "Đang lưu sản phẩm...";
+            }
+        });
+
+        window.addEventListener("pagehide", function () {
+
+            if (imagePreviewUrl) {
+                URL.revokeObjectURL(imagePreviewUrl);
+            }
+
+            galleryPreviewUrls.forEach(function (url) {
+                URL.revokeObjectURL(url);
+            });
+        });
+    });
+</script>
+
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
-<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-forms.js?v=1" data-oecs-form="productCreate" defer></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const editorElement =
+        document.getElementById("descriptionEditor");
+
+    const description =
+        document.getElementById("description");
+
+    if (!editorElement || !description) {
+        return;
+    }
+
+    if (typeof Quill === "undefined") {
+        console.error("Khong tai duoc Quill Editor.");
+        return;
+    }
+
+    editorElement.style.display = "block";
+
+    try {
+        const quill = new Quill("#descriptionEditor", {
+            theme: "snow",
+            placeholder: "Nhập mô tả sản phẩm...",
+            modules: {
+                toolbar: [
+                    [{ header: [2, 3, false] }],
+                    ["bold", "italic", "underline"],
+                    [
+                        { list: "ordered" },
+                        { list: "bullet" }
+                    ],
+                    ["link"],
+                    ["clean"]
+                ]
+            },
+            formats: [
+                "header",
+                "bold",
+                "italic",
+                "underline",
+                "list",
+                "link"
+            ]
+        });
+
+        if (description.value.trim()) {
+            const delta = quill.clipboard.convert({
+                html: description.value
+            });
+
+            quill.setContents(delta, "silent");
+        }
+
+        description.classList.add("d-none");
+
+        function syncDescription() {
+            const text = quill.getText().trim();
+
+            description.value = text
+                ? quill.getSemanticHTML()
+                : "";
+        }
+
+        quill.on("text-change", syncDescription);
+
+        const form = description.closest("form");
+
+        if (form) {
+            form.addEventListener(
+                "submit",
+                syncDescription,
+                true
+            );
+        }
+
+        syncDescription();
+
+    } catch (error) {
+        console.error("Loi khoi tao Quill:", error);
+
+        editorElement.style.display = "none";
+        description.classList.remove("d-none");
+    }
+});
+</script>
 
 
 <%@include file="/WEB-INF/include/footer.jsp"%>

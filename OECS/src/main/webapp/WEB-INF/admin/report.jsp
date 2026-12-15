@@ -106,5 +106,5 @@
         <c:if test="${not empty revenueByDate}"><script src="${pageContext.request.contextPath}/assets/vendor/chartjs/chart.umd.js" defer></script></c:if>
     </c:if>
 </div>
-<script src="${pageContext.request.contextPath}/assets/js/report.js?v=2" defer></script>
+<script src="${pageContext.request.contextPath}/assets/js/report.js" defer></script>
 <%@ include file="/WEB-INF/include/footer.jsp" %>
