@@ -8,14 +8,14 @@
 <%@ include file="/WEB-INF/include/order-header.jspf" %>
 
 <style>
-
+    
     .home-page {
         background: #f5f7fb;
         min-height: 100vh;
         padding-bottom: 60px;
     }
 
-
+   
     .home-hero {
         position: relative;
         width: 100%;
@@ -116,7 +116,7 @@
         box-shadow: 0 10px 26px rgba(13, 110, 253, 0.38);
     }
 
-
+   
     .service-bar {
         background: white;
         border-radius: 14px;
@@ -173,7 +173,7 @@
         border-right: 1px solid #edf0f5;
     }
 
-
+ 
     .home-section {
         margin-top: 55px;
     }
@@ -213,7 +213,7 @@
         color: #0b5ed7;
     }
 
-
+   
     .category-card {
         position: relative;
         height: 145px;
@@ -325,7 +325,7 @@
         background-position: center;
     }
 
-
+   
     .product-card {
         background: white;
         border-radius: 14px;
@@ -424,7 +424,7 @@
         margin-bottom: 14px;
     }
 
-
+    
     .promo-banner {
         position: relative;
 
@@ -519,7 +519,7 @@
         }
     }
 
-
+    
     .home-slider {
         position: relative;
         width: 100%;
@@ -664,7 +664,7 @@
     <div class="container">
 
 
-
+     
         <section class="service-bar">
             <div class="row g-0">
                 <div class="col-lg-3 col-md-6 px-3 service-divider">
@@ -719,18 +719,18 @@
 
 
 
-
+        
         <section class="home-section">
 
             <c:if test="${sessionScope.loggedInUser.accountType eq 'EMPLOYEE'
-                          and sessionScope.loggedInUser.roleId eq 2}">
-                  <div class="d-flex justify-content-end mb-3">
-                      <a href="${pageContext.request.contextPath}/staff/banner"
-                         class="btn btn-primary fw-semibold rounded-3 px-4 py-2">
-                          <i class="bi bi-images me-2"></i>
-                          Quản lý banner
-                      </a>
-                  </div>
+              and sessionScope.loggedInUser.roleId eq 2}">
+                <div class="d-flex justify-content-end mb-3">
+                    <a href="${pageContext.request.contextPath}/staff/banner"
+                       class="btn btn-primary fw-semibold rounded-3 px-4 py-2">
+                        <i class="bi bi-images me-2"></i>
+                        Quản lý banner
+                    </a>
+                </div>
             </c:if>
 
             <div class="home-slider" id="homeSlider">
@@ -801,7 +801,7 @@
         </section>
 
 
-
+       
         <section class="home-section">
             <div class="row g-3">
                 <div class="col-6 col-lg-2">
@@ -859,7 +859,7 @@
                 </div>
             </div>
         </section>
-
+        
         <section class="home-section">
             <div class="promo-banner">
                 <div class="promo-content">
@@ -869,7 +869,7 @@
             </div>
         </section>
 
-
+        
         <section class="home-section" id="recommended-products">
             <div class="section-header">
                 <div>
@@ -923,75 +923,4 @@
     </div>
 </div>
 
-<<<<<<< HEAD
-<script>
-    (function () {
-        const slider = document.getElementById("homeSlider");
-        if (!slider)
-            return;
-
-        const slides = slider.querySelectorAll(".slide");
-        const dots = slider.querySelectorAll(".slider-dot");
-        const prevButton = slider.querySelector(".prev");
-        const nextButton = slider.querySelector(".next");
-
-        let currentIndex = 0;
-        let timer = null;
-
-        function showSlide(index) {
-            currentIndex = (index + slides.length) % slides.length;
-            slides.forEach(function (slide, i) {
-                slide.classList.toggle("active", i === currentIndex);
-            });
-            dots.forEach(function (dot, i) {
-                dot.classList.toggle("active", i === currentIndex);
-            });
-        }
-
-        function stopAutoPlay() {
-            if (timer !== null) {
-                clearInterval(timer);
-                timer = null;
-            }
-        }
-        document.addEventListener(
-                "turbo:before-render",
-                stopAutoPlay,
-                {once: true}
-        );
-        function startAutoPlay() {
-            stopAutoPlay();
-            timer = setInterval(function () {
-                showSlide(currentIndex + 1);
-            }, 4000);
-        }
-
-        prevButton.addEventListener("click", function () {
-            showSlide(currentIndex - 1);
-            startAutoPlay();
-        });
-
-        nextButton.addEventListener("click", function () {
-            showSlide(currentIndex + 1);
-            startAutoPlay();
-        });
-
-        dots.forEach(function (dot, index) {
-            dot.addEventListener("click", function () {
-                showSlide(index);
-                startAutoPlay();
-            });
-        });
-
-        slider.addEventListener("mouseenter", stopAutoPlay);
-        slider.addEventListener("mouseleave", startAutoPlay);
-
-        showSlide(0);
-        startAutoPlay();
-    })();
-</script>
-
-<%@include file="/WEB-INF/include/footer.jsp"%>
-=======
 <%@include file="/WEB-INF/include/order-footer.jspf"%>
->>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b

@@ -10,31 +10,16 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Xác nhận đơn hàng · OECS</title>
-<<<<<<< HEAD
-        <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css" data-turbo-track="dynamic">
-        <link rel="stylesheet" href="${ctx}/assets/css/checkout.css?v=2" data-turbo-track="dynamic">
-        <meta name="turbo-root" content="${ctx}/">
-        <meta name="turbo-cache-control" content="no-cache">
-        <meta name="turbo-prefetch" content="false">
-        <script defer src="${ctx}/assets/js/bootstrap.bundle.js"></script>
-        <script defer src="${ctx}/assets/js/checkout.js?v=4"></script>
-        <script type="module" src="${ctx}/assets/js/oecs-navigation.js?v=6" data-turbo-track="reload"></script>
-    </head>
-    <body data-turbo="false" data-oecs-context-path="${ctx}">
-=======
         <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
         <link rel="stylesheet" href="${ctx}/assets/css/checkout.css?v=2">
         <script type="module" src="${ctx}/assets/js/navigation.js?v=2"></script>
     </head>
     <body>
         <span hidden data-order-page="checkout" data-layout="checkout" data-account="${sessionScope.loggedInUser.accountId}"></span>
->>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b
         <%@ include file="checkout-header.jspf" %>
         <main class="wrap">
-            <p id="checkoutNavigationNotice" class="notice danger" role="alert" hidden></p>
             <div class="row title">
                 <h1>Xác nhận đơn hàng</h1>
-                <a href="${ctx}/cart"><i class="bi bi-arrow-left"></i> Về giỏ hàng</a>
             </div>
             <c:if test="${not empty orderingRestriction}">
                 <p class="notice danger" role="alert"><c:out value="${orderingRestriction}"/></p>
@@ -178,7 +163,7 @@
                         </div>
 
                         <%-- UC-8.1: Place Order -> CheckoutServlet.doPost -> placeOrder --%>
-                        <form data-turbo="false" id="orderForm" action="${ctx}/checkout" method="post">
+                        <form id="orderForm" action="${ctx}/checkout" method="post">
                             <input type="hidden" name="action" value="placeOrder">
                             <input type="hidden" name="checkoutToken" value="${fn:escapeXml(sessionScope.checkoutToken)}">
                             <input type="hidden" name="addressId" id="orderAddressId" value="${selectedAddress.addressId}">
@@ -249,7 +234,7 @@
                 <button aria-label="Đóng" data-close>×</button>
             </div>
             <p class="danger" role="alert" hidden></p>
-            <form data-turbo="false" id="addressForm" action="${ctx}/checkout" method="post">
+            <form id="addressForm" action="${ctx}/checkout" method="post">
                 <input type="hidden" name="action" value="selectAddress">
                 <input type="hidden" name="addressActionToken" value="${fn:escapeXml(sessionScope.addressActionToken)}">
                 <c:forEach items="${addresses}" var="address">

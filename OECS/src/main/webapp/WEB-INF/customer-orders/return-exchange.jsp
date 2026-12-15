@@ -631,11 +631,6 @@
         let previewSequence = 0;
         let previewReady = false;
         let previewAbort = null;
-        document.addEventListener("turbo:before-render", () => {
-            ++previewSequence;
-            previewAbort?.abort();
-            previewReady = false;
-        }, {once: true});
         const money = value => new Intl.NumberFormat("vi-VN", {maximumFractionDigits: 0}).format(value) + " ₫";
         function setPreviewMoney(id, value, deduction) {
             document.getElementById(id).textContent = value == null ? "—" : (deduction && Number(value) > 0 ? "−" : "") + money(Number(value));

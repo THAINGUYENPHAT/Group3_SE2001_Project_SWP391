@@ -33,12 +33,6 @@ public class CartServlet extends HttpServlet {
 
     private final CartDAO cartDAO = new CartDAO();
 
-<<<<<<< HEAD
-    // =========================================
-    // 1. DO GET
-    // =========================================
-=======
->>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b
     @Override
     protected void doGet(
             HttpServletRequest request,
@@ -56,12 +50,6 @@ public class CartServlet extends HttpServlet {
         showCart(request, response, user);
     }
 
-<<<<<<< HEAD
-    // =========================================
-    // 2. DO POST
-    // =========================================
-=======
->>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b
     @Override
     protected void doPost(
             HttpServletRequest request,
@@ -253,8 +241,6 @@ public class CartServlet extends HttpServlet {
 
                     break;
 
-<<<<<<< HEAD
-=======
                 // Xoa nhieu san pham duoc chon
                 case "removeSelected":
 
@@ -283,7 +269,6 @@ public class CartServlet extends HttpServlet {
 
                     break;
 
->>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b
                 // Xóa toàn bộ giỏ hàng.
                 case "clear":
 
@@ -331,16 +316,9 @@ public class CartServlet extends HttpServlet {
                     if ("checkout".equals(
                             request.getParameter("next"))) {
 
-                        String url = request.getContextPath()
-                                + "/checkout";
-
-                        response.setStatus(
-                                HttpServletResponse.SC_SEE_OTHER
-                        );
-
-                        response.setHeader(
-                                "Location",
-                                response.encodeRedirectURL(url)
+                        response.sendRedirect(
+                                request.getContextPath()
+                                + "/checkout"
                         );
 
                         return;
@@ -664,8 +642,8 @@ public class CartServlet extends HttpServlet {
                 throw new IllegalStateException("Không thể đọc lại giỏ hàng.");
             }
             List<Integer> selected = getSelectedIds(session);
-            if (selected.removeIf(id -> items.stream().noneMatch(item
-                    -> item.getCartItemId() == id && item.isPurchasable()))) {
+            if (selected.removeIf(id -> items.stream().noneMatch(item ->
+                    item.getCartItemId() == id && item.isPurchasable()))) {
                 session.setAttribute("checkoutSelectedItemIds", selected);
                 invalidateCheckout(session);
             }
@@ -999,15 +977,8 @@ public class CartServlet extends HttpServlet {
             HttpServletResponse response)
             throws IOException {
 
-        String url = request.getContextPath() + "/cart";
-
-        response.setStatus(
-                HttpServletResponse.SC_SEE_OTHER
-        );
-
-        response.setHeader(
-                "Location",
-                response.encodeRedirectURL(url)
+        response.sendRedirect(
+                request.getContextPath() + "/cart"
         );
     }
 }

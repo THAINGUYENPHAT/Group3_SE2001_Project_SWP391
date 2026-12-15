@@ -968,42 +968,6 @@
 
         </dialog>
 
-<<<<<<< HEAD
-        <script>
-            (() => {
-            const cancelDialog =
-                    document.getElementById('cancelModal');
-
-            const cancelButton =
-                    document.getElementById('cancel-order');
-
-            cancelButton.onclick = () => cancelDialog.showModal();
-
-            document.getElementById('keepOrder').onclick =
-                    () => cancelDialog.close();
-
-            cancelDialog.onclose = () => cancelButton.focus();
-
-            cancelDialog.querySelector('form').onsubmit = event => {
-
-                event.currentTarget
-                        .querySelector('[type="submit"]')
-                        .disabled = true;
-            };
-
-            document.addEventListener('turbo:before-render', () => {
-                cancelDialog.onclose = null;
-                if (cancelDialog.open) cancelDialog.close();
-            }, {once: true});
-
-            if (location.hash === '#cancel-order') {
-                cancelDialog.showModal();
-            }
-            })();
-        </script>
-
-=======
->>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b
     </c:if>
 
 </section>

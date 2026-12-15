@@ -12,14 +12,8 @@
 <link rel="stylesheet" href="${ctx}/assets/css/admin-orders.css">
 
 <%-- UC-16.2: Order detail and payment reconciliation. --%>
-<<<<<<< HEAD
-<section class="staff-orders" id="orderDetail"
-         data-order-id="${order.orderId}">
-    <a class="so-back" href="${ctx}/admin/orders"><i class="bi bi-arrow-left" aria-hidden="true"></i> Danh sách đơn hàng</a>
-=======
 <section class="staff-orders" id="orderDetail" data-order-state="${order.orderId}|<c:out value='${status}'/>|<c:out value='${order.paymentStatus}'/>|<c:out value='${order.cancelRequestStatus}'/>">
     <a class="so-back" data-order-back href="${ctx}/admin/orders"><i class="bi bi-arrow-left" aria-hidden="true"></i> Danh sách đơn hàng</a>
->>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b
     <div class="so-heading">
         <h1>Đơn hàng #${order.orderId}</h1>
         <span class="so-status" data-state="<c:out value='${status}'/>"><c:out value="${statusLabels[status]}" default="${order.orderStatus}"/></span>
@@ -221,10 +215,4 @@
         </dialog>
     </c:if>
 </section>
-<<<<<<< HEAD
-<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=2"
-        data-oecs-detail="orderDetail"></script>
-<%@include file="/WEB-INF/include/footer.jsp"%>
-=======
 <%@include file="/WEB-INF/include/order-footer.jspf"%>
->>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b

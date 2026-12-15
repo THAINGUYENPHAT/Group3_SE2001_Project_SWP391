@@ -267,8 +267,8 @@
 
                 <c:when test="${refundCase.refundStatus eq 'PENDING' or refundCase.refundStatus eq 'FAILED'}">
                     <form id="refundStatusForm" method="post"
-                          data-has-refund-amount="${refundCase.refundAmount gt 0}"
-                          action="${pageContext.request.contextPath}/staff/refunds">
+                          action="${pageContext.request.contextPath}/staff/refunds"
+                          data-has-refund-amount="${refundCase.refundAmount gt 0}">
                         <input type="hidden" name="refundId" value="${refundCase.refundId}">
                         <input type="hidden" name="currentStatus" value="${refundCase.refundStatus}">
                         <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.refundCsrfToken}'/>">
@@ -324,11 +324,4 @@
     </section>
 </c:if>
 
-<<<<<<< HEAD
-<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=2"
-        data-oecs-detail="refundDetail"></script>
-
-<%@include file="/WEB-INF/include/footer.jsp"%>
-=======
 <%@include file="/WEB-INF/include/order-footer.jspf"%>
->>>>>>> 510a8900166de6fc29aab0c66e48b19553f37f6b

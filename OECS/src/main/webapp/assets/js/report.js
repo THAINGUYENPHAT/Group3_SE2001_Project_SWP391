@@ -1,9 +1,7 @@
 (() => {
-    const charts = window.OECSManagementCharts ||= {};
-    charts.report = function initReportChart() {
     const table = document.getElementById('report-revenue-data');
     const canvas = document.getElementById('report-revenue-chart');
-    if (!table || !canvas || typeof Chart === 'undefined' || Chart.getChart(canvas)) return;
+    if (!table || !canvas || typeof Chart === 'undefined') return;
 
     const rows = Array.from(table.querySelectorAll('tbody tr[data-date]')).map(row => ({
         date: row.dataset.date, gross: Number(row.dataset.gross),
@@ -87,7 +85,7 @@
         fallback.hidden = true;
         buttons.forEach(button => {
             button.disabled = false;
-            button.onclick = () => {
+            button.addEventListener('click', () => {
                 const data = series(button.dataset.reportGroup);
                 chart.data.labels = data.labels;
                 chart.data.datasets[0].data = data.net;
@@ -95,13 +93,10 @@
                 chart.data.datasets[2].data = data.refund;
                 chart.update();
                 buttons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-            };
+            });
         });
     } catch {
-        Chart.getChart(canvas)?.destroy();
         shell.hidden = true;
         fallback.hidden = false;
     }
-    };
-    charts.report();
 })();
