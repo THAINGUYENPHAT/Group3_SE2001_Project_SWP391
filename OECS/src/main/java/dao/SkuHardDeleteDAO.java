@@ -96,8 +96,8 @@ public class SkuHardDeleteDAO extends DBContext {
                 || exists(conn, "SELECT 1 FROM dbo.RETURN_REQUEST_PRODUCT WITH (HOLDLOCK) WHERE sku_id=?", t.skuId)) {
             throw new IllegalArgumentException("Không thể xóa SKU có lịch sử đơn hàng, đánh giá hoặc trả hàng.");
         }
-        if (t.stock > 0 || t.reserved > 0) {
-            throw new IllegalArgumentException("Biến thể còn tồn kho hoặc giữ chỗ. Không thể xóa vĩnh viễn.");
+        if (t.active) {
+            ProductSkuDAO.requireReservationCoverage(conn, t.variantId, t.skuId, t.reserved);
         }
         if (ProductSkuDAO.countSkus(conn, t.variantId) == 1
                 && exists(conn, "SELECT 1 FROM dbo.CART_PRODUCT WITH (HOLDLOCK) WHERE variant_id=?", t.variantId)) {
@@ -108,9 +108,7 @@ public class SkuHardDeleteDAO extends DBContext {
     private void checkDeactivation(Connection conn, Target t) throws SQLException {
         if (!t.active) throw new IllegalArgumentException("SKU đã ngừng bán.");
         ProductSkuDAO.checkOrderProtection(conn, t.skuId);
-        if (t.reserved > 0 && ProductSkuDAO.countOtherActiveSkus(conn, t.variantId, t.skuId) == 0) {
-            throw new IllegalArgumentException("Không thể ngừng bán SKU cuối đang hoạt động khi có hàng giữ chỗ.");
-        }
+        ProductSkuDAO.requireReservationCoverage(conn, t.variantId, t.skuId, t.reserved);
     }
 
     private boolean exists(Connection conn, String sql, int id) throws SQLException {

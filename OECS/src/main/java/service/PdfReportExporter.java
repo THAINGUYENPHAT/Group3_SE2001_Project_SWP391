@@ -1,6 +1,7 @@
 package service;
 
 import model.SalesReport;
+import java.sql.Date;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,13 +19,7 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
 
-import static service.ReportExportSupport.DATE_FORMAT;
-import static service.ReportExportSupport.formatDate;
-import static service.ReportExportSupport.orderShare;
-import static service.ReportExportSupport.paymentStatusName;
-import static service.ReportExportSupport.statusName;
-import static service.ReportExportSupport.toInt;
-import static service.ReportExportSupport.toMoney;
+import static service.ReportService.DATE_FORMAT;
 
 public final class PdfReportExporter {
 
@@ -32,7 +27,6 @@ public final class PdfReportExporter {
             OutputStream output,
             ReportService.Range range,
             SalesReport report,
-            BigDecimal averageOrderValue,
             InputStream regularStream,
             InputStream boldStream) throws IOException {
         if (regularStream == null || boldStream == null) {
@@ -45,91 +39,33 @@ public final class PdfReportExporter {
             PDType0Font bold = PDType0Font.load(document, boldStream, true);
 
             try (PdfWriter pdf = new PdfWriter(document, regular, bold)) {
-                pdf.heading("OECS - BÁO CÁO KINH DOANH");
-                pdf.paragraph("Thời gian: " + range.start.format(DATE_FORMAT)
-                        + " - " + range.end.format(DATE_FORMAT));
-
-                pdf.space(14);
-                pdf.section("1. TỔNG QUAN KINH DOANH");
-                pdf.paragraph("Tổng doanh thu: " + formatMoney(report.getRevenue()) + " VNĐ");
-                pdf.paragraph("Đơn hàng hoàn thành: " + report.getCompletedOrders());
-                pdf.paragraph("Sản phẩm đã bán: " + report.getProductsSold());
-                pdf.paragraph("Giá trị đơn trung bình: " + formatMoney(averageOrderValue) + " VNĐ");
-
-                pdf.space(14);
-                pdf.section("2. THỐNG KÊ TRẠNG THÁI ĐƠN HÀNG");
-                if (report.getStatuses().isEmpty()) {
-                    pdf.paragraph("Không có đơn hàng trong khoảng thời gian này.");
-                } else {
-                    pdf.beginTable(new String[]{"Trạng thái", "Số đơn", "Tỷ lệ"},
-                            new float[]{220, 140, 140});
-                    for (Object[] status : report.getStatuses()) {
-                        int count = toInt(status[1]);
-                        double percent = orderShare(count, report.getTotalOrders()) * 100;
-                        pdf.tableRow(statusName(String.valueOf(status[0])), String.valueOf(count),
-                                String.format(Locale.US, "%.1f%%", percent));
-                    }
-                }
-
-                pdf.space(14);
-                pdf.section("3. TOP 5 SẢN PHẨM BÁN CHẠY");
-                if (report.getTopProducts().isEmpty()) {
-                    pdf.paragraph("Không có sản phẩm bán ra trong kỳ.");
-                } else {
-                    pdf.beginTable(new String[]{"Hạng", "Tên sản phẩm", "Số lượng"},
-                            new float[]{60, 340, 100});
-                    int rank = 1;
-                    for (Object[] product : report.getTopProducts()) {
-                        pdf.tableRow(String.valueOf(rank++), String.valueOf(product[0]),
-                                String.valueOf(toInt(product[1])));
-                    }
-                }
-
-                pdf.space(14);
-                pdf.section("4. DOANH THU THEO NGÀY");
-                if (report.getRevenueByDate().isEmpty()) {
-                    pdf.paragraph("Không có doanh thu trong khoảng thời gian này.");
-                } else {
-                    pdf.beginTable(new String[]{"Ngày", "Doanh thu (VNĐ)", "Số đơn đã thu tiền"},
-                            new float[]{125, 245, 130});
-                    for (Object[] day : report.getRevenueByDate()) {
-                        pdf.tableRow(formatDate(day[0]), formatMoney(toMoney(day[1])),
-                                String.valueOf(toInt(day[2])));
-                    }
-                }
-
-                pdf.space(14);
-                pdf.section("TỔNG DOANH THU: " + formatMoney(report.getRevenue()) + " VNĐ");
+                pdf.heading("OECS - BÁO CÁO DOANH THU");
+                pdf.paragraph("Từ " + range.start.format(DATE_FORMAT)
+                        + " đến " + range.end.format(DATE_FORMAT) + " · Giờ Việt Nam");
+                pdf.paragraph("Doanh thu trước hoàn: " + formatMoney(report.getGrossRevenue()) + " VNĐ");
+                pdf.paragraph("Tiền hoàn trong kỳ: " + formatMoney(report.getRefundAmount()) + " VNĐ");
+                pdf.paragraph("Doanh thu sau hoàn: " + formatMoney(report.getRevenue()) + " VNĐ");
+                pdf.paragraph("Đơn giao thành công trong kỳ: " + report.getRevenueOrders());
                 pdf.space(10);
-                pdf.paragraph("Ghi chú: Doanh thu và số lượng bán từ đơn hoàn thành đã thanh toán, chưa điều chỉnh đổi trả hoặc hoàn tiền.");
-                pdf.paragraph("Thời gian được xác định theo ngày tạo đơn hàng (created_at).");
-
-                pdf.space(14);
-                pdf.section("5. BÁO CÁO TỒN KHO HIỆN TẠI");
-                pdf.paragraph("Không áp dụng khoảng ngày tạo đơn.");
-                if (report.getInventory().isEmpty()) {
-                    pdf.paragraph("Không có dữ liệu tồn kho.");
+                pdf.section("DOANH THU THEO NGÀY · VNĐ");
+                if (report.getRevenueByDate().isEmpty()) {
+                    pdf.paragraph("Không có doanh thu hoặc hoàn tiền trong kỳ.");
                 } else {
-                    pdf.beginTable(new String[]{"Mã Variant", "Sản phẩm", "Tồn", "Giữ chỗ", "Khả dụng"},
-                            new float[]{110, 210, 55, 65, 60});
-                    for (Object[] item : report.getInventory()) {
-                        pdf.tableRow(String.valueOf(item[0]), String.valueOf(item[1]),
-                                String.valueOf(item[2]), String.valueOf(item[3]), String.valueOf(item[4]));
+                    pdf.beginTable(new String[]{"Ngày", "Số đơn", "Trước hoàn", "Tiền hoàn", "Sau hoàn"},
+                            new float[]{80, 45, 125, 125, 125});
+                    for (Object[] day : report.getRevenueByDate()) {
+                        pdf.tableRow(((Date) day[0]).toLocalDate().format(DATE_FORMAT), String.valueOf(day[4]),
+                                formatMoney((BigDecimal) day[1]), formatMoney((BigDecimal) day[2]),
+                                formatMoney((BigDecimal) day[3]));
                     }
+                    pdf.tableRow("Tổng cộng", String.valueOf(report.getRevenueOrders()),
+                            formatMoney(report.getGrossRevenue()), formatMoney(report.getRefundAmount()),
+                            formatMoney(report.getRevenue()));
                 }
                 pdf.space(14);
-                pdf.section("6. BÁO CÁO THANH TOÁN");
-                pdf.paragraph("Theo ngày tạo đơn; giá trị đơn, không phải số tiền hoàn hoặc doanh thu ròng.");
-                if (report.getPayments().isEmpty()) {
-                    pdf.paragraph("Không có đơn hàng trong kỳ.");
-                } else {
-                    pdf.beginTable(new String[]{"Phương thức", "Trạng thái", "Số đơn", "Giá trị (VNĐ)"},
-                            new float[]{100, 150, 70, 180});
-                    for (Object[] item : report.getPayments()) {
-                        pdf.tableRow(String.valueOf(item[0]), paymentStatusName(String.valueOf(item[1])),
-                                String.valueOf(item[2]), formatMoney(toMoney(item[3])));
-                    }
-                }
+                pdf.paragraph("Trước hoàn: tổng tiền đơn COMPLETED, PAID theo ngày giao thành công; đã gồm phí giao hàng và giảm giá.");
+                pdf.paragraph("Tiền hoàn: khoản SUCCESS theo ngày xử lý thành công, kể cả đơn giao từ kỳ trước. Sau hoàn = trước hoàn - tiền hoàn.");
+                pdf.paragraph("Ngày/kỳ chỉ có tiền hoàn có thể có doanh thu sau hoàn âm. Đây không phải báo cáo lợi nhuận.");
             }
 
             document.save(output);
@@ -195,7 +131,7 @@ public final class PdfReportExporter {
             pageNumber++;
 
             if (pageNumber > 1) {
-                drawText("OECS - Báo cáo kinh doanh (tiếp)", LEFT, y, 10, true);
+                drawText("OECS - Báo cáo doanh thu (tiếp)", LEFT, y, 10, true);
 
                 y -= 29;
             }

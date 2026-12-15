@@ -15,12 +15,25 @@
         }, 100);
     }
 
+    var form = document.getElementById('payment-form');
+    if (form) {
+        form.addEventListener('submit', function (event) {
+            var action = event.submitter && event.submitter.value;
+            if (action === 'cancel' && !window.confirm('Bạn chắc chắn muốn hủy đơn hàng này?')) {
+                event.preventDefault();
+            }
+            if (action === 'cod' && !window.confirm('Chuyển đơn sang thanh toán khi nhận hàng?')) {
+                event.preventDefault();
+            }
+        });
+    }
+
+    // BR-51: Always use the time left on the order, including on retries.
     var expiry = document.getElementById('payment-expiry');
     if (!expiry) return;
     var remainingValue = expiry.dataset.remainingMs;
     var remainingMs = Number(remainingValue);
-    // A missing server clock used to turn an epoch timestamp into millions of minutes.
-    // Invalid data must not start a timer or incorrectly disable payment controls.
+    // The 15-minute upper bound also accepts older orders. It never sets a new deadline.
     if (typeof remainingValue !== 'string' || remainingValue.trim() === ''
             || !Number.isFinite(remainingMs) || remainingMs > 15 * 60 * 1000) {
         expiry.textContent = '--:--';

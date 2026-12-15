@@ -1,45 +1,120 @@
 package dao;
 
 import db.DBContext;
+import db.CheckoutConnectionFactory;
 import java.math.BigDecimal;
 import java.sql.*;
 import java.util.*;
 
-// UC-16.4 / BR-16. No independent approval, commit, stock change or notification.
-public final class SkuAssignmentDAO extends DBContext {
+public final class SkuAssignmentDAO {
+    private final CheckoutConnectionFactory connections;
+
+    public SkuAssignmentDAO() {
+        this(() -> new DBContext().getConnection());
+    }
+
+    public SkuAssignmentDAO(CheckoutConnectionFactory connections) {
+        this.connections = connections;
+    }
+
     public static final class Group {
         private final int variantId;
+        private final int productId;
         private final String name;
         private final BigDecimal price;
         private final int stock, reserved;
         private int quantity;
+        private String variantLabel;
         private final Map<Integer, Integer> lines = new LinkedHashMap<>();
         private final Map<Integer, String> choices = new LinkedHashMap<>();
 
         private Group(ResultSet rs) throws SQLException {
             variantId = rs.getInt("variant_id");
+            productId = rs.getInt("product_id");
             name = rs.getString("product_name_snapshot");
             price = rs.getBigDecimal("price");
             stock = rs.getInt("stock_quantity");
             reserved = rs.getInt("reserved_quantity");
         }
         public int getVariantId() { return variantId; }
+        public int getProductId() { return productId; }
         public String getName() { return name; }
+        public String getVariantLabel() {
+            return variantLabel == null || variantLabel.isEmpty()
+                    ? "Chưa có thông tin biến thể (ID #" + variantId + ")"
+                    : variantLabel;
+        }
         public int getQuantity() { return quantity; }
+        public int getStock() { return stock; }
+        public int getReserved() { return reserved; }
+        public int getAvailableCount() { return choices.size(); }
         public Map<Integer,String> getChoices() { return Collections.unmodifiableMap(choices); }
         public boolean isReady() {
             return quantity > 0 && stock >= quantity && reserved >= quantity && choices.size() >= quantity;
         }
-    }
-
-    public List<Group> preview(int actorAccountId, int orderId) throws SQLException {
-        try (Connection c = getConnection()) {
-            if (c == null) throw new SQLException("Không có kết nối Database.");
-            return load(c, actorAccountId, orderId, false);
+        public String getBlockReason() {
+            if (quantity <= 0) return "Số lượng đặt hàng không hợp lệ.";
+            if (stock < quantity) return "Tồn kho thực tế không đủ " + quantity + " chiếc cần giao.";
+            if (reserved < quantity) return "Chưa giữ đủ " + quantity + " chiếc cho đơn hàng. Cần kiểm tra lại tồn kho giữ chỗ.";
+            if (choices.size() < quantity) return "Chỉ còn " + choices.size() + " SKU vật lý khả dụng, cần " + quantity + ". Cần bổ sung hoặc kiểm tra lại SKU trong kho.";
+            return "";
         }
     }
 
-    // Caller must roll back on any failure, including later steps of advanceOrder.
+    public List<Group> preview(int actorAccountId, int orderId) throws SQLException {
+        try (Connection c = connections.open()) {
+            if (c == null) throw new SQLException("Không có kết nối Database.");
+            List<Group> groups = load(c, actorAccountId, orderId, false);
+            loadVariantLabels(c, groups);
+            return groups;
+        }
+    }
+
+    // Display-only data: do not change the transactional SKU assignment flow.
+    private void loadVariantLabels(Connection c, List<Group> groups)
+            throws SQLException {
+        String sql = "SELECT a.attribute_name, a.unit, "
+                + "av.text_value, av.numeric_value, av.boolean_value "
+                + "FROM dbo.VARIANT_ATTRIBUTE_VALUE av "
+                + "JOIN dbo.ATTRIBUTE a ON a.attribute_id = av.attribute_id "
+                + "WHERE av.variant_id = ? "
+                + "ORDER BY a.attribute_id";
+
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            for (Group group : groups) {
+                ps.setInt(1, group.variantId);
+                StringJoiner label = new StringJoiner(" | ");
+
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        String name = rs.getString("attribute_name");
+                        String value = rs.getString("text_value");
+                        BigDecimal number = rs.getBigDecimal("numeric_value");
+
+                        if (value == null && number != null) {
+                            value = number.stripTrailingZeros().toPlainString();
+                            String unit = rs.getString("unit");
+                            if (unit != null && !unit.trim().isEmpty()) {
+                                value += " " + unit.trim();
+                            }
+                        } else if (value == null) {
+                            boolean flag = rs.getBoolean("boolean_value");
+                            if (!rs.wasNull()) {
+                                value = flag ? "Có" : "Không";
+                            }
+                        }
+
+                        if (name != null && !name.trim().isEmpty()
+                                && value != null && !value.trim().isEmpty()) {
+                            label.add(name.trim() + ": " + value.trim());
+                        }
+                    }
+                }
+                group.variantLabel = label.toString();
+            }
+        }
+    }
+
     public void assign(Connection c, int actorAccountId, int orderId, String[] selected)
             throws SQLException {
         if (c == null || c.getAutoCommit()) {
@@ -76,6 +151,40 @@ public final class SkuAssignmentDAO extends DBContext {
         for (Group g : groups) save(c, orderId, g, picks.get(g.variantId));
     }
 
+    public void validateAssigned(int actorAccountId, int orderId) throws SQLException {
+        if (actorAccountId <= 0 || orderId <= 0) throw new IllegalArgumentException("Tài khoản hoặc đơn hàng không hợp lệ.");
+        try (Connection c = connections.open()) {
+            if (c == null) throw new SQLException("Không có kết nối Database.");
+            new OrderWorkflowDAO().requireStaffEmployeeId(c, actorAccountId);
+            validateAssigned(c, orderId);
+        }
+    }
+
+    public void validateAssigned(Connection c, int orderId) throws SQLException {
+        String sql = "SELECT op.quantity, op.sku_code_snapshot, "
+                + "CASE WHEN EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT otherLine WITH (HOLDLOCK) "
+                + "JOIN dbo.[ORDER] otherOrder WITH (HOLDLOCK) ON otherOrder.order_id=otherLine.order_id "
+                + "WHERE otherLine.sku_id=op.sku_id AND otherLine.order_id<>op.order_id "
+                + "AND otherOrder.order_status NOT IN ('CANCELLED','EXPIRED') "
+                + "AND NOT (otherOrder.order_status IN ('PENDING_PAYMENT','PENDING_CONFIRMATION') "
+                + "AND otherLine.sku_code_snapshot IS NULL)) THEN 1 ELSE 0 END AS used_elsewhere "
+                + "FROM dbo.ORDER_PRODUCT op WITH (UPDLOCK,HOLDLOCK) WHERE op.order_id=?";
+        boolean found = false;
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, orderId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    found = true;
+                    String code = rs.getString("sku_code_snapshot");
+                    if (rs.getInt("quantity") != 1 || code == null || code.trim().isEmpty() || rs.getBoolean("used_elsewhere")) {
+                        throw new IllegalArgumentException("SKU vật lý của đơn chưa hợp lệ hoặc đang thuộc đơn khác. Cần kiểm tra lại trước khi đóng gói/giao hàng.");
+                    }
+                }
+            }
+        }
+        if (!found) throw new IllegalArgumentException("Đơn hàng không có sản phẩm.");
+    }
+
     private List<Group> load(Connection c, int actor, int orderId, boolean lock) throws SQLException {
         if (actor <= 0 || orderId <= 0) throw new IllegalArgumentException("Tài khoản hoặc đơn hàng không hợp lệ.");
         new OrderWorkflowDAO().requireStaffEmployeeId(c, actor);
@@ -96,10 +205,11 @@ public final class SkuAssignmentDAO extends DBContext {
                 if (!rs.next()) throw new IllegalArgumentException("Đơn chưa đủ điều kiện gán SKU. Kiểm tra trạng thái, thanh toán và yêu cầu hủy.");
             }
         }
-        String sql = "SELECT op.order_product_id,op.sku_id,op.price,op.quantity,op.product_name_snapshot,"
-                + "v.variant_id,v.stock_quantity,v.reserved_quantity FROM dbo.ORDER_PRODUCT op" + update
+        String sql = "SELECT op.order_product_id,op.sku_id,op.price,op.quantity,COALESCE(op.product_name_snapshot,p.product_name) AS product_name_snapshot,"
+                + "p.product_id,v.variant_id,v.stock_quantity,v.reserved_quantity FROM dbo.ORDER_PRODUCT op" + update
                 + "JOIN dbo.PRODUCT_SKU currentSku" + hold + "ON currentSku.sku_id=op.sku_id "
                 + "JOIN dbo.PRODUCT_VARIANT v" + update + "ON v.variant_id=currentSku.variant_id "
+                + "JOIN dbo.PRODUCT p" + hold + "ON p.product_id=v.product_id "
                 + "WHERE op.order_id=? ORDER BY v.variant_id,op.order_product_id";
         Map<Integer, Group> byVariant = new LinkedHashMap<>();
         try (PreparedStatement ps = c.prepareStatement(sql)) {
@@ -124,7 +234,6 @@ public final class SkuAssignmentDAO extends DBContext {
             }
         }
         if (byVariant.isEmpty()) throw new IllegalArgumentException("Đơn hàng không có sản phẩm.");
-        // A pending row already has a mandatory sku_id. Exclude only this order.
         String options = "SELECT s.sku_id,s.sku_code FROM dbo.PRODUCT_SKU s" + update
                 + "JOIN dbo.PRODUCT_VARIANT v" + hold + "ON v.variant_id=s.variant_id "
                 + "JOIN dbo.PRODUCT p" + hold + "ON p.product_id=v.product_id "
@@ -151,20 +260,20 @@ public final class SkuAssignmentDAO extends DBContext {
     }
 
     private void save(Connection c, int orderId, Group g, Set<Integer> selected) throws SQLException {
-        // Retain existing line IDs. Reuse selected current IDs first to avoid transient UNIQUE collisions.
         Set<Integer> unused = new TreeSet<>(selected);
         unused.removeAll(g.lines.keySet());
         Iterator<Integer> extra = unused.iterator();
-        String change = "UPDATE dbo.ORDER_PRODUCT SET sku_id=?,sku_code_snapshot=?,quantity=1 "
+        String change = "UPDATE dbo.ORDER_PRODUCT SET sku_id=?,sku_code_snapshot=?,quantity=1,product_name_snapshot=COALESCE(product_name_snapshot,?) "
                 + "WHERE order_id=? AND order_product_id=? AND sku_id=?";
         try (PreparedStatement ps = c.prepareStatement(change)) {
             for (Map.Entry<Integer,Integer> line : g.lines.entrySet()) {
                 int id = selected.contains(line.getKey()) ? line.getKey() : extra.next();
                 ps.setInt(1, id);
                 ps.setString(2, g.choices.get(id));
-                ps.setInt(3, orderId);
-                ps.setInt(4, line.getValue());
-                ps.setInt(5, line.getKey());
+                ps.setNString(3, g.name);
+                ps.setInt(4, orderId);
+                ps.setInt(5, line.getValue());
+                ps.setInt(6, line.getKey());
                 if (ps.executeUpdate() != 1) throw new SQLException("Dòng hàng đã thay đổi.");
             }
         }

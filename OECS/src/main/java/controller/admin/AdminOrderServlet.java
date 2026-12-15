@@ -1,272 +1,612 @@
 package controller.admin;
 
 import dao.AdminOrderDAO;
-import model.Order;
-import model.Account;
-import service.AuditLogService;
-import service.OrderWorkflowService;
-import service.OrderService;
-import service.OrderStatusPolicy;
-import java.util.UUID;
+import dao.OrderWorkflowDAO;
+import dao.OrderWorkflowDAO.OrderNotFoundException;
+import dao.SkuAssignmentDAO;
+import db.DBContext;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.*;
+
 import java.io.IOException;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+
 import model.Employee;
+import model.Order;
+
+import service.AuditLogService;
+import service.OrderService;
+import service.OrderStatusPolicy;
+import service.OrderWorkflowService;
 
 @WebServlet(name = "AdminOrderServlet", urlPatterns = "/admin/orders/*")
 public class AdminOrderServlet extends HttpServlet {
 
-    private final OrderWorkflowService orderWorkflow = new OrderWorkflowService();
-    private static final Logger LOGGER = Logger.getLogger(AdminOrderServlet.class.getName());
+    private static final Logger LOGGER =
+            Logger.getLogger(AdminOrderServlet.class.getName());
 
-    private final AuditLogService auditLogService = new AuditLogService();
+    private static final String TOKEN = "staffOrderToken";
+
+    private final OrderWorkflowService workflow =
+            new OrderWorkflowService();
 
     @Override
     protected void doGet(HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
-        if (!requireStaff(request, response)) {
+
+        response.setHeader("Cache-Control", "no-store");
+
+        Employee staff = requireStaff(request, response);
+
+        if (staff == null) {
             return;
         }
-        AdminOrderDAO orderDAO = new AdminOrderDAO();
-        request.setAttribute("statusLabels", OrderService.statusLabels());
+
         String path = request.getPathInfo();
-        if (request.getSession().getAttribute("staffOrderToken") == null) {
-            request.getSession().setAttribute("staffOrderToken", UUID.randomUUID().toString());
-        }
 
-        if ("/detail".equals(path)) {
-            try {
-                int orderId = Integer.parseInt(
-                        request.getParameter("id")
+        request.setAttribute(
+                "statusLabels",
+                OrderService.statusLabels()
+        );
+
+        try {
+
+            if (path == null || "/".equals(path)) {
+
+                showOrderList(request, response);
+
+            } else if ("/detail".equals(path)) {
+
+                showOrderDetail(request, response, staff);
+
+            } else {
+
+                response.sendError(
+                        HttpServletResponse.SC_NOT_FOUND
                 );
-
-                Order order = orderDAO.getById(orderId);
-                if (order == null) {
-                    response.sendError(404, "Không tìm thấy đơn hàng.");
-                    return;
-                }
-                String status = OrderService.normalizeStatus(order.getOrderStatus());
-                boolean pendingCancel
-                        = "PENDING".equals(order.getCancelRequestStatus());
-
-                boolean workflowEnabled
-                        = OrderWorkflowService.isWorkflowEnabled();
-
-                request.setAttribute(
-                        "orderWorkflowEnabled",
-                        workflowEnabled
-                );
-
-                request.setAttribute(
-                        "pendingCancel",
-                        workflowEnabled && pendingCancel
-                );
-
-                request.setAttribute(
-                        "canAdvanceOrder",
-                        workflowEnabled
-                        && !pendingCancel
-                        && OrderStatusPolicy.nextStatus(status) != null
-                );
-
-                request.setAttribute(
-                        "canStaffCancel",
-                        workflowEnabled
-                        && !pendingCancel
-                        && OrderWorkflowService.canCancel(status)
-                        && !OrderWorkflowService.isPaidOnline(
-                                order.getPaymentMethod(),
-                                order.getPaymentStatus(),
-                                order.getTotalAmount()
-                        )
-                );
-                boolean closed = "CANCELLED".equals(status) || "EXPIRED".equals(status);
-                if (closed && "PAID".equals(order.getPaymentStatus()) && order.getTotalAmount().signum() > 0) {
-                    request.setAttribute("needsManualRefund", true);
-                    request.setAttribute("successfulPayments", orderDAO.getSuccessfulPayments(orderId));
-                }
-
-                if (workflowEnabled && !pendingCancel && "PENDING_CONFIRMATION".equals(status)) {
-                    Employee actor = (Employee) request.getSession().getAttribute("loggedInUser");
-                    try {
-                        request.setAttribute("skuGroups", new dao.SkuAssignmentDAO().preview(
-                                actor.getAccountId(), orderId));
-                    } catch (IllegalArgumentException ex) {
-                        request.setAttribute("skuProblem", ex.getMessage());
-                    } catch (SQLException ex) {
-                        LOGGER.log(Level.SEVERE, "Cannot load SKU choices", ex);
-                        request.setAttribute("skuProblem", "Không thể tải danh sách SKU. Hãy tải lại đơn.");
-                    }
-                }
-                request.setAttribute("order", order);
-                request.setAttribute("history", orderDAO.getHistory(orderId));
-                request.setAttribute("items", orderDAO.getItemsByOrderId(orderId));
-                request.setAttribute("status", status);
-
-                request.getRequestDispatcher("/WEB-INF/admin/order-detail.jsp").forward(request, response);
-            } catch (NumberFormatException e) {
-                LOGGER.log(Level.WARNING, "Order ID không hợp lệ khi xem chi tiết!", e);
-
-                response.sendError(400, "Mã đơn hàng không hợp lệ.");
-            } catch (Exception e) {
-                LOGGER.log(Level.SEVERE, "Lỗi khi tải thông tin chi tiết đơn hàng!", e);
-
-                throw new ServletException("Không tải được chi tiết đơn hàng.", e);
             }
-        } else {
-            try {
-                List<Order> orders = orderDAO.getList();
 
-                request.setAttribute("orders", orders);
+        } catch (SQLException | IllegalStateException ex) {
 
-                request.getRequestDispatcher("/WEB-INF/admin/orders.jsp").forward(request, response);
-            } catch (Exception e) {
-                LOGGER.log(Level.SEVERE, "Lỗi khi lấy danh sách đơn hàng!", e);
+            LOGGER.log(Level.SEVERE, "Cannot load staff orders", ex);
 
-                throw new ServletException("Không tải được danh sách đơn hàng.", e);
-            }
+            throw new ServletException(
+                    "Không tải được thông tin đơn hàng.", ex
+            );
         }
     }
 
-    @Override
-    protected void doPost(HttpServletRequest request,
+    // UC-16.1 - View Orders
+
+    private void showOrderList(HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
-        if (!requireStaff(request, response)) {
+
+        AdminOrderDAO orders = new AdminOrderDAO();
+
+        request.setAttribute("orders", orders.getList());
+
+        request.getRequestDispatcher(
+                "/WEB-INF/admin/orders.jsp"
+        ).forward(request, response);
+    }
+
+    /**
+     * UC-16.2: Load the order, its items, history
+     * and available staff actions.
+     */
+    private void showOrderDetail(HttpServletRequest request,
+            HttpServletResponse response, Employee staff)
+            throws SQLException, ServletException, IOException {
+
+        int orderId = positiveId(request.getParameter("id"));
+
+        if (orderId < 1) {
+
+            response.sendError(
+                    HttpServletResponse.SC_BAD_REQUEST,
+                    "Mã đơn hàng không hợp lệ."
+            );
+
             return;
         }
+
+        AdminOrderDAO orders = new AdminOrderDAO();
+
+        Order order = orders.getById(orderId);
+
+        if (order == null) {
+
+            response.sendError(
+                    HttpServletResponse.SC_NOT_FOUND,
+                    "Không tìm thấy đơn hàng."
+            );
+
+            return;
+        }
+
+        String status = OrderService.normalizeStatus(
+                order.getOrderStatus()
+        );
+
+        request.setAttribute("order", order);
+        request.setAttribute("status", status);
+
+        request.setAttribute(
+                "items",
+                orders.getItemsByOrderId(orderId)
+        );
+
+        request.setAttribute(
+                "history",
+                orders.getHistory(orderId)
+        );
+
+        ensureStaffToken(request.getSession());
+
+        setOrderActions(request, staff, order, status);
+
+        loadPaymentReview(request, orders, order, status);
+
+        request.getRequestDispatcher(
+                "/WEB-INF/admin/order-detail.jsp"
+        ).forward(request, response);
+    }
+
+    /**
+     * BR-14, BR-71: Block normal processing
+     * during cancellation review.
+     */
+    private void setOrderActions(HttpServletRequest request,
+            Employee staff, Order order, String status) {
+
+        boolean enabled =
+                OrderWorkflowService.isWorkflowEnabled();
+
+        boolean pending =
+                "PENDING".equals(order.getCancelRequestStatus());
+
+        boolean paidOnline =
+                OrderWorkflowService.isPaidOnline(
+                        order.getPaymentMethod(),
+                        order.getPaymentStatus(),
+                        order.getTotalAmount()
+                );
+
+        boolean canAdvance = enabled
+                && !pending
+                && OrderStatusPolicy.nextStatus(status) != null;
+
+        boolean canCancel = enabled
+                && !pending
+                && !paidOnline
+                && OrderWorkflowService.canCancel(status);
+
+        request.setAttribute("orderWorkflowEnabled", enabled);
+        request.setAttribute("pendingCancel", enabled && pending);
+        request.setAttribute("canAdvanceOrder", canAdvance);
+        request.setAttribute("canStaffCancel", canCancel);
+
+        request.setAttribute("paidOnline", paidOnline);
+        if (!canAdvance) {
+            return;
+        }
+
+        // BR-15 / BR-16: Preview at confirmation, verify assigned units afterwards.
+        SkuAssignmentDAO skus = new SkuAssignmentDAO();
+        try {
+            if ("PENDING_CONFIRMATION".equals(status)) {
+                request.setAttribute("skuGroups",
+                        skus.preview(staff.getAccountId(), order.getOrderId()));
+            } else {
+                skus.validateAssigned(staff.getAccountId(), order.getOrderId());
+            }
+        } catch (IllegalArgumentException ex) {
+            request.setAttribute("skuProblem", ex.getMessage());
+            request.setAttribute("canAdvanceOrder", false);
+        } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE, "Cannot check order SKUs", ex);
+            request.setAttribute("skuProblem", "Không kiểm tra được SKU. Vui lòng tải lại đơn.");
+            request.setAttribute("canAdvanceOrder", false);
+        }
+    }
+
+    /**
+     * Flag late payments on closed orders for review.
+     * This does not issue a refund.
+     */
+    private void loadPaymentReview(
+            HttpServletRequest request, AdminOrderDAO orders,
+            Order order, String status) throws SQLException {
+
+        if (!"CANCELLED".equals(status)
+                && !"EXPIRED".equals(status)) {
+            return;
+        }
+
+        List<Map<String, Object>> payments =
+                orders.getSuccessfulPayments(order.getOrderId());
+
+        boolean markedPaid =
+                "PAID".equals(order.getPaymentStatus())
+                && order.getTotalAmount().signum() > 0;
+
+        request.setAttribute("successfulPayments", payments);
+
+        request.setAttribute(
+                "needsManualRefund",
+                markedPaid || !payments.isEmpty()
+        );
+    }
+
+    /**
+     * UC-16.3 to UC-16.5: Validate the form
+     * and dispatch the selected staff action.
+     */
+    @Override
+    protected void doPost(HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+
         request.setCharacterEncoding("UTF-8");
 
-        int orderId;
+        response.setHeader("Cache-Control", "no-store");
 
-        try {
-            orderId = Integer.parseInt(request.getParameter("orderId"));
-        } catch (NumberFormatException e) {
-            response.sendRedirect(request.getContextPath() + "/admin/orders");
+        Employee staff = requireStaff(request, response);
+
+        if (staff == null) {
+            return;
+        }
+
+        String path = request.getPathInfo();
+
+        if ("/detail".equals(path)) {
+
+            response.setHeader("Allow", "GET, HEAD");
+
+            response.sendError(
+                    HttpServletResponse.SC_METHOD_NOT_ALLOWED
+            );
+
+            return;
+        }
+
+        if (path != null && !"/".equals(path)) {
+
+            response.sendError(
+                    HttpServletResponse.SC_NOT_FOUND
+            );
+
+            return;
+        }
+
+        HttpSession session = request.getSession();
+
+        Object expected = session.getAttribute(TOKEN);
+
+        if (!(expected instanceof String)
+                || !expected.equals(request.getParameter("csrfToken"))) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Vui lòng tải lại trang."
+            );
+
+            return;
+        }
+
+        int orderId = positiveId(
+                request.getParameter("orderId")
+        );
+
+        if (orderId < 1) {
+
+            response.sendError(
+                    HttpServletResponse.SC_BAD_REQUEST,
+                    "Mã đơn hàng không hợp lệ."
+            );
+
             return;
         }
 
         String action = request.getParameter("action");
-        HttpSession session = request.getSession();
-        Object expected = session.getAttribute("staffOrderToken");
-        if (!(expected instanceof String) || !expected.equals(request.getParameter("csrfToken"))) {
-            response.sendError(403, "Yêu cầu không hợp lệ. Vui lòng tải lại trang.");
+
+        int accountId = staff.getAccountId();
+
+        session.removeAttribute("successMessage");
+        session.removeAttribute("errorMessage");
+
+        try {
+
+            String result;
+            String auditAction;
+
+            switch (action == null ? "" : action) {
+
+                case "confirm":
+                case "nextStep":
+
+                    result = workflow.advanceOrder(
+                            accountId,
+                            orderId,
+                            action,
+                            request.getParameter("expectedStatus"),
+                            request.getParameterValues("physicalSku")
+                    );
+
+                    auditAction = "UPDATE_ORDER_STATUS";
+
+                    break;
+
+                case "cancel":
+
+                    result = workflow.staffCancel(
+                            accountId,
+                            orderId,
+                            request.getParameter("reason")
+                    );
+
+                    auditAction = "CANCEL_ORDER";
+
+                    break;
+
+                case "approveCancel":
+                case "rejectCancel":
+
+                    result = workflow.review(
+                            accountId,
+                            orderId,
+                            "approveCancel".equals(action),
+                            request.getParameter("reason"),
+                            request.getParameter("cancelRequestVersion")
+                    );
+
+                    auditAction = "CANCEL_ORDER";
+
+                    break;
+
+                default:
+
+                    response.sendError(
+                            HttpServletResponse.SC_BAD_REQUEST,
+                            "Thao tác không hợp lệ."
+                    );
+
+                    return;
+            }
+
+            auditStaffAction(
+                    staff,
+                    orderId,
+                    auditAction,
+                    action + " -> " + result,
+                    request
+            );
+
+            session.setAttribute(
+                    "successMessage",
+                    resultMessage(result)
+            );
+
+        } catch (OrderNotFoundException ex) {
+
+            response.sendError(
+                    HttpServletResponse.SC_NOT_FOUND,
+                    "Không tìm thấy đơn hàng."
+            );
+
             return;
+
+        } catch (IllegalArgumentException ex) {
+
+            session.setAttribute(
+                    "errorMessage",
+                    ex.getMessage()
+            );
+
+        } catch (SQLException | RuntimeException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Cannot process order #" + orderId,
+                    ex
+            );
+
+            session.setAttribute(
+                    "errorMessage",
+                    "Chưa xác nhận được kết quả. "
+                    + "Vui lòng kiểm tra lại trạng thái đơn."
+            );
         }
 
-        Employee staff = (Employee) session.getAttribute("loggedInUser");
-        boolean cancellation = "cancel".equals(action) || "approveCancel".equals(action)
-                || "rejectCancel".equals(action);
-        try {
-            String message;
-            if (cancellation) {
-                message = cancelOrder(request, staff, orderId, action);
-            } else {
-                String nextStatus = orderWorkflow.advanceOrder(
-                        staff.getAccountId(), orderId, action, request.getParameter("expectedStatus"),
-                        request.getParameterValues("physicalSku"));
-                message = statusSuccessMessage(nextStatus);
-                auditStaffAction(staff, orderId, "UPDATE_ORDER_STATUS", "Changed order status to " + nextStatus, request);
-            }
-            session.setAttribute("successMessage", message);
-        } catch (IllegalArgumentException e) {
-            session.setAttribute("errorMessage", e.getMessage());
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Lỗi xử lý đơn hàng #" + orderId, e);
-            session.setAttribute("errorMessage", cancellation
-                    ? "Chưa xử lý được yêu cầu. Vui lòng tải lại đơn và thử lại."
-                    : "Thao tác thất bại! Vui lòng kiểm tra lại.");
-        }
+        String url = request.getContextPath()
+                + "/admin/orders/detail?id=" + orderId;
 
-        response.sendRedirect(request.getContextPath() + "/admin/orders/detail?id=" + orderId);
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+
+        response.setHeader(
+                "Location",
+                response.encodeRedirectURL(url)
+        );
     }
 
-    private void auditStaffAction(Account staff, int orderId, String action, String details, HttpServletRequest request) {
-        try {
-            if (!auditLogService.log(staff, action, "ORDER", (long) orderId, details, request)) {
-                LOGGER.log(Level.WARNING, "Không ghi được audit log cho đơn hàng #{0}", orderId);
-            }
-        } catch (RuntimeException e) {
-            LOGGER.log(Level.WARNING, "Lỗi ghi audit log cho đơn hàng #" + orderId, e);
-        }
-    }
-
-    private String statusSuccessMessage(String status) {
-        switch (status) {
-            case "CONFIRMED":
-                return "Xác nhận đơn hàng thành công!";
-            case "PACKING":
-                return "Đơn hàng đã chuyển sang đóng gói!";
-            case "SHIPPING":
-                return "Đơn hàng đã chuyển sang giao hàng!";
-            case "COMPLETED":
-                return "Đơn hàng đã hoàn thành!";
-            default:
-                throw new IllegalArgumentException("Unsupported order status: " + status);
-        }
-    }
-
-    private String cancelOrder(HttpServletRequest request, Employee staff, int orderId, String action)
-            throws SQLException {
-        String reason = request.getParameter("reason");
-        String result = "cancel".equals(action)
-                ? orderWorkflow.staffCancel(staff.getAccountId(), orderId, reason)
-                : orderWorkflow.review(staff.getAccountId(), orderId, "approveCancel".equals(action),
-                        reason, request.getParameter("cancelRequestVersion"));
-        auditStaffAction(staff, orderId, "CANCEL_ORDER", "Staff cancellation: " + result, request);
+    private String resultMessage(String result) {
 
         switch (result) {
+
+            case "CONFIRMED":
+                return "Đã xác nhận đơn hàng.";
+
+            case "PACKING":
+                return "Đơn hàng đã chuyển sang đóng gói.";
+
+            case "SHIPPING":
+                return "Đơn hàng đã chuyển sang giao hàng.";
+
+            case "COMPLETED":
+                return "Đã hoàn thành đơn hàng.";
+
+            case "CANCELLED":
+                return "Đã hủy đơn hàng.";
+
             case "REJECTED":
                 return "Đã từ chối yêu cầu hủy.";
+
             case "UNCHANGED":
                 return "Đơn hàng đã được hủy trước đó.";
+
             default:
-                return "Đã hủy đơn hàng thành công.";
+                throw new IllegalStateException(
+                        "Unexpected order result: " + result
+                );
         }
     }
 
-    private boolean requireStaff(
-            HttpServletRequest request,
-            HttpServletResponse response)
-            throws IOException {
+    /**
+     * BR-02, BR-22: Check the session and verify
+     * current staff access in the database.
+     */
+    private Employee requireStaff(HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
 
         HttpSession session = request.getSession(false);
 
-        Object value = session == null
+        Object user = session == null
                 ? null
                 : session.getAttribute("loggedInUser");
 
-        if (!(value instanceof Employee)) {
+        if (user == null) {
 
             response.sendRedirect(
                     request.getContextPath() + "/login"
             );
 
-            return false;
+            return null;
         }
 
-        Employee user = (Employee) value;
+        if (!(user instanceof Employee)) {
 
-        if (!user.isActive()
-                || !user.isAdminOrStaff()
-                || user.getEmployeeId() <= 0) {
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN
+            );
 
-            response.sendError(HttpServletResponse.SC_FORBIDDEN,
-                    "Chỉ Admin và Staff được phép xử lý đơn hàng.");
-
-            return false;
+            return null;
         }
 
-        return true;
+        Employee staff = (Employee) user;
+
+        if (!staff.isActive()
+                || !staff.isAdminOrStaff()
+                || staff.getAccountId() <= 0
+                || staff.getEmployeeId() <= 0) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN
+            );
+
+            return null;
+        }
+
+        try (Connection conn = new DBContext().getConnection()) {
+
+            if (conn == null) {
+                throw new SQLException(
+                        "Không kết nối được cơ sở dữ liệu."
+                );
+            }
+
+            new OrderWorkflowDAO().requireStaff(
+                    conn,
+                    staff.getAccountId()
+            );
+
+            return staff;
+
+        } catch (IllegalArgumentException ex) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN
+            );
+
+        } catch (SQLException ex) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Cannot verify staff access",
+                    ex
+            );
+
+            response.sendError(
+                    HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Không kiểm tra được quyền truy cập."
+            );
+        }
+
+        return null;
+    }
+
+    private void ensureStaffToken(HttpSession session) {
+
+        synchronized (session) {
+
+            if (!(session.getAttribute(TOKEN) instanceof String)) {
+
+                session.setAttribute(
+                        TOKEN,
+                        UUID.randomUUID().toString()
+                );
+            }
+        }
+    }
+
+    private void auditStaffAction(
+            Employee staff, int orderId, String action,
+            String details, HttpServletRequest request) {
+
+        try {
+
+            if (!new AuditLogService().log(
+                    staff,
+                    action,
+                    "ORDER",
+                    (long) orderId,
+                    details,
+                    request)) {
+
+                LOGGER.warning(
+                        "Cannot write audit log for order #" + orderId
+                );
+            }
+
+        } catch (RuntimeException ex) {
+
+            LOGGER.log(
+                    Level.WARNING,
+                    "Audit log failed for order #" + orderId,
+                    ex
+            );
+        }
+    }
+
+    private int positiveId(String value) {
+
+        try {
+
+            int id = Integer.parseInt(value);
+
+            return id > 0 ? id : -1;
+
+        } catch (NumberFormatException ex) {
+
+            return -1;
+        }
     }
 }

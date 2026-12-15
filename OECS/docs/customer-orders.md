@@ -34,14 +34,6 @@ Không cần migration mới nếu database đang có đúng schema trong `DB_OE
 - Bổ sung kiểm tra gom trạng thái cũ/mới, tìm kiếm Unicode/ký tự đặc biệt/SQL injection, phân trang không trùng/bỏ sót, đọc sản phẩm hàng loạt đúng chủ đơn và tiến trình không bịa mốc thời gian hay coi đơn hủy là giao thành công.
 - Đã mở JSP thực trên Tomcat tạm bằng dữ liệu mẫu, kiểm tra menu tài khoản, danh sách, tab hoàn thành/đã hủy, tìm kiếm không có kết quả và chi tiết theo dõi ở desktop 1280px và điện thoại 390px. Preview không dùng dữ liệu đơn hàng OECS thật.
 
-Chạy lại từ thư mục repository (cần SQL Server local và quyền tạo database kiểm thử):
-
-```powershell
-./OECS/scripts/check-checkout.ps1 -Maven 'C:/Program Files/NetBeans-25/netbeans/java/maven/bin/mvn.cmd'
-```
-
-Script dùng Maven offline, sau đó chạy `CheckoutIntegrationChecks` trực tiếp; đây không phải các test được Maven Surefire tự phát hiện. Có thể truyền đường dẫn Maven khác qua `-Maven`.
-
 ## Điểm tích hợp cần người phụ trách quản trị xử lý
 
 `AdminOrderDAO.updateStatus` hiện UPDATE chỉ theo `order_id`; việc kiểm tra trạng thái ở `AdminOrderServlet` diễn ra trước transaction cập nhật. Nếu nhân viên đã đọc trạng thái chờ, khách hủy xong rồi nhân viên ghi lại, phía quản trị có thể ghi đè `CANCELLED` thành `CONFIRMED` trong khi kho đã hoàn. Luồng khách tự nó đã chống hoàn kho lặp, nhưng chưa thể bảo đảm toàn bộ cuộc đua với code quản trị hiện có.
