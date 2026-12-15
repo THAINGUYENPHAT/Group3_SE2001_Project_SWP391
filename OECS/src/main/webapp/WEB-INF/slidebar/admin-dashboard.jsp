@@ -67,5 +67,5 @@
     </section>
 </div>
 <script src="${pageContext.request.contextPath}/assets/vendor/chartjs/chart.umd.js"></script>
-<script src="${pageContext.request.contextPath}/assets/slidebar/js/admin-dashboard.js"></script>
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/admin-dashboard.js?v=2"></script>
 <%@include file="/WEB-INF/include/footer.jsp"%>

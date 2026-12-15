@@ -8,18 +8,16 @@ import { orderSuccess } from './order-success.js';
 // A shared header can enter the order flow. Only known views can be mounted.
 const context = new URL('../../', import.meta.url).pathname.slice(0, -1);
 const marker = '[data-order-page]';
-const initial = document.querySelector(marker + ', [data-order-entry]').dataset;
+const initial = document.querySelector(marker + ', [data-order-entry]')?.dataset || {};
+if (initial.layout !== 'checkout') throw new Error('Checkout navigation loaded outside its layout');
 const management = initial.layout === 'management';
-const paths = management
-    ? ['/staff/dashboard', '/admin/orders', '/admin/orders/detail', '/staff/refunds']
-    : ['/', '/home', '/cart', '/my-orders', '/my-orders/detail', '/checkout', '/payment', '/order-success'];
+const paths = ['/checkout', '/payment', '/order-success'];
 const routes = new Set(paths.map(path => context + path));
 const pathOf = url => url.pathname.replace(/;jsessionid=[^/;]+$/i, '');
 function supports(url) {
     if (!initial.account || url.origin !== location.origin) return false;
     const path = pathOf(url);
-    return routes.has(path) || (!management && path === context + '/return-exchange'
-        && ['list', 'detail'].includes(url.searchParams.get('view')));
+    return routes.has(path);
 }
 
 let layout = initial.layout;
@@ -36,6 +34,24 @@ const positions = new Map();
 const detailOf = { detail: 'orders', 'staff-detail': 'staff-orders', 'refund-detail': 'refunds' };
 let currentPage = initial.orderPage;
 let currentURL = location.href;
+const progress = document.createElement('div');
+progress.setAttribute('role', 'progressbar');
+progress.setAttribute('aria-label', 'Đang tải nội dung');
+Object.assign(progress.style, {position:'fixed', top:'0', left:'0', height:'3px', width:'0%', background:'#0076ff', zIndex:'2147483647', pointerEvents:'none', transition:'width 180ms ease-out, opacity 180ms ease-out', display:'none'});
+document.body.append(progress);
+let progressTimer, progressHide, progressValue, progressStarted;
+function startProgress() {
+    clearInterval(progressTimer); clearTimeout(progressHide);
+    progressStarted = performance.now(); progressValue = 12;
+    progress.style.display = 'block'; progress.style.opacity = '1'; progress.style.width = '12%';
+    progressTimer = setInterval(() => { progressValue = Math.min(92, progressValue + (100-progressValue)*.12); progress.style.width = progressValue+'%'; },180);
+}
+function finishProgress() {
+    clearInterval(progressTimer); clearTimeout(progressHide);
+    if (progress.style.display === 'none') return;
+    progress.style.width = '100%';
+    progressHide = setTimeout(() => {progress.style.opacity = '0'; progressHide = setTimeout(() => {progress.style.display='none';},180);}, Math.max(180,240-(performance.now()-progressStarted)));
+}
 
 // Don't interrupt searches, SKU assignment or cancellation while the user is editing.
 function canRefresh() {
@@ -150,7 +166,7 @@ async function navigate(url, { back = false, body = null, refresh = false } = {}
     pending = request;
     submitting = !!body;
     const main = document.querySelector('main');
-    if (!refresh) main.setAttribute('aria-busy', 'true');
+    if (!refresh) { main.setAttribute('aria-busy', 'true'); startProgress(); }
     const timeout = setTimeout(() => request.abort('timeout'), 15000);
     let destination = url;
     try {
@@ -160,6 +176,10 @@ async function navigate(url, { back = false, body = null, refresh = false } = {}
                 ...(refresh ? { 'X-OECS-Refresh': '1' } : {}) }
         });
         if (response.redirected) destination = new URL(response.url);
+        if (response.redirected && response.ok && destination.origin === location.origin && !supports(destination)) {
+            location.assign(destination.href);
+            return;
+        }
         if (!response.ok || !supports(destination) || !response.headers.get('content-type')?.includes('text/html')) {
             throw new Error('Expected an order page');
         }
@@ -202,6 +222,7 @@ async function navigate(url, { back = false, body = null, refresh = false } = {}
             shell = new AbortController();
             applyStyles();
             document.body.replaceChildren(...doc.body.childNodes);
+            document.body.append(progress);
             layout = next.layout;
             if (layout === 'store') initStoreHeader(context, shell.signal, navigate);
         } else if (layout === 'checkout') {
@@ -239,6 +260,8 @@ async function navigate(url, { back = false, body = null, refresh = false } = {}
             pending = null;
             submitting = false;
             main.removeAttribute('aria-busy');
+            document.querySelector('main')?.removeAttribute('aria-busy');
+            if (!refresh) finishProgress();
         }
     }
 }
@@ -263,6 +286,7 @@ window.addEventListener('popstate', event => {
             pending.abort();
             pending = null;
             document.querySelector('main')?.removeAttribute('aria-busy');
+            finishProgress();
         }
         return;
     }

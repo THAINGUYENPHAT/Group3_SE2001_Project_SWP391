@@ -1,4 +1,3 @@
-
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 
@@ -198,7 +197,7 @@
                         </c:if>
 
                         <form action="${pageContext.request.contextPath}/profile"
-                              method="post"
+                              method="post" data-turbo="false"
                               id="profileForm">
 
                             <input type="hidden"
@@ -464,7 +463,7 @@
                         </c:if>
 
                         <form action="${pageContext.request.contextPath}/profile"
-                              method="post"
+                              method="post" data-turbo="false"
                               id="changePasswordForm"
                               style="max-width: 550px;">
 
@@ -579,7 +578,8 @@
 </div>
 
 <script>
-    document.addEventListener('DOMContentLoaded', function () {
+    (() => {
+        function initPage() {
 
         // ==========================================
         // 1. VALIDATE PROFILE
@@ -725,7 +725,13 @@
         pwdTabTrigger.show();
     </c:if>
 
-    });
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initPage, {once: true});
+        } else {
+            initPage();
+        }
+    })();
 </script>
 
 <%@include file="/WEB-INF/include/footer.jsp" %>

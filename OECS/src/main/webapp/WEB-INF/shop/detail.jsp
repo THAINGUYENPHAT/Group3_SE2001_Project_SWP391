@@ -1994,7 +1994,7 @@
 
 <script>
 
-    document.addEventListener("DOMContentLoaded", function () {
+    (function () {
 
         "use strict";
         // =========================================
@@ -2007,6 +2007,14 @@
         if (!page) {
             return;
         }
+
+        const lifecycle = new AbortController();
+        const signal = lifecycle.signal;
+        document.addEventListener("turbo:before-render", function () {
+            const dialog = document.getElementById("productLightbox");
+            if (dialog?.open) dialog.close();
+            lifecycle.abort();
+        }, {once: true, signal});
 
         const contextPath =
                 page.dataset.contextPath || "";
@@ -2575,7 +2583,7 @@
 
                         moveGalleryImage(1);
                     }
-                }
+                }, { signal }
         );
 
         // =========================================
@@ -3351,7 +3359,7 @@
 
             window.addEventListener(
                     "resize",
-                    updateDescription
+                    updateDescription, { signal }
                     );
 
             content.querySelectorAll("img")
@@ -3510,7 +3518,7 @@
                 if (event.key === "Escape" && !overlay.hidden) {
                     closePopup();
                 }
-            });
+            }, { signal });
 
             options.forEach(function (option) {
                 option.addEventListener("click", function () {
@@ -3608,7 +3616,7 @@
 
         setupDescriptionToggle();
 
-    });
+    })();
 
 </script>
 

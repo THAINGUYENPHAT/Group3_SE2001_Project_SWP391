@@ -9,6 +9,8 @@
 <% if (loggedInUser instanceof Employee && ((Employee) loggedInUser).isAdminOrStaff()) { %>
 <%@include file="/WEB-INF/slidebar/management-header.jsp"%>
 <% } else { %>
+<c:set var="oecsNavigationPath" value="${not empty requestScope['jakarta.servlet.forward.servlet_path'] ? requestScope['jakarta.servlet.forward.servlet_path'] : pageContext.request.servletPath}"/>
+<c:set var="oecsNavigationPilot" value="${oecsNavigationPath eq '/home' or oecsNavigationPath eq '/' or empty oecsNavigationPath or oecsNavigationPath eq '/guide' or oecsNavigationPath eq '/shop' or (sessionScope.loggedInUser.customer and (oecsNavigationPath eq '/cart' or oecsNavigationPath eq '/my-orders' or oecsNavigationPath eq '/my-orders/detail' or oecsNavigationPath eq '/profile' or oecsNavigationPath eq '/review' or oecsNavigationPath eq '/return-exchange'))}"/>
 <!DOCTYPE html>
 <html lang="vi">
     <head>
@@ -20,12 +22,22 @@
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/bootstrap.css">
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/bootstrap.css" data-turbo-track="dynamic">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" data-turbo-track="dynamic">
 
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/store-layout.css">
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/store-layout.css" data-turbo-track="dynamic">
+        <c:choose>
+            <c:when test="${oecsNavigationPilot}">
+                <meta name="turbo-root" content="${pageContext.request.contextPath}/">
+                <meta name="turbo-cache-control" content="no-cache">
+                <meta name="turbo-prefetch" content="false">
+                <script defer src="${pageContext.request.contextPath}/assets/js/bootstrap.bundle.js"></script>
+            </c:when>
+            <c:otherwise><meta name="turbo-visit-control" content="reload"></c:otherwise>
+        </c:choose>
+        <script type="module" src="${pageContext.request.contextPath}/assets/js/oecs-navigation.js?v=7" data-turbo-track="reload"></script>
     </head>
-    <body>
+    <body data-turbo="false" data-oecs-context-path="${pageContext.request.contextPath}" data-oecs-store-pilot="${oecsNavigationPilot}">
 
         <div class="top-subbar d-none d-md-block">
             <div class="container-fluid px-4 px-lg-5">
@@ -465,17 +477,5 @@
                 </div>
             </div>
         </header>
-        <c:if test="${empty orderPage and empty sessionScope.loggedInUser}">
-            <script type="module">
-                import { initStoreHeader } from '${pageContext.request.contextPath}/assets/js/store-header.js';
-                initStoreHeader('${pageContext.request.contextPath}', new AbortController().signal);
-            </script>
-        </c:if>
         <main class="page-main">
 <% } %>
-<c:if test="${empty orderPage and not empty sessionScope.loggedInUser}">
-    <%-- Enter the order flow from any signed-in page, including the management sidebar. --%>
-    <span hidden data-order-entry data-layout="${sessionScope.loggedInUser.customer ? 'store' : 'management'}"
-          data-account="${sessionScope.loggedInUser.accountId}"></span>
-    <script type="module" src="${pageContext.request.contextPath}/assets/js/navigation.js?v=2"></script>
-</c:if>
