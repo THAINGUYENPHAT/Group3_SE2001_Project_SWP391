@@ -1,0 +1,7 @@
+<%@ page pageEncoding="UTF-8" %>
+<% if (orderFragment) { %>
+</main>
+<% } else { %>
+<script type="module" src="${pageContext.request.contextPath}/assets/js/navigation.js?v=2"></script>
+<%@ include file="/WEB-INF/include/footer.jsp" %>
+<% } %>

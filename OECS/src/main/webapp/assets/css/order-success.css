@@ -14,6 +14,11 @@ h2 .bi { font-size:21px }
 .art { position:absolute; width:45%; height:auto; right:1%; top:50%; transform:translateY(-50%); z-index:-1 }
 h1 { font-size:clamp(30px,2.75vw,38px); font-weight:750; letter-spacing:-.04em; line-height:1.22; color:#0e2346 }
 .hero p { margin-top:8px; color:#415572; font-size:17px }
+@media(min-width:621px) {
+    .hero > div { max-width:54% }
+}
+.success-product-title { font-size:22px; font-weight:700; color:#14223b; line-height:1.4; margin-top:20px; overflow-wrap:anywhere }
+.success-product-quantity { font-size:14px; color:#64748b; margin:4px 0 12px }
 .meta,.order-id,.order-state,.placed-at,.actions { display:flex; align-items:center }
 .meta { margin-top:22px; gap:16px; flex-wrap:wrap }
 .order-id { gap:6px; font-weight:500 }

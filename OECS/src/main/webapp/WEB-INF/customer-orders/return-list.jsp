@@ -2,7 +2,10 @@
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
-<%@include file="/WEB-INF/include/header.jsp" %>
+<c:set var="orderLayout" value="store"/>
+<c:set var="orderPage" value="returns"/>
+<c:set var="orderTitle" value="Yêu cầu trả hàng"/>
+<%@ include file="/WEB-INF/include/order-header.jspf" %>
 <fmt:setLocale value="vi_VN"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 
@@ -14,7 +17,7 @@
     .my-returns .return-status { color: #24558a; background: #edf6ff; padding: 5px 10px; border-radius: 8px; font-size: .85rem; }
     .my-returns .sku { overflow-wrap: anywhere; }
 </style>
-<main class="my-returns container py-4" aria-labelledby="return-list-title">
+<section class="my-returns container py-4" aria-labelledby="return-list-title">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h1 id="return-list-title" class="h3 fw-bold mb-1">Yêu cầu trả hàng của tôi</h1>
@@ -56,5 +59,5 @@
             </c:forEach>
         </c:otherwise>
     </c:choose>
-</main>
-<%@include file="/WEB-INF/include/footer.jsp" %>
+</section>
+<%@include file="/WEB-INF/include/order-footer.jspf" %>

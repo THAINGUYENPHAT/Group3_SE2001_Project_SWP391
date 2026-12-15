@@ -173,7 +173,10 @@ public final class OrderWorkflowDAO {
                 + "WHERE order_id = ? "
                 + "AND customer_id = ? "
                 + "AND order_status = ? "
-                + "AND order_status IN ('CONFIRMED', 'PACKING') "
+                + "AND (order_status IN ('CONFIRMED', 'PACKING') "
+                + "OR (order_status = 'PENDING_CONFIRMATION' "
+                + "AND payment_method = 'VNPAY' AND payment_status = 'PAID' "
+                + "AND total_amount > 0)) "
                 + "AND stock_restored_at IS NULL "
                 + "AND (cancel_request_status IS NULL "
                 + "OR cancel_request_status = 'REJECTED')";
@@ -208,7 +211,10 @@ public final class OrderWorkflowDAO {
                 + "cancel_review_note = ? "
                 + "WHERE order_id = ? "
                 + "AND order_status = ? "
-                + "AND order_status IN ('CONFIRMED', 'PACKING') "
+                + "AND (order_status IN ('CONFIRMED', 'PACKING') "
+                + "OR (order_status = 'PENDING_CONFIRMATION' "
+                + "AND payment_method = 'VNPAY' AND payment_status = 'PAID' "
+                + "AND total_amount > 0)) "
                 + "AND cancel_request_status = 'PENDING' "
                 + "AND CONVERT(VARCHAR(33), cancel_requested_at, 126) = ?";
 
@@ -253,7 +259,9 @@ public final class OrderWorkflowDAO {
                 + "AND order_status IN ( "
                 + "'PENDING_PAYMENT', 'PENDING_CONFIRMATION', "
                 + "'CONFIRMED', 'PACKING') "
-                + "AND (payment_status <> 'PAID' OR total_amount = 0) "
+                + "AND (payment_status <> 'PAID' OR total_amount = 0 "
+                + "OR (payment_method = 'VNPAY' "
+                + "AND order_status IN ('PENDING_CONFIRMATION', 'CONFIRMED'))) "
                 + "AND stock_restored_at IS NULL "
                 + "AND COALESCE(cancel_request_status, '') <> 'PENDING'";
 

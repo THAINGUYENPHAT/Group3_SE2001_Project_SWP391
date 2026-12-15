@@ -2,16 +2,16 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 
-<%@ include file="/WEB-INF/include/header.jsp" %>
+<c:set var="orderLayout" value="store"/>
+<c:set var="orderPage" value="detail"/>
+<c:set var="orderTitle" value="Chi tiết đơn hàng #${order.orderId}"/>
+<%@ include file="/WEB-INF/include/order-header.jspf" %>
 
 <fmt:setLocale value="vi_VN"/>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 
 <c:set var="status" value="${order.orderStatus}"/>
-
-<c:set var="needsReview"
-       value="${status eq 'CONFIRMED' or status eq 'PACKING'}"/>
 
 <style>
     #order-detail {
@@ -292,7 +292,27 @@
 
 </style>
 
-<section id="order-detail" aria-labelledby="order-title">
+<section id="order-detail" data-order-state="${order.orderId}|<c:out value='${status}'/>|<c:out value='${order.paymentStatus}'/>|<c:out value='${order.cancelRequestStatus}'/>|${canCancelOrder}" aria-labelledby="order-title">
+
+    <%-- 1. UC-8.3: Order overview --%>
+
+    <div class="bar mb-2">
+
+        <a class="btn btn-link text-decoration-none px-0"
+           data-order-back href="${ctx}/my-orders">
+
+            ← Đơn hàng của tôi
+
+        </a>
+
+        <a class="btn btn-link text-decoration-none px-0"
+           href="${ctx}/my-orders/detail?id=${order.orderId}">
+
+            Tải lại
+
+        </a>
+
+    </div>
 
     <div class="bar mb-4">
 
@@ -332,7 +352,7 @@
 
     </c:if>
 
-    <c:if test="${not empty sessionScope.customerOrderMessage}">
+    <c:if test="${empty header['X-OECS-Refresh'] and not empty sessionScope.customerOrderMessage}">
 
         <div class="alert alert-success" role="status">
             <c:out value="${sessionScope.customerOrderMessage}"/>
@@ -342,7 +362,7 @@
 
     </c:if>
 
-    <c:if test="${not empty sessionScope.customerOrderError}">
+    <c:if test="${empty header['X-OECS-Refresh'] and not empty sessionScope.customerOrderError}">
 
         <div class="alert alert-danger" role="alert">
             <c:out value="${sessionScope.customerOrderError}"/>
@@ -687,17 +707,6 @@
 
                     </c:when>
 
-                    <c:when test="${contactStoreToCancel}">
-
-                        <p class="small mt-3 mb-0">
-
-                            Đơn đã thanh toán online.
-                            Vui lòng liên hệ cửa hàng nếu cần hủy.
-
-                        </p>
-
-                    </c:when>
-
                     <c:when test="${canCancelOrder}">
 
                         <button type="button"
@@ -897,6 +906,13 @@
 
                 </p>
 
+                <c:if test="${paidOnline}">
+                    <p class="small text-secondary">
+                        Nếu nhân viên chấp nhận hủy, cửa hàng sẽ tạo hồ sơ hoàn tiền
+                        và liên hệ bạn để xử lý. Gửi yêu cầu không tự động hoàn tiền.
+                    </p>
+                </c:if>
+
                 <%-- BR-45: Restore voucher usage only after successful cancellation. --%>
 
                 <c:if test="${order.discountAmount gt 0}">
@@ -910,7 +926,7 @@
 
                 </c:if>
 
-                <%-- BR-13: Require a reason for confirmed and packing orders. --%>
+                <%-- BR-13: Require a reason whenever staff review is needed. --%>
 
                 <c:if test="${needsReview}">
 
@@ -952,34 +968,8 @@
 
         </dialog>
 
-        <script>
-            const cancelDialog =
-                    document.getElementById('cancelModal');
-
-            const cancelButton =
-                    document.getElementById('cancel-order');
-
-            cancelButton.onclick = () => cancelDialog.showModal();
-
-            document.getElementById('keepOrder').onclick =
-                    () => cancelDialog.close();
-
-            cancelDialog.onclose = () => cancelButton.focus();
-
-            cancelDialog.querySelector('form').onsubmit = event => {
-
-                event.currentTarget
-                        .querySelector('[type="submit"]')
-                        .disabled = true;
-            };
-
-            if (location.hash === '#cancel-order') {
-                cancelDialog.showModal();
-            }
-        </script>
-
     </c:if>
 
 </section>
 
-<%@ include file="/WEB-INF/include/footer.jsp" %>
+<%@ include file="/WEB-INF/include/order-footer.jspf" %>
