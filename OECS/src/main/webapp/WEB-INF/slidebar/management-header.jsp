@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/store-layout.css">
     <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/slidebar/css/management-shell.css">
     <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-shell.js" defer></script>
-    <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-navigation.js?v=10" defer></script>
+    <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-navigation.js?v=12" defer></script>
 </head>
 <body class="oecs-management" data-oecs-context-path="${pageContext.request.contextPath}" data-oecs-management-account="${managementUser.accountId}">
 <header class="management-topbar">

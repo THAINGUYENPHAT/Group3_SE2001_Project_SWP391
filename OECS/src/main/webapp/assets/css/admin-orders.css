@@ -2,11 +2,11 @@
 .staff-orders {
     --line: #e2e8f0;
     --muted: #52647b;
-    --blue: #1759d3;
-    max-width: 1360px;
-    margin: auto;
+    --blue: #2563eb;
+    width: 100%;
+    min-width: 0;
     color: #14233b;
-    font-size: 14px;
+    font-size: .9rem;
     line-height: 1.55;
     overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
@@ -18,8 +18,9 @@
 .staff-orders :is(.btn, .form-control, .form-select) { min-height: 42px; font-size: 14px; border-radius: 9px; }
 .staff-orders .btn { font-weight: 600; padding-inline: 16px; }
 .staff-orders .btn-primary { --bs-btn-bg: var(--blue); --bs-btn-border-color: var(--blue); }
-.staff-orders h1, .staff-orders h2 { font-weight: 750; letter-spacing: -.025em; margin: 0; }
-.staff-orders h1 { font-size: clamp(23px, 2vw, 30px); }
+.staff-orders h1, .staff-orders h2 { font-weight: 700; letter-spacing: normal; margin: 0; }
+.staff-orders h1 { font-size: 1.75rem; color: #212529; }
+.staff-orders .so-description { margin: 6px 0 0; color: var(--muted); font-size: .95rem; }
 .staff-orders h2 { font-size: 18px; margin-bottom: 16px; }
 .staff-orders h2 i { margin-right: 9px; color: var(--blue); }
 .staff-orders small, .so-muted { font-size: 13px; color: var(--muted); }
@@ -31,13 +32,13 @@
 .so-panel, .staff-orders dialog {
     background: #fff;
     border: 1px solid var(--line);
-    border-radius: 16px;
-    box-shadow: 0 3px 10px #172e5806;
+    border-radius: 14px;
+    box-shadow: 0 2px 4px #00000005;
     min-width: 0;
 }
 .so-panel { overflow: clip; }
 .so-filters, .so-pager { padding: 16px 20px; }
-.so-filters { flex-wrap: wrap; }
+.so-filters { flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 .so-filters select { width: auto; }
 .so-search { position: relative; flex: 1 1 220px; }
 .so-search input { padding-left: 40px; }
@@ -45,12 +46,13 @@
 .so-pager { color: var(--muted); }
 .so-table { width: 100%; border-collapse: collapse; text-align: left; }
 .so-table th, .so-table td { padding: 15px 16px; border-bottom: 1px solid var(--line); }
-.so-table th { color: var(--muted); background: #f6f8fc; font-size: 13px; font-weight: 600; border-top: 1px solid var(--line); }
+.so-table th { color: var(--muted); background: #f8fafc; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; border-top: 1px solid var(--line); }
+.so-list td { padding: 1.1rem 1.25rem; }
 .so-list tbody tr:hover { background: #f7faff; }
 .so-list td:first-child a { font-size: 16px; }
 .so-list td:first-child, .so-list td:nth-child(5) { white-space: nowrap; }
 .so-list td:nth-child(2) { max-width: 240px; }
-.so-list td:last-child { width: 84px; white-space: nowrap; }
+.so-list th:last-child, .so-list td:last-child { width: 100px; white-space: nowrap; }
 .staff-orders .so-open { display: inline-grid; place-items: center; width: 38px; height: 38px; border: 1px solid #c7d2fe; border-radius: 10px; background: #fff; color: var(--blue); font-size: 17px; }
 .staff-orders .so-open:hover { background: #eef4ff; border-color: var(--blue); text-decoration: none; }
 .so-status {
@@ -82,6 +84,9 @@
 .so-items td:not(:first-child) { white-space: nowrap; }
 .so-items td:first-child { min-width: 140px; }
 .so-item-sku { font-size: 12px !important; }
+.so-stock-heading { white-space: nowrap; }
+.so-stock-help { color: var(--muted); font-size: 12px; margin: 14px 22px 0; }
+.so-stock small { font-size: 11px; }
 .so-totals { margin-left: auto; padding: 16px 22px 20px; max-width: 330px; font-size: 13px; }
 .so-totals div { display: flex; gap: 16px; justify-content: space-between; padding: 5px 0; color: var(--muted); }
 .so-totals div:last-child { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 13px; color: #14233b; font-weight: 600; align-items: center; }
@@ -94,7 +99,7 @@
 .so-sku-heading h3 { font-size: 14px; font-weight: 650; line-height: 1.5; margin: 0 0 3px; }
 .so-sku-variant, .so-sku-availability { color: var(--muted); font-size: 12px; }
 .so-sku-needed { font-size: 11px; color: #42658e; background: #eaf1fb; padding: 4px 9px; border-radius: 5px; white-space: nowrap; }
-.so-sku-availability { margin: 6px 0 15px; }
+.so-sku-availability { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 6px 0 15px; }
 .so-choices { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); }
 .so-choices label { color: #455d7b; font-size: 12px; font-weight: 500; }
 .so-choices select { margin-top: 6px; background-color: #fff; font-weight: 400; color: #14233b; }
@@ -153,6 +158,8 @@
     .so-items td:first-child { width: 100%; }
     .so-items td:nth-child(2)::before { content: "Đơn giá: "; color: var(--muted); font-size: 12px; }
     .so-items td:nth-child(3)::before { content: "× "; }
+    .so-items .so-stock::before { content: "Tồn kho: "; color: var(--muted); font-size: 12px; }
+    .so-stock-help { margin: 12px 14px 0; }
     .so-items td:last-child { margin-left: auto; }
     .so-action-buttons { display: grid; grid-template-columns: minmax(0, 1fr); }
     .so-action-buttons > .btn-primary { grid-row: 1; }

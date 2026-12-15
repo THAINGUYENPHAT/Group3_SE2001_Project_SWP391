@@ -20,8 +20,7 @@ public final class OrderInventoryDAO {
     }
 
     /**
-     * BR-60: Release reserved stock when an order is cancelled
-     * before shipping.
+     * Release the reservation when an order is cancelled before approval.
      */
     public void releaseReservation(Connection connection, int orderId)
             throws SQLException {
@@ -97,9 +96,8 @@ public final class OrderInventoryDAO {
     }
 
     /**
-     * BR-58: Deduct physical and reserved stock when the order
-     * transitions from PACKING to SHIPPING.
-     * Record the inventory movement in the same transaction.
+     * Deduct stock and consume its reservation at approval.
+     * Record the movement in the same transaction as SKU assignment.
      */
     public void deduct(Connection connection, int orderId,
             Integer employeeId) throws SQLException {
@@ -142,9 +140,45 @@ public final class OrderInventoryDAO {
                         variantId,
                         -quantity,
                         "OUT",
-                        "Xuất kho giao đơn hàng #" + orderId,
+                        "Xuất kho xác nhận đơn hàng #" + orderId,
                         employeeId
                 );
+            }
+        }
+    }
+
+    /** Existing movement notes identify deductions across the rule change. */
+    public boolean wasDeducted(Connection connection, int orderId) throws SQLException {
+        if (connection == null || connection.getAutoCommit()) {
+            throw new SQLException("Kiểm tra kho phải nằm trong transaction.");
+        }
+        String sql = "SELECT TOP 1 1 FROM dbo.INVENTORY_MOVEMENT "
+                + "WHERE movement_type = 'OUT' AND note IN (?, ?)";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setNString(1, "Xuất kho xác nhận đơn hàng #" + orderId);
+            ps.setNString(2, "Xuất kho giao đơn hàng #" + orderId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    /** Restore an approved order once; the locked order guards repeated requests. */
+    public void restore(Connection connection, int orderId, int employeeId) throws SQLException {
+        Map<Integer, Integer> items = getOrderVariants(connection, orderId);
+        String sql = "UPDATE dbo.PRODUCT_VARIANT SET stock_quantity = stock_quantity + ? "
+                + "WHERE variant_id = ? AND stock_quantity <= 2147483647 - ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            for (Map.Entry<Integer, Integer> item : items.entrySet()) {
+                int quantity = item.getValue();
+                ps.setInt(1, quantity);
+                ps.setInt(2, item.getKey());
+                ps.setInt(3, quantity);
+                if (ps.executeUpdate() != 1) {
+                    throw new SQLException("Không thể hoàn kho biến thể #" + item.getKey());
+                }
+                InventoryMovementHelper.recordAfterDelta(connection, item.getKey(), quantity,
+                        "IN", "Hoàn kho hủy đơn hàng #" + orderId, employeeId);
             }
         }
     }

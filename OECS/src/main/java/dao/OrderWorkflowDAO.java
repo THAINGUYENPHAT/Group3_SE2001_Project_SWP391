@@ -238,16 +238,10 @@ public final class OrderWorkflowDAO {
 
     /**
      * BR-60 / BR-65: Cancel an eligible order before dispatch.
-     * The service releases the reservation in the same transaction.
+     * The service restores stock or releases the reservation in the same transaction.
      */
     public void cancel(Connection connection, OrderWorkflowState order,
             boolean customerSource, boolean deducted) throws SQLException {
-
-        if (deducted) {
-            throw new IllegalArgumentException(
-                    "Đơn đã xuất kho cần được kiểm tra riêng."
-            );
-        }
 
         // OrderPolicyDAO.recordCancellation fills both fields
         // for customer cancellations.
@@ -260,7 +254,9 @@ public final class OrderWorkflowDAO {
                 + "payment_status = CASE "
                 + "WHEN payment_status = 'PAID' "
                 + "THEN 'PAID' ELSE 'CANCELLED' END, "
-                + "payment_expires_at = NULL "
+                + "payment_expires_at = NULL, "
+                + "stock_restored_at = CASE WHEN ? = 1 THEN SYSUTCDATETIME() "
+                + "ELSE stock_restored_at END "
                 + "WHERE order_id = ? "
                 + "AND order_status = ? "
                 + "AND order_status IN ( "
@@ -278,6 +274,7 @@ public final class OrderWorkflowDAO {
                 connection, sql,
                 fromCustomer,
                 fromCustomer,
+                deducted ? 1 : 0,
                 order.getOrderId(),
                 order.getOrderStatus()
         ));

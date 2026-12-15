@@ -44,7 +44,7 @@ public final class OrderWorkflowService {
     }
 
     /**
-     * UC-16.3 / UC-16.4: Assign SKUs at approval and deduct stock at dispatch.
+     * UC-16.3 / UC-16.4: Assign SKUs and deduct stock together at approval.
      * Commit inventory, order status, history and notification together.
      */
     public String advanceOrder(int staffId, int orderId, String action,
@@ -109,8 +109,11 @@ public final class OrderWorkflowService {
                     new SkuAssignmentDAO().validateAssigned(connection, orderId);
                 }
 
-                // BR-58: Deduct stock only on PACKING -> SHIPPING.
-                if ("SHIPPING".equals(next)) {
+                // Deduct on approval. Old packing orders without a deduction
+                // movement still need their former dispatch deduction once.
+                if ("CONFIRMED".equals(next)
+                        || ("SHIPPING".equals(next)
+                        && !inventory.wasDeducted(connection, orderId))) {
                     inventory.deduct(connection, orderId, employeeId);
                 }
 
@@ -407,8 +410,8 @@ public final class OrderWorkflowService {
     }
 
     /**
-     * BR-60: Release the reservation only when cancellation is accepted.
-     * No physical stock was deducted before dispatch.
+     * Restore deducted stock, or release an unconsumed reservation,
+     * only when cancellation is accepted.
      */
     private String cancelOrder(Connection connection,
             OrderWorkflowState order, int actorId,
@@ -449,9 +452,17 @@ public final class OrderWorkflowService {
         boolean customerSource =
                 "CUSTOMER".equals(actorType) || approveRequest;
 
-        workflow.cancel(connection, order, customerSource, false);
+        boolean deducted = ("CONFIRMED".equals(order.getOrderStatus())
+                || "PACKING".equals(order.getOrderStatus()))
+                && inventory.wasDeducted(connection, orderId);
+        workflow.cancel(connection, order, customerSource, deducted);
 
-        inventory.releaseReservation(connection, orderId);
+        if (deducted) {
+            int employeeId = workflow.requireStaffEmployeeId(connection, actorId);
+            inventory.restore(connection, orderId, employeeId);
+        } else {
+            inventory.releaseReservation(connection, orderId);
+        }
 
         // BR-66: Create the refund obligation atomically with cancellation.
         // The existing Refund screen processes repayment outside the website.

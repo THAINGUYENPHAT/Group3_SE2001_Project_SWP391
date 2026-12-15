@@ -56,7 +56,7 @@ public final class SkuAssignmentDAO {
             if (quantity <= 0) return "Số lượng đặt hàng không hợp lệ.";
             if (stock < quantity) return "Tồn kho thực tế không đủ " + quantity + " chiếc cần giao.";
             if (reserved < quantity) return "Chưa giữ đủ " + quantity + " chiếc cho đơn hàng. Cần kiểm tra lại tồn kho giữ chỗ.";
-            if (choices.size() < quantity) return "Chỉ còn " + choices.size() + " SKU vật lý khả dụng, cần " + quantity + ". Cần bổ sung hoặc kiểm tra lại SKU trong kho.";
+            if (choices.size() < quantity) return "Chỉ còn " + choices.size() + " SKU vật lý khả dụng, cần " + quantity + ". Báo Admin kiểm tra và bổ sung SKU hoặc hàng trong kho.";
             return "";
         }
     }
@@ -144,8 +144,15 @@ public final class SkuAssignmentDAO {
         if (picks.size() != groups.size()) throw new IllegalArgumentException("Danh sách biến thể đã thay đổi.");
         for (Group g : groups) {
             Set<Integer> ids = picks.get(g.variantId);
-            if (!g.isReady() || ids == null || ids.size() != g.quantity || !g.choices.keySet().containsAll(ids)) {
-                throw new IllegalArgumentException("Kiểm tra lại số lượng và SKU khả dụng của biến thể #" + g.variantId);
+            if (!g.isReady()) {
+                throw new IllegalArgumentException(g.name + ": " + g.getBlockReason());
+            }
+            if (ids == null || ids.size() != g.quantity) {
+                throw new IllegalArgumentException("Chọn đủ " + g.quantity + " mã SKU khác nhau cho " + g.name + ".");
+            }
+            if (!g.choices.keySet().containsAll(ids)) {
+                throw new IllegalArgumentException("SKU đã chọn cho " + g.name
+                        + " không còn khả dụng hoặc đã được gán cho đơn khác. Vui lòng chọn lại SKU.");
             }
         }
         for (Group g : groups) save(c, orderId, g, picks.get(g.variantId));

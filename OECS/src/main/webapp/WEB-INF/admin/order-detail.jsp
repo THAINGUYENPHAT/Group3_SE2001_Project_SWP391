@@ -44,22 +44,26 @@
         <div class="so-stack">
             <section class="so-panel so-products">
                 <h2><i class="bi bi-box-seam" aria-hidden="true"></i>Sản phẩm trong đơn</h2>
+                <div class="table-responsive">
                 <table class="so-table so-items">
-                    <thead><tr><th>Sản phẩm</th><th class="text-end">Đơn giá</th><th class="text-center">SL</th><th class="text-end">Thành tiền</th></tr></thead>
+                    <thead><tr><th>Sản phẩm</th><th class="text-end">Đơn giá</th><th class="text-center">SL</th><th class="text-center so-stock-heading">Tồn kho</th><th class="text-end">Thành tiền</th></tr></thead>
                     <tbody>
                         <c:set var="subtotal" value="${0}"/>
                         <c:forEach var="item" items="${items}">
-                            <tr>
+                            <tr data-order-stock="${item.variantId}|${item.stockQuantity}">
                                 <td><strong><c:out value="${item.productName}"/></strong><c:if test="${status ne 'PENDING_PAYMENT' and status ne 'PENDING_CONFIRMATION' and item.skuCode ne 'Không gán'}"><small class="so-item-sku">SKU: <c:out value="${item.skuCode}"/></small></c:if></td>
                                 <td class="text-end"><fmt:formatNumber value="${item.price}"/> ₫</td>
                                 <td class="text-center">${item.quantity}</td>
+                                <td class="text-center so-stock"><strong class="${item.stockQuantity le 0 ? 'text-danger' : 'text-dark'}">${item.stockQuantity}</strong><c:if test="${item.stockQuantity le 0}"><small class="text-danger">Hết hàng</small></c:if></td>
                                 <td class="text-end"><strong><fmt:formatNumber value="${item.subtotal}"/> ₫</strong></td>
                             </tr>
                             <c:set var="subtotal" value="${subtotal + item.subtotal}"/>
                         </c:forEach>
-                        <c:if test="${empty items}"><tr><td colspan="4">Đơn chưa có sản phẩm.</td></tr></c:if>
+                        <c:if test="${empty items}"><tr><td colspan="5">Đơn chưa có sản phẩm.</td></tr></c:if>
                     </tbody>
                 </table>
+                </div>
+                <p class="so-stock-help">Tồn hiện tại của từng biến thể; trừ kho khi xác nhận đơn hàng.</p>
                 <div class="so-totals">
                     <div>Tiền sản phẩm <span><fmt:formatNumber value="${subtotal}"/> ₫</span></div>
                     <div>Phí giao hàng <span><fmt:formatNumber value="${order.shippingFee}"/> ₫</span></div>
@@ -93,9 +97,9 @@
                                 <c:set var="skuBlocked" value="${empty skuGroups}"/>
                                 <c:if test="${empty skuGroups}"><p class="so-alert">Chưa tìm thấy sản phẩm để gán SKU.</p></c:if>
                                 <c:forEach var="group" items="${skuGroups}">
-                                    <div class="so-skus" role="group" aria-labelledby="sku-group-${group.variantId}">
+                                    <div class="so-skus" role="group" aria-labelledby="sku-group-${group.variantId}" data-order-stock="${group.variantId}|${group.stock}|${group.availableCount}|${group.ready}">
                                         <div class="so-sku-heading"><div><h3 id="sku-group-${group.variantId}"><c:out value="${group.name}"/></h3><span class="so-sku-variant" style="overflow-wrap:anywhere;"><c:out value="${group.variantLabel}"/></span></div><span class="so-sku-needed">Cần ${group.quantity} mã SKU</span></div>
-                                        <p class="so-sku-availability">${group.availableCount} mã SKU khả dụng</p>
+                                        <p class="so-sku-availability"><span>Tồn kho: <strong>${group.stock}</strong></span><span class="${group.availableCount lt group.quantity ? 'text-danger' : ''}">SKU chưa gán: <strong>${group.availableCount}</strong></span></p>
                                         <c:choose>
                                             <c:when test="${group.ready}">
                                                 <div class="so-choices">

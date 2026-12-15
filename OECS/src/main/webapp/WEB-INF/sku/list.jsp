@@ -4,8 +4,9 @@
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
 
 <%@include file="/WEB-INF/include/header.jsp"%>
+<link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/management-sku.css">
 
-<div class="container-fluid px-0">
+<div class="sku-management">
 
     <!-- QUAY LẠI -->
     <div class="mb-3">
@@ -44,83 +45,55 @@
             <c:remove var="successMsg" scope="session"/>
         </c:if>
 
-        <!-- =================================== -->
-        <!-- 1. HEADER VÀ ĐIỀU HƯỚNG           -->
-        <!-- =================================== -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div><h1 class="mb-1">Quản lý SKU</h1><p class="text-muted mb-0"><c:out value="${product.productName}"/> · Danh sách mã vật lý theo biến thể.</p></div>
+            <c:if test="${canManageSku}"><a class="btn btn-primary" href="${pageContext.request.contextPath}/product-sku?view=create&amp;productId=${product.productId}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm SKU</a></c:if>
+        </div>
 
-        <div class="card shadow-sm border-0 rounded-4 mb-4">
-            <div class="card-body p-4">
-
-                <div class="d-flex flex-wrap justify-content-between
-                     align-items-center gap-3">
-
-                    <div class="d-flex align-items-center">
-                        <div class="bg-primary bg-opacity-10 text-primary
-                             rounded d-flex align-items-center
-                             justify-content-center me-3"
-                             style="width:48px;height:48px;">
-                            <i class="bi bi-tags fs-4"></i>
-                        </div>
-
-                        <div>
-                            <h4 class="fw-bold mb-1">
-                                Quản lý mã hàng vật lý (SKU)
-                            </h4>
-                            <div class="text-muted">
-                                <c:out value="${product.productName}"/>
-                            </div>
-
-                        </div>
-                    </div>
-
-
+    <div class="row g-3 mb-4" aria-label="Tổng quan SKU">
+        <div class="col-12 col-md-4">
+            <div class="stat-card h-100">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted fs-7 fw-medium">Tổng mã SKU</span>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill"><i class="bi bi-upc-scan" aria-hidden="true"></i></span>
+                </div>
+                <div class="mt-2 d-flex align-items-baseline flex-wrap gap-2">
+                    <span class="fs-3 fw-bold text-dark">${skuTotalCount}</span>
+                    <span class="text-muted fs-7">Mã vật lý</span>
                 </div>
             </div>
         </div>
+        <div class="col-12 col-md-4">
+            <div class="stat-card h-100">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted fs-7 fw-medium">Có thể gán</span>
+                    <span class="badge bg-success-subtle text-success rounded-pill"><i class="bi bi-box-seam" aria-hidden="true"></i></span>
+                </div>
+                <div class="mt-2 d-flex align-items-baseline flex-wrap gap-2">
+                    <span class="fs-3 fw-bold text-dark">${skuAvailableCount}</span>
+                    <span class="text-success fs-7">Mã khả dụng</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="stat-card h-100">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted fs-7 fw-medium">Quản lý</span>
+                    <span class="badge bg-info-subtle text-info rounded-pill"><i class="bi bi-shield-lock" aria-hidden="true"></i></span>
+                </div>
+                <div class="mt-2 d-flex align-items-baseline flex-wrap gap-2">
+                    <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
+                    <span class="text-muted fs-7">${canManageSku ? 'Thêm, sửa, xóa SKU' : 'Chỉ xem thông tin'}</span>
+                </div>
+            </div>
+        </div>
+    </div>
 
         <c:if test="${canManageSku}">
-
-            <section id="sku-add-panel" class="card shadow-sm border-0 rounded-4 mb-4 p-4">
-                <h5>Thêm mã SKU</h5>
-                <p class="small text-muted">Chọn biến thể, nhập mỗi dòng một mã cho một chiếc hàng.</p>
-                <form method="post" action="${pageContext.request.contextPath}/product-sku" class="sku-form row g-3">
-                    <input type="hidden" name="action" value="create">
-                    <input type="hidden" name="productId" value="${product.productId}">
-                    <label class="col-lg-6">Biến thể
-                        <select name="variantId" class="form-select" required>
-                            <option value="">Chọn biến thể đang kinh doanh</option>
-                            <c:forEach items="${variants}" var="v">
-                                <c:if test="${v.active}">
-                                    <option value="${v.variantId}" ${selectedVariantId eq v.variantId ? 'selected' : ''}>#${v.variantId}
-                                        <c:forEach items="${v.attributeValues}" var="a">
-                                            · <c:out value="${a.attributeName}"/>: <c:out value="${a.displayValue}"/>
-                                        </c:forEach>
-                                        · <fmt:formatNumber value="${v.price}" pattern="#,##0"/> đ
-                                    </option>
-                                </c:if>
-                            </c:forEach>
-                        </select>
-                    </label>
-                    <label class="col-lg-6">Danh sách mã vật lý / Serial
-                        <textarea name="skuCodes" class="form-control font-monospace" rows="4" required maxlength="20200" aria-describedby="physicalSkuHelp" placeholder="GARMIN-165-001&#10;GARMIN-165-002&#10;GARMIN-165-003"></textarea>
-                        <span id="physicalSkuHelp" class="form-text">Mỗi dòng một mã riêng, tối đa 200 mã/lần và 100 ký tự/mã. Mã không được trùng trong toàn hệ thống.</span>
-                    </label>
-                    <label class="col-lg-6">Trạng thái mã vật lý
-                        <select name="isActive" class="form-select">
-                            <option value="true">Hoạt động</option>
-                            <option value="false">Tạm ngừng</option>
-                        </select>
-                    </label>
-                    <div class="text-end">
-                        <button type="reset" class="btn btn-light">Hủy</button>
-                        <button type="submit" class="btn btn-primary">Thêm mã vật lý</button>
-                    </div>
-                </form>
-            </section>
             <details class="mb-4">
                 <summary class="mb-2">Tạo biến thể mới kèm mã vật lý đầu tiên</summary>
                 <c:if test="${not empty variantAttributes}"><a class="btn btn-sm btn-outline-primary mb-3" href="${pageContext.request.contextPath}/sku-bulk?productId=${product.productId}">Tạo biến thể hàng loạt</a></c:if>
-                <div class="card shadow-sm border-0 rounded-4 mb-4">
+                <div class="card-custom mb-4">
                     <div class="card-body p-4">
 
                         <h5 class="fw-bold mb-4">
@@ -178,7 +151,6 @@
                                            inputmode="numeric"
                                            placeholder="29.990.000">
                                 </div>
-
 
                                 <div class="col-md-4">Đăng ký cấu hình và mã vật lý đầu tiên cho biến thể.</div>
                             </div>
@@ -263,7 +235,7 @@
         <!-- 4. BẢNG DANH SÁCH SKU             -->
         <!-- =================================== -->
 
-        <div id="sku-unit-list" class="card shadow-sm border-0 rounded-4">
+        <div id="sku-unit-list" class="card-custom">
             <div class="card-body p-0">
 
                 <div class="p-4 border-bottom d-flex
@@ -291,7 +263,7 @@
                     <div class="col-lg-2"><button type="submit" class="btn btn-primary w-100">Lọc danh sách</button></div>
                 </form>
                 <div class="table-responsive">
-                    <table class="table align-middle mb-0">
+                    <table class="table table-custom align-middle mb-0">
 
                         <thead class="table-light">
                             <tr>
@@ -309,7 +281,6 @@
                                 <c:when test="${not empty skuList}">
 
                                     <c:forEach items="${skuList}" var="sku">
-
 
                                         <tr>
                                             <td class="ps-4">
@@ -353,9 +324,6 @@
                                                 </c:choose>
                                             </td>
 
-
-
-
                                             <td>
 
                                                 <c:out value="${sku.active ? 'Hoạt động' : 'Tạm ngừng'}"/>
@@ -370,20 +338,13 @@
                                                 </div>
                                             </td>
 
-
-
                                             <c:if test="${canManageSku}">
                                                 <td class="text-end pe-4">
                                                     <div class="d-flex flex-wrap
                                                          justify-content-end gap-1">
 
                                                         <c:if test="${skuStates[sku.skuId] ne 'ALLOCATED' and skuStates[sku.skuId] ne 'HISTORY'}">
-                                                            <button type="button"
-                                                                    class="btn btn-sm btn-outline-primary"
-                                                                    data-bs-toggle="modal"
-                                                                    data-bs-target="#editModal${sku.skuId}">
-                                                                <i class="bi bi-pencil"></i> Sửa
-                                                            </button>
+                                                            <a class="sku-action-button" href="${pageContext.request.contextPath}/product-sku?view=edit&amp;skuId=${sku.skuId}" title="Chỉnh sửa SKU" aria-label="Chỉnh sửa SKU <c:out value='${sku.skuCode}'/>"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
                                                         </c:if>
 
                                                         <button type="button"
@@ -425,7 +386,7 @@
                                             class="text-center text-muted py-5">
                                             <i class="bi bi-box-seam fs-2"></i>
                                             <p class="mt-2 mb-0">
-                                                Không có mã vật lý phù hợp bộ lọc. ${canManageSku ? 'Chọn đúng biến thể và bổ sung mã ở form phía trên.' : 'Liên hệ Admin nếu biến thể chưa có mã khả dụng.'}
+                                                Không có mã vật lý phù hợp bộ lọc. ${canManageSku ? 'Chọn Thêm SKU để bổ sung mã cho biến thể.' : 'Liên hệ Admin nếu biến thể chưa có mã khả dụng.'}
                                             </p>
                                         </td>
                                     </tr>
@@ -450,86 +411,6 @@
 
         <c:if test="${canManageSku}">
             <c:forEach items="${skuList}" var="sku">
-                <c:if test="${skuStates[sku.skuId] ne 'ALLOCATED' and skuStates[sku.skuId] ne 'HISTORY'}">
-
-                    <!-- MODAL SỬA SKU -->
-                    <div class="modal fade"
-                         id="editModal${sku.skuId}"
-                         tabindex="-1"
-                         aria-hidden="true">
-
-                        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-                            <div class="modal-content">
-
-                                <div class="modal-header">
-                                    <h5 class="modal-title fw-bold">
-                                        Sửa mã vật lý:
-                                        <c:out value="${sku.skuCode}"/>
-                                    </h5>
-                                    <button type="button" class="btn-close"
-                                            data-bs-dismiss="modal"
-                                            aria-label="Đóng"></button>
-                                </div>
-
-                                <form action="${pageContext.request.contextPath}/product-sku"
-                                      method="POST"
-                                      class="sku-form">
-
-                                    <input type="hidden" name="action" value="update">
-                                    <input type="hidden" name="productId"
-                                           value="${product.productId}">
-                                    <input type="hidden" name="skuId"
-                                           value="${sku.skuId}">
-
-                                    <div class="modal-body">
-
-                                        <div class="mb-3">
-                                            <label class="form-label fw-semibold">
-                                                Mã vật lý / Serial
-                                            </label>
-                                            <input type="text" name="skuCode"
-                                                   class="form-control" maxlength="100"
-                                                   value="<c:out value='${sku.skuCode}'/>"
-                                                   required>
-                                        </div>
-
-
-                                        <p>Biến thể #${sku.variantId} · Mã này định danh một chiếc hàng. Mã này được sử dụng để gán đúng chiếc hàng cho đơn.</p>
-                                        <input type="hidden" name="variantId" value="${sku.variantId}">
-                                        <input type="hidden" name="oldCode" value="<c:out value='${sku.skuCode}'/>">
-                                        <input type="hidden" name="oldActive" value="${sku.active}">
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold">
-                                                Trạng thái
-                                            </label>
-                                            <select name="isActive" class="form-select">
-                                                <option value="true"
-                                                        ${sku.active ? 'selected' : ''}>
-                                                    Đang kinh doanh
-                                                </option>
-                                                <option value="false"
-                                                        ${not sku.active ? 'selected' : ''}>
-                                                    Ngừng kinh doanh
-                                                </option>
-                                            </select>
-                                        </div>
-                                    </div>
-
-                                    <div class="modal-footer">
-                                        <button type="button" class="btn btn-secondary"
-                                                data-bs-dismiss="modal">
-                                            Hủy
-                                        </button>
-                                        <button type="submit" class="btn btn-primary">
-                                            Lưu thay đổi
-                                        </button>
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
-                    </div>
-
-                </c:if>
                 <!-- =================================== -->
                 <!-- MODAL QUẢN LÝ ẢNH SKU             -->
                 <!-- =================================== -->

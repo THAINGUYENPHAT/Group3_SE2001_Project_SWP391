@@ -1,0 +1,27 @@
+/* SKU screens share the product management page's cards, tables and controls. */
+.sku-management { width: 100%; min-width: 0; color: #212529; }
+.sku-management h1 { font-size: 1.75rem; font-weight: 700; }
+.sku-management :is(.btn, .form-control, .form-select) { min-height: 42px; border-radius: 8px; }
+.sku-management .btn { font-weight: 600; }
+.sku-management .card-custom { overflow: hidden; }
+.sku-management .form-label, .sku-filter > label { font-size: .875rem; font-weight: 500; }
+.sku-filter { margin: 0; }
+.sku-filter :is(input, select) { margin-top: 6px; }
+.sku-management .table-custom thead th { white-space: nowrap; }
+.sku-management .table-custom tbody tr:hover { background: #f8fafc; }
+.sku-management .badge { padding: 6px 9px; font-weight: 500; }
+.sku-form-page { max-width: 960px; }
+.sku-confirm-page { max-width: 620px; margin: 24px auto; }
+.sku-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.sku-action-button { display: inline-grid; place-items: center; width: 38px; height: 38px; border: 1px solid #c7d2fe; border-radius: 8px; background: #fff; color: #2563eb; font-size: 17px; text-decoration: none; flex-shrink: 0; }
+.sku-action-button:hover { background: #eef4ff; border-color: #2563eb; color: #2563eb; }
+.sku-action-danger { border-color: #fecaca; color: #dc3545; }
+.sku-action-danger:hover { background: #fff3f3; border-color: #dc3545; color: #dc3545; }
+.sku-action-button:disabled { opacity: .35; cursor: not-allowed; }
+.sku-action-button:focus-visible { outline: 3px solid #649bff; outline-offset: 2px; }
+@media (max-width: 640px) {
+    .sku-management .table-custom { min-width: 720px; }
+    .sku-management .table-custom :is(th, td) { padding: 12px; }
+    .sku-management .card-custom > .p-4, .sku-management form > .p-4 { padding: 16px !important; }
+    .sku-confirm-page { margin: 12px auto; }
+}

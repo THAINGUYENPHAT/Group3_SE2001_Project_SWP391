@@ -1,6 +1,7 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
+<%@taglib prefix="fn" uri="jakarta.tags.functions"%>
 <c:set var="orderLayout" value="management"/>
 <c:set var="orderPage" value="staff-orders"/>
 <c:set var="orderTitle" value="Quản lý đơn hàng"/>
@@ -14,8 +15,52 @@
 <%-- UC-16.1: Filter the staff order list without leaving the page. --%>
 <section class="staff-orders" id="orderList">
     <div class="so-heading">
-        <h1>Quản lý đơn hàng</h1>
+        <div><h1>Quản lý đơn hàng</h1><p class="so-description">Theo dõi đơn hàng, thanh toán và các yêu cầu cần xử lý.</p></div>
         <span class="so-muted"><i class="bi bi-sort-down" aria-hidden="true"></i> Mới nhất trước</span>
+    </div>
+    <c:set var="pendingOrderCount" value="${0}"/>
+    <c:forEach items="${orders}" var="summaryOrder">
+        <c:if test="${summaryOrder.orderStatus eq 'PENDING_CONFIRMATION' or summaryOrder.orderStatus eq 'PENDING'}">
+            <c:set var="pendingOrderCount" value="${pendingOrderCount + 1}"/>
+        </c:if>
+    </c:forEach>
+    <div class="row g-3 mb-4" aria-label="Tổng quan đơn hàng">
+        <div class="col-12 col-md-4">
+            <div class="stat-card h-100">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted fs-7 fw-medium">Tổng đơn hàng</span>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill"><i class="bi bi-receipt" aria-hidden="true"></i></span>
+                </div>
+                <div class="mt-2 d-flex align-items-baseline flex-wrap gap-2">
+                    <span class="fs-3 fw-bold text-dark">${fn:length(orders)}</span>
+                    <span class="text-muted fs-7">Đơn hàng trong hệ thống</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="stat-card h-100">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted fs-7 fw-medium">Chờ xác nhận</span>
+                    <span class="badge bg-success-subtle text-success rounded-pill"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
+                </div>
+                <div class="mt-2 d-flex align-items-baseline flex-wrap gap-2">
+                    <span class="fs-3 fw-bold text-dark">${pendingOrderCount}</span>
+                    <span class="text-success fs-7">Đơn hàng</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="stat-card h-100">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted fs-7 fw-medium">Quản lý</span>
+                    <span class="badge bg-info-subtle text-info rounded-pill"><i class="bi bi-shield-lock" aria-hidden="true"></i></span>
+                </div>
+                <div class="mt-2 d-flex align-items-baseline flex-wrap gap-2">
+                    <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
+                    <span class="text-muted fs-7">${sessionScope.loggedInUser.admin ? 'Chỉ xem thông tin' : 'Xử lý đơn hàng'}</span>
+                </div>
+            </div>
+        </div>
     </div>
     <div class="so-panel">
         <div class="so-filters">
