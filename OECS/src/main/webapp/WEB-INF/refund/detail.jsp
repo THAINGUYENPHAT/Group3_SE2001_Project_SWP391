@@ -1,7 +1,10 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
-<%@include file="/WEB-INF/include/header.jsp"%>
+<c:set var="orderLayout" value="management"/>
+<c:set var="orderPage" value="refund-detail"/>
+<c:set var="orderTitle" value="Chi tiết hoàn tiền #RF${refundCase.refundId}"/>
+<%@ include file="/WEB-INF/include/order-header.jspf" %>
 
 <fmt:setLocale value="vi_VN"/>
 
@@ -13,7 +16,7 @@
 
     <div class="d-flex gap-2 flex-wrap">
         <a class="btn btn-outline-secondary btn-sm"
-           href="${pageContext.request.contextPath}/staff/refunds">Về danh sách</a>
+           data-order-back href="${pageContext.request.contextPath}/staff/refunds">Về danh sách</a>
 
         <c:if test="${sessionScope.loggedInUser.staff}">
             <a class="btn btn-outline-primary btn-sm"
@@ -321,84 +324,4 @@
     </section>
 </c:if>
 
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        const form = document.getElementById('refundStatusForm');
-        if (!form) {
-            return;
-        }
-
-        const hasRefundAmount = form.dataset.hasRefundAmount === 'true';
-        const currentStatus = form.elements.currentStatus.value;
-        const newStatus = document.getElementById('newStatus');
-        const referenceCode = document.getElementById('referenceCode');
-        const referenceCodeGroup = document.getElementById('referenceCodeGroup');
-        const referenceRequired = document.getElementById('referenceRequired');
-        const note = document.getElementById('refundNote');
-        const noteLabel = document.getElementById('noteLabel');
-        const submitButton = form.querySelector('button[type="submit"]');
-
-        function validateFields() {
-            referenceCode.setCustomValidity(referenceCode.required && !referenceCode.value.trim()
-                    ? 'Vui lòng nhập mã giao dịch hoàn tiền.' : '');
-            note.setCustomValidity(note.required && !note.value.trim()
-                    ? 'Vui lòng nhập lý do hoàn tiền thất bại.' : '');
-        }
-
-        function updateForm() {
-            const success = newStatus.value === 'SUCCESS';
-            const failed = newStatus.value === 'FAILED';
-
-            referenceCodeGroup.hidden = !success;
-            referenceCode.disabled = !success;
-            referenceCode.required = success && hasRefundAmount;
-            referenceRequired.hidden = !referenceCode.required;
-
-            note.required = failed;
-            noteLabel.textContent = failed ? 'Lý do hoàn tiền thất bại *' : 'Ghi chú (không bắt buộc)';
-            note.placeholder = failed ? 'Nhập lý do hoàn tiền thất bại' : 'Nhập ghi chú nếu cần';
-            validateFields();
-        }
-
-        newStatus.addEventListener('change', updateForm);
-        referenceCode.addEventListener('input', validateFields);
-        note.addEventListener('input', validateFields);
-
-        form.addEventListener('submit', function (event) {
-            if (form.dataset.submitting === 'true') {
-                event.preventDefault();
-                return;
-            }
-
-            referenceCode.value = referenceCode.value.trim();
-            note.value = note.value.trim();
-            validateFields();
-            if (!form.reportValidity()) {
-                event.preventDefault();
-                return;
-            }
-
-            const success = newStatus.value === 'SUCCESS';
-            let message = success
-                    ? 'Xác nhận giao dịch hoàn tiền đã thành công? Trạng thái này không thể thay đổi.'
-                    : 'Xác nhận đã kiểm tra và giao dịch hoàn tiền thực sự thất bại?';
-
-            if (success && currentStatus === 'FAILED') {
-                message = 'Xác nhận giao dịch trước đã thất bại và lần hoàn tiền lại đã thành công? Trạng thái này không thể thay đổi.';
-            }
-
-            if (!window.confirm(message)) {
-                event.preventDefault();
-                return;
-            }
-
-            form.dataset.submitting = 'true';
-            submitButton.disabled = true;
-            submitButton.textContent = 'Đang lưu...';
-        });
-
-        updateForm();
-    });
-</script>
-
-<%@include file="/WEB-INF/include/footer.jsp"%>
+<%@include file="/WEB-INF/include/order-footer.jspf"%>

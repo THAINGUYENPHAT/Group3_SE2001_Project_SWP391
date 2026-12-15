@@ -523,6 +523,33 @@ public class RefundDAO extends DBContext {
         }
     }
 
+    /** Create/reuse one pending refund per collected VNPay transaction. */
+    public static void createOrderCancellationRefunds(Connection conn, int orderId,
+            int employeeId) throws SQLException {
+        if (conn == null || conn.isClosed() || conn.getAutoCommit()) {
+            throw new SQLException("Tạo Refund phải thực hiện trong transaction hủy đơn.");
+        }
+        Map<Long, BigDecimal> payments = new LinkedHashMap<>();
+        String sql = "SELECT transaction_id, amount FROM dbo.PAYMENT_TRANSACTION "
+                + "WITH (UPDLOCK, HOLDLOCK) WHERE order_id = ? "
+                + "AND payment_method = 'VNPAY' AND status = 'SUCCESS' AND amount > 0 "
+                + "ORDER BY transaction_id";
+        try (PreparedStatement ps = prepare(conn, sql, orderId);
+                ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                payments.put(rs.getLong("transaction_id"), rs.getBigDecimal("amount"));
+            }
+        }
+        if (payments.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Chưa xác minh được giao dịch VNPay thành công để lập hồ sơ hoàn tiền.");
+        }
+        for (Map.Entry<Long, BigDecimal> payment : payments.entrySet()) {
+            createOrderCancellationRefund(conn, orderId, payment.getKey(),
+                    payment.getValue(), employeeId);
+        }
+    }
+
     public static boolean createOrderCancellationRefund(Connection conn, int orderId,
             long transactionId, BigDecimal refundAmount, int employeeId) throws SQLException {
 

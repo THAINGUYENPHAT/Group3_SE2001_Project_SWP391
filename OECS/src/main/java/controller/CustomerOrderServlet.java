@@ -272,7 +272,7 @@ public class CustomerOrderServlet extends HttpServlet {
     }
 
     /**
-     * BR-13: Show the cancellation form or the contact-store message.
+     * BR-13: Use the same cancellation policy as the transactional service.
      */
     private void setCancelOptions(
             HttpServletRequest request, Order order) {
@@ -281,8 +281,9 @@ public class CustomerOrderServlet extends HttpServlet {
                 OrderWorkflowService.isWorkflowEnabled();
 
         boolean eligible =
-                OrderWorkflowService.canCancel(
-                        order.getOrderStatus()
+                OrderWorkflowService.canCustomerCancel(
+                        order.getOrderStatus(), order.getPaymentMethod(),
+                        order.getPaymentStatus(), order.getTotalAmount()
                 );
 
         boolean pending =
@@ -296,7 +297,7 @@ public class CustomerOrderServlet extends HttpServlet {
                 );
 
         boolean canCancel =
-                enabled && eligible && !pending && !paidOnline;
+                enabled && eligible && !pending;
 
         if (canCancel) {
             ensureOrderToken(request.getSession());
@@ -306,10 +307,12 @@ public class CustomerOrderServlet extends HttpServlet {
 
         request.setAttribute("canCancelOrder", canCancel);
 
-        request.setAttribute(
-                "contactStoreToCancel",
-                eligible && !pending && paidOnline
-        );
+        request.setAttribute("needsReview",
+                OrderWorkflowService.requiresCancellationReview(
+                        order.getOrderStatus(), order.getPaymentMethod(),
+                        order.getPaymentStatus(), order.getTotalAmount()));
+        request.setAttribute("paidOnline", paidOnline);
+
     }
 
     private void loadReturnRequests(

@@ -2,7 +2,10 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 
-<%@ include file="/WEB-INF/include/header.jsp" %>
+<c:set var="orderLayout" value="store"/>
+<c:set var="orderPage" value="orders"/>
+<c:set var="orderTitle" value="Đơn hàng của tôi"/>
+<%@ include file="/WEB-INF/include/order-header.jspf" %>
 
 <fmt:setLocale value="vi_VN"/>
 
@@ -292,7 +295,7 @@
         </div>
     </c:if>
 
-    <c:if test="${not empty sessionScope.successMessage}">
+    <c:if test="${empty header['X-OECS-Refresh'] and not empty sessionScope.successMessage}">
 
         <div class="alert alert-success" role="status">
             <c:out value="${sessionScope.successMessage}"/>
@@ -302,7 +305,7 @@
 
     </c:if>
 
-    <c:if test="${not empty sessionScope.errorMessage}">
+    <c:if test="${empty header['X-OECS-Refresh'] and not empty sessionScope.errorMessage}">
 
         <div class="alert alert-danger" role="alert">
             <c:out value="${sessionScope.errorMessage}"/>
@@ -443,6 +446,7 @@
     <c:forEach var="order" items="${orders}">
 
         <article class="panel mb-3 px-3 px-md-4"
+                 data-order-state="${order.orderId}|<c:out value='${order.orderStatus}'/>|<c:out value='${order.paymentStatus}'/>|<c:out value='${order.cancelRequestStatus}'/>"
                  aria-labelledby="order-${order.orderId}">
 
             <%-- Order information --%>
@@ -675,4 +679,4 @@
 
 </section>
 
-<%@ include file="/WEB-INF/include/footer.jsp" %>
+<%@ include file="/WEB-INF/include/order-footer.jspf" %>

@@ -1,7 +1,10 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
-<%@include file="/WEB-INF/include/header.jsp"%>
+<c:set var="orderLayout" value="management"/>
+<c:set var="orderPage" value="staff-orders"/>
+<c:set var="orderTitle" value="Quản lý đơn hàng"/>
+<%@ include file="/WEB-INF/include/order-header.jspf" %>
 <fmt:setLocale value="vi_VN"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="paymentLabels" value="${{'PAID':'Đã thanh toán','UNPAID':'Chưa thanh toán','PENDING':'Chờ thanh toán',
@@ -44,7 +47,7 @@
                     <c:set var="state" value="${order.orderStatus eq 'PENDING' ? 'PENDING_CONFIRMATION' : order.orderStatus}"/>
                     <c:set var="pending" value="${order.cancelRequestStatus eq 'PENDING'}"/>
                     <c:set var="detailUrl" value="${ctx}/admin/orders/detail?id=${order.orderId}"/>
-                    <tr data-id="${order.orderId}" data-recipient="<c:out value='${order.recipientName}'/>"
+                    <tr data-order-state="${order.orderId}|<c:out value='${state}'/>|<c:out value='${order.paymentStatus}'/>|${pending}" data-id="${order.orderId}" data-recipient="<c:out value='${order.recipientName}'/>"
                         data-status="<c:out value='${state}'/>" data-payment="${order.needsPaymentReview}" data-cancel="${pending}">
                         <td>
                             <a href="${detailUrl}">#${order.orderId}</a>
@@ -79,44 +82,4 @@
         </div>
     </div>
 </section>
-<script>
-(() => {
-    const byId = id => document.getElementById(id);
-    const search = byId('orderSearch'), status = byId('orderStatus'), review = byId('orderReview');
-    const rows = Array.from(document.querySelectorAll('#orderList tbody tr'));
-    const pageSize = 10;
-    let page = 0;
-
-    function filterOrders() {
-        const term = search.value.trim().toLocaleLowerCase('vi').replace(/^#/, '');
-        let count = 0;
-        const start = page * pageSize;
-        for (const row of rows) {
-            const data = row.dataset;
-            const matches = (data.id.includes(term) || data.recipient.toLocaleLowerCase('vi').includes(term))
-                && (!status.value || status.value === data.status)
-                && (!review.value || data[review.value] === 'true');
-            row.hidden = !matches || count < start || count >= start + pageSize;
-            if (matches) count++;
-        }
-        byId('orderCount').textContent = count ? (start + 1) + '–' + Math.min(start + pageSize, count) + ' / ' + count + ' đơn' : '0 đơn';
-        byId('noOrders').hidden = count > 0;
-        byId('prevPage').disabled = page === 0;
-        byId('nextPage').disabled = start + pageSize >= count;
-    }
-
-    for (const field of [search, status, review]) {
-        field.addEventListener('input', () => { page = 0; filterOrders(); });
-    }
-    byId('resetFilters').onclick = () => {
-        search.value = status.value = review.value = '';
-        page = 0;
-        filterOrders();
-        search.focus();
-    };
-    byId('prevPage').onclick = () => { page--; filterOrders(); };
-    byId('nextPage').onclick = () => { page++; filterOrders(); };
-    filterOrders();
-})();
-</script>
-<%@include file="/WEB-INF/include/footer.jsp"%>
+<%@include file="/WEB-INF/include/order-footer.jspf"%>

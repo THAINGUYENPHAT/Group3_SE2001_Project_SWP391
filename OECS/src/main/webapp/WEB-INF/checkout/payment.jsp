@@ -14,9 +14,10 @@
     <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
     <link rel="stylesheet" href="${ctx}/assets/css/checkout.css">
     <link rel="stylesheet" href="${ctx}/assets/css/payment.css?v=3">
-    <script defer src="${ctx}/assets/js/payment.js?v=3"></script>
+    <script type="module" src="${ctx}/assets/js/navigation.js?v=2"></script>
 </head>
 <body>
+<span hidden data-order-page="payment" data-layout="checkout" data-account="${sessionScope.loggedInUser.accountId}"></span>
 <%@ include file="checkout-header.jspf" %>
 <main class="payment-page">
     <section class="retry-card" aria-labelledby="order-title">

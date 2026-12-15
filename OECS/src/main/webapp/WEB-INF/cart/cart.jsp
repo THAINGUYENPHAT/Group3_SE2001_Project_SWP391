@@ -2,7 +2,10 @@
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 
-<%@include file="/WEB-INF/include/header.jsp"%>
+<c:set var="orderLayout" value="store"/>
+<c:set var="orderPage" value="cart"/>
+<c:set var="orderTitle" value="Giỏ hàng"/>
+<%@ include file="/WEB-INF/include/order-header.jspf" %>
 
 <style>
 
@@ -559,101 +562,4 @@
 
 </div>
 
-<script>
-
-    document.addEventListener("DOMContentLoaded", function () {
-
-        const selectAll =
-                document.getElementById("selectAll");
-
-        const selectedTotal =
-                document.getElementById("selectedTotal");
-
-        const selectedCount =
-                document.getElementById("selectedCount");
-
-        const checkboxes = Array.from(
-                document.querySelectorAll(
-                        ".cart-check:not(:disabled)"
-                        )
-                );
-
-        if (!selectAll
-                || !selectedTotal
-                || !selectedCount) {
-
-            return;
-        }
-
-        const formatter = new Intl.NumberFormat(
-                "vi-VN",
-                {
-                    maximumFractionDigits: 2
-                }
-        );
-
-        function updateSummary() {
-
-            let total = 0;
-
-            let count = 0;
-
-            checkboxes.forEach(function (checkbox) {
-
-                if (checkbox.checked) {
-
-                    total += Number(
-                            checkbox.dataset.subtotal
-                            ) || 0;
-
-                    count++;
-                }
-            });
-
-            selectedCount.textContent =
-                    String(count);
-
-            selectedTotal.textContent =
-                    formatter.format(total) + " ₫";
-
-            selectAll.disabled =
-                    checkboxes.length === 0;
-
-            selectAll.checked =
-                    checkboxes.length > 0
-                    && count === checkboxes.length;
-
-            selectAll.indeterminate =
-                    count > 0
-                    && count < checkboxes.length;
-        }
-
-        selectAll.addEventListener(
-                "change",
-                function () {
-
-                    checkboxes.forEach(function (checkbox) {
-
-                        checkbox.checked =
-                                selectAll.checked;
-                    });
-
-                    updateSummary();
-                }
-        );
-
-        checkboxes.forEach(function (checkbox) {
-
-            checkbox.addEventListener(
-                    "change",
-                    updateSummary
-                    );
-        });
-
-        updateSummary();
-
-    });
-
-</script>
-
-<%@include file="/WEB-INF/include/footer.jsp"%>
+<%@include file="/WEB-INF/include/order-footer.jspf"%>

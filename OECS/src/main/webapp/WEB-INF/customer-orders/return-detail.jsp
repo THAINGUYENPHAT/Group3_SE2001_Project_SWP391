@@ -1,7 +1,10 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
-<%@include file="/WEB-INF/include/header.jsp" %>
+<c:set var="orderLayout" value="store"/>
+<c:set var="orderPage" value="return-detail"/>
+<c:set var="orderTitle" value="Chi tiết yêu cầu trả hàng"/>
+<%@ include file="/WEB-INF/include/order-header.jspf" %>
 <fmt:setLocale value="vi_VN"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="r" value="${returnRequest}"/>
@@ -14,7 +17,7 @@
     .return-detail-page .return-line { border-top: 1px solid #edf1f5; padding: 14px 0; }
     .return-detail-page .return-line:last-child { padding-bottom: 0; }
 </style>
-<main class="return-detail-page container py-4" aria-labelledby="return-detail-title">
+<section class="return-detail-page container py-4" aria-labelledby="return-detail-title">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h1 id="return-detail-title" class="h3 fw-bold mb-1">Yêu cầu trả hàng #${r.requestId}</h1>
@@ -52,5 +55,5 @@
         </c:forEach>
     </section>
     <a class="btn btn-outline-secondary" href="<c:out value='${orderUrl}'/>">Xem đơn hàng gốc</a>
-</main>
-<%@include file="/WEB-INF/include/footer.jsp" %>
+</section>
+<%@include file="/WEB-INF/include/order-footer.jspf" %>

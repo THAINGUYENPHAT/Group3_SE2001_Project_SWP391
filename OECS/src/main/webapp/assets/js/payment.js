@@ -1,20 +1,4 @@
-(function () {
-    'use strict';
-
-    var redirectCounter = document.getElementById('payment-redirect-countdown');
-    var homeLink = document.getElementById('payment-home-link');
-    if (redirectCounter && homeLink) {
-        var redirectDeadline = Date.now() + 3000;
-        var redirectTimer = window.setInterval(function () {
-            var seconds = Math.max(0, Math.ceil((redirectDeadline - Date.now()) / 1000));
-            redirectCounter.textContent = String(seconds);
-            if (seconds === 0) {
-                window.clearInterval(redirectTimer);
-                window.location.replace(homeLink.href);
-            }
-        }, 100);
-    }
-
+export function payment(signal) {
     var form = document.getElementById('payment-form');
     if (form) {
         form.addEventListener('submit', function (event) {
@@ -57,5 +41,6 @@
         var expiryTimer = window.setInterval(function () {
             if (!updateExpiry()) window.clearInterval(expiryTimer);
         }, 250);
+        signal.addEventListener('abort', () => clearInterval(expiryTimer), { once: true });
     }
-})();
+}
