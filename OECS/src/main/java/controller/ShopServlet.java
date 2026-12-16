@@ -105,103 +105,103 @@ public class ShopServlet extends HttpServlet {
         String keyword = request.getParameter("keyword");
         if (keyword != null && !ShopDAO.isSearchable(keyword)) {
             showMessage(request, response, 400, "Vui lòng nhập từ khóa có chữ hoặc số để tìm sản phẩm.");
-            return;
-        }
-        ShopDAO shopDAO = new ShopDAO();
+        } else {
+            ShopDAO shopDAO = new ShopDAO();
 
-        String[] categoryIds
-                = request.getParameterValues("categoryId");
+            String[] categoryIds
+                    = request.getParameterValues("categoryId");
 
-        String priceRange
-                = request.getParameter("priceRange");
+            String priceRange
+                    = request.getParameter("priceRange");
 
-        String minRating
-                = request.getParameter("minRating");
+            String minRating
+                    = request.getParameter("minRating");
 
-        String sort
-                = request.getParameter("sort");
+            String sort
+                    = request.getParameter("sort");
 
-        List<Product> catalog
-                = shopDAO.getFilteredCatalog(
-                        keyword,
-                        categoryIds,
-                        priceRange,
-                        minRating,
-                        sort
+            List<Product> catalog
+                    = shopDAO.getFilteredCatalog(
+                            keyword,
+                            categoryIds,
+                            priceRange,
+                            minRating,
+                            sort
+                    );
+
+            List<Category> filterCategories;
+
+            try {
+
+                filterCategories
+                        = new CategoryFilterReader()
+                                .getActiveCategories();
+
+            } catch (SQLException ex) {
+
+                LOGGER.log(
+                        Level.SEVERE,
+                        "Không thể tải danh mục sản phẩm",
+                        ex
                 );
 
-        List<Category> filterCategories;
+                throw new IllegalStateException(
+                        "Không thể tải danh mục sản phẩm.",
+                        ex
+                );
+            }
 
-        try {
+            catalog = visibleProducts(catalog);
 
-            filterCategories
-                    = new CategoryFilterReader()
-                            .getActiveCategories();
+            // Slice only after the DAO has applied all filters and relevance ordering.
+            int total = catalog.size();
+            int pages = Math.max(1, (int) ((total + (long) PAGE_SIZE - 1) / PAGE_SIZE));
+            Integer requested = parsePositiveInt(request.getParameter("page"));
+            int page = requested == null ? 1 : Math.min(requested, pages);
+            int start = (page - 1) * PAGE_SIZE;
+            int end = start + Math.min(PAGE_SIZE, total - start);
+            request.setAttribute("catalog", catalog.subList(start, end));
+            request.setAttribute("catalogTotal", total);
+            request.setAttribute("catalogPage", page);
+            request.setAttribute("catalogPages", pages);
+            request.setAttribute("firstProduct", total == 0 ? 0 : start + 1);
+            request.setAttribute("lastProduct", end);
 
-        } catch (SQLException ex) {
-
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Không thể tải danh mục sản phẩm",
-                    ex
+            request.setAttribute(
+                    "filterCategories",
+                    filterCategories
             );
 
-            throw new IllegalStateException(
-                    "Không thể tải danh mục sản phẩm.",
-                    ex
+            request.setAttribute(
+                    "searchKeyword",
+                    keyword
             );
+
+            request.setAttribute(
+                    "selectedCats",
+                    categoryIds == null
+                            ? Collections.emptyList()
+                            : Arrays.asList(categoryIds)
+            );
+
+            request.setAttribute(
+                    "selectedPrice",
+                    priceRange
+            );
+
+            request.setAttribute(
+                    "selectedRating",
+                    minRating
+            );
+
+            request.setAttribute(
+                    "selectedSort",
+                    sort
+            );
+
+            request.getRequestDispatcher(CATALOG_JSP)
+                    .forward(request, response);
         }
-
-        catalog = visibleProducts(catalog);
-
-        // Slice only after the DAO has applied all filters and relevance ordering.
-        int total = catalog.size();
-        int pages = Math.max(1, (int) ((total + (long) PAGE_SIZE - 1) / PAGE_SIZE));
-        Integer requested = parsePositiveInt(request.getParameter("page"));
-        int page = requested == null ? 1 : Math.min(requested, pages);
-        int start = (page - 1) * PAGE_SIZE;
-        int end = start + Math.min(PAGE_SIZE, total - start);
-        request.setAttribute("catalog", catalog.subList(start, end));
-        request.setAttribute("catalogTotal", total);
-        request.setAttribute("catalogPage", page);
-        request.setAttribute("catalogPages", pages);
-        request.setAttribute("firstProduct", total == 0 ? 0 : start + 1);
-        request.setAttribute("lastProduct", end);
-
-        request.setAttribute(
-                "filterCategories",
-                filterCategories
-        );
-
-        request.setAttribute(
-                "searchKeyword",
-                keyword
-        );
-
-        request.setAttribute(
-                "selectedCats",
-                categoryIds == null
-                        ? Collections.emptyList()
-                        : Arrays.asList(categoryIds)
-        );
-
-        request.setAttribute(
-                "selectedPrice",
-                priceRange
-        );
-
-        request.setAttribute(
-                "selectedRating",
-                minRating
-        );
-
-        request.setAttribute(
-                "selectedSort",
-                sort
-        );
-
-        request.getRequestDispatcher(CATALOG_JSP)
-                .forward(request, response);
     }
 
     // =========================================
@@ -220,272 +220,270 @@ public class ShopServlet extends HttpServlet {
         if (productId == null) {
 
             showMessage(request, response, 404, "Sản phẩm không tồn tại hoặc hiện không có trong danh mục.");
+        } else {
+            ShopDAO shopDAO = new ShopDAO();
 
-            return;
-        }
+            // -------------------------------------
+            // 3.1. THÔNG TIN SẢN PHẨM
+            // -------------------------------------
+            Product product
+                    = shopDAO.getProductDetail(productId);
 
-        ShopDAO shopDAO = new ShopDAO();
+            if (product == null || product.isArchived()) {
 
-        // -------------------------------------
-        // 3.1. THÔNG TIN SẢN PHẨM
-        // -------------------------------------
-        Product product
-                = shopDAO.getProductDetail(productId);
+                showMessage(request, response, 404, "Sản phẩm không tồn tại hoặc hiện không có trong danh mục.");
+            } else {
+                // -------------------------------------
+                // 3.2. ẢNH CHUNG CỦA PRODUCT
+                // -------------------------------------
+                List<ProductImage> galleryImages
+                        = shopDAO.getProductImages(productId);
 
-        if (product == null || product.isArchived()) {
+                if (galleryImages == null) {
 
-            showMessage(request, response, 404, "Sản phẩm không tồn tại hoặc hiện không có trong danh mục.");
-
-            return;
-        }
-
-        // -------------------------------------
-        // 3.2. ẢNH CHUNG CỦA PRODUCT
-        // -------------------------------------
-        List<ProductImage> galleryImages
-                = shopDAO.getProductImages(productId);
-
-        if (galleryImages == null) {
-
-            galleryImages = Collections.emptyList();
-        }
-
-        product.setGalleryImages(galleryImages);
-
-        // -------------------------------------
-        // 3.3. DANH SÁCH PRODUCT VARIANT
-        // -------------------------------------
-        List<ProductVariant> variants
-                = shopDAO.getShopVariants(productId);
-
-        if (variants == null) {
-
-            variants = Collections.emptyList();
-        }
-
-        // -------------------------------------
-        // 3.4. VARIANT MẶC ĐỊNH
-        // -------------------------------------
-        // Chỉ thay đổi danh sách hiển thị của request này, không ghi vào DB.
-        // JSP hiện tại dùng variant.active để bật các nút mua.
-        if (!product.isSellable()) {
-            for (ProductVariant variant : variants) {
-                if (variant != null) {
-                    variant.setActive(false);
+                    galleryImages = Collections.emptyList();
                 }
-            }
-        }
 
-        ProductVariant selectedVariant
-                = chooseDefaultVariant(variants);
+                product.setGalleryImages(galleryImages);
 
-        Integer requestedVariant = parsePositiveInt(request.getParameter("variantId"));
-        if (requestedVariant != null) {
-            for (ProductVariant variant : variants) {
-                if (variant != null && variant.getVariantId() == requestedVariant.intValue()) {
-                    selectedVariant = variant;
-                    break;
+                // -------------------------------------
+                // 3.3. DANH SÁCH PRODUCT VARIANT
+                // -------------------------------------
+                List<ProductVariant> variants
+                        = shopDAO.getShopVariants(productId);
+
+                if (variants == null) {
+
+                    variants = Collections.emptyList();
                 }
-            }
-        }
 
-        Integer selectedVariantId
-                = selectedVariant == null
-                        ? null
-                        : selectedVariant.getVariantId();
+                // -------------------------------------
+                // 3.4. VARIANT MẶC ĐỊNH
+                // -------------------------------------
+                // Chỉ thay đổi danh sách hiển thị của request này, không ghi vào DB.
+                // JSP hiện tại dùng variant.active để bật các nút mua.
+                if (!product.isSellable()) {
+                    for (ProductVariant variant : variants) {
+                        if (variant != null) {
+                            variant.setActive(false);
+                        }
+                    }
+                }
 
-        boolean hasAvailableVariant
-                = product.isSellable() && hasAvailableVariant(variants);
+                ProductVariant selectedVariant
+                        = chooseDefaultVariant(variants);
 
-        boolean hasActiveVariant
-                = hasActiveVariant(variants);
+                Integer requestedVariant = parsePositiveInt(request.getParameter("variantId"));
+                if (requestedVariant != null) {
+                    boolean found = false;
+                    for (int i = 0; i < variants.size() && !found; i++) {
+                        ProductVariant variant = variants.get(i);
+                        if (variant != null && variant.getVariantId() == requestedVariant.intValue()) {
+                            selectedVariant = variant;
+                            found = true;
+                        }
+                    }
+                }
 
-        // -------------------------------------
-        // 3.5. ẢNH RIÊNG THEO VARIANT
-        // -------------------------------------
-        Map<Integer, List<ProductImage>> variantImagesByVariantId
-                = shopDAO.getVariantImagesByProduct(
-                        productId
+                Integer selectedVariantId
+                        = selectedVariant == null
+                                ? null
+                                : selectedVariant.getVariantId();
+
+                boolean hasAvailableVariant
+                        = product.isSellable() && hasAvailableVariant(variants);
+
+                boolean hasActiveVariant
+                        = hasActiveVariant(variants);
+
+                // -------------------------------------
+                // 3.5. ẢNH RIÊNG THEO VARIANT
+                // -------------------------------------
+                Map<Integer, List<ProductImage>> variantImagesByVariantId
+                        = shopDAO.getVariantImagesByProduct(
+                                productId
+                        );
+
+                if (variantImagesByVariantId == null) {
+
+                    variantImagesByVariantId
+                            = Collections.emptyMap();
+                }
+
+                // -------------------------------------
+                // 3.6. THÔNG SỐ KỸ THUẬT
+                // -------------------------------------
+                List<ProductSpec> specs
+                        = shopDAO.getProductSpecs(productId);
+
+                if (specs == null) {
+
+                    specs = Collections.emptyList();
+                }
+
+                Map<String, List<ProductSpec>> specGroups
+                        = buildSpecGroups(
+                                product.getCategoryId(),
+                                specs
+                        );
+
+                List<ProductSpec> featuredSpecs
+                        = buildFeaturedSpecs(
+                                product,
+                                specs
+                        );
+
+                // Mô tả HTML đã được xử lý an toàn.
+                request.setAttribute(
+                        "productDescriptionHtml",
+                        ProductDescriptionFormatter.toSafeHtml(
+                                product.getDescription()
+                        )
                 );
 
-        if (variantImagesByVariantId == null) {
+                // -------------------------------------
+                // 3.7. ĐÁNH GIÁ SẢN PHẨM
+                // -------------------------------------
+                ProductReviewDAO reviewDAO
+                        = new ProductReviewDAO();
 
-            variantImagesByVariantId
-                    = Collections.emptyMap();
-        }
+                List<ProductReview> reviews
+                        = reviewDAO.getReviewsByProductId(
+                                productId
+                        );
 
-        // -------------------------------------
-        // 3.6. THÔNG SỐ KỸ THUẬT
-        // -------------------------------------
-        List<ProductSpec> specs
-                = shopDAO.getProductSpecs(productId);
+                if (reviews == null) {
 
-        if (specs == null) {
+                    reviews = Collections.emptyList();
+                }
 
-            specs = Collections.emptyList();
-        }
+                int purchaseCount
+                        = reviewDAO.getPurchaseCountByProductId(
+                                productId
+                        );
 
-        Map<String, List<ProductSpec>> specGroups
-                = buildSpecGroups(
-                        product.getCategoryId(),
+                int totalReviews = reviews.size();
+
+                long ratingSum = 0;
+
+                for (ProductReview review : reviews) {
+
+                    if (review != null) {
+
+                        ratingSum += review.getRating();
+                    }
+                }
+
+                double averageRating
+                        = totalReviews > 0
+                                ? (double) ratingSum / totalReviews
+                                : 0.0;
+
+                // -------------------------------------
+                // 3.8. SẢN PHẨM TƯƠNG TỰ
+                // -------------------------------------
+                List<Product> relatedProducts
+                        = shopDAO.getRelatedProducts(
+                                productId,
+                                product.getCategoryId()
+                        );
+
+                relatedProducts = visibleProducts(relatedProducts);
+                request.setAttribute("productDiscontinued", product.isDiscontinued());
+                request.setAttribute("canBuyProduct", hasAvailableVariant);
+
+                // -------------------------------------
+                // 3.9. DỮ LIỆU CHO DETAIL JSP
+                // -------------------------------------
+                request.setAttribute(
+                        "product",
+                        product
+                );
+
+                request.setAttribute(
+                        "variants",
+                        variants
+                );
+
+                request.setAttribute(
+                        "selectedVariant",
+                        selectedVariant
+                );
+
+                request.setAttribute(
+                        "selectedVariantId",
+                        selectedVariantId
+                );
+
+                request.setAttribute(
+                        "hasAvailableVariant",
+                        hasAvailableVariant
+                );
+
+                request.setAttribute(
+                        "hasActiveVariant",
+                        hasActiveVariant
+                );
+
+                request.setAttribute(
+                        "variantImagesByVariantId",
+                        variantImagesByVariantId
+                );
+
+                request.setAttribute(
+                        "specs",
                         specs
                 );
 
-        List<ProductSpec> featuredSpecs
-                = buildFeaturedSpecs(
-                        product,
-                        specs
+                request.setAttribute(
+                        "specGroups",
+                        specGroups
                 );
 
-        // Mô tả HTML đã được xử lý an toàn.
-        request.setAttribute(
-                "productDescriptionHtml",
-                ProductDescriptionFormatter.toSafeHtml(
-                        product.getDescription()
-                )
-        );
-
-        // -------------------------------------
-        // 3.7. ĐÁNH GIÁ SẢN PHẨM
-        // -------------------------------------
-        ProductReviewDAO reviewDAO
-                = new ProductReviewDAO();
-
-        List<ProductReview> reviews
-                = reviewDAO.getReviewsByProductId(
-                        productId
+                request.setAttribute(
+                        "featuredSpecs",
+                        featuredSpecs
                 );
 
-        if (reviews == null) {
-
-            reviews = Collections.emptyList();
-        }
-
-        int purchaseCount
-                = reviewDAO.getPurchaseCountByProductId(
-                        productId
+                request.setAttribute(
+                        "reviews",
+                        reviews
                 );
 
-        int totalReviews = reviews.size();
+                request.setAttribute(
+                        "purchaseCount",
+                        purchaseCount
+                );
 
-        long ratingSum = 0;
+                request.setAttribute(
+                        "totalReviews",
+                        totalReviews
+                );
 
-        for (ProductReview review : reviews) {
+                request.setAttribute(
+                        "averageRating",
+                        averageRating
+                );
 
-            if (review != null) {
+                request.setAttribute(
+                        "relatedProducts",
+                        relatedProducts
+                );
 
-                ratingSum += review.getRating();
+                // -------------------------------------
+                // 3.10. FORWARD
+                // -------------------------------------
+                request.setAttribute(
+                        "cartCsrfToken",
+                        CartServlet.getOrCreateCsrfToken(
+                                request.getSession()
+                        )
+                );
+
+                request.getRequestDispatcher(DETAIL_JSP)
+                        .forward(request, response);
             }
         }
-
-        double averageRating
-                = totalReviews > 0
-                        ? (double) ratingSum / totalReviews
-                        : 0.0;
-
-        // -------------------------------------
-        // 3.8. SẢN PHẨM TƯƠNG TỰ
-        // -------------------------------------
-        List<Product> relatedProducts
-                = shopDAO.getRelatedProducts(
-                        productId,
-                        product.getCategoryId()
-                );
-
-        relatedProducts = visibleProducts(relatedProducts);
-        request.setAttribute("productDiscontinued", product.isDiscontinued());
-        request.setAttribute("canBuyProduct", hasAvailableVariant);
-
-        // -------------------------------------
-        // 3.9. DỮ LIỆU CHO DETAIL JSP
-        // -------------------------------------
-        request.setAttribute(
-                "product",
-                product
-        );
-
-        request.setAttribute(
-                "variants",
-                variants
-        );
-
-        request.setAttribute(
-                "selectedVariant",
-                selectedVariant
-        );
-
-        request.setAttribute(
-                "selectedVariantId",
-                selectedVariantId
-        );
-
-        request.setAttribute(
-                "hasAvailableVariant",
-                hasAvailableVariant
-        );
-
-        request.setAttribute(
-                "hasActiveVariant",
-                hasActiveVariant
-        );
-
-        request.setAttribute(
-                "variantImagesByVariantId",
-                variantImagesByVariantId
-        );
-
-        request.setAttribute(
-                "specs",
-                specs
-        );
-
-        request.setAttribute(
-                "specGroups",
-                specGroups
-        );
-
-        request.setAttribute(
-                "featuredSpecs",
-                featuredSpecs
-        );
-
-        request.setAttribute(
-                "reviews",
-                reviews
-        );
-
-        request.setAttribute(
-                "purchaseCount",
-                purchaseCount
-        );
-
-        request.setAttribute(
-                "totalReviews",
-                totalReviews
-        );
-
-        request.setAttribute(
-                "averageRating",
-                averageRating
-        );
-
-        request.setAttribute(
-                "relatedProducts",
-                relatedProducts
-        );
-
-        // -------------------------------------
-        // 3.10. FORWARD
-        // -------------------------------------
-        request.setAttribute(
-                "cartCsrfToken",
-                CartServlet.getOrCreateCsrfToken(
-                        request.getSession()
-                )
-        );
-
-        request.getRequestDispatcher(DETAIL_JSP)
-                .forward(request, response);
     }
 
     // =========================================
@@ -525,40 +523,35 @@ public class ShopServlet extends HttpServlet {
 
         for (ProductSpec spec : specs) {
 
-            if (spec == null) {
-                continue;
+            if (spec != null) {
+                String attributeName
+                        = spec.getAttributeName();
+
+                String value
+                        = spec.getValue();
+
+                if (attributeName != null
+                        && !attributeName.trim().isEmpty()
+                        && value != null
+                        && !value.trim().isEmpty()) {
+                    String groupName
+                            = groupNames.get(
+                                    normalizeText(attributeName)
+                            );
+
+                    if (groupName == null
+                            || groupName.trim().isEmpty()) {
+
+                        groupName
+                                = guessSpecGroup(attributeName);
+                    }
+
+                    groups.computeIfAbsent(
+                            groupName,
+                            key -> new ArrayList<>()
+                    ).add(spec);
+                }
             }
-
-            String attributeName
-                    = spec.getAttributeName();
-
-            String value
-                    = spec.getValue();
-
-            if (attributeName == null
-                    || attributeName.trim().isEmpty()
-                    || value == null
-                    || value.trim().isEmpty()) {
-
-                continue;
-            }
-
-            String groupName
-                    = groupNames.get(
-                            normalizeText(attributeName)
-                    );
-
-            if (groupName == null
-                    || groupName.trim().isEmpty()) {
-
-                groupName
-                        = guessSpecGroup(attributeName);
-            }
-
-            groups.computeIfAbsent(
-                    groupName,
-                    key -> new ArrayList<>()
-            ).add(spec);
         }
 
         return groups;
@@ -832,59 +825,27 @@ public class ShopServlet extends HttpServlet {
         }
 
         // Ưu tiên thông số theo danh mục
-        for (String preferredName : preferred) {
-
-            String expected
-                    = normalizeText(preferredName);
-
-            for (ProductSpec spec : specs) {
-
-                if (spec == null
-                        || spec.getAttributeName() == null
-                        || spec.getValue() == null
-                        || spec.getValue().trim().isEmpty()
-                        || featured.contains(spec)) {
-
-                    continue;
-                }
-
-                String actual
-                        = normalizeText(
-                                spec.getAttributeName()
-                        );
-
-                if (actual.equals(expected)) {
-
+        for (int i = 0; i < preferred.size() && featured.size() < MAX_FEATURED_SPECS; i++) {
+            String expected = normalizeText(preferred.get(i));
+            boolean found = false;
+            for (int j = 0; j < specs.size() && !found; j++) {
+                ProductSpec spec = specs.get(j);
+                if (spec != null && spec.getAttributeName() != null
+                        && spec.getValue() != null && !spec.getValue().trim().isEmpty()
+                        && !featured.contains(spec)
+                        && normalizeText(spec.getAttributeName()).equals(expected)) {
                     featured.add(spec);
-
-                    break;
+                    found = true;
                 }
-            }
-
-            if (featured.size() >= MAX_FEATURED_SPECS) {
-
-                break;
             }
         }
 
         // Bổ sung nếu chưa đủ 6 thông số
-        for (ProductSpec spec : specs) {
-
-            if (featured.size() >= MAX_FEATURED_SPECS) {
-
-                break;
-            }
-
-            if (spec == null
-                    || spec.getAttributeName() == null
-                    || spec.getValue() == null
-                    || spec.getValue().trim().isEmpty()) {
-
-                continue;
-            }
-
-            if (!featured.contains(spec)) {
-
+        for (int i = 0; i < specs.size() && featured.size() < MAX_FEATURED_SPECS; i++) {
+            ProductSpec spec = specs.get(i);
+            if (spec != null && spec.getAttributeName() != null
+                    && spec.getValue() != null && !spec.getValue().trim().isEmpty()
+                    && !featured.contains(spec)) {
                 featured.add(spec);
             }
         }
@@ -1110,10 +1071,9 @@ public class ShopServlet extends HttpServlet {
                     = "SELECT "
                     + "a.attribute_name, "
                     + "ca.group_name "
-                    + "FROM dbo.CATEGORY_ATTRIBUTE ca "
-                    + "INNER JOIN dbo.ATTRIBUTE a "
-                    + "ON a.attribute_id = ca.attribute_id "
-                    + "WHERE ca.category_id = ? "
+                    + "FROM dbo.CATEGORY_ATTRIBUTE ca, dbo.ATTRIBUTE a "
+                    + "WHERE a.attribute_id = ca.attribute_id "
+                    + "AND ca.category_id = ? "
                     + "ORDER BY ca.display_order ASC, "
                     + "a.attribute_name ASC";
 
@@ -1132,22 +1092,19 @@ public class ShopServlet extends HttpServlet {
                         String groupName
                                 = rs.getString("group_name");
 
-                        if (attributeName == null
-                                || attributeName.trim().isEmpty()) {
+                        if (attributeName != null
+                                && !attributeName.trim().isEmpty()) {
+                            if (groupName == null
+                                    || groupName.trim().isEmpty()) {
 
-                            continue;
+                                groupName = "Thông số khác";
+                            }
+
+                            names.put(
+                                    normalizeText(attributeName),
+                                    groupName
+                            );
                         }
-
-                        if (groupName == null
-                                || groupName.trim().isEmpty()) {
-
-                            groupName = "Thông số khác";
-                        }
-
-                        names.put(
-                                normalizeText(attributeName),
-                                groupName
-                        );
                     }
                 }
             }
