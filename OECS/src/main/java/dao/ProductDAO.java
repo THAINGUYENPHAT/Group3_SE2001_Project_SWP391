@@ -190,7 +190,7 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lá»—i láº¥y Product theo ID!",
+                    "Lỗi lấy Product theo ID!",
                     ex
             );
             return null;
@@ -282,7 +282,7 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lá»—i thÃªm Product!",
+                    "Lỗi thêm Product!",
                     ex
             );
         }
@@ -318,7 +318,7 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lá»—i cáº­p nháº­t Product!",
+                    "Lỗi cập nhật Product!",
                     ex
             );
             return 0;
@@ -345,19 +345,28 @@ public class ProductDAO extends DBContext {
 
         public static StatusAction parse(String key) {
             for (StatusAction action : values()) {
-                if (action.key.equals(key)) return action;
+                if (action.key.equals(key)) {
+                    return action;
+                }
             }
             return null;
         }
 
         public boolean accepts(boolean active, boolean archived) {
-            if (active && archived) return false;
+            if (active && archived) {
+                return false;
+            }
             switch (this) {
-                case DISCONTINUE: return active;
-                case DELETE: return !archived;
-                case RESTORE: return archived;
-                case REACTIVATE: return !active && !archived;
-                default: return false;
+                case DISCONTINUE:
+                    return active;
+                case DELETE:
+                    return !archived;
+                case RESTORE:
+                    return archived;
+                case REACTIVATE:
+                    return !active && !archived;
+                default:
+                    return false;
             }
         }
     }
@@ -405,14 +414,18 @@ public class ProductDAO extends DBContext {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, accountId);
             try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) throw new SecurityException("Chá»‰ Admin Ä‘Æ°á»£c thay Ä‘á»•i tráº¡ng thÃ¡i sáº£n pháº©m.");
+                if (!rs.next()) {
+                    throw new SecurityException("Chỉ Admin được thay đổi trạng thái sản phẩm.");
+                }
             }
         }
     }
 
     private boolean changeStatus(int id, java.sql.Timestamp expected, int actor, String ip,
             StatusAction action) throws SQLException {
-        if (id <= 0 || actor <= 0 || action == null) return false;
+        if (id <= 0 || actor <= 0 || action == null) {
+            return false;
+        }
         String lock = "SELECT is_active, is_archived, updated_at FROM dbo.PRODUCT "
                 + "WITH (UPDLOCK,HOLDLOCK) WHERE product_id=?";
         String update = "UPDATE dbo.PRODUCT SET is_active=?, is_archived=?, "
@@ -451,26 +464,34 @@ public class ProductDAO extends DBContext {
                     ps.setInt(3, id);
                     ps.setBoolean(4, active);
                     ps.setBoolean(5, archived);
-                    if (ps.executeUpdate() != 1) throw new SQLException("KhÃ´ng thá»ƒ cáº­p nháº­t sáº£n pháº©m.");
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException("Không thể cập nhật sản phẩm.");
+                    }
                 }
                 if (!java.util.Arrays.equals(before, countProtectedReferences(conn, id))) {
                     throw new java.sql.SQLIntegrityConstraintViolationException(
-                            "Tham chiáº¿u SKU hoáº·c Ä‘Æ¡n hÃ ng Ä‘Ã£ thay Ä‘á»•i.");
+                            "Tham chiếu SKU hoặc đơn hàng đã thay đổi.");
                 }
                 try (PreparedStatement ps = conn.prepareStatement(audit)) {
                     ps.setInt(1, actor);
                     ps.setString(2, action.audit);
                     ps.setInt(3, id);
-                    ps.setNString(4, "Sáº£n pháº©m #" + id + " | active " + active + " â†’ " + action.active
-                            + " | archived " + archived + " â†’ " + action.archived
-                            + " | SKU " + before[0] + " | DÃ²ng Ä‘Æ¡n hÃ ng " + before[1]);
+                    ps.setNString(4, "Sản phẩm #" + id + " | active " + active + " → " + action.active
+                            + " | archived " + archived + " → " + action.archived
+                            + " | SKU " + before[0] + " | Dòng đơn hàng " + before[1]);
                     ps.setString(5, ip);
-                    if (ps.executeUpdate() != 1) throw new SQLException("KhÃ´ng thá»ƒ ghi nháº­t kÃ½ sáº£n pháº©m.");
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException("Không thể ghi nhật ký sản phẩm.");
+                    }
                 }
                 conn.commit();
                 return true;
             } catch (SQLException | RuntimeException ex) {
-                try { conn.rollback(); } catch (SQLException rollback) { ex.addSuppressed(rollback); }
+                try {
+                    conn.rollback();
+                } catch (SQLException rollback) {
+                    ex.addSuppressed(rollback);
+                }
                 throw ex;
             }
         }
@@ -527,10 +548,10 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lá»—i tÃ¬m kiáº¿m Product!",
+                    "Lỗi tìm kiếm Product!",
                     ex
             );
-            throw new IllegalStateException("KhÃ´ng thá»ƒ tÃ¬m kiáº¿m sáº£n pháº©m.", ex);
+            throw new IllegalStateException("Không thể tìm kiếm sản phẩm.", ex);
         }
 
         return list;
@@ -553,7 +574,7 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lá»—i kiá»ƒm tra trÃ¹ng tÃªn Product!",
+                    "Lỗi kiểm tra trùng tên Product!",
                     ex
             );
         }
@@ -582,7 +603,7 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lá»—i kiá»ƒm tra trÃ¹ng tÃªn khi Edit!",
+                    "Lỗi kiểm tra trùng tên khi Edit!",
                     ex
             );
         }
@@ -637,7 +658,7 @@ public class ProductDAO extends DBContext {
 
             LOGGER.log(
                     Level.SEVERE,
-                    "Lá»—i lÆ°u áº£nh Gallery!",
+                    "Lỗi lưu ảnh Gallery!",
                     ex
             );
         }
@@ -684,7 +705,7 @@ public class ProductDAO extends DBContext {
 
             LOGGER.log(
                     Level.SEVERE,
-                    "Lá»—i láº¥y áº£nh Product!",
+                    "Lỗi lấy ảnh Product!",
                     ex
             );
         }
@@ -709,7 +730,7 @@ public class ProductDAO extends DBContext {
 
             LOGGER.log(
                     Level.SEVERE,
-                    "Lá»—i xÃ³a áº£nh Gallery!",
+                    "Lỗi xóa ảnh Gallery!",
                     ex
             );
         }
@@ -743,7 +764,7 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lá»—i láº¥y danh sÃ¡ch Attribute!",
+                    "Lỗi lấy danh sách Attribute!",
                     ex
             );
         }
@@ -790,7 +811,7 @@ public class ProductDAO extends DBContext {
                 } catch (NumberFormatException ex) {
                     LOGGER.log(
                             Level.WARNING,
-                            "Attribute ID khÃ´ng há»£p lá»‡: "
+                            "Attribute ID không hợp lệ: "
                             + attributeId,
                             ex
                     );
@@ -853,7 +874,7 @@ public class ProductDAO extends DBContext {
 
                 LOGGER.log(
                         Level.SEVERE,
-                        "Lá»—i lÆ°u thÃ´ng sá»‘ ká»¹ thuáº­t!",
+                        "Lỗi lưu thông số kỹ thuật!",
                         ex
                 );
 
@@ -863,7 +884,7 @@ public class ProductDAO extends DBContext {
                 } catch (SQLException ex) {
                     LOGGER.log(
                             Level.WARNING,
-                            "KhÃ´ng khÃ´i phá»¥c Ä‘Æ°á»£c autoCommit!",
+                            "Không khôi phục được autoCommit!",
                             ex
                     );
                 }
@@ -872,7 +893,7 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lá»—i káº¿t ná»‘i khi lÆ°u thÃ´ng sá»‘!",
+                    "Lỗi kết nối khi lưu thông số!",
                     ex
             );
         }
@@ -885,7 +906,7 @@ public class ProductDAO extends DBContext {
         } catch (SQLException ex) {
             LOGGER.log(
                     Level.SEVERE,
-                    "Lá»—i láº¥y thÃ´ng sá»‘ Product!",
+                    "Lỗi lấy thông số Product!",
                     ex
             );
             return new ArrayList<>();

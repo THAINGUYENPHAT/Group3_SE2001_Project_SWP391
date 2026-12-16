@@ -168,7 +168,7 @@ public class InventoryServlet extends HttpServlet {
             );
 
             throw new ServletException(
-                    "KhÃ´ng thá»ƒ táº£i dá»¯ liá»‡u tá»“n kho.",
+                    "Không thể tải dữ liệu tồn kho.",
                     ex
             );
         }
@@ -192,10 +192,10 @@ public class InventoryServlet extends HttpServlet {
             return;
         }
 
-        // BR-33: Chá»‰ Admin Ä‘Æ°á»£c Ä‘iá»u chá»‰nh tá»“n kho thá»§ cÃ´ng.
+        // BR-33: Chỉ Admin được điều chỉnh tồn kho thủ công.
         if (!user.isAdmin()) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN,
-                    "Chá»‰ Admin Ä‘Æ°á»£c phÃ©p cáº­p nháº­t tá»“n kho.");
+                    "Chỉ Admin được phép cập nhật tồn kho.");
             return;
         }
 
@@ -214,7 +214,7 @@ public class InventoryServlet extends HttpServlet {
 
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN,
-                    "CSRF token khÃ´ng há»£p lá»‡."
+                    "CSRF token không hợp lệ."
             );
 
             return;
@@ -241,11 +241,11 @@ public class InventoryServlet extends HttpServlet {
 
             String actionLabel = actionLabel(action);
             if (variantId <= 0 || quantity < 0 || (quantity == 0 && !"SET".equals(action))) {
-                throw new IllegalArgumentException("PhiÃªn báº£n hoáº·c sá»‘ lÆ°á»£ng khÃ´ng há»£p lá»‡.");
+                throw new IllegalArgumentException("Phiên bản hoặc số lượng không hợp lệ.");
             }
             String version = request.getParameter("stockVersion");
             if (version == null || version.isBlank()) {
-                throw new IllegalArgumentException("Thiáº¿u phiÃªn báº£n tá»“n kho. Vui lÃ²ng táº£i láº¡i trang.");
+                throw new IllegalArgumentException("Thiếu phiên bản tồn kho. Vui lòng tải lại trang.");
             }
 
             int newStock
@@ -262,7 +262,7 @@ public class InventoryServlet extends HttpServlet {
 
             session.setAttribute(
                     "inventorySuccess",
-                    actionLabel + " thÃ nh cÃ´ng. Tá»“n kho váº­t lÃ½ hiá»‡n táº¡i lÃ  " + newStock + "."
+                    actionLabel + " thành công. Tồn kho vật lý hiện tại là " + newStock + "."
             );
 
             session.removeAttribute(
@@ -291,8 +291,8 @@ public class InventoryServlet extends HttpServlet {
 
             session.setAttribute(
                     "inventoryError",
-                    "KhÃ´ng thá»ƒ cáº­p nháº­t tá»“n kho. "
-                    + "Vui lÃ²ng kiá»ƒm tra log vÃ  thá»­ láº¡i."
+                    "Không thể cập nhật tồn kho. "
+                    + "Vui lòng kiểm tra log và thử lại."
             );
 
             session.removeAttribute(
@@ -343,7 +343,7 @@ public class InventoryServlet extends HttpServlet {
 
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN,
-                    "Chá»‰ Staff/Admin cÃ³ thá»ƒ quáº£n lÃ½ tá»“n kho."
+                    "Chỉ Staff/Admin có thể quản lý tồn kho."
             );
 
             return null;
@@ -361,7 +361,7 @@ public class InventoryServlet extends HttpServlet {
 
                 response.sendError(
                         HttpServletResponse.SC_FORBIDDEN,
-                        "Báº¡n khÃ´ng cÃ³ quyá»n quáº£n lÃ½ kho."
+                        "Bạn không có quyền quản lý kho."
                 );
 
                 return null;
@@ -376,7 +376,7 @@ public class InventoryServlet extends HttpServlet {
             );
 
             throw new ServletException(
-                    "KhÃ´ng thá»ƒ kiá»ƒm tra quyá»n truy cáº­p kho.",
+                    "Không thể kiểm tra quyền truy cập kho.",
                     ex
             );
         }
@@ -428,19 +428,19 @@ public class InventoryServlet extends HttpServlet {
     private static String actionLabel(String action) {
         switch (action) {
             case "IN":
-                return "Nháº­p kho";
+                return "Nhập kho";
             case "OUT":
-                return "Xuáº¥t kho";
+                return "Xuất kho";
             case "SET":
-                return "Kiá»ƒm kÃª";
+                return "Kiểm kê";
             case "MARK_DEFECTIVE":
-                return "Chuyá»ƒn sang hÃ ng lá»—i";
+                return "Chuyển sang hàng lỗi";
             case "RESTORE_DEFECTIVE":
-                return "KhÃ´i phá»¥c hÃ ng lá»—i";
+                return "Khôi phục hàng lỗi";
             case "SUPPLIER_RETURN":
-                return "Tráº£ hÃ ng cho nhÃ  cung cáº¥p";
+                return "Trả hàng cho nhà cung cấp";
             default:
-                throw new IllegalArgumentException("Thao tÃ¡c Ä‘iá»u chá»‰nh kho khÃ´ng há»£p lá»‡.");
+                throw new IllegalArgumentException("Thao tác điều chỉnh kho không hợp lệ.");
         }
     }
 

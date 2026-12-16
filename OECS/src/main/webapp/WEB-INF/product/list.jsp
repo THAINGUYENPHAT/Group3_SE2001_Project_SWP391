@@ -15,66 +15,68 @@
 </c:if>
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
     <div>
-        <h3 class="fw-bold text-dark mb-1">Quản lý Sản Phẩm</h3>
+        <h3 class="fw-bold text-dark mb-1">Quản lý sản phẩm</h3>
         <p class="text-muted fs-7 mb-0">Hiển thị và quản lý toàn bộ sản phẩm trong hệ thống.</p>
     </div>
 
     <a href="${pageContext.request.contextPath}/inventory" class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3">
-        <i class="bi bi"></i> Tồn Kho
+        <i class="bi bi-box-seam"></i> Tồn kho
     </a>
     <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/product?view=create" class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3">
-        <i class="bi bi-plus-lg me-1"></i> Thêm sản phẩm
-    </a></c:if>
-</div>
+            <i class="bi bi-plus-lg me-1"></i> Thêm sản phẩm
+        </a></c:if>
+    </div>
 
-<div class="row g-3 mb-4">
-    <div class="col-12 col-md-4">
-        <div class="stat-card">
-            <div class="d-flex justify-content-between align-items-center">
-                <span class="text-muted fs-7 fw-medium">Tổng sản phẩm</span>
-                <span class="badge bg-primary-subtle text-primary rounded-pill">
-                    <i class="bi bi-box-seam"></i>
-                </span>
+<c:if test="${not listFailed}">
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-md-4">
+            <div class="stat-card">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted fs-7 fw-medium">Tổng sản phẩm</span>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill">
+                        <i class="bi bi-box-seam"></i>
+                    </span>
+                </div>
+                <div class="mt-2">
+                    <span class="fs-3 fw-bold text-dark">${not empty productList ? fn:length(productList) : 0}</span>
+                    <span class="text-success fs-7 ms-2">trong danh sách</span>
+                </div>
             </div>
-            <div class="mt-2">
-                <span class="fs-3 fw-bold text-dark">${not empty productList ? fn:length(productList) : 0}</span>
-                <span class="text-success fs-7 ms-2">trong danh sách</span>
+        </div>
+
+        <div class="col-12 col-md-4">
+            <div class="stat-card">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted fs-7 fw-medium">Danh mục</span>
+                    <span class="badge bg-success-subtle text-success rounded-pill">
+                        <i class="bi bi-grid"></i>
+                    </span>
+                </div>
+                <div class="mt-2">
+                    <span class="fs-3 fw-bold text-dark">${empty productList ? 0 : productList.stream().map(p -> p.categoryId).distinct().count()}</span>
+                    <span class="text-muted fs-7 ms-2">trong danh sách</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-md-4">
+            <div class="stat-card">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted fs-7 fw-medium">Quản lý</span>
+                    <span class="badge bg-info-subtle text-info rounded-pill">
+                        <i class="bi bi-shield-lock"></i>
+                    </span>
+                </div>
+                <div class="mt-2">
+                    <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
+                    <span class="text-muted fs-7 ms-2">${sessionScope.loggedInUser.admin ? 'Quản lý sản phẩm' : 'Chỉ xem thông tin'}</span>
+                </div>
             </div>
         </div>
     </div>
 
-    <div class="col-12 col-md-4">
-        <div class="stat-card">
-            <div class="d-flex justify-content-between align-items-center">
-                <span class="text-muted fs-7 fw-medium">Danh mục</span>
-                <span class="badge bg-success-subtle text-success rounded-pill">
-                    <i class="bi bi-grid"></i>
-                </span>
-            </div>
-            <div class="mt-2">
-                <span class="fs-3 fw-bold text-dark">Product</span>
-                <span class="text-muted fs-7 ms-2">Category</span>
-            </div>
-        </div>
-    </div>
 
-    <div class="col-12 col-md-4">
-        <div class="stat-card">
-            <div class="d-flex justify-content-between align-items-center">
-                <span class="text-muted fs-7 fw-medium">Quản lý</span>
-                <span class="badge bg-info-subtle text-info rounded-pill">
-                    <i class="bi bi-shield-lock"></i>
-                </span>
-            </div>
-            <div class="mt-2">
-                <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
-                <span class="text-muted fs-7 ms-2">${sessionScope.loggedInUser.admin ? 'Quản lý sản phẩm' : 'Chỉ xem thông tin'}</span>
-            </div>
-        </div>
-    </div>
-</div>
-
-
+</c:if>
 <div class="card-custom overflow-hidden">
 
     <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
@@ -108,6 +110,22 @@
 
             <tbody>
                 <c:choose>
+                    <c:when test="${listFailed}">
+                        <tr>
+                            <td colspan="5" class="text-center py-4">
+                                <div class="alert alert-danger mb-0" role="alert">
+                                    Không thể tải danh sách sản phẩm.
+                                    <c:url var="retryProductList" value="/product">
+                                        <c:param name="view" value="list"/>
+                                        <c:if test="${not empty param.search}">
+                                            <c:param name="search" value="${param.search}"/>
+                                        </c:if>
+                                    </c:url>
+                                    <a class="alert-link" href="${fn:escapeXml(retryProductList)}">Thử lại</a>
+                                </div>
+                            </td>
+                        </tr>
+                    </c:when>
                     <c:when test="${not empty productList}">
                         <c:forEach items="${productList}" var="product">
                             <tr>
@@ -131,10 +149,10 @@
                                 <td>
                                     <div class="fw-bold text-dark"><c:out value="${product.productName}" /></div>
                                     <c:choose>
-                            <c:when test="${product.archived}"><span class="badge bg-secondary">Đã xóa (lưu trữ)</span></c:when>
-                            <c:when test="${product.discontinued}"><span class="badge bg-warning text-dark">Ngừng kinh doanh</span></c:when>
-                            <c:otherwise><span class="badge bg-success">Đang kinh doanh</span></c:otherwise>
-                        </c:choose>
+                                        <c:when test="${product.archived}"><span class="badge bg-secondary">Đã xóa (lưu trữ)</span></c:when>
+                                        <c:when test="${product.discontinued}"><span class="badge bg-warning text-dark">Ngừng kinh doanh</span></c:when>
+                                        <c:otherwise><span class="badge bg-success">Đang kinh doanh</span></c:otherwise>
+                                    </c:choose>
                                     <small class="text-muted">Ngày: <c:out value="${product.createdAt}" /></small>
                                 </td>
 
@@ -162,12 +180,16 @@
 
                                 <td class="text-end">
                                     <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                        <a class="btn btn-sm btn-outline-primary"
+                                           href="${productPath}?view=detail&amp;id=${product.productId}">
+                                            <i class="bi bi-eye me-1" aria-hidden="true"></i>Xem chi tiết
+                                        </a>
                                         <a href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}" class="btn btn-sm btn-light text-success border rounded-2" title="Xem mã SKU vật lý">
                                             <i class="bi bi-tags"></i>
                                         </a>
-                                        <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/product?view=edit&id=${product.productId}" class="btn btn-sm btn-light text-primary border rounded-2" title="Chỉnh sửa">
-                                            <i class="bi bi-pencil-square"></i>
-                                        </a></c:if>
+                                        <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/product?view=edit&amp;id=${product.productId}" class="btn btn-sm btn-light text-primary border rounded-2" title="Chỉnh sửa">
+                                                <i class="bi bi-pencil-square"></i>
+                                            </a></c:if>
                                         <c:if test="${sessionScope.loggedInUser.admin}">
                                             <c:choose>
                                                 <c:when test="${product.archived}">
@@ -194,10 +216,20 @@
 
                     <c:otherwise>
                         <tr>
-                            <td colspan="7" class="text-center py-5">
+                            <td colspan="5" class="text-center py-5">
                                 <i class="bi bi-box-seam fs-1 text-secondary"></i>
-                                <p class="fw-medium mt-2 mb-1">Chưa có sản phẩm nào</p>
-                                <small class="text-muted">Nhấn "Thêm sản phẩm" để bắt đầu.</small>
+                                <c:choose>
+                                    <c:when test="${not empty fn:trim(param.search)}">
+                                        <p class="fw-medium mt-2 mb-1">Không tìm thấy sản phẩm phù hợp.</p>
+                                        <a href="${productPath}?view=list">Xóa bộ lọc tìm kiếm</a>
+                                    </c:when>
+                                    <c:otherwise>
+                                        <p class="fw-medium mt-2 mb-1">Chưa có sản phẩm nào.</p>
+                                        <c:if test="${sessionScope.loggedInUser.admin}">
+                                            <small class="text-muted">Nhấn “Thêm sản phẩm” để bắt đầu.</small>
+                                        </c:if>
+                                    </c:otherwise>
+                                </c:choose>
                             </td>
                         </tr>
                     </c:otherwise>
@@ -206,11 +238,13 @@
         </table>
     </div>
 
-    <div class="p-3 border-top bg-white">
-        <span class="text-muted fs-7">
-            Hiển thị <strong>${not empty productList ? fn:length(productList) : 0}</strong> sản phẩm
-        </span>
-    </div>
+    <c:if test="${not listFailed}">
+        <div class="p-3 border-top bg-white">
+            <span class="text-muted fs-7">
+                Hiển thị <strong>${not empty productList ? fn:length(productList) : 0}</strong> sản phẩm
+            </span>
+        </div>
+    </c:if>
 
 </div>
 
