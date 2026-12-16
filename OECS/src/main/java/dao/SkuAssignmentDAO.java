@@ -1,21 +1,11 @@
 package dao;
 
 import db.DBContext;
-import db.CheckoutConnectionFactory;
 import java.math.BigDecimal;
 import java.sql.*;
 import java.util.*;
 
 public final class SkuAssignmentDAO {
-    private final CheckoutConnectionFactory connections;
-
-    public SkuAssignmentDAO() {
-        this(() -> new DBContext().getConnection());
-    }
-
-    public SkuAssignmentDAO(CheckoutConnectionFactory connections) {
-        this.connections = connections;
-    }
 
     public static final class Group {
         private final int variantId;
@@ -57,13 +47,13 @@ public final class SkuAssignmentDAO {
             if (quantity <= 0) return "Số lượng đặt hàng không hợp lệ.";
             if (stock - defective < quantity) return "Tồn kho sau khi trừ hàng lỗi không đủ " + quantity + " chiếc cần giao.";
             if (reserved < quantity) return "Chưa giữ đủ " + quantity + " chiếc cho đơn hàng. Cần kiểm tra lại tồn kho giữ chỗ.";
-            if (choices.size() < quantity) return "Chỉ còn " + choices.size() + " SKU vật lý khả dụng, cần " + quantity + ". Cần bổ sung hoặc kiểm tra lại SKU trong kho.";
+            if (choices.size() < quantity) return "Chỉ còn " + choices.size() + " SKU vật lý khả dụng, cần " + quantity + ". Báo Admin kiểm tra và bổ sung SKU hoặc hàng trong kho.";
             return "";
         }
     }
 
     public List<Group> preview(int actorAccountId, int orderId) throws SQLException {
-        try (Connection c = connections.open()) {
+        try (Connection c = new DBContext().getConnection()) {
             if (c == null) throw new SQLException("Không có kết nối Database.");
             List<Group> groups = load(c, actorAccountId, orderId, false);
             loadVariantLabels(c, groups);
@@ -76,9 +66,9 @@ public final class SkuAssignmentDAO {
             throws SQLException {
         String sql = "SELECT a.attribute_name, a.unit, "
                 + "av.text_value, av.numeric_value, av.boolean_value "
-                + "FROM dbo.VARIANT_ATTRIBUTE_VALUE av "
-                + "JOIN dbo.ATTRIBUTE a ON a.attribute_id = av.attribute_id "
-                + "WHERE av.variant_id = ? "
+                + "FROM dbo.VARIANT_ATTRIBUTE_VALUE av, dbo.ATTRIBUTE a "
+                + "WHERE a.attribute_id = av.attribute_id "
+                + "AND av.variant_id = ? "
                 + "ORDER BY a.attribute_id";
 
         try (PreparedStatement ps = c.prepareStatement(sql)) {
@@ -145,8 +135,15 @@ public final class SkuAssignmentDAO {
         if (picks.size() != groups.size()) throw new IllegalArgumentException("Danh sách biến thể đã thay đổi.");
         for (Group g : groups) {
             Set<Integer> ids = picks.get(g.variantId);
-            if (!g.isReady() || ids == null || ids.size() != g.quantity || !g.choices.keySet().containsAll(ids)) {
-                throw new IllegalArgumentException("Kiểm tra lại số lượng và SKU khả dụng của biến thể #" + g.variantId);
+            if (!g.isReady()) {
+                throw new IllegalArgumentException(g.name + ": " + g.getBlockReason());
+            }
+            if (ids == null || ids.size() != g.quantity) {
+                throw new IllegalArgumentException("Chọn đủ " + g.quantity + " mã SKU khác nhau cho " + g.name + ".");
+            }
+            if (!g.choices.keySet().containsAll(ids)) {
+                throw new IllegalArgumentException("SKU đã chọn cho " + g.name
+                        + " không còn khả dụng hoặc đã được gán cho đơn khác. Vui lòng chọn lại SKU.");
             }
         }
         for (Group g : groups) save(c, orderId, g, picks.get(g.variantId));
@@ -154,9 +151,9 @@ public final class SkuAssignmentDAO {
 
     public void validateAssigned(int actorAccountId, int orderId) throws SQLException {
         if (actorAccountId <= 0 || orderId <= 0) throw new IllegalArgumentException("Tài khoản hoặc đơn hàng không hợp lệ.");
-        try (Connection c = connections.open()) {
+        try (Connection c = new DBContext().getConnection()) {
             if (c == null) throw new SQLException("Không có kết nối Database.");
-            new OrderWorkflowDAO().requireStaffEmployeeId(c, actorAccountId);
+            new OrderWorkflowDAO().requireOrderEmployeeId(c, actorAccountId);
             validateAssigned(c, orderId);
         }
     }
@@ -165,18 +162,19 @@ public final class SkuAssignmentDAO {
     // Đối chiếu đúng cặp đơn và SKU, chỉ công nhận lần nhập kho bán có chứng từ.
     static String returnedGood(String line, String order) {
         return "(" + order + ".order_status='COMPLETED' AND EXISTS ("
-                + "SELECT 1 FROM dbo.RETURN_REQUEST rr "
-                + "JOIN dbo.RETURN_REQUEST_PRODUCT rp ON rp.request_id=rr.request_id "
-                + "JOIN dbo.INVENTORY_MOVEMENT im ON im.movement_type='RETURN_GOOD' "
+                + "SELECT 1 FROM dbo.RETURN_REQUEST rr, dbo.RETURN_REQUEST_PRODUCT rp, "
+                + "dbo.INVENTORY_MOVEMENT im "
+                + "WHERE rp.request_id=rr.request_id AND im.movement_type='RETURN_GOOD' "
                 + "AND im.note=CONCAT(N'Dòng trả #',rp.request_product_id,N' | SKU #',rp.sku_id) "
-                + "WHERE rr.order_id=" + line + ".order_id AND rp.sku_id=" + line + ".sku_id))";
+                + "AND rr.order_id=" + line + ".order_id AND rp.sku_id=" + line + ".sku_id))";
     }
 
     public void validateAssigned(Connection c, int orderId) throws SQLException {
         String sql = "SELECT op.quantity, op.sku_code_snapshot, "
-                + "CASE WHEN EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT otherLine WITH (HOLDLOCK) "
-                + "JOIN dbo.[ORDER] otherOrder WITH (HOLDLOCK) ON otherOrder.order_id=otherLine.order_id "
-                + "WHERE otherLine.sku_id=op.sku_id AND otherLine.order_id<>op.order_id "
+                + "CASE WHEN EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT otherLine WITH (HOLDLOCK), "
+                + "dbo.[ORDER] otherOrder WITH (HOLDLOCK) "
+                + "WHERE otherOrder.order_id=otherLine.order_id "
+                + "AND otherLine.sku_id=op.sku_id AND otherLine.order_id<>op.order_id "
                 + "AND otherOrder.order_status NOT IN ('CANCELLED','EXPIRED') "
                 + "AND NOT (otherOrder.order_status IN ('PENDING_PAYMENT','PENDING_CONFIRMATION') "
                 + "AND otherLine.sku_code_snapshot IS NULL) "
@@ -200,7 +198,7 @@ public final class SkuAssignmentDAO {
 
     private List<Group> load(Connection c, int actor, int orderId, boolean lock) throws SQLException {
         if (actor <= 0 || orderId <= 0) throw new IllegalArgumentException("Tài khoản hoặc đơn hàng không hợp lệ.");
-        new OrderWorkflowDAO().requireStaffEmployeeId(c, actor);
+        new OrderWorkflowDAO().requireOrderEmployeeId(c, actor);
         String update = lock ? " WITH (UPDLOCK,HOLDLOCK) " : " ";
         String hold = lock ? " WITH (HOLDLOCK) " : " ";
         String eligible = "SELECT 1 FROM dbo.[ORDER] o" + update
@@ -219,11 +217,12 @@ public final class SkuAssignmentDAO {
             }
         }
         String sql = "SELECT op.order_product_id,op.sku_id,op.price,op.quantity,COALESCE(op.product_name_snapshot,p.product_name) AS product_name_snapshot,"
-                + "p.product_id,v.variant_id,v.stock_quantity,v.reserved_quantity,v.defective_quantity FROM dbo.ORDER_PRODUCT op" + update
-                + "JOIN dbo.PRODUCT_SKU currentSku" + hold + "ON currentSku.sku_id=op.sku_id "
-                + "JOIN dbo.PRODUCT_VARIANT v" + update + "ON v.variant_id=currentSku.variant_id "
-                + "JOIN dbo.PRODUCT p" + hold + "ON p.product_id=v.product_id "
-                + "WHERE op.order_id=? ORDER BY v.variant_id,op.order_product_id";
+                + "p.product_id,v.variant_id,v.stock_quantity,v.reserved_quantity,v.defective_quantity "
+                + "FROM dbo.ORDER_PRODUCT op" + update + ", dbo.PRODUCT_SKU currentSku" + hold
+                + ", dbo.PRODUCT_VARIANT v" + update + ", dbo.PRODUCT p" + hold
+                + "WHERE currentSku.sku_id=op.sku_id AND v.variant_id=currentSku.variant_id "
+                + "AND p.product_id=v.product_id AND op.order_id=? "
+                + "ORDER BY v.variant_id,op.order_product_id";
         Map<Integer, Group> byVariant = new LinkedHashMap<>();
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, orderId);
@@ -248,12 +247,13 @@ public final class SkuAssignmentDAO {
         }
         if (byVariant.isEmpty()) throw new IllegalArgumentException("Đơn hàng không có sản phẩm.");
         String options = "SELECT s.sku_id,s.sku_code FROM dbo.PRODUCT_SKU s" + update
-                + "JOIN dbo.PRODUCT_VARIANT v" + hold + "ON v.variant_id=s.variant_id "
-                + "JOIN dbo.PRODUCT p" + hold + "ON p.product_id=v.product_id "
-                + "WHERE s.variant_id=? AND s.is_active=1 AND v.is_active=1 "
+                + ", dbo.PRODUCT_VARIANT v" + hold + ", dbo.PRODUCT p" + hold
+                + "WHERE v.variant_id=s.variant_id AND p.product_id=v.product_id "
+                + "AND s.variant_id=? AND s.is_active=1 AND v.is_active=1 "
                 + "AND NOT EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT otherLine" + hold
-                + "JOIN dbo.[ORDER] otherOrder" + hold + "ON otherOrder.order_id=otherLine.order_id "
-                + "WHERE otherLine.sku_id=s.sku_id AND otherLine.order_id<>? "
+                + ", dbo.[ORDER] otherOrder" + hold
+                + "WHERE otherOrder.order_id=otherLine.order_id "
+                + "AND otherLine.sku_id=s.sku_id AND otherLine.order_id<>? "
                 + "AND otherOrder.order_status NOT IN ('CANCELLED','EXPIRED') "
                 + "AND NOT (otherOrder.order_status IN ('PENDING_PAYMENT','PENDING_CONFIRMATION') "
                 + "AND otherLine.sku_code_snapshot IS NULL) "

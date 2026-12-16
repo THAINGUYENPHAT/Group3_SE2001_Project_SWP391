@@ -19,7 +19,36 @@ public final class OrderInventoryDAO {
     }
 
     public void deduct(Connection connection, int orderId, Integer employeeId) throws SQLException {
-        apply(connection, orderId, "SHIPPING", employeeId);
+        if (wasDeducted(connection, orderId)) {
+            throw new SQLException("Đơn hàng đã được trừ kho.");
+        }
+        apply(connection, orderId, "OUT", employeeId);
+    }
+
+    /** Recognize approval deductions and movements from the former dispatch rule. */
+    public boolean wasDeducted(Connection connection, int orderId) throws SQLException {
+        if (connection == null || connection.getAutoCommit() || orderId <= 0) {
+            throw new SQLException("Kiểm tra kho cần mã đơn hợp lệ và transaction.");
+        }
+        String sql = "SELECT TOP (1) 1 FROM dbo.INVENTORY_MOVEMENT "
+                + "WHERE quantity_delta < 0 AND ((movement_type IN ('OUT','SHIPPING') AND note=?) "
+                + "OR (movement_type='OUT' AND note IN (?,?)))";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setNString(1, "Đơn hàng #" + orderId);
+            ps.setNString(2, "Xuất kho xác nhận đơn hàng #" + orderId);
+            ps.setNString(3, "Xuất kho giao đơn hàng #" + orderId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    /** The order cancellation and restoration share the caller's transaction. */
+    public void restore(Connection connection, int orderId, int employeeId) throws SQLException {
+        if (!wasDeducted(connection, orderId)) {
+            throw new SQLException("Đơn hàng chưa có biến động trừ kho để hoàn lại.");
+        }
+        apply(connection, orderId, "IN", employeeId);
     }
 
     // BR-57, BR-58, BR-60. Khóa đơn trước khi khóa từng phiên bản theo thứ tự ID.
@@ -33,7 +62,7 @@ public final class OrderInventoryDAO {
         try (PreparedStatement ps = c.prepareStatement(orderSql)) {
             ps.setInt(1, orderId);
             try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next() || rs.getTimestamp("stock_restored_at") != null) {
+                if (!rs.next() || (rs.getTimestamp("stock_restored_at") != null && !"IN".equals(type))) {
                     throw new SQLException("Đơn không tồn tại hoặc đã hoàn kho.");
                 }
                 String status = rs.getString("order_status");
@@ -41,7 +70,8 @@ public final class OrderInventoryDAO {
                         ? "PENDING_PAYMENT".equals(status) || "PENDING_CONFIRMATION".equals(status)
                         : "RELEASE".equals(type)
                         ? "CANCELLED".equals(status) || "EXPIRED".equals(status)
-                        : "PACKING".equals(status);
+                        : "IN".equals(type) ? "CANCELLED".equals(status)
+                        : "OUT".equals(type) && "PENDING_CONFIRMATION".equals(status);
                 if (!valid) throw new SQLException("Trạng thái đơn không phù hợp với " + type);
             }
         }
@@ -51,10 +81,11 @@ public final class OrderInventoryDAO {
                 + "FROM dbo.PRODUCT_VARIANT v WITH (UPDLOCK,HOLDLOCK) WHERE v.variant_id=? ";
         // Chỉ kiểm tra trạng thái bán khi giữ chỗ mới. Đơn cũ vẫn được giao hoặc hủy.
         if ("RESERVE".equals(type)) {
-            read += "AND v.is_active=1 AND EXISTS (SELECT 1 FROM dbo.PRODUCT p WITH (HOLDLOCK) "
-                    + "JOIN dbo.CATEGORY ct WITH (HOLDLOCK) ON ct.category_id=p.category_id "
-                    + "JOIN dbo.BRAND b WITH (HOLDLOCK) ON b.brand_id=p.brand_id "
-                    + "WHERE p.product_id=v.product_id AND p.is_active=1 AND p.is_archived=0 "
+            read += "AND v.is_active=1 AND EXISTS (SELECT 1 "
+                    + "FROM dbo.PRODUCT p WITH (HOLDLOCK), dbo.CATEGORY ct WITH (HOLDLOCK), "
+                    + "dbo.BRAND b WITH (HOLDLOCK) "
+                    + "WHERE ct.category_id=p.category_id AND b.brand_id=p.brand_id "
+                    + "AND p.product_id=v.product_id AND p.is_active=1 AND p.is_archived=0 "
                     + "AND ct.is_active=1 AND b.is_active=1) "
                     + "AND EXISTS (SELECT 1 FROM dbo.PRODUCT_SKU s WITH (HOLDLOCK) "
                     + "WHERE s.variant_id=v.variant_id AND s.is_active=1) ";
@@ -114,11 +145,16 @@ public final class OrderInventoryDAO {
                 if (quantity > stock - reserved - defective)
                     throw new IllegalArgumentException("Không đủ hàng khả dụng để giữ chỗ.");
                 return new int[]{stock, reserved + quantity};
+            case "IN":
+                if ((long) stock + quantity > Integer.MAX_VALUE)
+                    throw new IllegalArgumentException("Số lượng tồn kho vượt giới hạn.");
+                return new int[]{stock + quantity, reserved};
             case "RELEASE":
+            case "OUT":
             case "SHIPPING":
                 if (quantity > reserved)
                     throw new IllegalArgumentException("Không đủ hàng đã giữ chỗ.");
-                return new int[]{"SHIPPING".equals(type) ? stock - quantity : stock, reserved - quantity};
+                return new int[]{"RELEASE".equals(type) ? stock : stock - quantity, reserved - quantity};
             default:
                 throw new IllegalArgumentException("Biến động đơn hàng không hợp lệ.");
         }
@@ -139,9 +175,9 @@ public final class OrderInventoryDAO {
 
         String sql = "SELECT s.variant_id, "
                 + "SUM(CAST(op.quantity AS BIGINT)) AS qty "
-                + "FROM dbo.ORDER_PRODUCT op "
-                + "JOIN dbo.PRODUCT_SKU s ON op.sku_id = s.sku_id "
-                + "WHERE op.order_id = ? "
+                + "FROM dbo.ORDER_PRODUCT op, dbo.PRODUCT_SKU s "
+                + "WHERE op.sku_id = s.sku_id "
+                + "AND op.order_id = ? "
                 + "GROUP BY s.variant_id "
                 + "ORDER BY s.variant_id";
 

@@ -1,21 +1,27 @@
+
 package dao;
 
 import db.DBContext;
-import model.CartItem;
+import model.CartProduct;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-
-import java.math.BigDecimal;
-
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
 
 public class CartDAO {
+
+    // =========================================
+    // 1. SQL LAY THONG TIN GIO HANG
+    // =========================================
 
     // Shared by cart and order history. Both queries use v for PRODUCT_VARIANT.
     static final String VARIANT_LABEL_SQL =
@@ -70,97 +76,149 @@ public class CartDAO {
             + ") THEN 1 ELSE 0 END AS is_active, "
 
             + VARIANT_LABEL_SQL
+
             + "FROM dbo.CART_PRODUCT ci "
-            + "INNER JOIN dbo.PRODUCT_VARIANT v "
+            + "JOIN dbo.PRODUCT_VARIANT v "
             + "ON ci.variant_id = v.variant_id "
-            + "INNER JOIN dbo.PRODUCT p "
+            + "JOIN dbo.PRODUCT p "
             + "ON v.product_id = p.product_id "
-            + "INNER JOIN dbo.CATEGORY c "
+            + "JOIN dbo.CATEGORY c "
             + "ON p.category_id = c.category_id "
-            + "INNER JOIN dbo.BRAND b "
+            + "JOIN dbo.BRAND b "
             + "ON p.brand_id = b.brand_id ";
 
     // =========================================
-    // 1. DATABASE CONNECTION
+    // 2. KET NOI DATABASE
     // =========================================
-    private Connection getConnection()
-            throws SQLException {
+
+    private Connection getConnection() throws SQLException {
 
         Connection conn = new DBContext().getConnection();
 
         if (conn == null || conn.isClosed()) {
-            throw new SQLException(
-                    "Không thể kết nối database."
-            );
+            throw new SQLException("Không thể kết nối database.");
         }
 
         return conn;
     }
 
     // =========================================
-    // 2. MAP CART ITEM
+    // 3. MAP CART PRODUCT
     // =========================================
-    private CartItem mapCartItem(ResultSet rs)
+
+    private CartProduct mapCartProduct(ResultSet rs)
             throws SQLException {
 
-        CartItem item = new CartItem();
+        CartProduct item = new CartProduct();
 
-        item.setCartItemId(
-                rs.getInt("CART_PRODUCT_id")
-        );
+        item.setCartItemId(rs.getInt("CART_PRODUCT_id"));
+        item.setCustomerId(rs.getInt("customer_id"));
+        item.setVariantId(rs.getInt("variant_id"));
+        item.setProductId(rs.getInt("product_id"));
 
-        item.setCustomerId(
-                rs.getInt("customer_id")
-        );
+        item.setProductName(rs.getString("product_name"));
+        item.setPriceAmount(rs.getBigDecimal("price"));
 
-        item.setVariantId(
-                rs.getInt("variant_id")
-        );
-
-        item.setProductId(
-                rs.getInt("product_id")
-        );
-
-        item.setProductName(
-                rs.getString("product_name")
-        );
+        item.setQuantity(rs.getInt("quantity"));
+        item.setStockQuantity(rs.getInt("stock_quantity"));
+        item.setReservedQuantity(rs.getInt("reserved_quantity"));
 
         item.setImageUrl(rs.getString("image_url"));
-
-        item.setVariantLabel(
-                rs.getString("variant_label")
-        );
-
-        item.setPriceAmount(
-                rs.getBigDecimal("price")
-        );
-
-        item.setQuantity(
-                rs.getInt("quantity")
-        );
-
-        item.setStockQuantity(
-                rs.getInt("stock_quantity")
-        );
-
+        item.setVariantLabel(rs.getString("variant_label"));
         item.setDefectiveQuantity(rs.getInt("defective_quantity"));
-        item.setReservedQuantity(
-                rs.getInt("reserved_quantity")
-        );
-
-        item.setActive(
-                rs.getBoolean("is_active")
-        );
+        item.setActive(rs.getBoolean("is_active"));
 
         return item;
     }
 
     // =========================================
-    // 3. GET CART ITEMS
+    // 4. LAY TEN PHIEN BAN
     // =========================================
-    public List<CartItem> getCartItems(int customerId) {
 
-        List<CartItem> items = new ArrayList<>();
+    private void loadVariantLabels(
+            Connection conn,
+            int customerId,
+            List<CartProduct> items) throws SQLException {
+
+        if (items.isEmpty()) {
+            return;
+        }
+
+        String sql =
+                "SELECT ci.variant_id, a.attribute_name, a.unit, "
+                + "av.text_value, av.numeric_value, av.boolean_value "
+                + "FROM dbo.CART_PRODUCT ci "
+                + "JOIN dbo.VARIANT_ATTRIBUTE_VALUE av "
+                + "ON ci.variant_id = av.variant_id "
+                + "JOIN dbo.ATTRIBUTE a "
+                + "ON av.attribute_id = a.attribute_id "
+                + "WHERE ci.customer_id = ? "
+                + "ORDER BY ci.variant_id, av.attribute_id";
+
+        Map<Integer, StringJoiner> labels = new HashMap<>();
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, customerId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                while (rs.next()) {
+
+                    int variantId = rs.getInt("variant_id");
+
+                    String value = rs.getString("text_value");
+
+                    if (value == null) {
+
+                        BigDecimal number =
+                                rs.getBigDecimal("numeric_value");
+
+                        if (number != null) {
+
+                            String unit = rs.getString("unit");
+
+                            value = number.toPlainString() + " "
+                                    + (unit == null ? "" : unit);
+
+                        } else {
+
+                            value = rs.getBoolean("boolean_value")
+                                    ? "Có" : "Không";
+                        }
+                    }
+
+                    labels.computeIfAbsent(
+                            variantId,
+                            id -> new StringJoiner(" | ")
+                    ).add(
+                            rs.getString("attribute_name")
+                            + ": " + value
+                    );
+                }
+            }
+        }
+
+        for (CartProduct item : items) {
+
+            StringJoiner label =
+                    labels.get(item.getVariantId());
+
+            item.setVariantLabel(
+                    label == null
+                    ? "Phiên bản tiêu chuẩn"
+                    : label.toString()
+            );
+        }
+    }
+
+    // =========================================
+    // 5. GET CART ITEMS
+    // =========================================
+
+    public List<CartProduct> getCartItems(int customerId) {
+
+        List<CartProduct> items = new ArrayList<>();
 
         if (customerId <= 0) {
             return items;
@@ -170,23 +228,25 @@ public class CartDAO {
                 + "WHERE ci.customer_id = ? "
                 + "ORDER BY ci.CART_PRODUCT_id DESC";
 
-        try (Connection conn = getConnection(); PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection()) {
 
-            ps.setInt(1, customerId);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            try (ResultSet rs = ps.executeQuery()) {
+                ps.setInt(1, customerId);
 
-                while (rs.next()) {
-                    items.add(mapCartItem(rs));
+                try (ResultSet rs = ps.executeQuery()) {
+
+                    while (rs.next()) {
+                        items.add(mapCartProduct(rs));
+                    }
                 }
             }
 
-        } catch (SQLException ex) {
+            loadVariantLabels(conn, customerId, items);
 
+        } catch (SQLException e) {
             throw new IllegalStateException(
-                    "Không thể tải giỏ hàng.",
-                    ex
+                    "Không thể tải giỏ hàng.", e
             );
         }
 
@@ -194,26 +254,27 @@ public class CartDAO {
     }
 
     // =========================================
-    // 4. GET SELECTED CART ITEMS
+    // 6. GET SELECTED CART ITEMS
     // =========================================
-    public List<CartItem> getCartItemsByIds(
+
+    public List<CartProduct> getCartItemsByIds(
             int customerId,
             List<Integer> itemIds) {
 
-        List<CartItem> result = new ArrayList<>();
+        List<CartProduct> result = new ArrayList<>();
 
-        if (itemIds == null || itemIds.isEmpty()) {
+        if (customerId <= 0
+                || itemIds == null
+                || itemIds.isEmpty()) {
+
             return result;
         }
 
-        Set<Integer> selectedIds
-                = new HashSet<>(itemIds);
+        Set<Integer> selected = new HashSet<>(itemIds);
 
-        for (CartItem item : getCartItems(customerId)) {
+        for (CartProduct item : getCartItems(customerId)) {
 
-            if (selectedIds.contains(
-                    item.getCartItemId())) {
-
+            if (selected.contains(item.getCartItemId())) {
                 result.add(item);
             }
         }
@@ -222,53 +283,54 @@ public class CartDAO {
     }
 
     // =========================================
-    // 5. GET AVAILABLE STOCK WITH LOCK
+    // 7. KIEM TRA TON KHO
     // =========================================
+
     private int lockAvailableStock(
             Connection conn,
-            int variantId)
-            throws SQLException {
+            int variantId) throws SQLException {
 
         String sql
                 = "SELECT v.stock_quantity "
                 + "- v.reserved_quantity - v.defective_quantity "
                 + "AS available_quantity "
-                + "FROM dbo.PRODUCT_VARIANT v "
-                + "WITH (UPDLOCK, HOLDLOCK) "
-                + "INNER JOIN dbo.PRODUCT p "
+                + "FROM dbo.PRODUCT_VARIANT v WITH (UPDLOCK, HOLDLOCK) "
+                + "JOIN dbo.PRODUCT p "
                 + "ON v.product_id = p.product_id "
-                + "INNER JOIN dbo.CATEGORY c "
+                + "JOIN dbo.CATEGORY c "
                 + "ON p.category_id = c.category_id "
-                + "INNER JOIN dbo.BRAND b "
+                + "JOIN dbo.BRAND b "
                 + "ON p.brand_id = b.brand_id "
                 + "WHERE v.variant_id = ? "
                 + "AND v.is_active = 1 "
                 + "AND p.is_active = 1 AND p.is_archived = 0 "
                 + "AND c.is_active = 1 "
                 + "AND b.is_active = 1 "
-                + "AND EXISTS ( "
-                + "    SELECT 1 FROM dbo.PRODUCT_SKU s "
-                + "    WHERE s.variant_id = v.variant_id "
-                + "    AND s.is_active = 1 "
+                + "AND EXISTS ("
+                + "SELECT 1 FROM dbo.PRODUCT_SKU s "
+                + "WHERE s.variant_id = v.variant_id "
+                + "AND s.is_active = 1"
                 + ")";
 
-        try (PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, variantId);
 
             try (ResultSet rs = ps.executeQuery()) {
 
-                return rs.next()
-                        ? rs.getInt("available_quantity")
-                        : -1;
+                if (rs.next()) {
+                    return rs.getInt("available_quantity");
+                }
+
+                return -1;
             }
         }
     }
 
     // =========================================
-    // 6. ADD TO CART
+    // 8. ADD TO CART
     // =========================================
+
     public boolean addToCart(
             int customerId,
             int variantId,
@@ -287,29 +349,26 @@ public class CartDAO {
 
             try {
 
-                int available = lockAvailableStock(
-                        conn,
-                        variantId
-                );
+                int available =
+                        lockAvailableStock(conn, variantId);
 
                 if (available < quantity) {
-
                     conn.rollback();
                     return false;
                 }
 
                 int cartItemId = 0;
-                int currentQuantity = 0;
+                int oldQuantity = 0;
 
-                String findSql
-                        = "SELECT CART_PRODUCT_id, quantity "
+                String findSql =
+                        "SELECT CART_PRODUCT_id, quantity "
                         + "FROM dbo.CART_PRODUCT "
                         + "WITH (UPDLOCK, HOLDLOCK) "
                         + "WHERE customer_id = ? "
                         + "AND variant_id = ?";
 
-                try (PreparedStatement ps
-                        = conn.prepareStatement(findSql)) {
+                try (PreparedStatement ps =
+                        conn.prepareStatement(findSql)) {
 
                     ps.setInt(1, customerId);
                     ps.setInt(2, variantId);
@@ -318,35 +377,35 @@ public class CartDAO {
 
                         if (rs.next()) {
 
-                            cartItemId
-                                    = rs.getInt("CART_PRODUCT_id");
+                            cartItemId =
+                                    rs.getInt("CART_PRODUCT_id");
 
-                            currentQuantity
-                                    = rs.getInt("quantity");
+                            oldQuantity =
+                                    rs.getInt("quantity");
                         }
                     }
                 }
 
-                long newQuantity
-                        = (long) currentQuantity + quantity;
+                long newQuantity =
+                        (long) oldQuantity + quantity;
 
                 if (newQuantity > available) {
-
                     conn.rollback();
                     return false;
                 }
 
                 if (cartItemId > 0) {
 
-                    String updateSql
-                            = "UPDATE dbo.CART_PRODUCT "
+                    // San pham da co trong gio
+                    String sql =
+                            "UPDATE dbo.CART_PRODUCT "
                             + "SET quantity = ?, "
                             + "updated_at = SYSDATETIME() "
                             + "WHERE CART_PRODUCT_id = ? "
                             + "AND customer_id = ?";
 
-                    try (PreparedStatement ps
-                            = conn.prepareStatement(updateSql)) {
+                    try (PreparedStatement ps =
+                            conn.prepareStatement(sql)) {
 
                         ps.setInt(1, (int) newQuantity);
                         ps.setInt(2, cartItemId);
@@ -360,13 +419,14 @@ public class CartDAO {
 
                 } else {
 
-                    String insertSql
-                            = "INSERT INTO dbo.CART_PRODUCT "
+                    // San pham chua co trong gio
+                    String sql =
+                            "INSERT INTO dbo.CART_PRODUCT "
                             + "(customer_id, variant_id, quantity) "
                             + "VALUES (?, ?, ?)";
 
-                    try (PreparedStatement ps
-                            = conn.prepareStatement(insertSql)) {
+                    try (PreparedStatement ps =
+                            conn.prepareStatement(sql)) {
 
                         ps.setInt(1, customerId);
                         ps.setInt(2, variantId);
@@ -380,27 +440,26 @@ public class CartDAO {
                 }
 
                 conn.commit();
-
                 return true;
 
-            } catch (SQLException | RuntimeException ex) {
+            } catch (SQLException | RuntimeException e) {
 
-                rollback(conn, ex);
-                throw ex;
+                rollback(conn, e);
+                throw e;
             }
 
-        } catch (SQLException ex) {
+        } catch (SQLException e) {
 
             throw new IllegalStateException(
-                    "Không thể thêm sản phẩm vào giỏ hàng.",
-                    ex
+                    "Không thể thêm sản phẩm vào giỏ hàng.", e
             );
         }
     }
 
     // =========================================
-    // 7. UPDATE QUANTITY
+    // 9. UPDATE QUANTITY
     // =========================================
+
     public boolean updateQuantity(
             int cartItemId,
             int customerId,
@@ -419,16 +478,16 @@ public class CartDAO {
 
             try {
 
-                int variantId;
-
-                String findSql
-                        = "SELECT variant_id "
+                String findSql =
+                        "SELECT variant_id "
                         + "FROM dbo.CART_PRODUCT "
                         + "WHERE CART_PRODUCT_id = ? "
                         + "AND customer_id = ?";
 
-                try (PreparedStatement ps
-                        = conn.prepareStatement(findSql)) {
+                int variantId;
+
+                try (PreparedStatement ps =
+                        conn.prepareStatement(findSql)) {
 
                     ps.setInt(1, cartItemId);
                     ps.setInt(2, customerId);
@@ -436,7 +495,6 @@ public class CartDAO {
                     try (ResultSet rs = ps.executeQuery()) {
 
                         if (!rs.next()) {
-
                             conn.rollback();
                             return false;
                         }
@@ -445,27 +503,24 @@ public class CartDAO {
                     }
                 }
 
-                int available = lockAvailableStock(
-                        conn,
-                        variantId
-                );
+                int available =
+                        lockAvailableStock(conn, variantId);
 
                 if (quantity > available) {
-
                     conn.rollback();
                     return false;
                 }
 
-                String sql
-                        = "UPDATE dbo.CART_PRODUCT "
+                String sql =
+                        "UPDATE dbo.CART_PRODUCT "
                         + "SET quantity = ?, "
                         + "updated_at = SYSDATETIME() "
                         + "WHERE CART_PRODUCT_id = ? "
                         + "AND customer_id = ? "
                         + "AND variant_id = ?";
 
-                try (PreparedStatement ps
-                        = conn.prepareStatement(sql)) {
+                try (PreparedStatement ps =
+                        conn.prepareStatement(sql)) {
 
                     ps.setInt(1, quantity);
                     ps.setInt(2, cartItemId);
@@ -473,66 +528,69 @@ public class CartDAO {
                     ps.setInt(4, variantId);
 
                     if (ps.executeUpdate() != 1) {
-
                         conn.rollback();
                         return false;
                     }
                 }
 
                 conn.commit();
-
                 return true;
 
-            } catch (SQLException | RuntimeException ex) {
+            } catch (SQLException | RuntimeException e) {
 
-                rollback(conn, ex);
-                throw ex;
+                rollback(conn, e);
+                throw e;
             }
 
-        } catch (SQLException ex) {
+        } catch (SQLException e) {
 
             throw new IllegalStateException(
-                    "Không thể cập nhật giỏ hàng.",
-                    ex
+                    "Không thể cập nhật giỏ hàng.", e
             );
         }
     }
 
     // =========================================
-    // 8. DELETE CART ITEM
+    // 10. DELETE CART ITEM
     // =========================================
+
     public boolean deleteCartItem(
             int cartItemId,
             int customerId) {
 
-        String sql
-                = "DELETE FROM dbo.CART_PRODUCT "
+        if (cartItemId <= 0 || customerId <= 0) {
+            return false;
+        }
+
+        String sql =
+                "DELETE FROM dbo.CART_PRODUCT "
                 + "WHERE CART_PRODUCT_id = ? "
                 + "AND customer_id = ?";
 
-        try (Connection conn = getConnection(); PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, cartItemId);
             ps.setInt(2, customerId);
 
             return ps.executeUpdate() == 1;
 
-        } catch (SQLException ex) {
+        } catch (SQLException e) {
 
             throw new IllegalStateException(
-                    "Không thể xóa sản phẩm khỏi giỏ.",
-                    ex
+                    "Không thể xóa sản phẩm khỏi giỏ.", e
             );
         }
     }
 
-    // Xoa nhieu san pham trong gio hang
+    // =========================================
+    // 11. DELETE SELECTED CART ITEMS
+    // =========================================
+
     public boolean deleteSelectedCartItems(
             int customerId,
             List<Integer> itemIds) {
 
-        // Kiem tra du lieu
         if (customerId <= 0
                 || itemIds == null
                 || itemIds.isEmpty()) {
@@ -540,29 +598,23 @@ public class CartDAO {
             return false;
         }
 
-        // Chi xoa san pham thuoc Customer dang dang nhap
-        String sql = "DELETE FROM dbo.CART_PRODUCT "
+        String sql =
+                "DELETE FROM dbo.CART_PRODUCT "
                 + "WHERE CART_PRODUCT_id = ? "
                 + "AND customer_id = ?";
 
         try (Connection conn = getConnection()) {
 
-            // Bat dau transaction
             conn.setAutoCommit(false);
 
-            try (PreparedStatement ps
-                    = conn.prepareStatement(sql)) {
+            try (PreparedStatement ps =
+                    conn.prepareStatement(sql)) {
 
                 Set<Integer> seen = new HashSet<>();
 
-                // Xoa tung san pham duoc chon
                 for (Integer id : itemIds) {
 
-                    // Kiem tra ID
-                    if (id == null
-                            || id <= 0
-                            || !seen.add(id)) {
-
+                    if (id == null || id <= 0 || !seen.add(id)) {
                         conn.rollback();
                         return false;
                     }
@@ -570,40 +622,31 @@ public class CartDAO {
                     ps.setInt(1, id);
                     ps.setInt(2, customerId);
 
-                    int rows = ps.executeUpdate();
-
-                    // San pham khong ton tai
-                    // hoac khong thuoc Customer
-                    if (rows != 1) {
-
+                    if (ps.executeUpdate() != 1) {
                         conn.rollback();
                         return false;
                     }
                 }
 
-                // Tat ca deu thanh cong thi luu
                 conn.commit();
-
                 return true;
 
-            } catch (SQLException | RuntimeException ex) {
+            } catch (SQLException | RuntimeException e) {
 
-                // Co loi thi huy tat ca thay doi
-                conn.rollback();
-                throw ex;
+                rollback(conn, e);
+                throw e;
             }
 
-        } catch (SQLException ex) {
+        } catch (SQLException e) {
 
             throw new IllegalStateException(
-                    "Không thể xóa những sản phẩm đã chọn.",
-                    ex
+                    "Không thể xóa những sản phẩm đã chọn.", e
             );
         }
     }
-    
+
     // =========================================
-    // 9. CLEAR CART
+    // 12. CLEAR CART
     // =========================================
 
     public boolean clearCart(int customerId) {
@@ -612,40 +655,36 @@ public class CartDAO {
             return false;
         }
 
-        String sql
-                = "DELETE FROM dbo.CART_PRODUCT "
+        String sql =
+                "DELETE FROM dbo.CART_PRODUCT "
                 + "WHERE customer_id = ?";
 
-        try (Connection conn = getConnection(); PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, customerId);
             ps.executeUpdate();
 
             return true;
 
-        } catch (SQLException ex) {
+        } catch (SQLException e) {
 
             throw new IllegalStateException(
-                    "Không thể xóa toàn bộ giỏ hàng.",
-                    ex
+                    "Không thể xóa toàn bộ giỏ hàng.", e
             );
         }
     }
 
     // =========================================
-    // 10. CALCULATE CART TOTAL
+    // 13. CALCULATE TOTAL
     // =========================================
-    public BigDecimal calculateTotal(
-            List<CartItem> items) {
+
+    public BigDecimal calculateTotal(List<CartProduct> items) {
 
         BigDecimal total = BigDecimal.ZERO;
 
-        for (CartItem item : items) {
-
-            total = total.add(
-                    item.getSubtotal()
-            );
+        for (CartProduct item : items) {
+            total = total.add(item.getSubtotal());
         }
 
         return total;
@@ -667,56 +706,44 @@ public class CartDAO {
         ).doubleValue();
     }
 
-    // =========================================
-    // 11. TEMPORARY CHECKOUT COMPATIBILITY
-    // =========================================
     @Deprecated
     public int getCartIdByUserId(int accountId) {
 
-        // DB mới không còn cart_id.
-        // Chỉ dùng tạm cho lời gọi đọc giỏ hàng
-        // trong CheckoutServlet cũ.
-        // Giá trị trả về thực tế là customer_id.
-        String sql
-                = "SELECT customer_id "
+        String sql =
+                "SELECT customer_id "
                 + "FROM dbo.CUSTOMER "
                 + "WHERE account_id = ?";
 
-        try (Connection conn = getConnection(); PreparedStatement ps
-                = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, accountId);
 
             try (ResultSet rs = ps.executeQuery()) {
 
-                return rs.next()
-                        ? rs.getInt("customer_id")
-                        : -1;
+                if (rs.next()) {
+                    return rs.getInt("customer_id");
+                }
+
+                return -1;
             }
 
-        } catch (SQLException ex) {
+        } catch (SQLException e) {
 
             throw new IllegalStateException(
-                    "Không thể tìm khách hàng.",
-                    ex
+                    "Không thể tìm khách hàng.", e
             );
         }
     }
 
-    // =========================================
-    // 12. ROLLBACK
-    // =========================================
     private void rollback(
             Connection conn,
             Throwable cause) {
 
         try {
-
             conn.rollback();
-
-        } catch (SQLException ex) {
-
-            cause.addSuppressed(ex);
+        } catch (SQLException e) {
+            cause.addSuppressed(e);
         }
     }
 }

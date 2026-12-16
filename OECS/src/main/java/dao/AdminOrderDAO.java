@@ -20,8 +20,8 @@ public class AdminOrderDAO extends DBContext {
             + "THEN 1 ELSE 0 END AS needs_payment_review ";
 
     private static final String ORDER_TABLES =
-            "FROM dbo.[ORDER] o "
-            + "JOIN dbo.CUSTOMER c ON c.customer_id = o.customer_id ";
+            "FROM dbo.[ORDER] o, dbo.CUSTOMER c "
+            + "WHERE c.customer_id = o.customer_id ";
 
     private Connection openConnection() throws SQLException {
 
@@ -78,7 +78,7 @@ public class AdminOrderDAO extends DBContext {
                 + "CONVERT(VARCHAR(33), o.cancel_requested_at, 126) "
                 + "AS cancel_request_version "
                 + ORDER_TABLES
-                + "WHERE o.order_id = ?";
+                + "AND o.order_id = ?";
 
         try (Connection conn = openConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -188,13 +188,11 @@ public class AdminOrderDAO extends DBContext {
                 + "AND i.sku_code_snapshot IS NULL THEN N'Không gán' "
                 + "ELSE COALESCE(i.sku_code_snapshot, N'Chưa xác định SKU vật lý') "
                 + "END AS sku_code "
-                + "FROM dbo.ORDER_PRODUCT i "
-                + "JOIN dbo.[ORDER] o ON o.order_id = i.order_id "
-                + "JOIN dbo.PRODUCT_SKU s ON s.sku_id = i.sku_id "
-                + "JOIN dbo.PRODUCT_VARIANT v "
-                + "ON v.variant_id = s.variant_id "
-                + "JOIN dbo.PRODUCT p ON p.product_id = v.product_id "
-                + "WHERE i.order_id = ? "
+                + "FROM dbo.ORDER_PRODUCT i, dbo.[ORDER] o, dbo.PRODUCT_SKU s, "
+                + "dbo.PRODUCT_VARIANT v, dbo.PRODUCT p "
+                + "WHERE o.order_id = i.order_id AND s.sku_id = i.sku_id "
+                + "AND v.variant_id = s.variant_id AND p.product_id = v.product_id "
+                + "AND i.order_id = ? "
                 + "ORDER BY i.order_product_id";
 
         List<OrderItem> items = new ArrayList<>();
@@ -252,10 +250,9 @@ public class AdminOrderDAO extends DBContext {
 
         String sql = "SELECT h.status, h.old_status, h.reason, "
                 + "h.actor_type, h.changed_by_account_id, "
-                + "h.updated_at, a.username "
+                + "h.updated_at, (SELECT a.username FROM dbo.ACCOUNT a "
+                + "WHERE a.account_id = h.changed_by_account_id) AS username "
                 + "FROM dbo.ORDER_STATUS_HISTORY h "
-                + "LEFT JOIN dbo.ACCOUNT a "
-                + "ON a.account_id = h.changed_by_account_id "
                 + "WHERE h.order_id = ? "
                 + "ORDER BY h.updated_at DESC, h.status_id DESC";
 

@@ -137,6 +137,9 @@ public class ProductSkuServlet extends HttpServlet {
             for (ProductSku sku : skuList) {
                 states.putIfAbsent(sku.getSkuId(), availability(product, sku));
             }
+            request.setAttribute("skuTotalCount", skuList.size());
+            request.setAttribute("skuAvailableCount", skuList.stream()
+                    .filter(sku -> "AVAILABLE".equals(states.get(sku.getSkuId()))).count());
             List<ProductVariant> variants = new ShopDAO().getProductVariants(productId);
             request.setAttribute("variants", variants);
             Integer requestedVariant = parsePositiveInt(request.getParameter("variantId"));
@@ -286,6 +289,9 @@ public class ProductSkuServlet extends HttpServlet {
                 Product product = productMap.get(sku.getProductId());
                 states.putIfAbsent(sku.getSkuId(), product == null ? "INACTIVE" : availability(product, sku));
             }
+            request.setAttribute("skuTotalCount", skus.size());
+            request.setAttribute("skuAvailableCount", skus.stream()
+                    .filter(sku -> "AVAILABLE".equals(states.get(sku.getSkuId()))).count());
             Integer productFilter = parsePositiveInt(request.getParameter("filterProductId"));
             int selected = productFilter != null && productMap.containsKey(productFilter) ? productFilter : 0;
             String search = trimToNull(request.getParameter("q"));

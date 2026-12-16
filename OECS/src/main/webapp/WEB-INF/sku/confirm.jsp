@@ -1,12 +1,13 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@include file="/WEB-INF/include/header.jsp"%>
+<link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/management-sku.css">
 <c:url var="skuPath" value="/product-sku"/>
 <c:url var="cancelSkuUrl" value="/product-sku"><c:if test="${not returnToSkuIndex}"><c:param name="productId" value="${sku.productId}"/></c:if></c:url>
-<div class="container py-5">
-    <section class="card mx-auto shadow-sm p-4" style="max-width:38rem">
+<div class="sku-management sku-confirm-page">
+    <section class="card-custom p-4">
         <h1 class="h4 mb-3">${permanent ? 'Xóa SKU' : 'Ngừng sử dụng SKU'}</h1>
-        <p class="fs-5 text-break"><strong><c:out value="${sku.skuCode}"/></strong> · ID nội bộ #${sku.skuId}</p>
+        <p class="fs-5 text-break"><strong><c:out value="${sku.skuCode}"/></strong></p>
         <p>Sản phẩm #${sku.productId} · Biến thể #${sku.variantId}<br>
             Trạng thái mã vật lý hiện tại — ${sku.active ? 'Đang hoạt động' : 'Đã ngừng bán'}</p>
             <c:choose>

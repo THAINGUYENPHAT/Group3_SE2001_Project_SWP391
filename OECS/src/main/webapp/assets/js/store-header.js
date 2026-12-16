@@ -131,12 +131,14 @@ function initNotifications(contextPath, signal, navigate) {
     if (!bell || !panel || !badge || !list || !total || !errorMessage) return;
 
     function showError(error) {
+        if (signal.aborted) return;
         errorMessage.textContent = error.message || 'Không tải được thông báo. Vui lòng thử lại.';
         errorMessage.hidden = false;
     }
 
     async function requestJson(url, options = {}) {
         const response = await fetch(url, {credentials: 'same-origin', signal, ...options});
+        signal.throwIfAborted();
         if (response.status === 401 || response.redirected) {
             window.location.href = contextPath + '/login';
             throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
@@ -147,6 +149,7 @@ function initNotifications(contextPath, signal, navigate) {
         } catch (error) {
             throw new Error('Không tải được thông báo. Vui lòng thử lại.');
         }
+        signal.throwIfAborted();
         if (!response.ok) throw new Error(data.error || 'Không xử lý được thông báo. Vui lòng thử lại.');
         return data;
     }
@@ -168,7 +171,7 @@ function initNotifications(contextPath, signal, navigate) {
         try {
             notifications = await requestJson(contextPath + '/notification?action=list');
         } catch (error) {
-            list.replaceChildren();
+            if (!signal.aborted) list.replaceChildren();
             throw error;
         }
         list.replaceChildren();
@@ -229,7 +232,7 @@ function initNotifications(contextPath, signal, navigate) {
                 } finally {
                     item.disabled = false;
                 }
-            });
+            }, { signal });
             list.appendChild(item);
         });
     }
@@ -246,7 +249,7 @@ function initNotifications(contextPath, signal, navigate) {
                 showError(error);
             }
         }
-    });
+    }, { signal });
     document.addEventListener('click', event => {
         if (!event.target.closest('.notification-wrapper')) {
             panel.hidden = true;

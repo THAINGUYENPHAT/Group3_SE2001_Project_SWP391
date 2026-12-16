@@ -22,6 +22,8 @@ public class AccountDAO extends DBContext {
 
     public Account login(String account, String rawPassword) {
 
+        Account authenticatedAccount = null;
+
         String sql = "SELECT a.account_id, a.username, a.is_active, a.account_type, e.role_id "
                 + "FROM dbo.ACCOUNT a "
                 + "LEFT JOIN dbo.EMPLOYEE e ON e.account_id = a.account_id "
@@ -42,7 +44,6 @@ public class AccountDAO extends DBContext {
                 try (ResultSet rs = statement.executeQuery()) {
                     if (rs.next()) {
 
-                        Account authenticatedAccount;
                         String accountType = rs.getString("account_type");
                         if ("CUSTOMER".equals(accountType)) {
                             authenticatedAccount = new Customer();
@@ -56,8 +57,6 @@ public class AccountDAO extends DBContext {
                         authenticatedAccount.setActive(rs.getBoolean("is_active"));
                         authenticatedAccount.setAccountType(accountType);
 
-                        return authenticatedAccount;
-
                     }
                 }
             }
@@ -65,7 +64,7 @@ public class AccountDAO extends DBContext {
             throw new IllegalStateException("Lỗi truy vấn tài khoản đăng nhập!", ex);
         }
 
-        return null;
+        return authenticatedAccount;
     }
 
     public Account getAccountById(int accountId) {
@@ -82,7 +81,10 @@ public class AccountDAO extends DBContext {
                 + "AND e.account_type = a.account_type "
                 + "WHERE a.account_id = ?";
 
+        Account account = null;
+
         try (Connection conn = getConnection()) {
+
             if (conn == null) {
                 throw new SQLException("Không thể kết nối Database!");
             }
@@ -91,55 +93,55 @@ public class AccountDAO extends DBContext {
                 ps.setInt(1, accountId);
 
                 try (ResultSet rs = ps.executeQuery()) {
+
                     if (rs.next()) {
-                        Account account;
+
                         String accountType = rs.getString("account_type");
 
                         if ("CUSTOMER".equals(accountType)) {
-                            int customerId = rs.getInt("customer_id");
-                            if (customerId <= 0) {
-                                return null;
-                            }
 
-                            Customer customer = new Customer();
-                            customer.setCustomerId(customerId);
-                            customer.setFullName(rs.getString("full_name"));
-                            customer.setPhone(rs.getString("phone"));
-                            account = customer;
+                            int customerId = rs.getInt("customer_id");
+
+                            if (customerId > 0) {
+                                Customer customer = new Customer();
+                                customer.setCustomerId(customerId);
+                                customer.setFullName(rs.getString("full_name"));
+                                customer.setPhone(rs.getString("phone"));
+                                account = customer;
+                            }
 
                         } else if ("EMPLOYEE".equals(accountType)) {
-                            int employeeId = rs.getInt("employee_id");
-                            if (employeeId <= 0) {
-                                return null;
-                            }
 
-                            Employee employee = new Employee();
-                            employee.setEmployeeId(employeeId);
-                            employee.setRoleId(rs.getInt("role_id"));
-                            employee.setFullName(rs.getString("full_name"));
-                            employee.setPhone(rs.getString("phone"));
-                            employee.setIdentityNumber(rs.getString("identity_number"));
-                            account = employee;
-                        } else {
-                            return null;
+                            int employeeId = rs.getInt("employee_id");
+
+                            if (employeeId > 0) {
+                                Employee employee = new Employee();
+                                employee.setEmployeeId(employeeId);
+                                employee.setRoleId(rs.getInt("role_id"));
+                                employee.setFullName(rs.getString("full_name"));
+                                employee.setPhone(rs.getString("phone"));
+                                employee.setIdentityNumber(rs.getString("identity_number"));
+                                account = employee;
+                            }
                         }
 
-                        account.setAccountId(rs.getInt("account_id"));
-                        account.setUsername(rs.getString("username"));
-                        account.setEmail(rs.getString("email"));
-                        account.setAccountType(accountType);
-                        account.setActive(rs.getBoolean("is_active"));
-                        account.setCreatedAt(rs.getTimestamp("created_at"));
-
-                        return account;
+                        if (account != null) {
+                            account.setAccountId(rs.getInt("account_id"));
+                            account.setUsername(rs.getString("username"));
+                            account.setEmail(rs.getString("email"));
+                            account.setAccountType(accountType);
+                            account.setActive(rs.getBoolean("is_active"));
+                            account.setCreatedAt(rs.getTimestamp("created_at"));
+                        }
                     }
                 }
             }
+
         } catch (SQLException ex) {
             throw new IllegalStateException("Không thể truy vấn tài khoản!", ex);
         }
 
-        return null;
+        return account;
     }
 
     public boolean checkAccountExist(String username, String email) {
@@ -186,7 +188,6 @@ public class AccountDAO extends DBContext {
             try {
                 int accountId;
 
-                // Insert ACCOUNT
                 try (PreparedStatement ps = conn.prepareStatement(accountSql)) {
                     ps.setString(1, customer.getUsername());
                     ps.setString(2, customer.getEmail());
@@ -200,7 +201,6 @@ public class AccountDAO extends DBContext {
                     }
                 }
 
-                // Insert CUSTOMER
                 try (PreparedStatement ps = conn.prepareStatement(customerSql)) {
                     ps.setInt(1, accountId);
                     ps.setNString(2, customer.getFullName());
@@ -230,8 +230,144 @@ public class AccountDAO extends DBContext {
         return false;
     }
 
-    public List<Employee> getAllStaff(String keyword, String status, String sort) {
+    public List<Role> getAllRoles() {
 
+        List<Role> roles = new ArrayList<>();
+
+        String sql = "SELECT role_id, role_name "
+                + "FROM dbo.[ROLE] "
+                + "ORDER BY role_id";
+
+        try (Connection conn = getConnection()) {
+            if (conn == null) {
+                throw new SQLException("Không thể kết nối Database!");
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+
+                while (rs.next()) {
+                    roles.add(new Role(
+                            rs.getInt("role_id"),
+                            rs.getString("role_name")
+                    ));
+                }
+            }
+        } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE, "Lỗi lấy danh sách Role!", ex);
+        }
+
+        return roles;
+    }
+
+    public boolean updateCustomerProfile(Customer customer) {
+
+        String accountSql = "UPDATE dbo.ACCOUNT SET email = ? "
+                + "WHERE account_id = ? AND account_type = 'CUSTOMER'";
+
+        String customerSql = "UPDATE dbo.CUSTOMER SET full_name = ?, phone = ? "
+                + "WHERE account_id = ?";
+
+        try (Connection conn = getConnection()) {
+            if (conn == null) {
+                throw new SQLException("Không thể kết nối Database!");
+            }
+
+            conn.setAutoCommit(false);
+
+            try {
+
+                try (PreparedStatement ps = conn.prepareStatement(accountSql)) {
+                    ps.setString(1, customer.getEmail());
+                    ps.setInt(2, customer.getAccountId());
+
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException("Không thể cập nhật Account!");
+                    }
+                }
+
+                try (PreparedStatement ps = conn.prepareStatement(customerSql)) {
+                    ps.setString(1, customer.getFullName());
+                    ps.setString(2, customer.getPhone());
+                    ps.setInt(3, customer.getAccountId());
+
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException("Không thể cập nhật Customer!");
+                    }
+                }
+
+                conn.commit();
+                return true;
+
+            } catch (SQLException | RuntimeException ex) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackEx) {
+                    ex.addSuppressed(rollbackEx);
+                }
+                throw ex;
+            }
+
+        } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE, "Lỗi cập nhật Customer Profile!", ex);
+        }
+
+        return false;
+    }
+
+    public boolean updateEmployeeProfile(Employee employee) {
+
+        String accountSql = "UPDATE dbo.ACCOUNT SET email = ? "
+                + "WHERE account_id = ? AND account_type = 'EMPLOYEE'";
+
+        String employeeSql = "UPDATE dbo.EMPLOYEE SET full_name = ?, phone = ? "
+                + "WHERE account_id = ?";
+
+        try (Connection conn = getConnection()) {
+            if (conn == null) {
+                throw new SQLException("Không thể kết nối Database!");
+            }
+
+            conn.setAutoCommit(false);
+
+            try {
+                try (PreparedStatement ps = conn.prepareStatement(accountSql)) {
+                    ps.setString(1, employee.getEmail());
+                    ps.setInt(2, employee.getAccountId());
+
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException("Không thể cập nhật Account!");
+                    }
+                }
+                try (PreparedStatement ps = conn.prepareStatement(employeeSql)) {
+                    ps.setString(1, employee.getFullName());
+                    ps.setString(2, employee.getPhone());
+                    ps.setInt(3, employee.getAccountId());
+
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException("Không thể cập nhật Employee!");
+                    }
+                }
+
+                conn.commit();
+                return true;
+
+            } catch (SQLException | RuntimeException ex) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackEx) {
+                    ex.addSuppressed(rollbackEx);
+                }
+                throw ex;
+            }
+
+        } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE, "Lỗi cập nhật Employee Profile!", ex);
+        }
+
+        return false;
+    }
+
+    public List<Employee> getAllStaff(String keyword, String status, String sort) {
         List<Employee> result = new ArrayList<>();
         List<Object> params = new ArrayList<>();
 
@@ -239,9 +375,10 @@ public class AccountDAO extends DBContext {
                 "SELECT a.account_id, a.username, a.email, "
                 + "a.is_active, a.created_at, e.employee_id, "
                 + "e.full_name, e.phone, e.role_id, e.identity_number "
-                + "FROM dbo.ACCOUNT a "
-                + "JOIN dbo.EMPLOYEE e ON e.account_id = a.account_id "
-                + "WHERE a.account_type = 'EMPLOYEE' AND e.role_id = 2 ");
+                + "FROM dbo.ACCOUNT a, dbo.EMPLOYEE e "
+                + "WHERE a.account_id = e.account_id "
+                + "AND a.account_type = 'EMPLOYEE' "
+                + "AND e.role_id = 2 ");
 
         if (keyword != null && !keyword.trim().isEmpty()) {
             sql.append("AND (a.username LIKE ? OR a.email LIKE ? "
@@ -307,7 +444,6 @@ public class AccountDAO extends DBContext {
     }
 
     public List<Customer> getAllCustomers(String keyword, String status, String sort) {
-
         List<Customer> result = new ArrayList<>();
         List<Object> params = new ArrayList<>();
 
@@ -315,9 +451,9 @@ public class AccountDAO extends DBContext {
                 "SELECT a.account_id, a.username, a.email, "
                 + "a.is_active, a.created_at, c.customer_id, "
                 + "c.full_name, c.phone "
-                + "FROM dbo.ACCOUNT a "
-                + "JOIN dbo.CUSTOMER c ON c.account_id = a.account_id "
-                + "WHERE a.account_type = 'CUSTOMER' ");
+                + "FROM dbo.ACCOUNT a, dbo.CUSTOMER c "
+                + "WHERE a.account_id = c.account_id "
+                + "AND a.account_type = 'CUSTOMER' ");
 
         if (keyword != null && !keyword.trim().isEmpty()) {
             sql.append("AND (a.username LIKE ? OR a.email LIKE ? "
@@ -380,40 +516,11 @@ public class AccountDAO extends DBContext {
         return result;
     }
 
-    public List<Role> getAllRoles() {
-
-        List<Role> roles = new ArrayList<>();
-
-        String sql = "SELECT role_id, role_name "
-                + "FROM dbo.[ROLE] "
-                + "ORDER BY role_id";
-
-        try (Connection conn = getConnection()) {
-            if (conn == null) {
-                throw new SQLException("Không thể kết nối Database!");
-            }
-
-            try (PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
-
-                while (rs.next()) {
-                    roles.add(new Role(
-                            rs.getInt("role_id"),
-                            rs.getString("role_name")
-                    ));
-                }
-            }
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE, "Lỗi lấy danh sách Role!", ex);
-        }
-
-        return roles;
-    }
-
     public boolean createStaff(Employee employee, String rawPassword) {
+        boolean success = false;
 
         String accountSql = "INSERT INTO dbo.ACCOUNT "
                 + "(username, email, password_hash, account_type) "
-                + "OUTPUT INSERTED.account_id "
                 + "VALUES (?, ?, ?, 'EMPLOYEE')";
 
         String employeeSql = "INSERT INTO dbo.EMPLOYEE "
@@ -430,57 +537,58 @@ public class AccountDAO extends DBContext {
             try {
                 int accountId;
 
-                // Insert ACCOUNT
-                try (PreparedStatement ps = conn.prepareStatement(accountSql)) {
+                try (PreparedStatement ps = conn.prepareStatement(accountSql, Statement.RETURN_GENERATED_KEYS)) {
                     ps.setString(1, employee.getUsername());
                     ps.setString(2, employee.getEmail());
                     ps.setString(3, hashMd5(rawPassword));
 
-                    try (ResultSet rs = ps.executeQuery()) {
-                        if (!rs.next()) {
-                            throw new SQLException("Không thể tạo Account!");
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException("Không thể tạo Account!");
+                    }
+
+                    try (ResultSet rs = ps.getGeneratedKeys()) {
+                        if (rs.next()) {
+                            accountId = rs.getInt(1);
+                        } else {
+                            throw new SQLException("Không thể lấy Account ID!");
                         }
-                        accountId = rs.getInt("account_id");
                     }
                 }
 
-                // Insert EMPLOYEE
                 try (PreparedStatement ps = conn.prepareStatement(employeeSql)) {
                     ps.setInt(1, accountId);
                     ps.setNString(2, employee.getFullName());
                     ps.setString(3, employee.getPhone());
                     ps.setString(4, employee.getIdentityNumber());
 
-                    if (ps.executeUpdate() != 1) {
-                        throw new SQLException("Không thể tạo Staff!");
+                    if (ps.executeUpdate() == 1) {
+                        conn.commit();
+                        success = true;
+                    } else {
+                        conn.rollback();
                     }
                 }
-
-                conn.commit();
-                return true;
-
             } catch (SQLException | RuntimeException ex) {
                 try {
                     conn.rollback();
                 } catch (SQLException rollbackEx) {
                     ex.addSuppressed(rollbackEx);
                 }
+
                 throw ex;
             }
-
         } catch (SQLException ex) {
             LOGGER.log(Level.SEVERE, "Lỗi tạo tài khoản Staff!", ex);
         }
 
-        return false;
+        return success;
     }
 
-    public boolean updateCustomerProfile(Customer customer) {
+    public boolean updateAccountStatus(int accountId, boolean active) {
+        boolean success = false;
 
-        String accountSql = "UPDATE dbo.ACCOUNT SET email = ? "
-                + "WHERE account_id = ? AND account_type = 'CUSTOMER'";
-
-        String customerSql = "UPDATE dbo.CUSTOMER SET full_name = ?, phone = ? "
+        String sql = "UPDATE dbo.ACCOUNT "
+                + "SET is_active = ? "
                 + "WHERE account_id = ?";
 
         try (Connection conn = getConnection()) {
@@ -488,103 +596,17 @@ public class AccountDAO extends DBContext {
                 throw new SQLException("Không thể kết nối Database!");
             }
 
-            conn.setAutoCommit(false);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setBoolean(1, active);
+                ps.setInt(2, accountId);
 
-            try {
-                // Update ACCOUNT
-                try (PreparedStatement ps = conn.prepareStatement(accountSql)) {
-                    ps.setString(1, customer.getEmail());
-                    ps.setInt(2, customer.getAccountId());
-
-                    if (ps.executeUpdate() != 1) {
-                        throw new SQLException("Không thể cập nhật Account!");
-                    }
-                }
-
-                // Update CUSTOMER
-                try (PreparedStatement ps = conn.prepareStatement(customerSql)) {
-                    ps.setString(1, customer.getFullName());
-                    ps.setString(2, customer.getPhone());
-                    ps.setInt(3, customer.getAccountId());
-
-                    if (ps.executeUpdate() != 1) {
-                        throw new SQLException("Không thể cập nhật Customer!");
-                    }
-                }
-
-                conn.commit();
-                return true;
-
-            } catch (SQLException | RuntimeException ex) {
-                try {
-                    conn.rollback();
-                } catch (SQLException rollbackEx) {
-                    ex.addSuppressed(rollbackEx);
-                }
-                throw ex;
+                success = ps.executeUpdate() == 1;
             }
-
         } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE, "Lỗi cập nhật Customer Profile!", ex);
+            LOGGER.log(Level.SEVERE, "Lỗi cập nhật trạng thái tài khoản!", ex);
         }
 
-        return false;
-    }
-
-    public boolean updateEmployeeProfile(Employee employee) {
-
-        String accountSql = "UPDATE dbo.ACCOUNT SET email = ? "
-                + "WHERE account_id = ? AND account_type = 'EMPLOYEE'";
-
-        String employeeSql = "UPDATE dbo.EMPLOYEE SET full_name = ?, phone = ? "
-                + "WHERE account_id = ?";
-
-        try (Connection conn = getConnection()) {
-            if (conn == null) {
-                throw new SQLException("Không thể kết nối Database!");
-            }
-
-            conn.setAutoCommit(false);
-
-            try {
-                // Update ACCOUNT
-                try (PreparedStatement ps = conn.prepareStatement(accountSql)) {
-                    ps.setString(1, employee.getEmail());
-                    ps.setInt(2, employee.getAccountId());
-
-                    if (ps.executeUpdate() != 1) {
-                        throw new SQLException("Không thể cập nhật Account!");
-                    }
-                }
-
-                // Update EMPLOYEE
-                try (PreparedStatement ps = conn.prepareStatement(employeeSql)) {
-                    ps.setString(1, employee.getFullName());
-                    ps.setString(2, employee.getPhone());
-                    ps.setInt(3, employee.getAccountId());
-
-                    if (ps.executeUpdate() != 1) {
-                        throw new SQLException("Không thể cập nhật Employee!");
-                    }
-                }
-
-                conn.commit();
-                return true;
-
-            } catch (SQLException | RuntimeException ex) {
-                try {
-                    conn.rollback();
-                } catch (SQLException rollbackEx) {
-                    ex.addSuppressed(rollbackEx);
-                }
-                throw ex;
-            }
-
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE, "Lỗi cập nhật Employee Profile!", ex);
-        }
-
-        return false;
+        return success;
     }
 
     public boolean changePassword(int accountId,
@@ -610,30 +632,6 @@ public class AccountDAO extends DBContext {
             }
         } catch (SQLException ex) {
             LOGGER.log(Level.SEVERE, "Lỗi đổi mật khẩu!", ex);
-        }
-
-        return false;
-    }
-
-    public boolean updateAccountStatus(int accountId, boolean active) {
-
-        String sql = "UPDATE dbo.ACCOUNT "
-                + "SET is_active = ? "
-                + "WHERE account_id = ?";
-
-        try (Connection conn = getConnection()) {
-            if (conn == null) {
-                throw new SQLException("Không thể kết nối Database!");
-            }
-
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                ps.setBoolean(1, active);
-                ps.setInt(2, accountId);
-
-                return ps.executeUpdate() == 1;
-            }
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE, "Lỗi cập nhật trạng thái tài khoản!", ex);
         }
 
         return false;

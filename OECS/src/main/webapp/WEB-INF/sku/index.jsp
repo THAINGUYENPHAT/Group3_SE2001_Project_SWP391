@@ -1,26 +1,15 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@include file="/WEB-INF/include/header.jsp"%>
+<link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/management-sku.css">
 
-<style>
-    .sku-actions { display: flex; gap: 8px; justify-content: flex-end; }
-    .sku-action-button { display: inline-grid; place-items: center; width: 38px; height: 38px; border: 1px solid #c7d2fe; border-radius: 10px; background: #fff; color: #1759d3; font-size: 17px; text-decoration: none; flex-shrink: 0; }
-    .sku-action-button:hover { background: #eef4ff; border-color: #1759d3; color: #1759d3; }
-    .sku-action-danger { border-color: #fecaca; color: #e63946; }
-    .sku-action-danger:hover { background: #fff3f3; border-color: #e63946; color: #e63946; }
-    .sku-action-button:disabled { opacity: .35; cursor: not-allowed; }
-    .sku-action-button:focus-visible { outline: 3px solid #649bff; outline-offset: 2px; }
-</style>
-<div class="container-fluid px-0">
+<div class="sku-management">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h1 class="h3 fw-bold mb-1">Quản lý SKU</h1>
             <p class="text-muted mb-0">Danh sách mã vật lý của từng chiếc hàng, theo sản phẩm và biến thể.</p>
         </div>
-        <c:choose>
-            <c:when test="${canManageSku}"><a class="btn btn-primary" href="${pageContext.request.contextPath}/product-sku?view=create" title="Thêm SKU"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm SKU</a></c:when>
-            <c:otherwise><span class="badge bg-secondary-subtle text-secondary border px-3 py-2">Staff · Chỉ tra cứu</span></c:otherwise>
-        </c:choose>
+        <c:if test="${canManageSku}"><a class="btn btn-primary fw-semibold px-3 py-2 shadow-sm rounded-3" href="${pageContext.request.contextPath}/product-sku?view=create" title="Thêm SKU"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm SKU</a></c:if>
     </div>
 
     <c:if test="${not empty sessionScope.errorMsg}"><div class="alert alert-danger" role="alert"><c:out value="${sessionScope.errorMsg}"/></div><c:remove var="errorMsg" scope="session"/></c:if>
@@ -32,17 +21,56 @@
         </c:when>
         <c:otherwise>
 
-            <section class="card border-0 shadow-sm rounded-4">
-                <form method="get" action="${pageContext.request.contextPath}/product-sku" class="row g-3 p-4 border-bottom align-items-end" id="sku-global-filter">
-                    <label class="col-lg-4">Tìm mã SKU hoặc tên sản phẩm<input type="search" name="q" class="form-control" maxlength="100" placeholder="Ví dụ: GARMIN-165-001" value="<c:out value='${skuSearch}'/>"></label>
-                    <label class="col-lg-3">Sản phẩm<select name="filterProductId" class="form-select"><option value="">Tất cả sản phẩm</option><c:forEach items="${skuProducts}" var="p"><option value="${p.productId}" ${selectedProductId eq p.productId ? 'selected' : ''}><c:out value="${p.productName}"/></option></c:forEach></select></label>
-                    <label class="col-lg-3">Trạng thái<select name="scope" class="form-select"><option value="all" ${not availableOnly ? 'selected' : ''}>Tất cả mã</option><option value="available" ${availableOnly ? 'selected' : ''}>Chỉ mã có thể gán</option></select></label>
-                    <div class="col-lg-2"><button type="submit" class="btn btn-primary w-100">Lọc danh sách</button></div>
+    <div class="row g-3 mb-4" aria-label="Tổng quan SKU">
+        <div class="col-4">
+            <div class="stat-card h-100">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted fs-7 fw-medium">Tổng mã SKU</span>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill"><i class="bi bi-upc-scan" aria-hidden="true"></i></span>
+                </div>
+                <div class="mt-2 d-flex align-items-baseline flex-wrap gap-2">
+                    <span class="fs-3 fw-bold text-dark">${skuTotalCount}</span>
+                    <span class="text-muted fs-7">Mã vật lý</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-4">
+            <div class="stat-card h-100">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted fs-7 fw-medium">Có thể gán</span>
+                    <span class="badge bg-success-subtle text-success rounded-pill"><i class="bi bi-box-seam" aria-hidden="true"></i></span>
+                </div>
+                <div class="mt-2 d-flex align-items-baseline flex-wrap gap-2">
+                    <span class="fs-3 fw-bold text-dark">${skuAvailableCount}</span>
+                    <span class="text-success fs-7">Mã khả dụng</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-4">
+            <div class="stat-card h-100">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted fs-7 fw-medium">Quản lý</span>
+                    <span class="badge bg-info-subtle text-info rounded-pill"><i class="bi bi-shield-lock" aria-hidden="true"></i></span>
+                </div>
+                <div class="mt-2 d-flex align-items-baseline flex-wrap gap-2">
+                    <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
+                    <span class="text-muted fs-7">${canManageSku ? 'Thêm, sửa, xóa SKU' : 'Chỉ xem thông tin'}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+            <section class="card-custom">
+                <form method="get" action="${pageContext.request.contextPath}/product-sku" class="sku-filter row g-3 p-3 border-bottom align-items-end" id="sku-global-filter">
+                    <label class="col-4">Tìm mã SKU hoặc tên sản phẩm<input type="search" name="q" class="form-control" maxlength="100" placeholder="Ví dụ: GARMIN-165-001" value="<c:out value='${skuSearch}'/>"></label>
+                    <label class="col-3">Sản phẩm<select name="filterProductId" class="form-select"><option value="">Tất cả sản phẩm</option><c:forEach items="${skuProducts}" var="p"><option value="${p.productId}" ${selectedProductId eq p.productId ? 'selected' : ''}><c:out value="${p.productName}"/></option></c:forEach></select></label>
+                    <label class="col-3">Trạng thái<select name="scope" class="form-select"><option value="all" ${not availableOnly ? 'selected' : ''}>Tất cả mã</option><option value="available" ${availableOnly ? 'selected' : ''}>Chỉ mã có thể gán</option></select></label>
+                    <div class="col-2"><button type="submit" class="btn btn-primary w-100">Lọc danh sách</button></div>
                 </form>
 
                 <div class="table-responsive">
-                    <table class="table align-middle mb-0" id="sku-global-table">
-                        <thead class="table-light"><tr><th class="ps-4">Mã vật lý / SKU</th><th>Sản phẩm</th><th>Biến thể</th><th>Trạng thái</th><c:if test="${canManageSku}"><th class="text-end pe-4">Thao tác</th></c:if></tr></thead>
+                    <table class="table table-custom align-middle mb-0" id="sku-global-table">
+                        <thead ><tr><th class="ps-4">Mã vật lý / SKU</th><th>Sản phẩm</th><th>Biến thể</th><th>Trạng thái</th><c:if test="${canManageSku}"><th class="text-end pe-4">Thao tác</th></c:if></tr></thead>
                         <tbody>
                             <c:forEach items="${skuList}" var="sku">
                                 <c:set var="p" value="${skuProductMap[sku.productId]}"/>
@@ -83,7 +111,7 @@
                     </table>
                 </div>
 
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-4 border-top" id="sku-global-pagination">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top" id="sku-global-pagination">
                     <span class="small text-muted">Trang ${skuPage}/${skuPageCount} · ${skuResultCount} mã · 20 mã mỗi trang</span>
                     <div class="d-flex gap-2">
                         <c:if test="${skuPage gt 1}"><c:url var="prev" value="/product-sku"><c:param name="filterProductId" value="${selectedProductId}"/><c:param name="scope" value="${availableOnly ? 'available' : 'all'}"/><c:param name="q" value="${skuSearch}"/><c:param name="page" value="${skuPage - 1}"/></c:url><a class="btn btn-sm btn-outline-secondary" href="${prev}">Trang trước</a></c:if>

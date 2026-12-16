@@ -172,7 +172,7 @@
     }
 
 
-    
+
 
     .history-card {
         margin-top: 28px;
@@ -218,7 +218,7 @@
     }
 
 
-   
+
 
     .search-box {
         position: relative;
@@ -265,7 +265,7 @@
     }
 
 
-  
+
 
     .usage-table {
         margin: 0;
@@ -391,7 +391,7 @@
     }
 
 
-    
+
 
     .empty-history {
         padding: 65px 20px;
@@ -484,7 +484,7 @@
 <div class="usage-page">
 
 
-    
+
     <div class="page-header">
 
 
@@ -515,7 +515,7 @@
     </div>
 
 
-   
+
 
     <div class="row g-4">
 
@@ -864,86 +864,86 @@
 <script>
 
     document.addEventListener(
-        "DOMContentLoaded",
-        function () {
+            "DOMContentLoaded",
+            function () {
 
-            const searchInput =
-                document.getElementById(
-                    "usageSearch"
-                );
-
-
-            const rows =
-                document.querySelectorAll(
-                    ".usage-row"
-                );
-
-
-            const searchEmpty =
-                document.getElementById(
-                    "searchEmpty"
-                );
-
-
-            if (!searchInput) {
-                return;
-            }
-
-
-            searchInput.addEventListener(
-                "input",
-                function () {
-
-                    const keyword =
-                        this.value
-                            .trim()
-                            .toLowerCase();
-
-
-                    let visibleCount = 0;
-
-
-                    rows.forEach(
-                        function (row) {
-
-                            const text =
-                                row.textContent
-                                    .toLowerCase();
-
-
-                            const matched =
-                                text.includes(
-                                    keyword
+                const searchInput =
+                        document.getElementById(
+                                "usageSearch"
                                 );
 
 
-                            row.style.display =
-                                matched
-                                ? ""
-                                : "none";
+                const rows =
+                        document.querySelectorAll(
+                                ".usage-row"
+                                );
 
 
-                            if (matched) {
+                const searchEmpty =
+                        document.getElementById(
+                                "searchEmpty"
+                                );
 
-                                visibleCount++;
+
+                if (!searchInput) {
+                    return;
+                }
+
+
+                searchInput.addEventListener(
+                        "input",
+                        function () {
+
+                            const keyword =
+                                    this.value
+                                    .trim()
+                                    .toLowerCase();
+
+
+                            let visibleCount = 0;
+
+
+                            rows.forEach(
+                                    function (row) {
+
+                                        const text =
+                                                row.textContent
+                                                .toLowerCase();
+
+
+                                        const matched =
+                                                text.includes(
+                                                        keyword
+                                                        );
+
+
+                                        row.style.display =
+                                                matched
+                                                ? ""
+                                                : "none";
+
+
+                                        if (matched) {
+
+                                            visibleCount++;
+                                        }
+
+                                    }
+                            );
+
+
+                            if (searchEmpty) {
+
+                                searchEmpty.style.display =
+                                        visibleCount === 0
+                                        ? "block"
+                                        : "none";
                             }
 
                         }
-                    );
+                );
 
-
-                    if (searchEmpty) {
-
-                        searchEmpty.style.display =
-                            visibleCount === 0
-                            ? "block"
-                            : "none";
-                    }
-
-                }
-            );
-
-        }
+            }
     );
 
 </script>
