@@ -51,7 +51,7 @@
         </div>
 
     <div class="row g-3 mb-4" aria-label="Tổng quan SKU">
-        <div class="col-12 col-md-4">
+        <div class="col-4">
             <div class="stat-card h-100">
                 <div class="d-flex justify-content-between align-items-center">
                     <span class="text-muted fs-7 fw-medium">Tổng mã SKU</span>
@@ -63,7 +63,7 @@
                 </div>
             </div>
         </div>
-        <div class="col-12 col-md-4">
+        <div class="col-4">
             <div class="stat-card h-100">
                 <div class="d-flex justify-content-between align-items-center">
                     <span class="text-muted fs-7 fw-medium">Có thể gán</span>
@@ -75,7 +75,7 @@
                 </div>
             </div>
         </div>
-        <div class="col-12 col-md-4">
+        <div class="col-4">
             <div class="stat-card h-100">
                 <div class="d-flex justify-content-between align-items-center">
                     <span class="text-muted fs-7 fw-medium">Quản lý</span>
@@ -111,7 +111,7 @@
 
                             <div class="row g-3 mb-4">
 
-                                <div class="col-md-6">
+                                <div class="col-6">
                                     <label class="form-label fw-semibold">
                                         Mã vật lý đầu tiên <span class="text-danger">*</span>
                                     </label>
@@ -121,7 +121,7 @@
                                            required>
                                 </div>
 
-                                <div class="col-md-6">
+                                <div class="col-6">
                                     <label class="form-label fw-semibold">
                                         Trạng thái
                                     </label>
@@ -131,7 +131,7 @@
                                     </select>
                                 </div>
 
-                                <div class="col-md-4">
+                                <div class="col-4">
                                     <label class="form-label fw-semibold">
                                         Giá bán (VNĐ)
                                         <span class="text-danger">*</span>
@@ -142,7 +142,7 @@
                                            placeholder="27.990.000" required>
                                 </div>
 
-                                <div class="col-md-4">
+                                <div class="col-4">
                                     <label class="form-label fw-semibold">
                                         Giá niêm yết (VNĐ)
                                     </label>
@@ -152,7 +152,7 @@
                                            placeholder="29.990.000">
                                 </div>
 
-                                <div class="col-md-4">Đăng ký cấu hình và mã vật lý đầu tiên cho biến thể.</div>
+                                <div class="col-4">Đăng ký cấu hình và mã vật lý đầu tiên cho biến thể.</div>
                             </div>
 
                             <!-- FORM THUỘC TÍNH ĐỘNG -->
@@ -167,7 +167,7 @@
                                         <c:forEach items="${variantAttributes}"
                                                    var="config">
 
-                                            <div class="col-md-6">
+                                            <div class="col-6">
                                                 <label class="form-label fw-semibold">
                                                     <c:out value="${config.attributeName}"/>
                                                     <c:if test="${config.required}">
@@ -249,18 +249,18 @@
 
                 <form method="get" action="${pageContext.request.contextPath}/product-sku" class="row g-3 p-4 border-bottom align-items-end" id="sku-filter-form">
                     <input type="hidden" name="productId" value="${product.productId}">
-                    <label class="col-lg-4">Tìm mã vật lý
+                    <label class="col-4">Tìm mã vật lý
                         <input type="search" name="q" class="form-control" maxlength="100" placeholder="Ví dụ: GARMIN-165-001" value="<c:out value='${skuSearch}'/>">
                     </label>
-                    <label class="col-lg-3">Biến thể
+                    <label class="col-3">Biến thể
                         <select name="variantId" class="form-select"><option value="">Tất cả biến thể</option>
                             <c:forEach items="${variants}" var="v"><option value="${v.variantId}" ${selectedVariantId eq v.variantId ? 'selected' : ''}>#${v.variantId}<c:forEach items="${v.attributeValues}" var="a"> · <c:out value="${a.displayValue}"/></c:forEach></option></c:forEach>
                         </select>
                     </label>
-                    <label class="col-lg-3">Trạng thái
+                    <label class="col-3">Trạng thái
                         <select name="scope" class="form-select"><option value="all" ${not availableOnly ? 'selected' : ''}>Tất cả mã</option><option value="available" ${availableOnly ? 'selected' : ''}>Chỉ mã có thể gán</option></select>
                     </label>
-                    <div class="col-lg-2"><button type="submit" class="btn btn-primary w-100">Lọc danh sách</button></div>
+                    <div class="col-2"><button type="submit" class="btn btn-primary w-100">Lọc danh sách</button></div>
                 </form>
                 <div class="table-responsive">
                     <table class="table table-custom align-middle mb-0">
@@ -457,7 +457,7 @@
                                     </h6>
 
                                     <div class="row g-3 align-items-end">
-                                        <div class="col-md-9">
+                                        <div class="col-9">
                                             <input type="file" name="skuImages"
                                                    class="form-control sku-image-input"
                                                    accept="image/jpeg,image/png,image/webp"
@@ -467,7 +467,7 @@
                                             </div>
                                         </div>
 
-                                        <div class="col-md-3">
+                                        <div class="col-3">
                                             <button type="submit"
                                                     class="btn btn-primary w-100">
                                                 Upload

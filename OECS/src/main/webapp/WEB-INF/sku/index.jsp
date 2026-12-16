@@ -22,7 +22,7 @@
         <c:otherwise>
 
     <div class="row g-3 mb-4" aria-label="Tổng quan SKU">
-        <div class="col-12 col-md-4">
+        <div class="col-4">
             <div class="stat-card h-100">
                 <div class="d-flex justify-content-between align-items-center">
                     <span class="text-muted fs-7 fw-medium">Tổng mã SKU</span>
@@ -34,7 +34,7 @@
                 </div>
             </div>
         </div>
-        <div class="col-12 col-md-4">
+        <div class="col-4">
             <div class="stat-card h-100">
                 <div class="d-flex justify-content-between align-items-center">
                     <span class="text-muted fs-7 fw-medium">Có thể gán</span>
@@ -46,7 +46,7 @@
                 </div>
             </div>
         </div>
-        <div class="col-12 col-md-4">
+        <div class="col-4">
             <div class="stat-card h-100">
                 <div class="d-flex justify-content-between align-items-center">
                     <span class="text-muted fs-7 fw-medium">Quản lý</span>
@@ -62,10 +62,10 @@
 
             <section class="card-custom">
                 <form method="get" action="${pageContext.request.contextPath}/product-sku" class="sku-filter row g-3 p-3 border-bottom align-items-end" id="sku-global-filter">
-                    <label class="col-lg-4">Tìm mã SKU hoặc tên sản phẩm<input type="search" name="q" class="form-control" maxlength="100" placeholder="Ví dụ: GARMIN-165-001" value="<c:out value='${skuSearch}'/>"></label>
-                    <label class="col-lg-3">Sản phẩm<select name="filterProductId" class="form-select"><option value="">Tất cả sản phẩm</option><c:forEach items="${skuProducts}" var="p"><option value="${p.productId}" ${selectedProductId eq p.productId ? 'selected' : ''}><c:out value="${p.productName}"/></option></c:forEach></select></label>
-                    <label class="col-lg-3">Trạng thái<select name="scope" class="form-select"><option value="all" ${not availableOnly ? 'selected' : ''}>Tất cả mã</option><option value="available" ${availableOnly ? 'selected' : ''}>Chỉ mã có thể gán</option></select></label>
-                    <div class="col-lg-2"><button type="submit" class="btn btn-primary w-100">Lọc danh sách</button></div>
+                    <label class="col-4">Tìm mã SKU hoặc tên sản phẩm<input type="search" name="q" class="form-control" maxlength="100" placeholder="Ví dụ: GARMIN-165-001" value="<c:out value='${skuSearch}'/>"></label>
+                    <label class="col-3">Sản phẩm<select name="filterProductId" class="form-select"><option value="">Tất cả sản phẩm</option><c:forEach items="${skuProducts}" var="p"><option value="${p.productId}" ${selectedProductId eq p.productId ? 'selected' : ''}><c:out value="${p.productName}"/></option></c:forEach></select></label>
+                    <label class="col-3">Trạng thái<select name="scope" class="form-select"><option value="all" ${not availableOnly ? 'selected' : ''}>Tất cả mã</option><option value="available" ${availableOnly ? 'selected' : ''}>Chỉ mã có thể gán</option></select></label>
+                    <div class="col-2"><button type="submit" class="btn btn-primary w-100">Lọc danh sách</button></div>
                 </form>
 
                 <div class="table-responsive">

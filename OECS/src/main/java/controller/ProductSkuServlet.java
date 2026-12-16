@@ -332,7 +332,7 @@ public class ProductSkuServlet extends HttpServlet {
         if (!product.isActive() || !sku.isVariantActive() || !sku.isActive()) {
             return "INACTIVE";
         }
-        return sku.getStockQuantity() > 0 ? "AVAILABLE" : "NO_STOCK";
+        return sku.getAvailableQuantity() > 0 ? "AVAILABLE" : "NO_STOCK";
     }
 
     // ========================================

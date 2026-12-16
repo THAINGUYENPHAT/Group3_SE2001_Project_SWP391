@@ -234,10 +234,9 @@
         }
     }
     const detailScript = ctx + '/assets/slidebar/js/management-details.js';
-    const detailKinds = new Set(['orderDetail', 'returnDetail', 'refundDetail']);
+    const detailKinds = new Set(['returnDetail', 'refundDetail']);
     function detailKind(url) {
         const path = url.pathname.slice(ctx.length);
-        if (path === '/admin/orders/detail') return 'orderDetail';
         if (url.searchParams.get('view') !== 'detail') return null;
         if (path === '/staff/return-exchange') return 'returnDetail';
         if (path === '/staff/refunds') return 'refundDetail';
@@ -253,7 +252,6 @@
         const source = new URL(script.getAttribute('src'), location.href);
         if (source.origin !== location.origin || source.pathname !== detailScript || source.search !== '?v=2' || source.hash ||
             script.getAttribute('data-oecs-detail') !== kind) return null;
-        if (kind === 'orderDetail' && !node.querySelector('#orderDetail[data-order-id]')) return null;
         if (kind === 'returnDetail' && !node.querySelector('.return-detail')) return null;
         if (kind === 'refundDetail' && node.querySelector('#refundStatusForm:not([data-has-refund-amount])')) return null;
         return [kind];
@@ -287,7 +285,7 @@
         const scripts = [...node.querySelectorAll('script')];
         const team = teamKind(node, url);
         if (team) return scripts.length ? null : [team];
-        if (url.pathname === ctx + '/admin/orders') return null;
+        if ([ctx + '/admin/orders', ctx + '/admin/orders/detail'].includes(url.pathname)) return null;
         const detail = detailKind(url);
         if (detail) return inspectDetailScripts(node, scripts, detail, requireScript);
         const form = formKind(url);

@@ -25,7 +25,7 @@
         </c:if>
     </c:forEach>
     <div class="row g-3 mb-4" aria-label="Tổng quan đơn hàng">
-        <div class="col-12 col-md-4">
+        <div class="col-4">
             <div class="stat-card h-100">
                 <div class="d-flex justify-content-between align-items-center">
                     <span class="text-muted fs-7 fw-medium">Tổng đơn hàng</span>
@@ -37,7 +37,7 @@
                 </div>
             </div>
         </div>
-        <div class="col-12 col-md-4">
+        <div class="col-4">
             <div class="stat-card h-100">
                 <div class="d-flex justify-content-between align-items-center">
                     <span class="text-muted fs-7 fw-medium">Chờ xác nhận</span>
@@ -49,7 +49,7 @@
                 </div>
             </div>
         </div>
-        <div class="col-12 col-md-4">
+        <div class="col-4">
             <div class="stat-card h-100">
                 <div class="d-flex justify-content-between align-items-center">
                     <span class="text-muted fs-7 fw-medium">Quản lý</span>
@@ -57,7 +57,7 @@
                 </div>
                 <div class="mt-2 d-flex align-items-baseline flex-wrap gap-2">
                     <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
-                    <span class="text-muted fs-7">${sessionScope.loggedInUser.admin ? 'Chỉ xem thông tin' : 'Xử lý đơn hàng'}</span>
+                    <span class="text-muted fs-7">Xử lý đơn hàng</span>
                 </div>
             </div>
         </div>

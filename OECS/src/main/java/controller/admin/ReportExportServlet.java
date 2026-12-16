@@ -2,7 +2,6 @@ package controller.admin;
 
 import jakarta.servlet.http.HttpSession;
 import model.SalesReport;
-import model.Account;
 import service.AuditLogService;
 import service.ReportService;
 import service.ReportService.Range;
@@ -15,6 +14,7 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
@@ -89,21 +89,26 @@ public class ReportExportServlet extends HttpServlet {
             return;
         }
 
-        try {
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             SalesReport report = reportService.loadRevenueReport(range.start, range.end);
             boolean pdf = "pdf".equals(format);
+            if (pdf) {
+                try (InputStream regular = getServletContext().getResourceAsStream(FONT_REGULAR);
+                        InputStream bold = getServletContext().getResourceAsStream(FONT_BOLD)) {
+                    pdfExporter.write(output, range, report, regular, bold);
+                }
+            } else {
+                excelExporter.write(output, range, report);
+            }
+
+            // A complete file and its audit must exist before the download starts.
+            auditExport(loggedInUser, request, format, range);
             response.setContentType(pdf ? "application/pdf"
                     : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             response.setHeader("Content-Disposition",
                     "attachment; filename=\"OECS_BaoCaoDoanhThu." + (pdf ? "pdf" : "xlsx") + "\"");
-
-            if (pdf) {
-                try (InputStream regular = getServletContext().getResourceAsStream(FONT_REGULAR); InputStream bold = getServletContext().getResourceAsStream(FONT_BOLD)) {
-                    pdfExporter.write(response.getOutputStream(), range, report, regular, bold);
-                }
-            } else {
-                excelExporter.write(response.getOutputStream(), range, report);
-            }
+            response.setContentLengthLong(output.size());
+            output.writeTo(response.getOutputStream());
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Lỗi xuất báo cáo OECS", e);
 
@@ -114,19 +119,14 @@ public class ReportExportServlet extends HttpServlet {
 
             throw new IOException("Lỗi khi xuất báo cáo.", e);
         }
-        auditExport(request, format, range);
     }
 
-    private void auditExport(HttpServletRequest request, String format, Range range) {
-        try {
-            Account user = (Account) request.getSession().getAttribute("loggedInUser");
-            String description = "Exported revenue report as " + format.toUpperCase(Locale.ROOT)
-                    + " from " + range.start + " to " + range.end;
-            if (!auditLogService.log(user, "EXPORT_REPORT", "REPORT", null, description, request)) {
-                LOGGER.log(Level.WARNING, "Không ghi được nhật ký xuất báo cáo.");
-            }
-        } catch (RuntimeException e) {
-            LOGGER.log(Level.WARNING, "Không ghi được nhật ký xuất báo cáo.", e);
+    private void auditExport(Employee user, HttpServletRequest request,
+            String format, Range range) throws ServletException {
+        String description = "Generated revenue report for download as "
+                + format.toUpperCase(Locale.ROOT) + " from " + range.start + " to " + range.end;
+        if (!auditLogService.log(user, "EXPORT_REPORT", "REPORT", null, description, request)) {
+            throw new ServletException("Không thể ghi nhật ký xuất báo cáo. Vui lòng thử lại.");
         }
     }
 }

@@ -12,11 +12,10 @@
 <div class="oecs-report">
     <div class="report-heading">
         <div>
-            <div class="report-eyebrow">QUẢN TRỊ <span>/</span> BÁO CÁO</div>
             <h1>Báo cáo doanh thu</h1>
             <p>Theo dõi doanh thu bán hàng và các khoản hoàn tiền trong kỳ.</p>
         </div>
-        <c:if test="${empty filterError}">
+        <c:if test="${empty filterError and empty reportError}">
             <div class="report-exports" aria-label="Xuất báo cáo">
                 <a class="btn report-excel" href="<c:out value='${excelReportUrl}'/>"><i class="bi bi-file-earmark-excel" aria-hidden="true"></i> Xuất Excel</a>
                 <a class="btn report-pdf" href="<c:out value='${pdfReportUrl}'/>"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Xuất PDF</a>
@@ -36,7 +35,20 @@
         <c:if test="${not empty filterError}"><div class="alert alert-warning mb-0" role="alert"><c:out value="${filterError}"/></div></c:if>
     </section>
 
-    <c:if test="${empty filterError}">
+    <c:if test="${not empty reportError}">
+        <c:url var="retryReportUrl" value="/admin/report">
+            <c:param name="startDate" value="${startDate}"/>
+            <c:param name="endDate" value="${endDate}"/>
+        </c:url>
+        <section class="report-panel report-empty" role="alert">
+            <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+            <strong>Không thể tải báo cáo</strong>
+            <span><c:out value="${reportError}"/></span>
+            <a class="btn btn-primary" href="<c:out value='${retryReportUrl}'/>"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Thử lại</a>
+        </section>
+    </c:if>
+
+    <c:if test="${empty filterError and empty reportError}">
         <fmt:parseDate value="${startDate}" pattern="yyyy-MM-dd" var="reportStart"/>
         <fmt:parseDate value="${endDate}" pattern="yyyy-MM-dd" var="reportEnd"/>
         <div class="report-period"><span><i class="bi bi-clock" aria-hidden="true"></i> <fmt:formatDate value="${reportStart}" pattern="dd/MM/yyyy"/> – <fmt:formatDate value="${reportEnd}" pattern="dd/MM/yyyy"/></span><span>Đơn vị: VNĐ <span class="report-dot">·</span> Giờ Việt Nam</span></div>

@@ -173,8 +173,8 @@ public class OrderService {
                 List<CartLine> lines = new ArrayList<>();
                 BigDecimal subtotal = BigDecimal.ZERO;
                 StringBuilder itemsSql = new StringBuilder("SELECT ci.CART_PRODUCT_id, ci.variant_id, "
-                        + "ci.quantity, v.price, v.stock_quantity, v.reserved_quantity, "
-                        + "v.is_active AS variant_active, p.is_active AS product_active, "
+                        + "ci.quantity, v.price, v.stock_quantity, v.reserved_quantity, v.defective_quantity, "
+                        + "v.is_active AS variant_active, p.is_active AS product_active, p.is_archived, "
                         + "c.is_active AS category_active, b.is_active AS brand_active, k.sku_id "
                         + "FROM dbo.CART_PRODUCT ci WITH (UPDLOCK, HOLDLOCK) "
                         + "INNER JOIN dbo.PRODUCT_VARIANT v WITH (UPDLOCK, HOLDLOCK) "
@@ -207,9 +207,10 @@ public class OrderService {
                             int variantId = rs.getInt("variant_id");
                             int quantity = rs.getInt("quantity");
                             BigDecimal price = rs.getBigDecimal("price");
-                            int available = rs.getInt("stock_quantity") - rs.getInt("reserved_quantity");
+                            int available = rs.getInt("stock_quantity")
+                                    - rs.getInt("reserved_quantity") - rs.getInt("defective_quantity");
                             if (!rs.getBoolean("variant_active") || !rs.getBoolean("product_active")
-                                    || !rs.getBoolean("category_active")
+                                    || rs.getBoolean("is_archived") || !rs.getBoolean("category_active")
                                     || !rs.getBoolean("brand_active")) {
                                 throw new IllegalArgumentException("Variant #" + variantId
                                         + " đã ngừng kinh doanh.");

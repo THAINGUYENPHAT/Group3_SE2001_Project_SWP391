@@ -62,21 +62,23 @@ public class ReportServlet extends HttpServlet {
             filterError = e.getMessage();
         }
 
-        try {
-            SalesReport data = range == null ? new SalesReport()
-                    : reportService.loadRevenueReport(range.start, range.end);
-            request.setAttribute("grossRevenue", data.getGrossRevenue());
-            request.setAttribute("refundAmount", data.getRefundAmount());
-            request.setAttribute("totalRevenue", data.getRevenue());
-            request.setAttribute("revenueOrders", data.getRevenueOrders());
-            request.setAttribute("revenueByDate", data.getRevenueByDate());
-            request.setAttribute("startDate", start);
-            request.setAttribute("endDate", end);
-            request.setAttribute("filterError", filterError);
-            request.getRequestDispatcher("/WEB-INF/admin/report.jsp").forward(request, response);
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Error loading Report page", e);
-            throw new ServletException("Cannot load Report page.", e);
+        request.setAttribute("startDate", start);
+        request.setAttribute("endDate", end);
+        request.setAttribute("filterError", filterError);
+        if (range != null) {
+            try {
+                SalesReport data = reportService.loadRevenueReport(range.start, range.end);
+                request.setAttribute("grossRevenue", data.getGrossRevenue());
+                request.setAttribute("refundAmount", data.getRefundAmount());
+                request.setAttribute("totalRevenue", data.getRevenue());
+                request.setAttribute("revenueOrders", data.getRevenueOrders());
+                request.setAttribute("revenueByDate", data.getRevenueByDate());
+            } catch (RuntimeException e) {
+                LOGGER.log(Level.SEVERE, "Error loading Report page", e);
+                request.setAttribute("reportError",
+                        "Không thể tải số liệu lúc này. Vui lòng thử lại.");
+            }
         }
+        request.getRequestDispatcher("/WEB-INF/admin/report.jsp").forward(request, response);
     }
 }

@@ -6,7 +6,6 @@ import dao.OrderPolicyDAO;
 import dao.OrderWorkflowDAO;
 import dao.RefundDAO;
 import dao.SkuAssignmentDAO;
-import db.CheckoutConnectionFactory;
 import db.DBContext;
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -22,26 +21,14 @@ public final class OrderWorkflowService {
         CUSTOMER_CANCEL, STAFF_CANCEL, APPROVE_REQUEST, REJECT_REQUEST
     }
 
-    private final CheckoutConnectionFactory connections;
     private final OrderWorkflowDAO workflow = new OrderWorkflowDAO();
     private final OrderInventoryDAO inventory = new OrderInventoryDAO();
 
-    public OrderWorkflowService() {
-        this(() -> new DBContext().getConnection());
-    }
-
-    public OrderWorkflowService(CheckoutConnectionFactory connections) {
-        this.connections = connections;
-    }
 
     public static boolean isWorkflowEnabled() {
         return ORDER_WORKFLOW_ENABLED;
     }
 
-    public String advanceOrder(int staffId, int orderId, String action,
-            String expectedStatus) throws SQLException {
-        return advanceOrder(staffId, orderId, action, expectedStatus, null);
-    }
 
     /**
      * UC-16.3 / UC-16.4: Assign SKUs and deduct stock together at approval.
@@ -56,7 +43,7 @@ public final class OrderWorkflowService {
             connection.setAutoCommit(false);
 
             try {
-                int employeeId = workflow.requireStaffEmployeeId(connection, staffId);
+                int employeeId = workflow.requireOrderEmployeeId(connection, staffId);
 
                 OrderWorkflowState order = workflow.lockOrder(
                         connection, orderId, null
@@ -100,21 +87,20 @@ public final class OrderWorkflowService {
 
                 validatePayment(order);
 
-                // BR-15 / BR-16: Assign one physical SKU per unit.
+                // Assign physical units and deduct stock only at confirmation.
                 if ("CONFIRMED".equals(next)) {
                     new SkuAssignmentDAO().assign(
                             connection, staffId, orderId, physicalSkus
                     );
+                    inventory.deduct(connection, orderId, employeeId);
                 } else {
                     new SkuAssignmentDAO().validateAssigned(connection, orderId);
-                }
-
-                // Deduct on approval. Old packing orders without a deduction
-                // movement still need their former dispatch deduction once.
-                if ("CONFIRMED".equals(next)
-                        || ("SHIPPING".equals(next)
-                        && !inventory.wasDeducted(connection, orderId))) {
-                    inventory.deduct(connection, orderId, employeeId);
+                    if (!inventory.wasDeducted(connection, orderId)) {
+                        throw new IllegalArgumentException(
+                                "Đơn chưa có ghi nhận trừ kho khi xác nhận. "
+                                + "Vui lòng kiểm tra lại trước khi xử lý tiếp."
+                        );
+                    }
                 }
 
                 // BR-64: Record the transition and notify the customer.
@@ -256,7 +242,7 @@ public final class OrderWorkflowService {
 
             try {
                 if (!customer) {
-                    workflow.requireStaff(connection, actorId);
+                    workflow.requireOrderEmployeeId(connection, actorId);
                 }
 
                 OrderWorkflowState order = workflow.lockOrder(
@@ -400,6 +386,11 @@ public final class OrderWorkflowService {
                     "STAFF", staffId, note
             );
 
+            if (!NotificationDAO.createCancellationRejectionNotification(
+                    connection, order.getOrderId(), note)) {
+                throw new SQLException("Không tạo được thông báo từ chối yêu cầu hủy.");
+            }
+
             return "REJECTED";
         }
 
@@ -458,7 +449,7 @@ public final class OrderWorkflowService {
         workflow.cancel(connection, order, customerSource, deducted);
 
         if (deducted) {
-            int employeeId = workflow.requireStaffEmployeeId(connection, actorId);
+            int employeeId = workflow.requireOrderEmployeeId(connection, actorId);
             inventory.restore(connection, orderId, employeeId);
         } else {
             inventory.releaseReservation(connection, orderId);
@@ -467,7 +458,7 @@ public final class OrderWorkflowService {
         // BR-66: Create the refund obligation atomically with cancellation.
         // The existing Refund screen processes repayment outside the website.
         if (paidOnline) {
-            int employeeId = workflow.requireStaffEmployeeId(connection, actorId);
+            int employeeId = workflow.requireOrderEmployeeId(connection, actorId);
             RefundDAO.createOrderCancellationRefunds(connection, orderId, employeeId);
         }
 
@@ -530,7 +521,7 @@ public final class OrderWorkflowService {
 
     private Connection openConnection() throws SQLException {
 
-        Connection connection = connections.open();
+        Connection connection = new DBContext().getConnection();
 
         if (connection == null) {
             throw new SQLException(

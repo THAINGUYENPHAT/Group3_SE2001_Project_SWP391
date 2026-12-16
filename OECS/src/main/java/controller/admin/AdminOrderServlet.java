@@ -151,11 +151,8 @@ public class AdminOrderServlet extends HttpServlet {
                 orders.getHistory(orderId)
         );
 
-        // BR-22: Admin has read-only access, including pending cancellation requests.
-        if (staff.isStaff()) {
-            ensureStaffToken(request.getSession());
-            setOrderActions(request, staff, order, status);
-        }
+        ensureStaffToken(request.getSession());
+        setOrderActions(request, staff, order, status);
 
         loadPaymentReview(request, orders, order, status);
 
@@ -475,7 +472,7 @@ public class AdminOrderServlet extends HttpServlet {
 
     /**
      * BR-02, BR-22: Check the session and verify
-     * current staff access in the database.
+     * current Staff/Admin access in the database.
      */
     private Employee requireOrderAccess(HttpServletRequest request,
             HttpServletResponse response) throws IOException {
@@ -506,9 +503,7 @@ public class AdminOrderServlet extends HttpServlet {
 
         Employee staff = (Employee) user;
 
-        boolean write = "POST".equals(request.getMethod());
         if (!staff.isActive()
-                || (write && !staff.isStaff())
                 || !staff.isAdminOrStaff()
                 || staff.getAccountId() <= 0
                 || staff.getEmployeeId() <= 0) {
@@ -529,11 +524,7 @@ public class AdminOrderServlet extends HttpServlet {
             }
 
             OrderWorkflowDAO access = new OrderWorkflowDAO();
-            if (write) {
-                access.requireStaff(conn, staff.getAccountId());
-            } else {
-                access.requireOrderViewer(conn, staff.getAccountId());
-            }
+            access.requireOrderEmployeeId(conn, staff.getAccountId());
             return staff;
 
         } catch (IllegalArgumentException ex) {

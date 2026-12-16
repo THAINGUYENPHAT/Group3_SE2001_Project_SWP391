@@ -13,6 +13,7 @@ public class ProductVariant {
 
     private int stockQuantity;
     private int reservedQuantity;
+    private int defectiveQuantity;
 
     private boolean active;
 
@@ -54,6 +55,7 @@ public class ProductVariant {
         this.originalPrice = originalPrice;
     }
 
+    // BR-55: Physical Stock
     public int getStockQuantity() {
         return stockQuantity;
     }
@@ -62,6 +64,11 @@ public class ProductVariant {
         this.stockQuantity = stockQuantity;
     }
 
+    public int getPhysicalQuantity() {
+        return stockQuantity;
+    }
+
+    // Reserved Stock
     public int getReservedQuantity() {
         return reservedQuantity;
     }
@@ -70,8 +77,45 @@ public class ProductVariant {
         this.reservedQuantity = reservedQuantity;
     }
 
+    // Defective Stock
+    public int getDefectiveQuantity() {
+        return defectiveQuantity;
+    }
+
+    public void setDefectiveQuantity(int defectiveQuantity) {
+        this.defectiveQuantity = defectiveQuantity;
+    }
+
+    // BR-56: Available Stock
     public int getAvailableQuantity() {
-        return stockQuantity - reservedQuantity;
+
+        return stockQuantity
+                - reservedQuantity
+                - defectiveQuantity;
+    }
+
+    // BR-59: Validate Inventory
+    public boolean isStockValid() {
+
+        return stockQuantity >= 0
+                && reservedQuantity >= 0
+                && defectiveQuantity >= 0
+                && (long) reservedQuantity
+                + defectiveQuantity <= stockQuantity;
+    }
+
+    public boolean isInStock() {
+
+        return active
+                && isStockValid()
+                && getAvailableQuantity() > 0;
+    }
+
+    public boolean hasEnoughStock(int quantity) {
+
+        return quantity > 0
+                && isInStock()
+                && quantity <= getAvailableQuantity();
     }
 
     public boolean isActive() {
@@ -88,6 +132,9 @@ public class ProductVariant {
 
     public void setAttributeValues(
             List<SkuAttributeValue> attributeValues) {
-        this.attributeValues = attributeValues;
+
+        this.attributeValues = attributeValues == null
+                ? new ArrayList<>()
+                : attributeValues;
     }
 }

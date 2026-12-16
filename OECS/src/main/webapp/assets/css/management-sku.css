@@ -19,9 +19,3 @@
 .sku-action-danger:hover { background: #fff3f3; border-color: #dc3545; color: #dc3545; }
 .sku-action-button:disabled { opacity: .35; cursor: not-allowed; }
 .sku-action-button:focus-visible { outline: 3px solid #649bff; outline-offset: 2px; }
-@media (max-width: 640px) {
-    .sku-management .table-custom { min-width: 720px; }
-    .sku-management .table-custom :is(th, td) { padding: 12px; }
-    .sku-management .card-custom > .p-4, .sku-management form > .p-4 { padding: 16px !important; }
-    .sku-confirm-page { margin: 12px auto; }
-}
