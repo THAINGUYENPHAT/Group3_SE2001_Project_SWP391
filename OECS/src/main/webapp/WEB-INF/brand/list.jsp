@@ -72,17 +72,6 @@
     </div>
 
 
-    <div class="col-12 col-sm-6 col-lg-4">
-        <div class="stat-card">
-            <div class="d-flex align-items-center justify-content-between">
-                <span class="text-muted fs-7 fw-medium">Quyền hạn</span>
-                <span class="badge bg-info-subtle text-info rounded-pill px-3 py-2"><i class="bi bi-shield-lock-fill"></i></span>
-            </div>
-            <div class="mt-2">
-                <span class="fs-3 fw-bold text-dark">Staff</span>
-            </div>
-        </div>
-    </div>
 </div>
 
 <div class="card-custom overflow-hidden">
@@ -120,23 +109,23 @@
         <div class="d-flex align-items-center gap-2 w-100 w-sm-auto justify-content-end">
             <c:if test="${sessionScope.loggedInUser.admin}"><a class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3 d-inline-flex align-items-center gap-2"
                href="${pageContext.request.contextPath}/brand?view=create">
-                <i class="bi bi-plus-lg fs-6"></i>
-                <span>Thêm thương hiệu</span>
-            </a></c:if>
+                    <i class="bi bi-plus-lg fs-6"></i>
+                    <span>Thêm thương hiệu</span>
+                </a></c:if>
+            </div>
         </div>
-    </div>
 
-    <div class="table-responsive">
-        <table class="table table-custom align-middle">
-            <thead>
-                <tr>
-                    <th style="width: 90px;">MÃ ID</th>
-                    <th>THƯƠNG HIỆU</th>
-                    <th>TRẠNG THÁI</th>
-                    <th style="width: 140px;" class="text-end">THAO TÁC</th>
-                </tr>
-            </thead>
-            <tbody>
+        <div class="table-responsive">
+            <table class="table table-custom align-middle">
+                <thead>
+                    <tr>
+                        <th style="width: 90px;">MÃ ID</th>
+                        <th>THƯƠNG HIỆU</th>
+                        <th>TRẠNG THÁI</th>
+                        <th style="width: 140px;" class="text-end">THAO TÁC</th>
+                    </tr>
+                </thead>
+                <tbody>
                 <c:choose>
                     <c:when test="${not empty brandList}">
                         <c:forEach items="${brandList}" var="brand">
@@ -197,8 +186,8 @@
                                         <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/brand?view=edit&id=${brand.brandId}"
                                            class="btn btn-sm btn-light text-primary border rounded-2 px-2 py-1"
                                            title="Chỉnh sửa">
-                                            <i class="bi bi-pencil-square"></i>
-                                        </a></c:if>
+                                                <i class="bi bi-pencil-square"></i>
+                                            </a></c:if>
                                         <c:if test="${sessionScope.loggedInUser.admin}">
 
                                             <a href="${pageContext.request.contextPath}/brand?view=delete&id=${brand.brandId}"

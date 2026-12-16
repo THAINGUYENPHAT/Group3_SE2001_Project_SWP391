@@ -16,7 +16,62 @@
         <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Thêm danh mục
     </a>
 </div>
+<%-- Thống kê danh mục --%>
+<c:set var="usedCategoryCount" value="${0}" />
 
+<c:forEach items="${categoryList}" var="statCategory">
+    <c:if test="${productCounts[statCategory.categoryId] > 0
+                  or childCounts[statCategory.categoryId] > 0}">
+        <c:set var="usedCategoryCount" value="${usedCategoryCount + 1}" />
+    </c:if>
+</c:forEach>
+
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-4">
+        <div class="stat-card h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted fs-7 fw-medium">Tổng danh mục</span>
+                <span class="badge bg-primary-subtle text-primary rounded-pill">
+                    <i class="bi bi-layers"></i>
+                </span>
+            </div>
+            <div class="mt-2">
+                <span class="fs-3 fw-bold text-dark">${not empty categoryList ? fn:length(categoryList) : 0}</span>
+                <span class="text-muted fs-7 ms-2">trong danh sách</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-4">
+        <div class="stat-card h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted fs-7 fw-medium">Đang sử dụng</span>
+                <span class="badge bg-success-subtle text-success rounded-pill">
+                    <i class="bi bi-check-circle"></i>
+                </span>
+            </div>
+            <div class="mt-2">
+                <span class="fs-3 fw-bold text-dark">${usedCategoryCount}</span>
+                <span class="text-success fs-7 ms-2">danh mục</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-4">
+        <div class="stat-card h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted fs-7 fw-medium">Quản lý</span>
+                <span class="badge bg-info-subtle text-info rounded-pill">
+                    <i class="bi bi-shield-lock"></i>
+                </span>
+            </div>
+            <div class="mt-2">
+                <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
+                <span class="text-muted fs-7 ms-2">${sessionScope.loggedInUser.admin ? 'Quản lý danh mục' : 'Chỉ xem thông tin'}</span>
+            </div>
+        </div>
+    </div>
+</div>
 <c:if test="${not empty param.success}">
     <div class="alert alert-success alert-dismissible fade show" role="alert">
         <c:choose>

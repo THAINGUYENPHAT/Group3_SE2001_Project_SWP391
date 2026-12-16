@@ -23,81 +23,67 @@
     </a>
 </div>
 
+<%-- Thống kê tài khoản nhân viên --%>
+<c:set var="totalEmployees" value="${not empty userList ? fn:length(userList) : 0}" />
+<c:set var="activeEmployees" value="${0}" />
+<c:set var="lockedEmployees" value="${0}" />
+
+<c:forEach items="${userList}" var="statUser">
+    <c:choose>
+        <c:when test="${statUser.active}">
+            <c:set var="activeEmployees" value="${activeEmployees + 1}" />
+        </c:when>
+        <c:otherwise>
+            <c:set var="lockedEmployees" value="${lockedEmployees + 1}" />
+        </c:otherwise>
+    </c:choose>
+</c:forEach>
+
 <div class="row g-3 mb-4">
-
     <div class="col-12 col-md-4">
-        <div class="stat-card">
+        <div class="stat-card h-100">
             <div class="d-flex justify-content-between align-items-center">
-                <span class="text-muted fs-7 fw-medium">
-                    Số nhân viên hiển thị
-                </span>
-
+                <span class="text-muted fs-7 fw-medium">Tổng nhân viên</span>
                 <span class="badge bg-primary-subtle text-primary rounded-pill">
-                    <i class="bi bi-people"></i>
+                    <i class="bi bi-people" aria-hidden="true"></i>
                 </span>
             </div>
-
             <div class="mt-2">
-                <span class="fs-3 fw-bold text-dark">
-                    ${not empty userList ? fn:length(userList) : 0}
-                </span>
-
-                <span class="text-success fs-7 ms-2">
-                    Tài khoản
-                </span>
+                <span class="fs-3 fw-bold text-dark">${totalEmployees}</span>
+                <span class="text-muted fs-7 ms-2">Nhân viên trong danh sách</span>
             </div>
         </div>
     </div>
-
     <div class="col-12 col-md-4">
-        <div class="stat-card">
+        <div class="stat-card h-100">
             <div class="d-flex justify-content-between align-items-center">
-                <span class="text-muted fs-7 fw-medium">
-                    Vai trò tài khoản
-                </span>
-
+                <span class="text-muted fs-7 fw-medium">Đang hoạt động</span>
                 <span class="badge bg-success-subtle text-success rounded-pill">
-                    <i class="bi bi-person-badge"></i>
+                    <i class="bi bi-person-check" aria-hidden="true"></i>
                 </span>
             </div>
-
             <div class="mt-2">
-                <span class="fs-3 fw-bold text-dark">
-                    Staff
-                </span>
-
-                <span class="text-muted fs-7 ms-2">
-                    Role
-                </span>
+                <span class="fs-3 fw-bold text-dark">${activeEmployees}</span>
+                <span class="text-success fs-7 ms-2">Tài khoản hoạt động</span>
             </div>
         </div>
     </div>
-
     <div class="col-12 col-md-4">
-        <div class="stat-card">
+        <div class="stat-card h-100">
             <div class="d-flex justify-content-between align-items-center">
-                <span class="text-muted fs-7 fw-medium">
-                    Quản lý
-                </span>
-
-                <span class="badge bg-info-subtle text-info rounded-pill">
-                    <i class="bi bi-shield-lock"></i>
+                <span class="text-muted fs-7 fw-medium">Đã khóa</span>
+                <span class="badge bg-danger-subtle text-danger rounded-pill">
+                    <i class="bi bi-lock" aria-hidden="true"></i>
                 </span>
             </div>
-
             <div class="mt-2">
-                <span class="fs-3 fw-bold text-dark">
-                    Admin
-                </span>
-
-                <span class="text-muted fs-7 ms-2">
-                    Toàn quyền
-                </span>
+                <span class="fs-3 fw-bold text-dark">${lockedEmployees}</span>
+                <span class="text-danger fs-7 ms-2">Tài khoản đã khóa</span>
             </div>
         </div>
     </div>
-
 </div>
+
 
 <c:if test="${not empty message}">
     <div class="alert alert-success alert-dismissible fade show mb-4" role="alert">
