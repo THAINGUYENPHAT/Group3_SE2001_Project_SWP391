@@ -128,7 +128,7 @@ public class ProductServlet extends HttpServlet {
             throws ServletException, IOException {
         Integer id = parseOptionalPositiveInt(request.getParameter("id"));
         if (id == null) {
-            setError(request, "MÃ£ sáº£n pháº©m khÃ´ng há»£p lá»‡.");
+            setError(request, "Mã sản phẩm không hợp lệ.");
             redirectToList(request, response);
         } else {
             boolean renderDetail = true;
@@ -136,7 +136,7 @@ public class ProductServlet extends HttpServlet {
                 ProductDAO dao = new ProductDAO();
                 Product product = dao.getStaffDetail(id);
                 if (product == null) {
-                    setError(request, "Sáº£n pháº©m khÃ´ng cÃ²n tá»“n táº¡i.");
+                    setError(request, "Sản phẩm không còn tồn tại.");
                     redirectToList(request, response);
                     renderDetail = false;
                 } else {
@@ -215,7 +215,7 @@ public class ProductServlet extends HttpServlet {
             try {
                 product = productDAO.getStaffDetail(productId);
                 if (product == null) {
-                    setError(request, "Sáº£n pháº©m khÃ´ng cÃ²n tá»“n táº¡i.");
+                    setError(request, "Sản phẩm không còn tồn tại.");
                     redirectToList(request, response);
                 } else {
                     product.setGalleryImages(productDAO.getStaffImages(productId)
@@ -223,7 +223,7 @@ public class ProductServlet extends HttpServlet {
                 }
             } catch (SQLException | IllegalStateException ex) {
                 LOGGER.log(Level.SEVERE, "Cannot load product for editing " + productId, ex);
-                setError(request, "KhÃ´ng thá»ƒ táº£i dá»¯ liá»‡u chá»‰nh sá»­a. Vui lÃ²ng thá»­ láº¡i.");
+                setError(request, "Không thể tải dữ liệu chỉnh sửa. Vui lòng thử lại.");
                 redirectToList(request, response);
                 product = null;
             }
@@ -258,13 +258,13 @@ public class ProductServlet extends HttpServlet {
             loaded = true;
         } catch (SQLException ex) {
             LOGGER.log(Level.SEVERE, "Cannot load product " + id, ex);
-            setError(request, "KhÃ´ng thá»ƒ Ä‘á»c sáº£n pháº©m. Vui lÃ²ng thá»­ láº¡i.");
+            setError(request, "Không thể đọc sản phẩm. Vui lòng thử lại.");
             redirectToList(request, response);
             product = null;
         }
         if (loaded) {
             if (product == null || !operation.accepts(product.isActive(), product.isArchived())) {
-                setError(request, "Sáº£n pháº©m khÃ´ng tá»“n táº¡i hoáº·c thao tÃ¡c khÃ´ng cÃ²n phÃ¹ há»£p.");
+                setError(request, "Sản phẩm không tồn tại hoặc thao tác không còn phù hợp.");
                 redirectToList(request, response);
             } else {
                 String token = UUID.randomUUID().toString();
@@ -311,7 +311,7 @@ public class ProductServlet extends HttpServlet {
 
                     setError(
                             request,
-                            "Thao tÃ¡c khÃ´ng há»£p lá»‡."
+                            "Thao tác không hợp lệ."
                     );
 
                     redirectToList(request, response);
@@ -321,7 +321,7 @@ public class ProductServlet extends HttpServlet {
 
                 LOGGER.log(
                         Level.WARNING,
-                        "Dá»¯ liá»‡u sáº£n pháº©m khÃ´ng há»£p lá»‡",
+                        "Dữ liệu sản phẩm không hợp lệ",
                         ex
                 );
 
@@ -337,14 +337,14 @@ public class ProductServlet extends HttpServlet {
 
                 LOGGER.log(
                         Level.SEVERE,
-                        "Lá»—i ProductServlet",
+                        "Lỗi ProductServlet",
                         ex
                 );
 
                 setError(
                         request,
-                        "KhÃ´ng thá»ƒ lÆ°u sáº£n pháº©m. "
-                        + "Vui lÃ²ng kiá»ƒm tra láº¡i dá»¯ liá»‡u."
+                        "Không thể lưu sản phẩm. "
+                        + "Vui lòng kiểm tra lại dữ liệu."
                 );
 
                 redirectToForm(
@@ -370,7 +370,7 @@ public class ProductServlet extends HttpServlet {
                 product.getProductName())) {
 
             throw new IllegalArgumentException(
-                    "TÃªn sáº£n pháº©m Ä‘Ã£ tá»“n táº¡i."
+                    "Tên sản phẩm đã tồn tại."
             );
         }
 
@@ -393,7 +393,7 @@ public class ProductServlet extends HttpServlet {
             if (imageUrl == null) {
 
                 throw new IllegalArgumentException(
-                        "Vui lÃ²ng chá»n áº£nh Ä‘áº¡i diá»‡n."
+                        "Vui lòng chọn ảnh đại diện."
                 );
             }
 
@@ -420,7 +420,7 @@ public class ProductServlet extends HttpServlet {
             if (productId <= 0) {
 
                 throw new IllegalStateException(
-                        "KhÃ´ng thá»ƒ táº¡o sáº£n pháº©m."
+                        "Không thể tạo sản phẩm."
                 );
             }
 
@@ -435,7 +435,7 @@ public class ProductServlet extends HttpServlet {
 
         setSuccess(
                 request,
-                "ThÃªm sáº£n pháº©m thÃ nh cÃ´ng."
+                "Thêm sản phẩm thành công."
         );
 
         redirectToList(request, response);
@@ -453,7 +453,7 @@ public class ProductServlet extends HttpServlet {
         if (productId == null) {
 
             throw new IllegalArgumentException(
-                    "ID sáº£n pháº©m khÃ´ng há»£p lá»‡."
+                    "ID sản phẩm không hợp lệ."
             );
         }
 
@@ -461,7 +461,7 @@ public class ProductServlet extends HttpServlet {
 
         String editVersion = request.getParameter("editVersion");
         if (editVersion == null || editVersion.isBlank()) {
-            throw new IllegalArgumentException("Thiáº¿u phiÃªn báº£n dá»¯ liá»‡u. Vui lÃ²ng táº£i láº¡i sáº£n pháº©m.");
+            throw new IllegalArgumentException("Thiếu phiên bản dữ liệu. Vui lòng tải lại sản phẩm.");
         }
 
         Product product
@@ -474,7 +474,7 @@ public class ProductServlet extends HttpServlet {
                 productId)) {
 
             throw new IllegalArgumentException(
-                    "TÃªn sáº£n pháº©m Ä‘Ã£ tá»“n táº¡i."
+                    "Tên sản phẩm đã tồn tại."
             );
         }
 
@@ -520,8 +520,8 @@ public class ProductServlet extends HttpServlet {
             );
 
             if (!success) {
-                setError(request, "Sáº£n pháº©m Ä‘Ã£ thay Ä‘á»•i hoáº·c khÃ´ng cÃ²n tá»“n táº¡i. "
-                        + "Vui lÃ²ng má»Ÿ láº¡i sáº£n pháº©m trÆ°á»›c khi chá»‰nh sá»­a.");
+                setError(request, "Sản phẩm đã thay đổi hoặc không còn tồn tại. "
+                        + "Vui lòng mở lại sản phẩm trước khi chỉnh sửa.");
                 redirectToList(request, response);
             } else {
                 committed = true;
@@ -537,7 +537,7 @@ public class ProductServlet extends HttpServlet {
         if (committed) {
             setSuccess(
                     request,
-                    "Cáº­p nháº­t sáº£n pháº©m thÃ nh cÃ´ng."
+                    "Cập nhật sản phẩm thành công."
             );
 
             redirectToList(request, response);
@@ -561,7 +561,7 @@ public class ProductServlet extends HttpServlet {
                         || !"yes".equals(request.getParameter("confirmDelete"))
                         || !confirmation[0].equals(request.getParameter("productDeleteToken"))
                         || !confirmation[2].equals(Integer.toString(admin.getAccountId()))) {
-                    setError(request, "XÃ¡c nháº­n khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ háº¿t háº¡n. HÃ£y chá»n láº¡i thao tÃ¡c.");
+                    setError(request, "Xác nhận không hợp lệ hoặc đã hết hạn. Hãy chọn lại thao tác.");
                     redirectToList(request, response);
                     confirmed = false;
                 } else {
@@ -581,23 +581,23 @@ public class ProductServlet extends HttpServlet {
                     String message;
                     if (operation == StatusAction.DELETE) {
                         changed = dao.deleteProduct(id, version, actor, ip);
-                        message = "ÄÃ£ xÃ³a sáº£n pháº©m khá»i cá»­a hÃ ng. Admin cÃ³ thá»ƒ khÃ´i phá»¥c tá»« danh sÃ¡ch quáº£n lÃ½.";
+                        message = "Đã xóa sản phẩm khỏi cửa hàng. Admin có thể khôi phục từ danh sách quản lý.";
                     } else if (operation == StatusAction.DISCONTINUE) {
                         changed = dao.deactivateProduct(id, version, actor, ip);
-                        message = "ÄÃ£ ngá»«ng kinh doanh. KhÃ¡ch váº«n xem Ä‘Æ°á»£c sáº£n pháº©m.";
+                        message = "Đã ngừng kinh doanh. Khách vẫn xem được sản phẩm.";
                     } else if (operation == StatusAction.RESTORE) {
                         changed = dao.restoreProduct(id, version, actor, ip);
-                        message = "ÄÃ£ khÃ´i phá»¥c vá» tráº¡ng thÃ¡i ngá»«ng kinh doanh. Chá»n Kinh doanh trá»Ÿ láº¡i khi sáºµn sÃ ng.";
+                        message = "Đã khôi phục về trạng thái ngừng kinh doanh. Chọn Kinh doanh trở lại khi sẵn sàng.";
                     } else if (operation == StatusAction.REACTIVATE) {
                         changed = dao.reactivateProduct(id, version, actor, ip);
-                        message = "ÄÃ£ báº­t kinh doanh trá»Ÿ láº¡i. KhÃ¡ch cÃ³ thá»ƒ mua cÃ¡c phiÃªn báº£n Ä‘á»§ Ä‘iá»u kiá»‡n.";
+                        message = "Đã bật kinh doanh trở lại. Khách có thể mua các phiên bản đủ điều kiện.";
                     } else {
-                        throw new IllegalArgumentException("Thao tÃ¡c khÃ´ng há»£p lá»‡.");
+                        throw new IllegalArgumentException("Thao tác không hợp lệ.");
                     }
                     if (changed) {
                         setSuccess(request, message);
                     } else {
-                        setError(request, "Sáº£n pháº©m Ä‘Ã£ thay Ä‘á»•i hoáº·c khÃ´ng cÃ²n tá»“n táº¡i. Vui lÃ²ng kiá»ƒm tra láº¡i.");
+                        setError(request, "Sản phẩm đã thay đổi hoặc không còn tồn tại. Vui lòng kiểm tra lại.");
                     }
                 } catch (SecurityException ex) {
                     response.sendError(HttpServletResponse.SC_FORBIDDEN);
@@ -606,8 +606,8 @@ public class ProductServlet extends HttpServlet {
                     LOGGER.log(Level.SEVERE, "Cannot change product status " + id, ex);
                     setError(request, ex instanceof java.sql.SQLIntegrityConstraintViolationException
                             || ex.getErrorCode() == 547
-                            ? "CÃ³ xung Ä‘á»™t dá»¯ liá»‡u liÃªn quan. Vui lÃ²ng kiá»ƒm tra láº¡i SKU vÃ  Ä‘Æ¡n hÃ ng."
-                            : "KhÃ´ng thá»ƒ cáº­p nháº­t tráº¡ng thÃ¡i sáº£n pháº©m. Vui lÃ²ng táº£i láº¡i danh sÃ¡ch.");
+                            ? "Có xung đột dữ liệu liên quan. Vui lòng kiểm tra lại SKU và đơn hàng."
+                            : "Không thể cập nhật trạng thái sản phẩm. Vui lòng tải lại danh sách.");
                 }
                 if (!forbidden) {
                     redirectToList(request, response);
@@ -634,16 +634,16 @@ public class ProductServlet extends HttpServlet {
         if (name == null || name.length() > 255) {
 
             throw new IllegalArgumentException(
-                    "TÃªn sáº£n pháº©m pháº£i cÃ³ tá»« 1 "
-                    + "Ä‘áº¿n 255 kÃ½ tá»±."
+                    "Tên sản phẩm phải có từ 1 "
+                    + "đến 255 ký tự."
             );
         }
 
         if (categoryId == null || brandId == null) {
 
             throw new IllegalArgumentException(
-                    "Vui lÃ²ng chá»n danh má»¥c "
-                    + "vÃ  thÆ°Æ¡ng hiá»‡u."
+                    "Vui lòng chọn danh mục "
+                    + "và thương hiệu."
             );
         }
 
@@ -652,7 +652,7 @@ public class ProductServlet extends HttpServlet {
                 || selectedCategory.getParentId() == null) {
 
             throw new IllegalArgumentException(
-                    "Vui lÃ²ng chá»n danh má»¥c con, khÃ´ng chá»n danh má»¥c cha."
+                    "Vui lòng chọn danh mục con, không chọn danh mục cha."
             );
         }
 
@@ -664,7 +664,7 @@ public class ProductServlet extends HttpServlet {
                 && modelCode.length() > 100) {
 
             throw new IllegalArgumentException(
-                    "MÃ£ model vÆ°á»£t quÃ¡ 100 kÃ½ tá»±."
+                    "Mã model vượt quá 100 ký tự."
             );
         }
 
@@ -707,7 +707,7 @@ public class ProductServlet extends HttpServlet {
                 || attributeIds.length != specValues.length) {
 
             throw new IllegalArgumentException(
-                    "Danh sÃ¡ch thÃ´ng sá»‘ khÃ´ng Ä‘á»“ng bá»™."
+                    "Danh sách thông số không đồng bộ."
             );
         }
 
@@ -729,21 +729,21 @@ public class ProductServlet extends HttpServlet {
                 if (attributeId == null) {
 
                     throw new IllegalArgumentException(
-                            "Attribute ID khÃ´ng há»£p lá»‡."
+                            "Attribute ID không hợp lệ."
                     );
                 }
 
                 if (!usedIds.add(attributeId)) {
 
                     throw new IllegalArgumentException(
-                            "ThÃ´ng sá»‘ ká»¹ thuáº­t bá»‹ trÃ¹ng."
+                            "Thông số kỹ thuật bị trùng."
                     );
                 }
 
                 if (value.length() > 255) {
 
                     throw new IllegalArgumentException(
-                            "GiÃ¡ trá»‹ thÃ´ng sá»‘ vÆ°á»£t quÃ¡ 255 kÃ½ tá»±."
+                            "Giá trị thông số vượt quá 255 ký tự."
                     );
                 }
 
@@ -784,7 +784,7 @@ public class ProductServlet extends HttpServlet {
             if (imageId == null) {
 
                 throw new IllegalArgumentException(
-                        "Image ID khÃ´ng há»£p lá»‡."
+                        "Image ID không hợp lệ."
                 );
             }
 
@@ -914,7 +914,7 @@ public class ProductServlet extends HttpServlet {
         if (part.getSize() > MAX_IMAGE_SIZE) {
 
             throw new IllegalArgumentException(
-                    "Má»—i áº£nh khÃ´ng Ä‘Æ°á»£c vÆ°á»£t quÃ¡ 10 MB."
+                    "Mỗi ảnh không được vượt quá 10 MB."
             );
         }
 
@@ -937,7 +937,7 @@ public class ProductServlet extends HttpServlet {
         } else {
 
             throw new IllegalArgumentException(
-                    "Chá»‰ há»— trá»£ áº£nh JPG, PNG vÃ  WEBP."
+                    "Chỉ hỗ trợ ảnh JPG, PNG và WEBP."
             );
         }
 
@@ -947,7 +947,7 @@ public class ProductServlet extends HttpServlet {
         if (root == null) {
 
             throw new IOException(
-                    "KhÃ´ng xÃ¡c Ä‘á»‹nh Ä‘Æ°á»£c thÆ° má»¥c upload."
+                    "Không xác định được thư mục upload."
             );
         }
 
@@ -1048,7 +1048,7 @@ public class ProductServlet extends HttpServlet {
         if (!valid) {
 
             throw new IllegalArgumentException(
-                    "Ná»™i dung file áº£nh khÃ´ng há»£p lá»‡."
+                    "Nội dung file ảnh không hợp lệ."
             );
         }
     }
@@ -1093,7 +1093,7 @@ public class ProductServlet extends HttpServlet {
 
                 LOGGER.log(
                         Level.WARNING,
-                        "KhÃ´ng xÃ³a Ä‘Æ°á»£c file upload: " + path,
+                        "Không xóa được file upload: " + path,
                         ex
                 );
             }
@@ -1187,7 +1187,7 @@ public class ProductServlet extends HttpServlet {
 
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN,
-                    "Chá»‰ Admin Ä‘Æ°á»£c phÃ©p quáº£n lÃ½ sáº£n pháº©m."
+                    "Chỉ Admin được phép quản lý sản phẩm."
             );
 
             return false;

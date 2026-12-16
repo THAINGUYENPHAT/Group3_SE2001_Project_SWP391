@@ -165,7 +165,7 @@ public class InventoryServlet extends HttpServlet {
                 );
 
                 throw new ServletException(
-                        "KhÃ´ng thá»ƒ táº£i dá»¯ liá»‡u tá»“n kho.",
+                        "Không thể tải dữ liệu tồn kho.",
                         ex
                 );
             }
