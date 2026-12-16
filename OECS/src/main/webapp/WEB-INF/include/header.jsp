@@ -10,7 +10,7 @@
 <%@include file="/WEB-INF/slidebar/management-header.jsp"%>
 <% } else { %>
 <c:set var="oecsNavigationPath" value="${not empty requestScope['jakarta.servlet.forward.servlet_path'] ? requestScope['jakarta.servlet.forward.servlet_path'] : pageContext.request.servletPath}"/>
-<c:set var="oecsNavigationPilot" value="${oecsNavigationPath eq '/home' or oecsNavigationPath eq '/' or empty oecsNavigationPath or oecsNavigationPath eq '/guide' or oecsNavigationPath eq '/shop' or (sessionScope.loggedInUser.customer and (oecsNavigationPath eq '/cart' or oecsNavigationPath eq '/my-orders' or oecsNavigationPath eq '/my-orders/detail' or oecsNavigationPath eq '/profile' or oecsNavigationPath eq '/review' or oecsNavigationPath eq '/return-exchange'))}"/>
+<c:set var="oecsNavigationPilot" value="${oecsNavigationPath eq '/home' or oecsNavigationPath eq '/' or empty oecsNavigationPath or oecsNavigationPath eq '/shop' or (sessionScope.loggedInUser.customer and (oecsNavigationPath eq '/cart' or oecsNavigationPath eq '/my-orders' or oecsNavigationPath eq '/my-orders/detail' or oecsNavigationPath eq '/profile' or oecsNavigationPath eq '/review' or oecsNavigationPath eq '/return-exchange'))}"/>
 <!DOCTYPE html>
 <html lang="vi">
     <head>
@@ -64,11 +64,6 @@
                             <i class="bi bi-geo-alt-fill text-primary me-1"></i>
                             Khu vực: <strong class="text-light">Cần Thơ HQ</strong>
                         </span><!--Headquarters => trụ sở chính-->
-                        <span class="text-secondary">|</span>
-
-                        <a href="${pageContext.request.contextPath}/guide">
-                            <i class="bi bi-question-circle me-1"></i>Hướng dẫn
-                        </a>
 
                     </div>
                 </div>
@@ -319,13 +314,6 @@
                                                 </a>
                                             </li>
 
-                                            <li>
-                                                <a class="dropdown-item rounded-2 py-2"
-                                                   href="${pageContext.request.contextPath}/staff/banner">
-                                                    <i class="bi bi-images text-info me-2"></i>
-                                                    Quản lý Banner
-                                                </a>
-                                            </li>
 
 
                                             <li>

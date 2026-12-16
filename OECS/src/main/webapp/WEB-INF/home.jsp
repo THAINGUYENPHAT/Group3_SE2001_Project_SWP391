@@ -5,249 +5,210 @@
 <c:set var="orderLayout" value="${not empty sessionScope.loggedInUser and not sessionScope.loggedInUser.customer ? 'management' : 'store'}"/>
 <c:set var="orderPage" value="home"/>
 <c:set var="orderTitle" value="Trang chủ"/>
-<%@ include file="/WEB-INF/include/order-header.jspf" %>
+<%@include file="/WEB-INF/include/order-header.jspf"%>
 
 <style>
 
+    /* HOME LAYOUT */
+
     .home-page {
-        background: #f5f7fb;
         min-height: 100vh;
-        padding-bottom: 60px;
-    }
+        padding: 36px 0 50px;
 
-
-    .home-hero {
-        position: relative;
-        width: 100%;
-        height: 380px;
-        min-height: 380px;
-        overflow: hidden;
+        background-color: #09142d;
 
         background-image:
             linear-gradient(
-            90deg,
-            rgba(3, 17, 38, 0.95) 0%,
-            rgba(3, 17, 38, 0.82) 38%,
-            rgba(3, 17, 38, 0.40) 70%,
-            rgba(3, 17, 38, 0.12) 100%
+                135deg,
+                rgba(5, 15, 35, 0.15),
+                rgba(10, 24, 54, 0.35)
             ),
-            url("${pageContext.request.contextPath}/assets/images/home-hero.png");
+            url("${pageContext.request.contextPath}/assets/images/home-background.png");
 
         background-size: cover;
         background-position: center;
+        background-repeat: no-repeat;
+        background-attachment: fixed;
 
+        color: #14213d;
+    }
+
+    .home-page .container {
+        max-width: 1440px;
+    }
+
+    /* PAGE INTRODUCTION */
+
+    .home-intro {
         display: flex;
         align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+
+        padding: 8px 0 18px;
+        margin-bottom: 26px;
     }
 
-    .home-hero-content {
-        position: relative;
-        z-index: 2;
-
-        color: white;
-        width: 100%;
-        max-width: 680px;
-
-        padding: 40px 60px;
-    }
-
-    .home-hero-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-
-        padding: 8px 14px;
-        margin-bottom: 18px;
+    .home-title {
+        font-size: clamp(28px, 3vw, 40px);
+        font-weight: 800;
+        letter-spacing: -1.2px;
+        line-height: 1.2;
 
         color: #ffffff;
-        background: rgba(255, 255, 255, 0.12);
-        border: 1px solid rgba(255, 255, 255, 0.25);
-        border-radius: 30px;
 
-        font-size: 12px;
-        font-weight: 700;
-        letter-spacing: 1px;
+        margin: 0 0 8px;
     }
 
-    .home-hero-title {
-        font-size: clamp(34px, 3.2vw, 46px);
-        line-height: 1.2;
-        font-weight: 800;
-
-        margin: 0 0 16px;
-        letter-spacing: -0.8px;
-    }
-
-    .home-hero-description {
-        max-width: 480px;
-
-        font-size: 16px;
-        line-height: 1.7;
-        color: rgba(255, 255, 255, 0.82);
-
-        margin: 0 0 25px;
-    }
-
-    .home-hero-button {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 10px;
-
-        background: #0d6efd;
-        color: white;
-
-        padding: 13px 22px;
-        border: 1px solid rgba(255, 255, 255, 0.15);
-        border-radius: 9px;
-
+    .home-subtitle {
         font-size: 15px;
-        font-weight: 700;
-        text-decoration: none;
-
-        box-shadow: 0 8px 22px rgba(13, 110, 253, 0.25);
-        transition: all 0.2s ease;
-    }
-
-    .home-hero-button:hover {
-        background: #0b5ed7;
-        color: white;
-        transform: translateY(-2px);
-        box-shadow: 0 10px 26px rgba(13, 110, 253, 0.38);
-    }
-
-
-    .service-bar {
-        background: white;
-        border-radius: 14px;
-
-        margin-top: -25px;
-
-        position: relative;
-        z-index: 5;
-
-        padding: 16px 20px;
-
-        box-shadow: 0 6px 20px rgba(20, 40, 70, 0.07);
-    }
-
-    .service-item {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-
-        min-height: 52px;
-    }
-
-    .service-icon {
-        width: 42px;
-        height: 42px;
-
-        display: flex;
-        align-items: center;
-        justify-content: center;
-
-        border-radius: 50%;
-
-        background: #f0f6ff;
-        color: #0d6efd;
-
-        font-size: 19px;
-        flex-shrink: 0;
-    }
-
-    .service-title {
-        font-size: 14px;
-        font-weight: 700;
-        color: #142b4a;
-        margin-bottom: 2px;
-    }
-
-    .service-description {
-        font-size: 12px;
-        color: #8997aa;
+        color: #abbcda;
         margin: 0;
     }
 
-    .service-divider {
-        border-right: 1px solid #edf0f5;
-    }
-
+    /* COMMON SECTIONS */
 
     .home-section {
-        margin-top: 55px;
+        margin-bottom: 34px;
     }
 
     .section-header {
         display: flex;
-        align-items: end;
         justify-content: space-between;
+        align-items: center;
+        gap: 16px;
 
-        margin-bottom: 25px;
+        margin-bottom: 18px;
     }
 
     .section-title {
-        font-size: 30px;
-        font-weight: 800;
-        color: #142b4a;
-        margin-bottom: 5px;
-    }
+        font-size: 25px;
+        font-weight: 750;
+        letter-spacing: -0.5px;
 
-    .section-description {
-        color: #8290a5;
+        color: #ffffff;
         margin: 0;
-        font-size: 15px;
     }
 
     .section-link {
-        color: #0d6efd;
-        text-decoration: none;
-        font-weight: 600;
-
-        display: flex;
+        display: inline-flex;
         align-items: center;
-        gap: 8px;
+        justify-content: center;
+        gap: 9px;
+
+        padding: 10px 16px;
+
+        border: 1px solid rgba(125, 170, 255, 0.24);
+        border-radius: 9px;
+
+        background: rgba(69, 131, 255, 0.12);
+        color: #b7d5ff;
+
+        font-size: 14px;
+        font-weight: 650;
+        white-space: nowrap;
+        text-decoration: none;
+
+        transition: background 0.2s ease,
+                    color 0.2s ease,
+                    border-color 0.2s ease;
     }
 
     .section-link:hover {
-        color: #0b5ed7;
+        background: #2563eb;
+        color: #ffffff;
+        border-color: #2563eb;
     }
 
+    /* CATEGORY GRID */
+
+    .category-grid {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 14px;
+    }
 
     .category-card {
         position: relative;
-        height: 145px;
-
-        border-radius: 14px;
-        overflow: hidden;
-
-        padding: 18px;
-
-        text-decoration: none;
-        color: #142b4a;
+        isolation: isolate;
 
         display: flex;
-        align-items: end;
+        align-items: center;
 
-        transition: all 0.2s ease;
+        min-height: 160px;
+        padding: 18px;
+
+        overflow: hidden;
+
+        background: var(--category-color);
+        color: #14213d;
+
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 16px;
+
+        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.12);
+
+        text-decoration: none;
+
+        transition: transform 0.2s ease,
+                    box-shadow 0.2s ease;
     }
 
-    .category-card:hover {
-        transform: translateY(-6px);
-        box-shadow: 0 12px 30px rgba(20, 40, 70, 0.12);
-        color: #142b4a;
+    .category-card::before {
+        content: "";
+
+        position: absolute;
+        inset: 0 0 0 25%;
+        z-index: -2;
+
+        background-image: var(--category-image);
+        background-size: cover;
+        background-position: center;
+
+        opacity: 0.95;
+
+        -webkit-mask-image: linear-gradient(
+            to right,
+            transparent 0%,
+            black 65%
+        );
+
+        mask-image: linear-gradient(
+            to right,
+            transparent 0%,
+            black 65%
+        );
+
+        transition: transform 0.3s ease;
     }
 
     .category-card::after {
         content: "";
+
         position: absolute;
         inset: 0;
+        z-index: -1;
 
         background: linear-gradient(
-            to top,
-            rgba(255,255,255,0.92),
-            rgba(255,255,255,0.15)
-            );
+            90deg,
+            var(--category-color) 0%,
+            var(--category-color) 28%,
+            transparent 100%
+        );
+    }
+
+    .category-card:hover {
+        transform: translateY(-5px);
+
+        box-shadow:
+            0 12px 28px rgba(0, 0, 0, 0.25),
+            0 0 18px rgba(80, 140, 255, 0.22);
+
+        color: #14213d;
+    }
+
+    .category-card:hover::before {
+        transform: scale(1.07);
     }
 
     .category-content {
@@ -257,674 +218,779 @@
 
     .category-name {
         font-size: 16px;
-        font-weight: 700;
-        margin-bottom: 6px;
+        font-weight: 750;
+        line-height: 1.3;
+
+        color: #101c33;
+
+        margin-bottom: 15px;
     }
 
     .category-arrow {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
         width: 34px;
         height: 34px;
 
-        display: flex;
-        align-items: center;
-        justify-content: center;
-
         background: white;
+        color: #1764ed;
+
         border-radius: 50%;
 
-        color: #0d6efd;
+        box-shadow: 0 3px 10px rgba(20, 40, 80, 0.08);
 
-        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        transition: transform 0.2s ease;
     }
 
+    .category-card:hover .category-arrow {
+        transform: translateX(4px);
+    }
+
+    /* CATEGORY COLORS AND IMAGES */
+
     .category-phone {
-        background:
-            linear-gradient(rgba(225,239,255,0.88), rgba(225,239,255,0.88)),
-            url("https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=700&q=80");
-        background-size: cover;
-        background-position: center;
+        --category-color: #b6d7ff;
+        --category-image: url("https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=700&q=80");
     }
 
     .category-laptop {
-        background:
-            linear-gradient(rgba(235,232,255,0.88), rgba(235,232,255,0.88)),
-            url("https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=700&q=80");
-        background-size: cover;
-        background-position: center;
+        --category-color: #d9ceff;
+        --category-image: url("https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=700&q=80");
     }
 
     .category-accessory {
-        background:
-            linear-gradient(rgba(224,248,247,0.88), rgba(224,248,247,0.88)),
-            url("https://images.unsplash.com/photo-1606220945770-b5b6c2c55bf1?auto=format&fit=crop&w=700&q=80");
-        background-size: cover;
-        background-position: center;
+        --category-color: #a9e8e0;
+        --category-image: url("https://images.unsplash.com/photo-1606220945770-b5b6c2c55bf1?auto=format&fit=crop&w=700&q=80");
     }
 
     .category-watch {
-        background:
-            linear-gradient(rgba(255,231,235,0.88), rgba(255,231,235,0.88)),
-            url("https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=700&q=80");
-        background-size: cover;
-        background-position: center;
+        --category-color: #ffdda2;
+        --category-image: url("https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=700&q=80");
     }
 
     .category-headphone {
-        background:
-            linear-gradient(rgba(255,239,225,0.88), rgba(255,239,225,0.88)),
-            url("https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=700&q=80");
-        background-size: cover;
-        background-position: center;
+        --category-color: #ffc5da;
+        --category-image: url("https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=700&q=80");
     }
 
     .category-camera {
-        background:
-            linear-gradient(rgba(235,232,255,0.88), rgba(235,232,255,0.88)),
-            url("https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=700&q=80");
-        background-size: cover;
-        background-position: center;
+        --category-color: #c9d3f5;
+        --category-image: url("https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=700&q=80");
     }
 
+    /* PRODUCT CARDS */
 
     .product-card {
-        background: white;
-        border-radius: 14px;
-        overflow: hidden;
-
-        border: 1px solid #e9edf3;
-
-        transition: all 0.2s ease;
-        height: 100%;
-
         display: flex;
         flex-direction: column;
+
+        height: 100%;
+        padding: 12px;
+
+        background: #ffffff;
+
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 17px;
+
+        overflow: hidden;
+        text-decoration: none;
+
+        box-shadow: 0 8px 25px rgba(0, 0, 0, 0.16);
+
+        transition: transform 0.2s ease,
+                    box-shadow 0.2s ease,
+                    border-color 0.2s ease;
     }
 
     .product-card:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 8px 25px rgba(20, 40, 70, 0.10);
+        transform: translateY(-5px);
+
+        border-color: #75a8ff;
+
+        box-shadow:
+            0 12px 30px rgba(0, 0, 0, 0.23),
+            0 0 16px rgba(73, 133, 255, 0.25);
     }
 
     .product-image {
-        height: 230px;
-
-        background: #f7f9fc;
-
         display: flex;
         align-items: center;
         justify-content: center;
 
+        height: 210px;
+
+        background: linear-gradient(
+            145deg,
+            #f8faff,
+            #e9eef8
+        );
+
+        border-radius: 12px;
+
         overflow: hidden;
 
-        color: #b7c1d0;
-        font-size: 45px;
+        color: #a4b1c6;
+        font-size: 42px;
     }
 
     .product-image img {
         width: 100%;
         height: 100%;
 
+        padding: 16px;
+
         object-fit: contain;
+        mix-blend-mode: multiply;
 
-        padding: 20px;
-
-        transition: transform 0.25s ease;
+        transition: transform 0.3s ease;
     }
 
     .product-card:hover .product-image img {
-        transform: scale(1.04);
+        transform: scale(1.06);
     }
 
     .product-info {
-        padding: 16px;
-
         display: flex;
         flex-direction: column;
+        justify-content: center;
 
         flex: 1;
+
+        padding: 12px 6px 7px;
     }
 
     .product-brand {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+
         font-size: 12px;
-        color: #0d6efd;
         font-weight: 600;
+
+        color: #54739e;
 
         margin-bottom: 4px;
     }
 
     .product-name {
         font-size: 16px;
-        font-weight: 700;
-        color: #142b4a;
+        font-weight: 750;
+        line-height: 1.4;
 
-        margin-bottom: 7px;
-
-        line-height: 1.35;
-
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-    }
-
-    .product-description {
-        font-size: 13px;
-        color: #7d8ca2;
-
-        line-height: 1.45;
+        color: #101e38;
 
         display: -webkit-box;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
 
         overflow: hidden;
-
-        min-height: 38px;
-
-        margin-bottom: 14px;
     }
 
+    /* SERVICE BAR */
 
-    .promo-banner {
-        position: relative;
+    .service-bar {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
 
-        min-height: 240px;
+        gap: 12px;
+        padding: 17px 10px;
 
-        border-radius: 25px;
-        overflow: hidden;
+        background: rgba(22, 40, 75, 0.72);
 
-        background:
-            linear-gradient(
-            90deg,
-            rgba(5, 22, 48, 0.95),
-            rgba(5, 22, 48, 0.55),
-            rgba(5, 22, 48, 0.20)
-            ),
-            url("https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=1400&q=85");
+        border: 1px solid rgba(130, 170, 255, 0.20);
+        border-radius: 16px;
 
-        background-size: cover;
-        background-position: center;
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
 
+        box-shadow: 0 8px 25px rgba(0, 0, 0, 0.12);
+    }
+
+    .service-item {
         display: flex;
         align-items: center;
+        justify-content: center;
+        gap: 13px;
 
-        padding: 45px;
+        padding: 4px 15px;
+
+        border-right: 1px solid rgba(255, 255, 255, 0.10);
     }
 
-    .promo-content {
-        color: white;
-        max-width: 600px;
+    .service-item:last-child {
+        border-right: none;
     }
 
-    .promo-content h3 {
-        font-size: 30px;
-        font-weight: 800;
-        margin-bottom: 10px;
+    .service-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        flex-shrink: 0;
+
+        width: 44px;
+        height: 44px;
+
+        background: rgba(69, 131, 255, 0.16);
+        color: #80b4ff;
+
+        border-radius: 50%;
+
+        font-size: 21px;
     }
 
-    .promo-content p {
-        color: rgba(255,255,255,0.78);
-        margin-bottom: 20px;
+    .service-title {
+        font-size: 14px;
+        font-weight: 750;
+
+        color: #ffffff;
+
+        margin-bottom: 3px;
     }
 
+    .service-description {
+        font-size: 12px;
+        color: #a8bad6;
+        margin: 0;
+    }
 
-    @media (max-width: 992px) {
-        .home-hero {
-            min-height: 430px;
+    /* EMPTY PRODUCT LIST */
+
+    .product-empty {
+        padding: 45px 20px;
+
+        background: rgba(22, 40, 75, 0.72);
+        border: 1px solid rgba(130, 170, 255, 0.20);
+        border-radius: 16px;
+
+        color: #ffffff;
+        text-align: center;
+    }
+
+    .product-empty p {
+        color: #abbcda;
+        margin: 0;
+    }
+
+    /* ACCESSIBILITY */
+
+    .category-card:focus-visible,
+    .product-card:focus-visible,
+    .section-link:focus-visible {
+        outline: 3px solid #80b4ff;
+        outline-offset: 4px;
+    }
+
+    /* RESPONSIVE */
+
+    @media (max-width: 1199px) {
+
+        .category-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
         }
 
-        .home-hero-content {
-            padding: 45px;
+        .category-card {
+            min-height: 145px;
         }
 
-        .home-hero-title {
-            font-size: 42px;
+        .product-image {
+            height: 195px;
         }
 
-        .service-divider {
+        .service-bar {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .service-item {
+            justify-content: flex-start;
+        }
+
+        .service-item:nth-child(2n) {
             border-right: none;
         }
     }
 
-    @media (max-width: 768px) {
-        .home-hero {
-            min-height: 500px;
-            background-position: 65% center;
+    @media (max-width: 767px) {
+
+        .home-page {
+            padding: 22px 0 30px;
+            background-attachment: scroll;
         }
 
-        .home-hero-content {
-            padding: 35px 25px;
-        }
-
-        .home-hero-title {
-            font-size: 36px;
-        }
-
-        .home-hero-description {
-            font-size: 16px;
-        }
-
-        .service-bar {
-            margin-top: 20px;
-        }
-
-        .section-header {
-            align-items: start;
-            gap: 15px;
+        .home-intro {
+            align-items: flex-start;
             flex-direction: column;
+
+            gap: 12px;
+
+            margin-bottom: 20px;
+            padding-bottom: 8px;
+        }
+
+        .home-title {
+            font-size: 28px;
+        }
+
+        .home-subtitle {
+            font-size: 13px;
+        }
+
+        .home-section {
+            margin-bottom: 26px;
         }
 
         .section-title {
-            font-size: 26px;
-        }
-    }
-
-
-    .home-slider {
-        position: relative;
-        width: 100%;
-        aspect-ratio: 3 / 1;
-        overflow: hidden;
-        border-radius: 18px;
-        background: #e9eef5;
-        box-shadow: 0 8px 24px rgba(20, 40, 70, 0.08);
-    }
-
-    .slider-track {
-        position: relative;
-        width: 100%;
-        height: 100%;
-    }
-
-    .home-slider .slide {
-        position: absolute;
-        inset: 0;
-        opacity: 0;
-        visibility: hidden;
-        transition: opacity 0.6s ease;
-    }
-
-    .home-slider .slide.active {
-        opacity: 1;
-        visibility: visible;
-        z-index: 1;
-    }
-
-    .home-slider .slide img {
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-
-    .slider-arrow {
-        position: absolute;
-        top: 50%;
-        transform: translateY(-50%);
-        z-index: 2;
-        width: 42px;
-        height: 42px;
-        border: none;
-        border-radius: 50%;
-        background: rgba(15, 23, 42, 0.65);
-        color: white;
-        font-size: 18px;
-        cursor: pointer;
-    }
-
-    .slider-arrow:hover {
-        background: #0d6efd;
-    }
-
-    .slider-arrow.prev {
-        left: 16px;
-    }
-
-    .slider-arrow.next {
-        right: 16px;
-    }
-
-    .slider-dots {
-        position: absolute;
-        bottom: 15px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 2;
-        display: flex;
-        gap: 8px;
-    }
-
-    .slider-dot {
-        width: 9px;
-        height: 9px;
-        padding: 0;
-        border: none;
-        border-radius: 10px;
-        background: rgba(255, 255, 255, 0.7);
-        cursor: pointer;
-    }
-
-    .slider-dot.active {
-        width: 26px;
-        background: white;
-    }
-
-    @media (max-width: 768px) {
-        .home-slider {
-            aspect-ratio: 16 / 9;
-            border-radius: 12px;
+            font-size: 21px;
         }
 
-        .slider-arrow {
-            width: 32px;
-            height: 32px;
+        .section-link {
+            font-size: 12px;
+            padding: 7px 10px;
+        }
+
+        .category-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .category-card {
+            min-height: 125px;
+            padding: 12px;
+        }
+
+        .category-name {
             font-size: 14px;
         }
 
-        .slider-arrow.prev {
-            left: 8px;
+        .category-arrow {
+            width: 30px;
+            height: 30px;
         }
 
-        .slider-arrow.next {
-            right: 8px;
+        .product-image {
+            height: 160px;
+        }
+
+        .product-card {
+            padding: 8px;
+            border-radius: 12px;
+        }
+
+        .product-info {
+            padding: 10px 3px 5px;
+        }
+
+        .product-name {
+            font-size: 14px;
+        }
+
+        .service-item {
+            gap: 8px;
+            padding: 5px;
+            border: none;
+        }
+
+        .service-icon {
+            width: 33px;
+            height: 33px;
+            font-size: 16px;
+        }
+
+        .service-title {
+            font-size: 12px;
+        }
+
+        .service-description {
+            font-size: 11px;
         }
     }
+
+    @media (prefers-reduced-motion: reduce) {
+
+        .category-card,
+        .category-card::before,
+        .category-arrow,
+        .product-card,
+        .product-image img,
+        .section-link {
+            transition: none;
+        }
+    }
+
 </style>
 
 <div class="home-page">
 
     <div class="container">
+
         <c:if test="${not empty sessionScope.toastMessage}">
-            <div class="alert alert-danger alert-dismissible fade show mt-3" role="alert">
+
+            <div class="alert alert-danger alert-dismissible fade show mb-3"
+                 role="alert">
+
                 ${sessionScope.toastMessage}
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="alert">
+                </button>
+
             </div>
+
             <c:remove var="toastMessage" scope="session"/>
             <c:remove var="toastType" scope="session"/>
+
         </c:if>
-    </div>
 
-    <section class="home-hero">
-        <div class="home-hero-content">
-            <div class="home-hero-badge">
-                <i class="bi bi-lightning-charge-fill"></i> DEAL CÔNG NGHỆ THÁNG 10
+        <div class="home-intro">
+
+            <div>
+
+                <h1 class="home-title">
+                    Khám phá sản phẩm
+                </h1>
+
+                <p class="home-subtitle">
+                    Điện thoại, laptop và thiết bị công nghệ
+                </p>
+
             </div>
-            <h1 class="home-hero-title">
-                Công nghệ chính hãng.<br>Giá tốt mỗi ngày.
-            </h1>
-            <p class="home-hero-description">
-                Khám phá smartphone, laptop và phụ kiện chính hãng với nhiều lựa chọn phù hợp cho bạn.
-            </p>
-            <a href="#recommended-products" class="home-hero-button">
-                Xem sản phẩm nổi bật
+
+            <a href="${pageContext.request.contextPath}/shop"
+               class="section-link">
+
+                Xem tất cả sản phẩm
+                <i class="bi bi-arrow-right"></i>
+
             </a>
+
         </div>
-    </section>
-
-    <div class="container">
-
-
-
-        <section class="service-bar">
-            <div class="row g-0">
-                <div class="col-lg-3 col-md-6 px-3 service-divider">
-                    <div class="service-item">
-                        <div class="service-icon">
-                            <i class="bi bi-truck"></i>
-                        </div>
-                        <div>
-                            <div class="service-title">Giao hàng nhanh</div>
-                            <p class="service-description">Toàn quốc, đúng hẹn</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-lg-3 col-md-6 px-3 service-divider">
-                    <div class="service-item">
-                        <div class="service-icon">
-                            <i class="bi bi-shield-check"></i>
-                        </div>
-                        <div>
-                            <div class="service-title">Sản phẩm chính hãng</div>
-                            <p class="service-description">100% chính hãng</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-lg-3 col-md-6 px-3 service-divider">
-                    <div class="service-item">
-                        <div class="service-icon">
-                            <i class="bi bi-headset"></i>
-                        </div>
-                        <div>
-                            <div class="service-title">Hỗ trợ 24/7</div>
-                            <p class="service-description">Luôn sẵn sàng</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-lg-3 col-md-6 px-3">
-                    <div class="service-item">
-                        <div class="service-icon">
-                            <i class="bi bi-patch-check"></i>
-                        </div>
-                        <div>
-                            <div class="service-title">Bảo hành uy tín</div>
-                            <p class="service-description">Đồng hành cùng bạn</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-
-
 
         <section class="home-section">
 
-            <c:if test="${sessionScope.loggedInUser.accountType eq 'EMPLOYEE'
-                          and sessionScope.loggedInUser.roleId eq 2}">
-                  <div class="d-flex justify-content-end mb-3">
-                      <a href="${pageContext.request.contextPath}/staff/banner"
-                         class="btn btn-primary fw-semibold rounded-3 px-4 py-2">
-                          <i class="bi bi-images me-2"></i>
-                          Quản lý banner
-                      </a>
-                  </div>
-            </c:if>
+            <div class="section-header">
 
-            <div class="home-slider" id="homeSlider">
-                <div class="slider-track">
+                <h2 class="section-title">
+                    Danh mục sản phẩm
+                </h2>
 
-                    <c:choose>
-                        <c:when test="${not empty bannerList}">
-                            <c:forEach items="${bannerList}" var="banner" varStatus="status">
-                                <a href="${pageContext.request.contextPath}${empty banner.targetUrl ? '/shop' : banner.targetUrl}"
-                                   class="slide ${status.first ? 'active' : ''}">
-                                    <img
-                                        src="${pageContext.request.contextPath}/${banner.imageUrl}"
-                                        alt="<c:out value='${banner.altText}'/>"> <!-- INUSAR TI c:out DITOY -->
-                                </a>
-                            </c:forEach>
-                        </c:when>
-
-                        <c:otherwise>
-                            <a href="${pageContext.request.contextPath}/shop"
-                               class="slide active">
-                                <img src="${pageContext.request.contextPath}/assets/images/banners/banner-1.jpg"
-                                     alt="Khuyến mãi công nghệ">
-                            </a>
-
-                            <a href="${pageContext.request.contextPath}/shop"
-                               class="slide">
-                                <img src="${pageContext.request.contextPath}/assets/images/banners/banner-2.jpg"
-                                     alt="Ưu đãi laptop">
-                            </a>
-
-                            <a href="${pageContext.request.contextPath}/shop"
-                               class="slide">
-                                <img src="${pageContext.request.contextPath}/assets/images/banners/banner-3.jpg"
-                                     alt="Ưu đãi phụ kiện">
-                            </a>
-                        </c:otherwise>
-                    </c:choose>
-
-                </div>
-
-                <button type="button" class="slider-arrow prev"
-                        aria-label="Ảnh trước">&#10094;</button>
-
-                <button type="button" class="slider-arrow next"
-                        aria-label="Ảnh tiếp theo">&#10095;</button>
-
-                <div class="slider-dots">
-                    <c:choose>
-                        <c:when test="${not empty bannerList}">
-                            <c:forEach items="${bannerList}" var="banner" varStatus="status">
-                                <button type="button"
-                                        class="slider-dot ${status.first ? 'active' : ''}"
-                                        aria-label="Ảnh ${status.index + 1}"></button>
-                            </c:forEach>
-                        </c:when>
-
-                        <c:otherwise>
-                            <button type="button" class="slider-dot active"
-                                    aria-label="Ảnh 1"></button>
-                            <button type="button" class="slider-dot"
-                                    aria-label="Ảnh 2"></button>
-                            <button type="button" class="slider-dot"
-                                    aria-label="Ảnh 3"></button>
-                        </c:otherwise>
-                    </c:choose>
-                </div>
             </div>
-        </section>
 
+            <div class="category-grid">
 
+                <a href="${pageContext.request.contextPath}/shop?categoryId=4"
+                   class="category-card category-phone">
 
-        <section class="home-section">
-            <div class="row g-3">
-                <div class="col-6 col-lg-2">
-                    <a href="${pageContext.request.contextPath}/shop?categoryId=4" class="category-card category-phone">
-                        <div class="category-content">
-                            <div class="category-name">Điện thoại</div>
-                            <div class="category-arrow"><i class="bi bi-arrow-right"></i></div>
+                    <div class="category-content">
+
+                        <div class="category-name">
+                            Điện thoại
                         </div>
-                    </a>
-                </div>
 
-                <div class="col-6 col-lg-2">
-                    <a href="${pageContext.request.contextPath}/shop?categoryId=2" class="category-card category-laptop">
-                        <div class="category-content">
-                            <div class="category-name">Laptop</div>
-                            <div class="category-arrow"><i class="bi bi-arrow-right"></i></div>
+                        <div class="category-arrow">
+                            <i class="bi bi-arrow-right"></i>
                         </div>
-                    </a>
-                </div>
 
-                <div class="col-6 col-lg-2">
-                    <a href="${pageContext.request.contextPath}/shop?categoryId=3" class="category-card category-accessory">
-                        <div class="category-content">
-                            <div class="category-name">Phụ kiện</div>
-                            <div class="category-arrow"><i class="bi bi-arrow-right"></i></div>
-                        </div>
-                    </a>
-                </div>
+                    </div>
 
-                <div class="col-6 col-lg-2">
-                    <a href="${pageContext.request.contextPath}/shop?categoryId=14" class="category-card category-watch">
-                        <div class="category-content">
-                            <div class="category-name">Đồng hồ thông minh</div>
-                            <div class="category-arrow"><i class="bi bi-arrow-right"></i></div>
-                        </div>
-                    </a>
-                </div>
+                </a>
 
-                <div class="col-6 col-lg-2">
-                    <a href="${pageContext.request.contextPath}/shop?categoryId=5" class="category-card category-headphone">
-                        <div class="category-content">
-                            <div class="category-name">Tai nghe</div>
-                            <div class="category-arrow"><i class="bi bi-arrow-right"></i></div>
-                        </div>
-                    </a>
-                </div>
+                <a href="${pageContext.request.contextPath}/shop?categoryId=2"
+                   class="category-card category-laptop">
 
-                <div class="col-6 col-lg-2">
-                    <a href="${pageContext.request.contextPath}/shop?categoryId=15" class="category-card category-camera">
-                        <div class="category-content">
-                            <div class="category-name">Máy ảnh</div>
-                            <div class="category-arrow"><i class="bi bi-arrow-right"></i></div>
+                    <div class="category-content">
+
+                        <div class="category-name">
+                            Laptop
                         </div>
-                    </a>
-                </div>
+
+                        <div class="category-arrow">
+                            <i class="bi bi-arrow-right"></i>
+                        </div>
+
+                    </div>
+
+                </a>
+
+                <a href="${pageContext.request.contextPath}/shop?categoryId=3"
+                   class="category-card category-accessory">
+
+                    <div class="category-content">
+
+                        <div class="category-name">
+                            Phụ kiện
+                        </div>
+
+                        <div class="category-arrow">
+                            <i class="bi bi-arrow-right"></i>
+                        </div>
+
+                    </div>
+
+                </a>
+
+                <a href="${pageContext.request.contextPath}/shop?categoryId=14"
+                   class="category-card category-watch">
+
+                    <div class="category-content">
+
+                        <div class="category-name">
+                            Đồng hồ<br>thông minh
+                        </div>
+
+                        <div class="category-arrow">
+                            <i class="bi bi-arrow-right"></i>
+                        </div>
+
+                    </div>
+
+                </a>
+
+                <a href="${pageContext.request.contextPath}/shop?categoryId=5"
+                   class="category-card category-headphone">
+
+                    <div class="category-content">
+
+                        <div class="category-name">
+                            Tai nghe
+                        </div>
+
+                        <div class="category-arrow">
+                            <i class="bi bi-arrow-right"></i>
+                        </div>
+
+                    </div>
+
+                </a>
+
+                <a href="${pageContext.request.contextPath}/shop?categoryId=15"
+                   class="category-card category-camera">
+
+                    <div class="category-content">
+
+                        <div class="category-name">
+                            Máy ảnh
+                        </div>
+
+                        <div class="category-arrow">
+                            <i class="bi bi-arrow-right"></i>
+                        </div>
+
+                    </div>
+
+                </a>
+
             </div>
-        </section>
 
-        <section class="home-section">
-            <div class="promo-banner">
-                <div class="promo-content">
-                    <h3>Nâng cấp công nghệ của bạn</h3>
-                    <p>Khám phá những thiết bị mới và lựa chọn sản phẩm phù hợp với nhu cầu của bạn.</p>
-                </div>
-            </div>
         </section>
-
 
         <section class="home-section" id="recommended-products">
+
             <div class="section-header">
-                <div>
-                    <h2 class="section-title">Sản phẩm nổi bật</h2>
-                    <p class="section-description">Những sản phẩm công nghệ đáng chú ý tại OECS</p>
-                </div>
-                <a href="${pageContext.request.contextPath}/shop" class="section-link">
-                    Xem tất cả <i class="bi bi-arrow-right"></i>
+
+                <h2 class="section-title">
+                    Sản phẩm nổi bật
+                </h2>
+
+                <a href="${pageContext.request.contextPath}/shop"
+                   class="section-link">
+
+                    Xem tất cả
+                    <i class="bi bi-arrow-right"></i>
+
                 </a>
+
             </div>
 
-            <div class="row g-4">
-                <c:choose>
-                    <c:when test="${not empty productList}">
-                        <c:forEach var="product" items="${productList}" begin="0" end="7">
-                            <c:if test="${product.visibleInShop}">
-                                <div class="col-12 col-sm-6 col-lg-3">
-                                    <a href="${pageContext.request.contextPath}/shop?action=detail&id=${product.productId}" class="product-card text-decoration-none">
+            <div class="row g-3">
 
-                                        <div class="product-image text-dark">
+                <c:choose>
+
+                    <c:when test="${not empty productList}">
+
+                        <c:forEach var="product"
+                                   items="${productList}"
+                                   begin="0"
+                                   end="7">
+
+                            <c:if test="${product.visibleInShop}">
+
+                                <div class="col-6 col-md-4 col-lg-3">
+
+                                    <a href="${pageContext.request.contextPath}/shop?action=detail&id=${product.productId}"
+                                       class="product-card">
+
+                                        <div class="product-image">
+
                                             <c:choose>
+
                                                 <c:when test="${not empty product.imageUrl}">
-                                                    <img src="${pageContext.request.contextPath}/${fn:escapeXml(product.imageUrl)}" alt="<c:out value='${product.productName}'/>">
+
+                                                    <img src="${pageContext.request.contextPath}/${fn:escapeXml(product.imageUrl)}"
+                                                         alt="<c:out value='${product.productName}'/>"
+                                                         loading="lazy">
+
                                                 </c:when>
+
                                                 <c:otherwise>
+
                                                     <i class="bi bi-box-seam"></i>
+
                                                 </c:otherwise>
+
                                             </c:choose>
+
                                         </div>
 
                                         <div class="product-info">
-                                            <div class="product-brand"><c:out value="${product.brand.brandName}"/>
-                                                <c:if test="${product.discontinued}"><span class="badge bg-secondary">Ngừng kinh doanh</span></c:if>
-                                                </div>
-                                                <div class="product-name text-dark"><c:out value="${product.productName}"/></div>
+
+                                            <div class="product-brand">
+
+                                                <c:out value="${product.brand.brandName}"/>
+
+                                                <c:if test="${product.discontinued}">
+
+                                                    <span class="badge bg-secondary">
+                                                        Ngừng kinh doanh
+                                                    </span>
+
+                                                </c:if>
+
+                                            </div>
+
+                                            <div class="product-name">
+
+                                                <c:out value="${product.productName}"/>
+
+                                            </div>
+
                                         </div>
+
                                     </a>
+
                                 </div>
+
                             </c:if>
+
                         </c:forEach>
+
                     </c:when>
 
                     <c:otherwise>
+
                         <div class="col-12">
-                            <div class="alert alert-light text-center py-5">
+
+                            <div class="product-empty">
+
                                 <i class="bi bi-box-seam fs-1 d-block mb-3"></i>
+
                                 <h5>Chưa có sản phẩm</h5>
-                                <p class="text-muted mb-0">Hiện tại OECS chưa có sản phẩm để hiển thị.</p>
+
+                                <p>
+                                    Hiện tại OECS chưa có sản phẩm để hiển thị.
+                                </p>
+
                             </div>
+
                         </div>
+
                     </c:otherwise>
+
                 </c:choose>
+
             </div>
+
         </section>
+
+        <section class="service-bar">
+
+            <div class="service-item">
+
+                <div class="service-icon">
+                    <i class="bi bi-truck"></i>
+                </div>
+
+                <div>
+
+                    <div class="service-title">
+                        Giao hàng nhanh
+                    </div>
+
+                    <p class="service-description">
+                        Toàn quốc, đúng hẹn
+                    </p>
+
+                </div>
+
+            </div>
+
+            <div class="service-item">
+
+                <div class="service-icon">
+                    <i class="bi bi-shield-check"></i>
+                </div>
+
+                <div>
+
+                    <div class="service-title">
+                        Sản phẩm chính hãng
+                    </div>
+
+                    <p class="service-description">
+                        100% chính hãng
+                    </p>
+
+                </div>
+
+            </div>
+
+            <div class="service-item">
+
+                <div class="service-icon">
+                    <i class="bi bi-headset"></i>
+                </div>
+
+                <div>
+
+                    <div class="service-title">
+                        Hỗ trợ 24/7
+                    </div>
+
+                    <p class="service-description">
+                        Luôn sẵn sàng
+                    </p>
+
+                </div>
+
+            </div>
+
+            <div class="service-item">
+
+                <div class="service-icon">
+                    <i class="bi bi-patch-check"></i>
+                </div>
+
+                <div>
+
+                    <div class="service-title">
+                        Bảo hành uy tín
+                    </div>
+
+                    <p class="service-description">
+                        Đồng hành cùng bạn
+                    </p>
+
+                </div>
+
+            </div>
+
+        </section>
+
     </div>
+
 </div>
 
 <%@include file="/WEB-INF/include/order-footer.jspf"%>
