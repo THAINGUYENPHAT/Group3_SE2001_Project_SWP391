@@ -127,6 +127,10 @@
         </div>
 
         <form action="${pageContext.request.contextPath}/staff/voucher" method="post">
+            
+            <input type="hidden"
+           name="csrfToken"
+           value="${sessionScope.voucherCsrfToken}">
 
             <input type="hidden" name="action" value="create">
 
@@ -261,9 +265,6 @@
             </div>
 
         </form>
-        <input type="hidden"
-               name="csrfToken"
-               value="${sessionScope.voucherCsrfToken}">
 
     </div>
 
