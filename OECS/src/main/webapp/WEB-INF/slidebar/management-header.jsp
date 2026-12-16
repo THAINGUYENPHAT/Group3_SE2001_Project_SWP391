@@ -17,8 +17,9 @@
     <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/store-layout.css">
     <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/slidebar/css/management-shell.css">
     <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-shell.js" defer></script>
+    <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-navigation.js?v=10" defer></script>
 </head>
-<body class="oecs-management">
+<body class="oecs-management" data-oecs-context-path="${pageContext.request.contextPath}" data-oecs-management-account="${managementUser.accountId}">
 <header class="management-topbar">
     <div class="d-flex align-items-center gap-3">
         <button type="button" class="management-mobile-toggle" id="management-menu-toggle" aria-label="Mở menu" aria-controls="management-sidebar" aria-expanded="false"><i class="bi bi-list" aria-hidden="true"></i></button>
@@ -52,8 +53,8 @@
         <c:choose>
             <c:when test="${managementUser.staff}">
                 <a class="${managementPath eq '/brand' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/brand?view=list"><i class="bi bi-tag" aria-hidden="true"></i>Quản lý thương hiệu</a>
-                <a class="${managementPath eq '/product' and param.section ne 'sku' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product?view=list"><i class="bi bi-box-seam" aria-hidden="true"></i>Quản lý sản phẩm</a>
-                <a class="${managementPath eq '/product-sku' or managementPath eq '/sku-bulk' or (managementPath eq '/product' and param.section eq 'sku') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product?view=list&amp;section=sku"><i class="bi bi-upc" aria-hidden="true"></i>Quản lý SKU</a>
+                <a class="${managementPath eq '/product' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product?view=list"><i class="bi bi-box-seam" aria-hidden="true"></i>Quản lý sản phẩm</a>
+                <a class="${managementPath eq '/product-sku' or managementPath eq '/sku-bulk' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product-sku"><i class="bi bi-upc" aria-hidden="true"></i>Quản lý SKU</a>
                 <a class="${managementPath eq '/staff/voucher' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/voucher"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>Quản lý voucher</a>
                 <a class="${managementPath eq '/staff/reviews' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/reviews"><i class="bi bi-star" aria-hidden="true"></i>Quản lý đánh giá sản phẩm</a>
                 <a class="${managementPath eq '/staff/return-exchange' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/return-exchange"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Quản lý yêu cầu trả hàng</a>
@@ -63,8 +64,9 @@
             </c:when>
             <c:when test="${managementUser.admin}">
                 <a class="${managementPath eq '/user' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/user"><i class="bi bi-people" aria-hidden="true"></i>Quản lý tài khoản nhân viên</a>
-                <a class="${managementPath eq '/product' and param.section ne 'sku' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product?view=list"><i class="bi bi-box-seam" aria-hidden="true"></i>Quản lý sản phẩm</a>
-                <a class="${managementPath eq '/product-sku' or managementPath eq '/sku-bulk' or (managementPath eq '/product' and param.section eq 'sku') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product?view=list&amp;section=sku"><i class="bi bi-upc" aria-hidden="true"></i>Quản lý SKU</a>
+                <a class="${managementPath eq '/product' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product?view=list"><i class="bi bi-box-seam" aria-hidden="true"></i>Quản lý sản phẩm</a>
+                <a class="${managementPath eq '/product-sku' or managementPath eq '/sku-bulk' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product-sku"><i class="bi bi-upc" aria-hidden="true"></i>Quản lý SKU</a>
+                <a class="${managementPath eq '/inventory' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/inventory"><i class="bi bi-box2" aria-hidden="true"></i>Quản lý tồn kho</a>
                 <a class="${managementPath eq '/brand' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/brand?view=list"><i class="bi bi-tag" aria-hidden="true"></i>Quản lý thương hiệu</a>
                 <a class="${managementPath eq '/category' and param.view ne 'variantAttributes' and param.view ne 'specificationAttributes' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/category?view=list"><i class="bi bi-layers" aria-hidden="true"></i>Quản lý danh mục</a>
                 <a class="${managementPath eq '/category' and (param.view eq 'variantAttributes' or param.view eq 'specificationAttributes') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/category?view=specificationAttributes"><i class="bi bi-sliders" aria-hidden="true"></i>Quản lý thuộc tính</a>
@@ -72,6 +74,7 @@
                 <a class="${managementPath eq '/staff/reviews' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/reviews"><i class="bi bi-star" aria-hidden="true"></i>Quản lý đánh giá sản phẩm</a>
                 <a class="${fn:startsWith(managementPath, '/admin/report') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/report"><i class="bi bi-bar-chart" aria-hidden="true"></i>Báo cáo</a>
                 <a class="${managementPath eq '/admin/audit-log' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/audit-log"><i class="bi bi-journal-text" aria-hidden="true"></i>Audit Log</a>
+                <a class="${fn:startsWith(managementPath, '/admin/orders') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/orders"><i class="bi bi-receipt" aria-hidden="true"></i>Quản lý đơn hàng</a>
                 <a class="${managementPath eq '/staff/refunds' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/refunds"><i class="bi bi-cash-coin" aria-hidden="true"></i>Quản lý hoàn tiền</a>
             </c:when>
         </c:choose>

@@ -1,0 +1,7 @@
+<%@ page pageEncoding="UTF-8" %>
+<% if (orderFragment) { %>
+</main>
+<% } else { %>
+<%-- The common header owns storefront and management navigation. --%>
+<%@ include file="/WEB-INF/include/footer.jsp" %>
+<% } %>

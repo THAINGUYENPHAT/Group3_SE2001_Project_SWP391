@@ -1,4 +1,3 @@
-
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
@@ -80,7 +79,7 @@
 
                         <div>
                             <h4 class="fw-bold mb-1">
-                                Tạo SKU Hàng Loạt
+                                Tạo Biến Thể Hàng Loạt
                             </h4>
 
                             <div class="text-muted">
@@ -116,6 +115,7 @@
                 <i class="bi bi-info-circle me-2"></i>
                 Cách sử dụng
             </h6>
+            <p>Mỗi tổ hợp tạo một biến thể kèm một mã vật lý đầu tiên. Để thêm nhiều chiếc cùng cấu hình, quay lại Quản lý SKU và nhập các mã vật lý riêng vào biến thể đó. Tồn kho được cập nhật riêng tại Quản lý tồn kho.</p>
 
             <p class="mb-2">
                 <strong>Bước 1:</strong>
@@ -126,7 +126,7 @@
             <p class="mb-0">
                 <strong>Bước 2:</strong>
                 Kiểm tra các tổ hợp, điều chỉnh thông tin
-                từng SKU và chọn
+                từng biến thể và chọn
                 <strong>Xác nhận lưu tất cả</strong>.
             </p>
         </div>
@@ -149,7 +149,7 @@
 
                     <div>
                         <h5 class="fw-bold mb-0">
-                            Cấu Hình Tạo SKU
+                            Cấu hình tạo biến thể
                         </h5>
 
                         <small class="text-muted">
@@ -172,7 +172,7 @@
 
                             Vui lòng cấu hình thuộc tính
                             VARIANT hoặc BOTH trước khi sử dụng
-                            tính năng tạo SKU hàng loạt.
+                            tính năng tạo biến thể hàng loạt.
                         </div>
 
                     </c:when>
@@ -327,7 +327,7 @@
                                     <div class="col-md-6">
 
                                         <label class="form-label fw-semibold">
-                                            Tiền tố mã SKU
+                                            Tiền tố mã vật lý đầu tiên
                                             <span class="text-danger">*</span>
                                         </label>
 
@@ -495,7 +495,7 @@
 
                                 <div>
                                     <h5 class="fw-bold mb-1">
-                                        Xem Trước Các SKU
+                                        Xem trước biến thể và mã vật lý đầu tiên
                                     </h5>
 
                                     <small class="text-muted">
@@ -507,7 +507,7 @@
                             <span class="badge bg-primary-subtle
                                   text-primary border p-2">
 
-                                ${fn:length(previewSkuList)} SKU mới
+                                ${fn:length(previewSkuList)} biến thể mới
                             </span>
 
                         </div>
@@ -522,11 +522,11 @@
                             <i class="bi bi-exclamation-triangle me-2"></i>
 
                             Đây mới là bản xem trước.
-                            Các SKU chưa được lưu vào database.
+                            Các biến thể và mã vật lý đầu tiên chưa được lưu.
 
-                            Nếu một SKU bị trùng hoặc không hợp lệ
+                            Nếu một mã vật lý bị trùng hoặc không hợp lệ
                             khi xác nhận, toàn bộ thao tác lưu
-                            sẽ thất bại và transaction rollback.
+                            sẽ được hủy, không lưu một phần danh sách.
                         </div>
                     </div>
 
@@ -567,7 +567,7 @@
                                         </th>
 
                                         <th style="min-width:180px;">
-                                            MÃ SKU
+                                            MÃ VẬT LÝ ĐẦU TIÊN
                                         </th>
 
                                         <th style="min-width:160px;">
@@ -749,8 +749,7 @@
 
                                     <i class="bi bi-shield-check me-1"></i>
 
-                                    Tất cả SKU sẽ được lưu
-                                    trong một transaction SQL.
+                                    Các biến thể và mã vật lý đầu tiên sẽ được lưu cùng lúc.
                                 </div>
 
                                 <button type="submit"
@@ -805,298 +804,6 @@
      7. JAVASCRIPT
      ========================================= --%>
 
-<script>
-    document.addEventListener("DOMContentLoaded", function () {
-
-        // =====================================
-        // 7.1. FORMAT GIÁ VNĐ
-        // =====================================
-
-        function formatMoney(input) {
-
-            const digits = input.value.replace(/\D/g, "");
-
-            if (digits === "") {
-                input.value = "";
-                return;
-            }
-
-            input.value = digits.replace(
-                    /\B(?=(\d{3})+(?!\d))/g,
-                    "."
-                    );
-        }
-
-        document.querySelectorAll(".money-input")
-                .forEach(function (input) {
-
-                    formatMoney(input);
-
-                    input.addEventListener("input", function () {
-                        formatMoney(this);
-                    });
-                });
-
-        // =====================================
-        // 7.2. ĐỌC GIÁ TRỊ TỪ MỘT THUỘC TÍNH
-        // =====================================
-
-        function getDimensionValues(name) {
-
-            const inputs = document.querySelectorAll(
-                    '[name="' + name + '"]'
-                    );
-
-            const values = [];
-
-            inputs.forEach(function (input) {
-
-                if (input.type === "checkbox") {
-
-                    if (input.checked) {
-                        values.push(input.value);
-                    }
-
-                } else {
-
-                    // Sửa regex:
-                    // Tách theo dấu phẩy hoặc xuống dòng.
-                    input.value.split(/[,\r\n]+/)
-                            .forEach(function (value) {
-
-                                value = value.trim();
-
-                                if (value !== "") {
-                                    values.push(value);
-                                }
-                            });
-                }
-            });
-
-            return Array.from(new Set(values));
-        }
-
-        // =====================================
-        // 7.3. TÍNH SỐ TỔ HỢP
-        // =====================================
-
-        const estimatedElement =
-                document.getElementById("estimatedCombinations");
-
-        const previewForm =
-                document.getElementById("bulkPreviewForm");
-
-        function calculateCombinations() {
-
-            if (!estimatedElement || !previewForm) {
-                return 0;
-            }
-
-            const dimensionNames = new Set();
-
-            previewForm.querySelectorAll('[name^="option_"]')
-                    .forEach(function (input) {
-                        dimensionNames.add(input.name);
-                    });
-
-            let total = 1;
-            let selectedDimensions = 0;
-
-            dimensionNames.forEach(function (name) {
-
-                const values = getDimensionValues(name);
-
-                if (values.length > 0) {
-
-                    selectedDimensions++;
-
-                    total *= values.length;
-                }
-            });
-
-            if (selectedDimensions === 0) {
-                total = 0;
-            }
-
-            estimatedElement.textContent =
-                    total.toLocaleString("vi-VN");
-
-            if (total > 200) {
-
-                estimatedElement.classList.add("text-danger");
-                estimatedElement.classList.remove("text-primary");
-
-            } else {
-
-                estimatedElement.classList.add("text-primary");
-                estimatedElement.classList.remove("text-danger");
-            }
-
-            return total;
-        }
-
-        // =====================================
-        // 7.4. VALIDATE FORM PREVIEW
-        // =====================================
-
-        if (previewForm) {
-
-            previewForm.querySelectorAll('[name^="option_"]')
-                    .forEach(function (input) {
-
-                        input.addEventListener(
-                                "input",
-                                calculateCombinations
-                                );
-
-                        input.addEventListener(
-                                "change",
-                                calculateCombinations
-                                );
-                    });
-
-            calculateCombinations();
-
-            previewForm.addEventListener("submit", function (event) {
-
-                const total = calculateCombinations();
-
-                if (total === 0) {
-
-                    event.preventDefault();
-
-                    alert(
-                            "Vui lòng nhập ít nhất một giá trị biến thể."
-                            );
-
-                    return;
-                }
-
-                if (total > 200) {
-
-                    event.preventDefault();
-
-                    alert(
-                            "Số tổ hợp vượt quá 200 SKU. "
-                            + "Hãy giảm số lượng giá trị."
-                            );
-
-                    return;
-                }
-
-                // Backend tiếp tục kiểm tra
-                // kiểu dữ liệu và thuộc tính bắt buộc.
-
-                if (!previewForm.checkValidity()) {
-                    return;
-                }
-
-                const button =
-                        document.getElementById("generatePreviewBtn");
-
-                if (button) {
-
-                    button.disabled = true;
-
-                    button.textContent =
-                            "Đang tạo bản xem trước...";
-                }
-            });
-        }
-
-        // =====================================
-        // 7.5. FORM XÁC NHẬN LƯU SKU
-        // =====================================
-
-        const commitForm =
-                document.getElementById("bulkCommitForm");
-
-        if (commitForm) {
-
-            commitForm.addEventListener("submit", function (event) {
-
-                const skuInputs =
-                        commitForm.querySelectorAll(".sku-code-input");
-
-                const usedCodes = new Set();
-
-                for (const input of skuInputs) {
-
-                    const code = input.value.trim();
-                    if (code === "") {
-
-                        event.preventDefault();
-
-                        alert("Mã SKU không được để trống.");
-
-                        input.focus();
-                        return;
-                    }
-
-                    const normalized = code.toUpperCase();
-
-                    if (usedCodes.has(normalized)) {
-
-                        event.preventDefault();
-
-                        alert(
-                                "Mã SKU bị trùng trong danh sách: "
-                                + code
-                                );
-
-                        input.focus();
-                        return;
-                    }
-
-                    usedCodes.add(normalized);
-                }
-
-                if (!commitForm.checkValidity()) {
-                    return;
-                }
-
-                const confirmed = confirm(
-                        "Xác nhận lưu "
-                        + skuInputs.length
-                        + " SKU vào hệ thống?"
-                        );
-
-                if (!confirmed) {
-
-                    event.preventDefault();
-                    return;
-                }
-
-                const button =
-                        document.getElementById("commitBulkBtn");
-
-                if (button) {
-
-                    button.disabled = true;
-
-                    button.textContent =
-                            "Đang lưu SKU...";
-                }
-            });
-        }
-
-        // =====================================
-        // 7.6. CUỘN ĐẾN PREVIEW
-        // =====================================
-
-        const previewSection =
-                document.getElementById("previewSection");
-
-        if (previewSection
-                && window.location.hash === "#preview") {
-
-            previewSection.scrollIntoView({
-                behavior: "smooth",
-                block: "start"
-            });
-        }
-
-    });
-</script>
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-forms.js?v=1" data-oecs-form="skuBulk" defer></script>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>

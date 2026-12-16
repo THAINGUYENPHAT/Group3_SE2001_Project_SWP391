@@ -4,10 +4,10 @@
 <%@include file="/WEB-INF/include/header.jsp" %>
 
 <c:set var="variantMode" value="${managedRole == 'VARIANT'}" />
-<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+<div class="d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3 mb-4">
     <div>
         <a class="text-decoration-none text-muted small" href="${pageContext.request.contextPath}/category?view=list">
-            <i class="bi bi-arrow-left"></i> Quay lại Quản lý danh mục
+            <i class="bi bi-arrow-left"></i> Quay lại danh mục
         </a>
         <h3 class="fw-bold text-dark mt-2 mb-1">
             <c:choose>
@@ -15,19 +15,19 @@
                 <c:otherwise>Quản lý thông số kỹ thuật</c:otherwise>
             </c:choose>
         </h3>
-        <p class="text-muted mb-0">
+        <p class="text-muted fs-7 mb-0">
             <c:choose>
                 <c:when test="${variantMode}">Cấu hình thuộc tính để tạo SKU theo danh mục.</c:when>
-                <c:otherwise>Cấu hình thuộc tính hiển thị trên Product và trang Detail.</c:otherwise>
+                <c:otherwise>Cấu hình thông số kỹ thuật hiển thị trên sản phẩm và trang chi tiết.</c:otherwise>
             </c:choose>
         </p>
     </div>
-    <div class="btn-group" role="group" aria-label="Loại thuộc tính">
-        <a class="btn ${variantMode ? 'btn-primary' : 'btn-outline-primary'}"
+    <div class="btn-group flex-wrap" role="group" aria-label="Loại thuộc tính">
+        <a class="btn text-nowrap ${variantMode ? 'btn-primary' : 'btn-outline-primary'}" aria-current="${variantMode ? 'page' : 'false'}"
            href="${pageContext.request.contextPath}/category?view=variantAttributes&amp;categoryId=${selectedCategoryId}">
             <i class="bi bi-layers"></i> Biến thể SKU
         </a>
-        <a class="btn ${variantMode ? 'btn-outline-primary' : 'btn-primary'}"
+        <a class="btn text-nowrap ${variantMode ? 'btn-outline-primary' : 'btn-primary'}" aria-current="${variantMode ? 'false' : 'page'}"
            href="${pageContext.request.contextPath}/category?view=specificationAttributes&amp;categoryId=${selectedCategoryId}">
             <i class="bi bi-clipboard-data"></i> Thông số kỹ thuật
         </a>
@@ -58,13 +58,13 @@
     <div class="alert alert-danger" role="alert"><c:out value="${roleErrorMessage}"/></div>
 </c:if>
 
-<div class="card shadow-sm border-0 rounded-4 mb-4">
-    <div class="card-body p-4">
+<div class="card-custom overflow-hidden mb-3">
+    <div class="p-3">
         <form method="get" action="${pageContext.request.contextPath}/category"
-              class="row g-3 align-items-end">
+              class="row g-2 align-items-end mb-0">
             <input type="hidden" name="view" value="${managedRoleView}"/>
-            <div class="col-md-6">
-                <label for="role-category" class="form-label fw-semibold">Danh mục con</label>
+            <div class="col-12 col-md">
+                <label for="role-category" class="form-label fw-semibold fs-7 mb-1">Danh mục con</label>
                 <select class="form-select" name="categoryId" id="role-category" required>
                     <c:forEach items="${roleCategoryList}" var="cat">
                         <option value="${cat.categoryId}"
@@ -74,14 +74,17 @@
                     </c:forEach>
                 </select>
             </div>
-            <div class="col-md-4">
-                <label for="role-keyword" class="form-label fw-semibold">Tìm trong kho ATTRIBUTE</label>
-                <input class="form-control" id="role-keyword" name="keyword"
-                       maxlength="100" placeholder="RAM, Màu sắc, Pin..."
-                       value="${fn:escapeXml(roleKeyword)}"/>
+            <div class="col-12 col-md">
+                <label for="role-keyword" class="form-label fw-semibold fs-7 mb-1">Tìm thuộc tính</label>
+                <div class="position-relative">
+                    <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted" aria-hidden="true"></i>
+                    <input type="search" class="form-control ps-5" id="role-keyword" name="keyword"
+                           maxlength="100" placeholder="RAM, Màu sắc, Pin..."
+                           value="${fn:escapeXml(roleKeyword)}"/>
+                </div>
             </div>
-            <div class="col-md-2">
-                <button type="submit" class="btn btn-primary w-100">Xem thuộc tính</button>
+            <div class="col-12 col-md-auto">
+                <button type="submit" class="btn btn-primary w-100 text-nowrap">Xem thuộc tính</button>
             </div>
         </form>
     </div>
@@ -93,13 +96,13 @@
     </c:when>
     <c:otherwise>
 
-        <div class="card shadow-sm border-0 rounded-4 mb-4">
-            <div class="card-body p-4">
-                <details>
-                    <summary class="fw-bold text-primary" style="cursor:pointer;">
-                        <i class="bi bi-plus-circle me-1"></i> Tạo thuộc tính mới (có thể gán sau)
-                    </summary>
-                    <p class="text-muted small mt-3">
+        <div class="card-custom overflow-hidden mb-3">
+            <details>
+                <summary class="p-3 fw-semibold text-primary" style="cursor:pointer;">
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Tạo thuộc tính mới
+                </summary>
+                <div class="p-3 border-top">
+                    <p class="text-muted small mb-2">
                         Nếu thuộc tính đã có trong ATTRIBUTE, hãy chọn <strong>Gán</strong> ở danh sách bên dưới,
                         không tạo thêm một bản ghi trùng tên.
                     </p>
@@ -115,7 +118,7 @@
                                    placeholder="VD: Tần số quét"/>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label">Kiểu dữ liệu (theo DB6) *</label>
+                            <label class="form-label">Kiểu dữ liệu *</label>
                             <select class="form-select" name="dataType" required>
                                 <option value="TEXT">TEXT</option>
                                 <option value="NUMBER">NUMBER</option>
@@ -136,20 +139,20 @@
                             <input class="form-control" type="number" name="displayOrder" min="0" value="0" required/>
                         </div>
                         <div class="col-md-3 d-flex flex-column justify-content-end gap-2">
-                            <label><input type="checkbox" name="isRequired" value="1"/> Bắt buộc</label>
+                            <label><input class="form-check-input me-1" type="checkbox" name="isRequired" value="1"/> Bắt buộc</label>
                             <small class="text-muted">
                                 Áp dụng khi lưu SKU/Product về sau; không yêu cầu tự động cập nhật dữ liệu cũ.
                             </small>
-                            <label><input type="checkbox" name="isFilterable" value="1"/> Cho lọc</label>
+                            <label><input class="form-check-input me-1" type="checkbox" name="isFilterable" value="1"/> Cho lọc</label>
                         </div>
                         <div class="col-12">
                             <div class="d-flex flex-wrap gap-2">
-                                <button class="btn btn-success" type="submit">
+                                <button class="btn btn-primary" type="submit">
                                     <i class="bi bi-check-lg"></i> Tạo và gán thuộc tính
                                 </button>
                                 <button class="btn btn-outline-primary" type="submit"
                                         name="saveMode" value="definitionOnly">
-                                    <i class="bi bi-archive"></i> Chỉ tạo vào kho ATTRIBUTE
+                                    <i class="bi bi-archive"></i> Chỉ tạo, chưa gán
                                 </button>
                             </div>
                             <div class="form-text mt-2">
@@ -161,40 +164,47 @@
                                         SKU cũ chưa có giá trị vẫn được giữ nguyên. Nếu chỉnh sửa SKU cũ,
                                         bạn cần nhập đủ các thuộc tính đang được đánh dấu Bắt buộc.
                                         Hệ thống không tạo giá trị hoặc thay đổi khóa biến thể SKU cũ tự động.
-                                        Chọn “Chỉ tạo vào kho” nếu chưa muốn gán thuộc tính vào danh mục.
+                                        Chọn “Chỉ tạo, chưa gán” nếu chưa muốn gán thuộc tính vào danh mục.
                                     </c:when>
                                     <c:otherwise>
-                                        <strong>Chỉ tạo vào kho</strong> sẽ lưu định nghĩa ATTRIBUTE;
+                                        <strong>Chỉ tạo, chưa gán</strong> sẽ lưu định nghĩa ATTRIBUTE;
                                         bạn có thể gán cho danh mục sau.
                                     </c:otherwise>
                                 </c:choose>
                             </div>
                         </div>
                     </form>
-                </details>
+                </div>
+            </details>
+        </div>
+
+        <details class="card-custom overflow-hidden mb-3">
+            <summary class="p-3 fw-semibold text-secondary" style="cursor:pointer;">
+                <i class="bi bi-info-circle me-1" aria-hidden="true"></i> Hướng dẫn cấu hình thuộc tính
+            </summary>
+            <div class="p-3 border-top">
+                <div class="alert alert-warning small mb-2">
+                    <i class="bi bi-exclamation-triangle"></i>
+                    <strong>Lưu ý về “Bắt buộc”:</strong> Cấu hình này sẽ được kiểm tra khi tạo/sửa
+                    SKU hoặc sản phẩm. Những SKU/sản phẩm cũ thiếu giá trị không bị sửa tự động;
+                    khi mở chỉnh sửa chúng, bạn cần nhập đủ giá trị đang bắt buộc.
+                </div>
+
+                <div class="alert alert-info small mb-0">
+                    <i class="bi bi-info-circle"></i>
+                    <strong>Phân biệt vai trò:</strong> VARIANT dành cho SKU, SPECIFICATION dành cho thông số Product.
+                    Nếu thuộc tính được dùng ở cả hai, DB6 lưu vai trò <code>BOTH</code>.
+                    Khi là BOTH, nhóm/thứ tự/bắt buộc là trường <strong>dùng chung</strong> nên không được sửa riêng một phía.
+                    Các giá trị Product và SKU vẫn lưu ở hai bảng độc lập.
+                </div>
             </div>
-        </div>
+        </details>
 
-        <div class="alert alert-warning small">
-            <i class="bi bi-exclamation-triangle"></i>
-            <strong>Lưu ý về “Bắt buộc”:</strong> Cấu hình này sẽ được kiểm tra khi tạo/sửa
-            SKU hoặc sản phẩm. Những SKU/sản phẩm cũ thiếu giá trị không bị sửa tự động;
-            khi mở chỉnh sửa chúng, bạn cần nhập đủ giá trị đang bắt buộc.
-        </div>
-
-        <div class="alert alert-info small">
-            <i class="bi bi-info-circle"></i>
-            <strong>Phân biệt vai trò:</strong> VARIANT dành cho SKU, SPECIFICATION dành cho thông số Product.
-            Nếu thuộc tính được dùng ở cả hai, DB6 lưu vai trò <code>BOTH</code>.
-            Khi là BOTH, nhóm/thứ tự/bắt buộc là trường <strong>dùng chung</strong> nên không được sửa riêng một phía.
-            Các giá trị Product và SKU vẫn lưu ở hai bảng độc lập.
-        </div>
-
-        <div class="card shadow-sm border-0 rounded-4">
-            <div class="card-header bg-white px-4 py-3">
-                <h5 class="fw-bold mb-0">Thuộc tính trong kho ATTRIBUTE</h5>
-                <small class="text-muted">Thuộc tính đã gán cho màn hình này được xếp lên đầu.</small>
-                <div class="alert alert-warning small mt-3 mb-0">
+        <div class="card-custom overflow-hidden">
+            <div class="p-3 border-bottom">
+                <div class="fw-bold text-dark">Danh sách thuộc tính</div>
+                <small class="text-muted">Thuộc tính đã gán cho vai trò này được xếp lên đầu.</small>
+                <div class="alert alert-warning small mt-2 mb-0 py-2">
                     <strong>Xóa vĩnh viễn</strong> là xóa định nghĩa ATTRIBUTE trên <strong>toàn hệ thống</strong>
                     và tất cả liên kết CATEGORY_ATTRIBUTE của thuộc tính đó (không chỉ danh mục đang chọn).
                     Chỉ được xóa khi chưa có giá trị Product/SKU; hệ thống sẽ từ chối nếu đã sử dụng.
@@ -202,17 +212,17 @@
                 </div>
             </div>
             <div class="table-responsive">
-                <table class="table align-middle mb-0">
-                    <thead class="table-light">
+                <table class="table table-custom align-middle mb-0">
+                    <thead>
                         <tr>
-                            <th style="width:65px;">ID</th>
-                            <th>Thuộc tính</th>
-                            <th>Kiểu</th>
-                            <th>Đơn vị</th>
-                            <th>Vai trò trong danh mục</th>
-                            <th>Nhóm / Thứ tự</th>
-                            <th style="min-width:230px;">Thao tác</th>
-                            <th style="min-width:165px;">Xóa cứng</th>
+                            <th scope="col" class="text-nowrap">MÃ ID</th>
+                            <th scope="col" style="min-width: 160px;">THUỘC TÍNH</th>
+                            <th scope="col" class="text-nowrap">KIỂU</th>
+                            <th scope="col" class="text-nowrap">ĐƠN VỊ</th>
+                            <th scope="col" class="text-nowrap">VAI TRÒ</th>
+                            <th scope="col" style="min-width: 130px;">NHÓM / THỨ TỰ</th>
+                            <th scope="col" style="min-width: 210px;">CẤU HÌNH</th>
+                            <th scope="col" class="text-end text-nowrap">THAO TÁC</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -221,14 +231,14 @@
                             <c:set var="rolePresent" value="${not empty mapping and (mapping.attributeType == managedRole or mapping.attributeType == 'BOTH')}"/>
                             <c:set var="roleShared" value="${not empty mapping and mapping.attributeType == 'BOTH'}"/>
                             <tr>
-                                <td class="text-muted">#${attr.attributeId}</td>
+                                <td><span class="badge bg-light text-secondary border">#${attr.attributeId}</span></td>
                                 <td>
                                     <span class="fw-semibold"><c:out value="${attr.attributeName}"/></span>
                                     <c:if test="${not attr.active}">
-                                        <span class="badge text-bg-secondary">Ngừng sử dụng</span>
+                                        <span class="badge rounded-pill bg-secondary-subtle text-secondary border border-secondary-subtle">Ngừng sử dụng</span>
                                     </c:if>
                                 </td>
-                                <td><code><c:out value="${attr.dataType}"/></code></td>
+                                <td><span class="badge bg-light text-secondary border"><c:out value="${attr.dataType}"/></span></td>
                                 <td><c:out value="${attr.unit}" default="—"/></td>
                                 <td>
                                     <c:choose>
@@ -236,13 +246,13 @@
                                             <span class="text-muted small">Chưa gán</span>
                                         </c:when>
                                         <c:when test="${roleShared}">
-                                            <span class="badge bg-warning-subtle text-warning-emphasis">BOTH</span>
+                                            <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle">BOTH</span>
                                         </c:when>
                                         <c:when test="${rolePresent}">
-                                            <span class="badge bg-success-subtle text-success">Đã gán</span>
+                                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle">Đã gán</span>
                                         </c:when>
                                         <c:otherwise>
-                                            <span class="badge bg-light border text-secondary">
+                                            <span class="badge rounded-pill bg-light border text-secondary">
                                                 <c:out value="${mapping.attributeType}"/>
                                             </span>
                                         </c:otherwise>
@@ -262,7 +272,7 @@
                                         </c:when>
                                         <c:otherwise>
                                             <details class="mb-2">
-                                                <summary class="text-primary small fw-semibold" style="cursor:pointer;">
+                                                <summary class="btn btn-sm btn-light border text-primary text-start" style="cursor:pointer;">
                                                     <c:choose>
                                                         <c:when test="${roleShared}">Đang dùng chung</c:when>
                                                         <c:when test="${rolePresent}">Sửa cấu hình</c:when>
@@ -296,7 +306,7 @@
                                                                    class="form-control form-control-sm mb-2"
                                                                    value="${not empty mapping ? mapping.displayOrder : 0}"/>
                                                             <label class="d-block small mb-1">
-                                                                <input type="checkbox" name="isRequired" value="1"
+                                                                <input class="form-check-input me-1" type="checkbox" name="isRequired" value="1"
                                                                        ${not empty mapping and mapping.required ? 'checked' : ''}/>
                                                                 Bắt buộc
                                                             </label>
@@ -312,7 +322,7 @@
                                                                 </c:choose>
                                                             </small>
                                                             <label class="d-block small mb-2">
-                                                                <input type="checkbox" name="isFilterable" value="1"
+                                                                <input class="form-check-input me-1" type="checkbox" name="isFilterable" value="1"
                                                                        ${not empty mapping and mapping.filterable ? 'checked' : ''}/>
                                                                 Cho lọc
                                                             </label>
@@ -336,11 +346,11 @@
                                                     <input type="hidden" name="expectedSignature"
                                                            value="${roleSignatureById[attr.attributeId]}"/>
                                                     <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
-                                                    <button class="btn btn-link btn-sm text-danger p-0" type="submit">Gỡ vai trò này</button>
+                                                    <button class="btn btn-sm btn-light border text-danger" type="submit">Gỡ vai trò này</button>
                                                 </form>
                                                 <c:if test="${not roleShared}">
                                                     <details class="mt-2">
-                                                        <summary class="text-muted small" style="cursor:pointer;">Sửa tên / kiểu / đơn vị (có kiểm tra)</summary>
+                                                        <summary class="btn btn-sm btn-light border text-secondary text-start" style="cursor:pointer;">Sửa định nghĩa</summary>
                                                         <form method="post" action="${pageContext.request.contextPath}/category"
                                                               class="border rounded-3 p-2 mt-2" style="min-width:235px;">
                                                             <input type="hidden" name="action" value="updateRoleDefinition"/>
@@ -370,7 +380,7 @@
                                         </c:otherwise>
                                     </c:choose>
                                 </td>
-                                <td>
+                                <td class="text-end text-nowrap">
                                     <form method="post" action="${pageContext.request.contextPath}/category"
                                           data-attribute-name="<c:out value='${attr.attributeName}'/>"
                                           onsubmit="return confirmAttributeHardDelete(this);">
@@ -380,8 +390,9 @@
                                         <input type="hidden" name="attributeId" value="${attr.attributeId}"/>
                                         <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
                                         <input type="hidden" name="confirmedAttributeName" value=""/>
-                                        <button type="submit" class="btn btn-outline-danger btn-sm">
-                                            <i class="bi bi-trash3"></i> Xóa vĩnh viễn
+                                        <button type="submit" class="btn btn-sm btn-light text-danger border rounded-2"
+                                                title="Xóa vĩnh viễn thuộc tính" aria-label="Xóa vĩnh viễn thuộc tính">
+                                            <i class="bi bi-trash" aria-hidden="true"></i> Xóa vĩnh viễn
                                         </button>
                                     </form>
                                 </td>

@@ -23,11 +23,8 @@ public class RegisterServlet extends HttpServlet {
             = Logger.getLogger(RegisterServlet.class.getName());
 
     private static final String USERNAME_REGEX = "^[A-Za-z0-9_]{4,20}$";
-
-    private static final String EMAIL_REGEX
-            = "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$";
-
-    private static final String PHONE_REGEX = "^0\\d{8,9}$";
+    private static final String EMAIL_REGEX = "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$";
+    private static final String PHONE_REGEX = "^0[35789]\\d{8}$";
 
     @Override
     protected void doGet(HttpServletRequest request,
@@ -53,11 +50,6 @@ public class RegisterServlet extends HttpServlet {
         String password = request.getParameter("password");
         String confirmPassword = request.getParameter("confirmPassword");
 
-        request.setAttribute("username", username);
-        request.setAttribute("fullName", fullName);
-        request.setAttribute("email", email);
-        request.setAttribute("phone", phone);
-
         if (!Pattern.matches(USERNAME_REGEX, username)) {
             request.setAttribute("errorMessage",
                     "Tên đăng nhập phải có 4-20 ký tự chữ, số hoặc dấu gạch dưới.");
@@ -72,11 +64,11 @@ public class RegisterServlet extends HttpServlet {
 
         } else if (!Pattern.matches(PHONE_REGEX, phone)) {
             request.setAttribute("errorMessage",
-                    "Số điện thoại phải gồm 9-10 chữ số và bắt đầu bằng 0!");
+                    "Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 03, 05, 07, 08 hoặc 09.");
 
-        } else if (password == null || password.length() < 6) {
+        } else if (password == null || password.length() < 6 || password.length() > 128) {
             request.setAttribute("errorMessage",
-                    "Mật khẩu phải chứa ít nhất 6 ký tự!");
+                    "Mật khẩu phải có từ 6 đến 128 ký tự!");
 
         } else if (confirmPassword == null || !password.equals(confirmPassword)) {
             request.setAttribute("errorMessage",

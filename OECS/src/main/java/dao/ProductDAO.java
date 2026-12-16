@@ -39,6 +39,7 @@ public class ProductDAO extends DBContext {
             + "p.created_at, "
             + "p.model_code, "
             + "p.is_active AS product_active, "
+            + "p.is_archived AS product_archived, "
             + "p.updated_at, "
             + "c.category_name, "
             + "c.parent_id, "
@@ -89,9 +90,21 @@ public class ProductDAO extends DBContext {
                 brand
         );
 
-        product.setModelCode(rs.getString("model_code"));
-        product.setActive(rs.getBoolean("product_active"));
-        product.setUpdatedAt(rs.getTimestamp("updated_at"));
+        product.setModelCode(
+                rs.getString("model_code")
+        );
+
+        product.setActive(
+                rs.getBoolean("product_active")
+        );
+
+        product.setArchived(
+                rs.getBoolean("product_archived")
+        );
+
+        product.setUpdatedAt(
+                rs.getTimestamp("updated_at")
+        );
 
         double minPrice = rs.getDouble("min_price");
 
@@ -145,10 +158,10 @@ public class ProductDAO extends DBContext {
         List<Product> list = new ArrayList<>();
 
         String sql = PRODUCT_SELECT
-                + "WHERE p.is_active = 1 "
+                + "WHERE p.is_archived = 0 "
                 + "AND c.is_active = 1 "
                 + "AND b.is_active = 1 "
-                + "ORDER BY p.product_id DESC";
+                + "ORDER BY p.is_active DESC, p.product_id DESC";
 
         try (Connection conn = this.getConnection(); PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
 
@@ -314,51 +327,149 @@ public class ProductDAO extends DBContext {
         }
     }
 
-    // UC-19.5, BR-28. Existing SKU and order links are protected, not grounds for deletion.
-    public boolean deactivateProduct(int productId, java.sql.Timestamp expectedUpdatedAt,
-            int actorAccountId, String ipAddress) throws SQLException {
-        String update = "UPDATE dbo.PRODUCT SET is_active = 0, updated_at = SYSDATETIME() "
-                + "WHERE product_id = ? AND is_active = 1 AND "
-                + (expectedUpdatedAt == null ? "updated_at IS NULL" : "updated_at = ?");
-        String audit = "INSERT INTO dbo.AUDIT_LOG "
-                + "(actor_account_id, action, entity_type, entity_id, description, ip_address) "
-                + "VALUES (?, 'DEACTIVATE_PRODUCT', 'PRODUCT', ?, ?, ?)";
+    // UC-19.5 / BR-28 / BR-42. Delete is a reversible soft delete.
+    public enum StatusAction {
+        DISCONTINUE("discontinue", false, false, "DEACTIVATE_PRODUCT"),
+        DELETE("delete", false, true, "DELETE_PRODUCT"),
+        RESTORE("restore", false, false, "RESTORE_PRODUCT"),
+        REACTIVATE("reactivate", true, false, "REACTIVATE_PRODUCT");
 
-        try (Connection conn = getConnection()) {
-            if (conn == null) {
-                throw new SQLException("Database connection unavailable");
+        public final String key;
+        private final boolean active, archived;
+        private final String audit;
+
+        StatusAction(String key, boolean active, boolean archived, String audit) {
+            this.key = key;
+            this.active = active;
+            this.archived = archived;
+            this.audit = audit;
+        }
+
+        public static StatusAction parse(String key) {
+            for (StatusAction action : values()) {
+                if (action.key.equals(key)) return action;
             }
+            return null;
+        }
+
+        public boolean accepts(boolean active, boolean archived) {
+            if (active && archived) return false;
+            switch (this) {
+                case DISCONTINUE: return active;
+                case DELETE: return !archived;
+                case RESTORE: return archived;
+                case REACTIVATE: return !active && !archived;
+                default: return false;
+            }
+        }
+    }
+
+    public Product getStatusTarget(int productId) throws SQLException {
+        return readProduct(productId);
+    }
+
+    public boolean deactivateProduct(int id, java.sql.Timestamp version, int actor, String ip)
+            throws SQLException {
+        return changeStatus(id, version, actor, ip, StatusAction.DISCONTINUE);
+    }
+
+    public boolean archiveProduct(int id, java.sql.Timestamp version, int actor, String ip)
+            throws SQLException {
+        return deleteProduct(id, version, actor, ip);
+    }
+
+    public boolean deleteProduct(int id, java.sql.Timestamp version, int actor, String ip)
+            throws SQLException {
+        return changeStatus(id, version, actor, ip, StatusAction.DELETE);
+    }
+
+    public boolean restoreProduct(int id, java.sql.Timestamp version, int actor, String ip)
+            throws SQLException {
+        return changeStatus(id, version, actor, ip, StatusAction.RESTORE);
+    }
+
+    public boolean reactivateProduct(int id, java.sql.Timestamp version, int actor, String ip)
+            throws SQLException {
+        return changeStatus(id, version, actor, ip, StatusAction.REACTIVATE);
+    }
+
+    private void requireStatusAdmin(Connection conn, int accountId) throws SQLException {
+        String sql = "SELECT 1 FROM dbo.ACCOUNT a WITH (HOLDLOCK) "
+                + "JOIN dbo.EMPLOYEE e WITH (HOLDLOCK) ON e.account_id=a.account_id "
+                + "JOIN dbo.[ROLE] r WITH (HOLDLOCK) ON r.role_id=e.role_id "
+                + "WHERE a.account_id=? AND a.account_type='EMPLOYEE' "
+                + "AND a.is_active=1 AND a.deleted_at IS NULL "
+                + "AND (a.locked_until IS NULL OR a.locked_until<=SYSDATETIME()) "
+                + "AND r.role_name='ADMIN'";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, accountId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) throw new SecurityException("Chá»‰ Admin Ä‘Æ°á»£c thay Ä‘á»•i tráº¡ng thÃ¡i sáº£n pháº©m.");
+            }
+        }
+    }
+
+    private boolean changeStatus(int id, java.sql.Timestamp expected, int actor, String ip,
+            StatusAction action) throws SQLException {
+        if (id <= 0 || actor <= 0 || action == null) return false;
+        String lock = "SELECT is_active, is_archived, updated_at FROM dbo.PRODUCT "
+                + "WITH (UPDLOCK,HOLDLOCK) WHERE product_id=?";
+        String update = "UPDATE dbo.PRODUCT SET is_active=?, is_archived=?, "
+                + "updated_at=CASE WHEN updated_at>=SYSDATETIME() "
+                + "THEN DATEADD(NANOSECOND,100,updated_at) ELSE SYSDATETIME() END "
+                + "WHERE product_id=? AND is_active=? AND is_archived=?";
+        String audit = "INSERT INTO dbo.AUDIT_LOG "
+                + "(actor_account_id,action,entity_type,entity_id,description,ip_address) "
+                + "VALUES (?,?,'PRODUCT',?,?,?)";
+        try (Connection conn = openReadConnection()) {
             conn.setAutoCommit(false);
             try {
-                long[] before = countProtectedReferences(conn, productId);
-                int changed;
-                try (PreparedStatement ps = conn.prepareStatement(update)) {
-                    ps.setInt(1, productId);
-                    if (expectedUpdatedAt != null) {
-                        ps.setTimestamp(2, expectedUpdatedAt);
+                requireStatusAdmin(conn, actor);
+                boolean active, archived;
+                java.sql.Timestamp actual;
+                try (PreparedStatement ps = conn.prepareStatement(lock)) {
+                    ps.setInt(1, id);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next()) {
+                            conn.rollback();
+                            return false;
+                        }
+                        active = rs.getBoolean("is_active");
+                        archived = rs.getBoolean("is_archived");
+                        actual = rs.getTimestamp("updated_at");
                     }
-                    changed = ps.executeUpdate();
                 }
-                if (changed != 1) {
+                if (!java.util.Objects.equals(actual, expected) || !action.accepts(active, archived)) {
                     conn.rollback();
                     return false;
                 }
-                if (!java.util.Arrays.equals(before, countProtectedReferences(conn, productId))) {
-                    throw new SQLException("Product references changed during deactivation");
+                long[] before = countProtectedReferences(conn, id);
+                try (PreparedStatement ps = conn.prepareStatement(update)) {
+                    ps.setBoolean(1, action.active);
+                    ps.setBoolean(2, action.archived);
+                    ps.setInt(3, id);
+                    ps.setBoolean(4, active);
+                    ps.setBoolean(5, archived);
+                    if (ps.executeUpdate() != 1) throw new SQLException("KhÃ´ng thá»ƒ cáº­p nháº­t sáº£n pháº©m.");
+                }
+                if (!java.util.Arrays.equals(before, countProtectedReferences(conn, id))) {
+                    throw new java.sql.SQLIntegrityConstraintViolationException(
+                            "Tham chiáº¿u SKU hoáº·c Ä‘Æ¡n hÃ ng Ä‘Ã£ thay Ä‘á»•i.");
                 }
                 try (PreparedStatement ps = conn.prepareStatement(audit)) {
-                    ps.setInt(1, actorAccountId);
-                    ps.setInt(2, productId);
-                    ps.setNString(3, "Ngá»«ng hoáº¡t Ä‘á»™ng sáº£n pháº©m #" + productId);
-                    ps.setString(4, ipAddress);
-                    if (ps.executeUpdate() != 1) {
-                        throw new SQLException("Product audit was not saved");
-                    }
+                    ps.setInt(1, actor);
+                    ps.setString(2, action.audit);
+                    ps.setInt(3, id);
+                    ps.setNString(4, "Sáº£n pháº©m #" + id + " | active " + active + " â†’ " + action.active
+                            + " | archived " + archived + " â†’ " + action.archived
+                            + " | SKU " + before[0] + " | DÃ²ng Ä‘Æ¡n hÃ ng " + before[1]);
+                    ps.setString(5, ip);
+                    if (ps.executeUpdate() != 1) throw new SQLException("KhÃ´ng thá»ƒ ghi nháº­t kÃ½ sáº£n pháº©m.");
                 }
                 conn.commit();
                 return true;
             } catch (SQLException | RuntimeException ex) {
-                conn.rollback();
+                try { conn.rollback(); } catch (SQLException rollback) { ex.addSuppressed(rollback); }
                 throw ex;
             }
         }
@@ -376,58 +487,8 @@ public class ProductDAO extends DBContext {
                 if (!rs.next()) {
                     throw new SQLException("Cannot verify product references");
                 }
-                return new long[] {rs.getLong(1), rs.getLong(2)};
+                return new long[]{rs.getLong(1), rs.getLong(2)};
             }
-        }
-    }
-
-    public int delete(int productId) {
-
-        String sql = "DELETE FROM PRODUCT WHERE product_id = ?";
-
-        try (Connection conn = this.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, productId);
-
-            return ps.executeUpdate();
-
-        } catch (SQLException ex) {
-
-            LOGGER.log(Level.SEVERE, "Lá»—i xÃ³a sáº£n pháº©m!", ex);
-
-            if (ex.getErrorCode() == 547) {
-                throw new IllegalArgumentException(
-                        "KhÃ´ng thá»ƒ xÃ³a sáº£n pháº©m vÃ¬ cÃ³ dá»¯ liá»‡u liÃªn quan."
-                );
-            }
-
-            return 0;
-        }
-    }
-
-    public int setProductActive(int productId, boolean active) {
-
-        String sql
-                = "UPDATE PRODUCT "
-                + "SET is_active = ?, "
-                + "updated_at = GETDATE() "
-                + "WHERE product_id = ?";
-
-        try (Connection conn = this.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setBoolean(1, active);
-            ps.setInt(2, productId);
-
-            return ps.executeUpdate();
-
-        } catch (SQLException ex) {
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Lá»—i cáº­p nháº­t tráº¡ng thÃ¡i Product!",
-                    ex
-            );
-
-            return 0;
         }
     }
 
@@ -914,6 +975,5 @@ public class ProductDAO extends DBContext {
         }
         return list;
     }
-
 
 }

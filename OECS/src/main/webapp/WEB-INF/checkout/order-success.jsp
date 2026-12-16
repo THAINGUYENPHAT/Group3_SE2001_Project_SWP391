@@ -1,163 +1,151 @@
-<%@ page pageEncoding="UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+<fmt:setLocale value="vi_VN"/>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<c:set var="checkoutComplete" value="${true}"/>
+<c:set var="paid" value="${order.paymentStatus eq 'PAID'}"/>
+<c:set var="shipping" value="${empty order.shippingFee ? 0 : order.shippingFee}"/>
+<c:set var="discount" value="${empty order.discountAmount ? 0 : order.discountAmount}"/>
+<c:set var="subtotal" value="${order.totalAmount + discount - shipping}"/>
+<!doctype html>
+<html lang="vi">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Đặt hàng thành công · OECS</title>
+        <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
+        <link rel="stylesheet" href="${ctx}/assets/css/checkout.css">
+        <link rel="stylesheet" href="${ctx}/assets/css/order-success.css">
+        <script type="module" src="${ctx}/assets/js/navigation.js?v=3"></script>
+    </head>
+    <body>
+        <span hidden data-order-page="order-success" data-layout="checkout" data-account="${sessionScope.loggedInUser.accountId}"></span>
+        <%@ include file="checkout-header.jspf" %>
+        <main class="success-page">
+            <article>
+                <%-- Order confirmation and current fulfillment status --%>
+                <div class="hero">
+                    <img src="${ctx}/assets/images/order-success.svg" class="art" alt="" width="430" height="225">
+                    <div>
+                        <h1>Đặt hàng thành công!</h1>
+                        <p>Cảm ơn bạn đã mua sắm tại OECS.</p>
+                        <c:if test="${not empty productTitle}">
+                            <div class="success-product-title">
+                                <c:out value="${productTitle}"/>
+                            </div>
 
-<%@ include file="/WEB-INF/include/header.jsp" %>
-
-<div class="row justify-content-center my-4">
-    <div class="col-lg-8">
-
-        <div class="card border-0 shadow-sm rounded-4">
-            <div class="card-body p-4 p-md-5">
-
-                <div class="text-center mb-4">
-                    <i class="bi bi-check-circle-fill text-success display-4"></i>
-
-                    <h3 class="fw-bold mt-3">
-                        Đơn hàng đã được ghi nhận
-                    </h3>
-
-                    <p class="text-muted mb-0">
-                        Cảm ơn bạn đã mua sắm tại OECS.
-                    </p>
+                            <div class="success-product-quantity">
+                                Số lượng: ${totalQuantity} sản phẩm
+                            </div>
+                        </c:if>
+                        <div class="meta">
+                            <div class="order-id">
+                                Đơn hàng <strong>#<span id="orderNumber">${order.orderId}</span></strong>
+                                <button type="button" id="copyOrder" aria-label="Sao chép mã đơn hàng" title="Sao chép mã đơn hàng">
+                                    <i class="bi bi-copy" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                            <span class="order-state ${orderStatus eq 'PENDING_CONFIRMATION' ? 'waiting' : ''}">
+                                <c:out value="${orderStatusLabel}"/>
+                            </span>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="alert alert-success text-center">
-                    Mã đơn hàng:
-                    <strong>
-                        #<c:out value="${order.orderId}" />
-                    </strong>
-                </div>
-
-                <h5 class="fw-bold mb-3">
-                    Thông tin giao hàng
-                </h5>
-
-                <p class="mb-1">
-                    <strong>
-                        <c:out value="${order.recipientName}" />
-                    </strong>
-
-                    |
-
-                    <c:out value="${order.recipientPhone}" />
-                </p>
-
-                <p class="text-muted">
-                    <c:out value="${order.shippingAddress}" />
-                </p>
-
-                <p class="text-muted small mb-0">
-                    Ngày đặt:
-                    <fmt:formatDate
-                        value="${order.createdAt}"
-                        pattern="dd/MM/yyyy HH:mm" />
-                </p>
-
-                <hr class="my-4">
-
-                <h5 class="fw-bold mb-3">
-                    Thông tin thanh toán
-                </h5>
-
-                <div class="d-flex justify-content-between mb-2">
-                    <span>Tiền hàng</span>
-
-                    <span>
-                        <fmt:formatNumber
-                            value="${order.totalAmount + order.discountAmount - order.shippingFee}"
-                            type="number"
-                            maxFractionDigits="0" />đ
-                    </span>
-                </div>
-
-                <div class="d-flex justify-content-between mb-2">
-                    <span>Phí vận chuyển</span>
-
-                    <span>
-                        <fmt:formatNumber
-                            value="${order.shippingFee}"
-                            type="number"
-                            maxFractionDigits="0" />đ
-                    </span>
-                </div>
-
-                <div class="d-flex justify-content-between mb-3">
-                    <span>Giảm giá</span>
-
-                    <span class="text-success">
-                        -<fmt:formatNumber
-                            value="${order.discountAmount}"
-                            type="number"
-                            maxFractionDigits="0" />đ
-                    </span>
-                </div>
-
-                <div class="d-flex justify-content-between align-items-center border-top pt-3 mb-3">
-                    <strong>Tổng thanh toán</strong>
-
-                    <strong class="text-danger fs-4">
-                        <fmt:formatNumber
-                            value="${order.totalAmount}"
-                            type="number"
-                            maxFractionDigits="0" />đ
-                    </strong>
-                </div>
-
-                <p class="mb-2">
-                    Phương thức:
-                    <strong>
-                        <c:choose>
-                            <c:when test="${order.paymentMethod == 'COD'}">
-                                Thanh toán khi nhận hàng (COD)
-                            </c:when>
-
-                            <c:otherwise>
-                                <c:out value="${order.paymentMethod}" />
-                            </c:otherwise>
-                        </c:choose>
-                    </strong>
-                </p>
-
-                <c:choose>
-                    <c:when test="${order.paymentStatus == 'PAID'}">
-                        <p class="text-success mb-0">
-                            Đơn hàng không còn số tiền cần thanh toán.
+                <div class="order-body">
+                    <div class="shipping-info">
+                        <h2><i class="bi bi-geo-alt" aria-hidden="true"></i>Thông tin giao hàng</h2>
+                        <p class="recipient">
+                            <c:out value="${order.recipientName}"/>
+                            <span><c:out value="${order.recipientPhone}"/></span>
                         </p>
-                    </c:when>
+                        <p class="destination"><c:out value="${order.shippingAddress}"/></p>
 
-                    <c:when test="${order.paymentMethod == 'COD'}">
-                        <p class="text-muted mb-0">
-                            Bạn thanh toán khi nhận được hàng.
+                        <h2><i class="bi bi-credit-card" aria-hidden="true"></i>Phương thức thanh toán</h2>
+                        <p>
+                            <c:choose>
+                                <c:when test="${order.paymentMethod eq 'COD'}">Thanh toán khi nhận hàng (COD)</c:when>
+                                <c:otherwise><c:out value="${order.paymentMethod}"/></c:otherwise>
+                            </c:choose>
+                            <c:if test="${paid or order.totalAmount eq 0}">
+                                <strong class="settled">Không còn số tiền cần thanh toán.</strong>
+                            </c:if>
                         </p>
-                    </c:when>
+                    </div>
 
-                    <c:otherwise>
-                        <p class="text-muted mb-0">
-                            Trạng thái thanh toán:
-                            <c:out value="${order.paymentStatus}" />
-                        </p>
-                    </c:otherwise>
-                </c:choose>
+                    <%-- Use the amounts recorded at checkout, including any discount. --%>
+                    <div class="summary">
+                        <h2><i class="bi bi-receipt" aria-hidden="true"></i>Tóm tắt đơn hàng</h2>
+                        <dl>
+                            <div>
+                                <dt>Tiền hàng</dt>
+                                <dd><fmt:formatNumber value="${subtotal}" maxFractionDigits="0"/> ₫</dd>
+                            </div>
+                            <div>
+                                <dt>Phí vận chuyển</dt>
+                                <dd><fmt:formatNumber value="${shipping}" maxFractionDigits="0"/> ₫</dd>
+                            </div>
+                            <div>
+                                <dt>Giảm giá</dt>
+                                <dd class="discount"><c:if test="${discount gt 0}">−</c:if><fmt:formatNumber value="${discount}" maxFractionDigits="0"/> ₫</dd>
+                                </div>
+                                <div class="grand-total">
+                                    <dt>Tổng thanh toán</dt>
+                                    <dd><fmt:formatNumber value="${order.totalAmount}" maxFractionDigits="0"/> ₫</dd>
+                            </div>
+                        </dl>
+                    </div>
+                </div>
 
-                <div class="d-flex flex-wrap justify-content-center gap-2 mt-4">
-                    <a href="${pageContext.request.contextPath}/shop"
-                       class="btn btn-primary px-4">
-                        <i class="bi bi-bag me-1"></i>
-                        Tiếp tục mua sắm
+                <div class="actions">
+                    <div class="placed-at">
+                        <i class="bi bi-clock" aria-hidden="true"></i>
+                        Đặt lúc <fmt:formatDate value="${order.createdAt}" pattern="HH:mm · dd/MM/yyyy"/>
+                    </div>
+                    <a class="btn shop" href="${ctx}/shop">
+                        <i class="bi bi-bag" aria-hidden="true"></i> Tiếp tục mua sắm
                     </a>
-
-                    <a href="${pageContext.request.contextPath}/cart"
-                       class="btn btn-outline-secondary px-4">
-                        <i class="bi bi-cart me-1"></i>
-                        Về giỏ hàng
+                    <a class="btn view-order" id="viewOrder" href="${ctx}/my-orders/detail?id=${order.orderId}">
+                        Xem chi tiết đơn hàng <i class="bi bi-arrow-right" aria-hidden="true"></i>
                     </a>
                 </div>
+            </article>
+            <a class="back" href="${ctx}/cart"><i class="bi bi-cart" aria-hidden="true"></i> Về giỏ hàng</a>
+        </main>
 
-            </div>
-        </div>
-
-    </div>
-</div>
-
-<%@ include file="/WEB-INF/include/footer.jsp" %>
+        <%-- UC-8.1: OrderSuccessServlet supplies orderItems for the preview in order-success.js. --%>
+        <c:if test="${not empty orderItems}">
+            <dialog id="orderPreview" aria-labelledby="previewTitle">
+                <div class="row">
+                    <h2 id="previewTitle">Đơn hàng #${order.orderId}</h2>
+                    <form method="dialog">
+                        <button type="submit" aria-label="Đóng"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                    </form>
+                </div>
+                <span class="order-state ${orderStatus eq 'PENDING_CONFIRMATION' ? 'waiting' : ''}">
+                    <c:out value="${orderStatusLabel}"/>
+                </span>
+                <c:forEach var="item" items="${orderItems}">
+                    <div class="preview-item">
+                        <c:set var="photo" value="${empty item.imageUrl ? 'assets/images/checkout-parcel.svg' : item.imageUrl}"/>
+                        <img src="${ctx}/<c:out value='${photo}'/>" width="62" height="62" loading="lazy" alt="">
+                        <div>
+                            <strong><c:out value="${item.productName}"/></strong>
+                            <small><c:out value="${item.variantLabel}"/></small>
+                            <small>Số lượng: ${item.quantity}</small>
+                        </div>
+                        <strong><fmt:formatNumber value="${item.price * item.quantity}" maxFractionDigits="0"/> ₫</strong>
+                    </div>
+                </c:forEach>
+                <div class="row preview-total">
+                    <span>Tổng thanh toán</span>
+                    <strong><fmt:formatNumber value="${order.totalAmount}" maxFractionDigits="0"/> ₫</strong>
+                </div>
+                <a class="primary" href="${ctx}/my-orders/detail?id=${order.orderId}">Theo dõi đơn hàng</a>
+                <form method="dialog"><button class="dismiss" type="submit">Quay lại</button></form>
+            </dialog>
+        </c:if>
+        <div id="copyStatus" role="status" aria-live="polite"></div>
+    </body>
+</html>

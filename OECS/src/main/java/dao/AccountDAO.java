@@ -3,7 +3,6 @@ package dao;
 import db.DBContext;
 import model.Role;
 import model.Account;
-import model.Account;
 import model.Customer;
 import model.Employee;
 
@@ -73,7 +72,7 @@ public class AccountDAO extends DBContext {
 
         String sql = "SELECT a.account_id, a.username, a.email, "
                 + "a.account_type, a.is_active, a.created_at, "
-                + "c.customer_id, e.employee_id, e.role_id, "
+                + "c.customer_id, e.employee_id, e.role_id, e.identity_number, "
                 + "COALESCE(c.full_name, e.full_name) AS full_name, "
                 + "COALESCE(c.phone, e.phone) AS phone "
                 + "FROM dbo.ACCOUNT a "
@@ -119,6 +118,7 @@ public class AccountDAO extends DBContext {
                             employee.setRoleId(rs.getInt("role_id"));
                             employee.setFullName(rs.getString("full_name"));
                             employee.setPhone(rs.getString("phone"));
+                            employee.setIdentityNumber(rs.getString("identity_number"));
                             account = employee;
                         } else {
                             return null;
@@ -238,7 +238,7 @@ public class AccountDAO extends DBContext {
         StringBuilder sql = new StringBuilder(
                 "SELECT a.account_id, a.username, a.email, "
                 + "a.is_active, a.created_at, e.employee_id, "
-                + "e.full_name, e.phone, e.role_id "
+                + "e.full_name, e.phone, e.role_id, e.identity_number "
                 + "FROM dbo.ACCOUNT a "
                 + "JOIN dbo.EMPLOYEE e ON e.account_id = a.account_id "
                 + "WHERE a.account_type = 'EMPLOYEE' AND e.role_id = 2 ");
@@ -293,6 +293,7 @@ public class AccountDAO extends DBContext {
                         employee.setFullName(rs.getString("full_name"));
                         employee.setPhone(rs.getString("phone"));
                         employee.setRoleId(rs.getInt("role_id"));
+                        employee.setIdentityNumber(rs.getString("identity_number"));
 
                         result.add(employee);
                     }
@@ -416,8 +417,8 @@ public class AccountDAO extends DBContext {
                 + "VALUES (?, ?, ?, 'EMPLOYEE')";
 
         String employeeSql = "INSERT INTO dbo.EMPLOYEE "
-                + "(account_id, account_type, full_name, phone, role_id) "
-                + "VALUES (?, 'EMPLOYEE', ?, ?, 2)";
+                + "(account_id, account_type, full_name, phone, role_id, identity_number) "
+                + "VALUES (?, 'EMPLOYEE', ?, ?, 2, ?)";
 
         try (Connection conn = getConnection()) {
             if (conn == null) {
@@ -448,6 +449,7 @@ public class AccountDAO extends DBContext {
                     ps.setInt(1, accountId);
                     ps.setNString(2, employee.getFullName());
                     ps.setString(3, employee.getPhone());
+                    ps.setString(4, employee.getIdentityNumber());
 
                     if (ps.executeUpdate() != 1) {
                         throw new SQLException("Không thể tạo Staff!");
@@ -478,7 +480,7 @@ public class AccountDAO extends DBContext {
         String accountSql = "UPDATE dbo.ACCOUNT SET email = ? "
                 + "WHERE account_id = ? AND account_type = 'CUSTOMER'";
 
-        String customerSql = "UPDATE dbo.CUSTOMER SET phone = ? "
+        String customerSql = "UPDATE dbo.CUSTOMER SET full_name = ?, phone = ? "
                 + "WHERE account_id = ?";
 
         try (Connection conn = getConnection()) {
@@ -501,8 +503,9 @@ public class AccountDAO extends DBContext {
 
                 // Update CUSTOMER
                 try (PreparedStatement ps = conn.prepareStatement(customerSql)) {
-                    ps.setString(1, customer.getPhone());
-                    ps.setInt(2, customer.getAccountId());
+                    ps.setString(1, customer.getFullName());
+                    ps.setString(2, customer.getPhone());
+                    ps.setInt(3, customer.getAccountId());
 
                     if (ps.executeUpdate() != 1) {
                         throw new SQLException("Không thể cập nhật Customer!");
@@ -533,7 +536,7 @@ public class AccountDAO extends DBContext {
         String accountSql = "UPDATE dbo.ACCOUNT SET email = ? "
                 + "WHERE account_id = ? AND account_type = 'EMPLOYEE'";
 
-        String employeeSql = "UPDATE dbo.EMPLOYEE SET phone = ? "
+        String employeeSql = "UPDATE dbo.EMPLOYEE SET full_name = ?, phone = ? "
                 + "WHERE account_id = ?";
 
         try (Connection conn = getConnection()) {
@@ -556,8 +559,9 @@ public class AccountDAO extends DBContext {
 
                 // Update EMPLOYEE
                 try (PreparedStatement ps = conn.prepareStatement(employeeSql)) {
-                    ps.setString(1, employee.getPhone());
-                    ps.setInt(2, employee.getAccountId());
+                    ps.setString(1, employee.getFullName());
+                    ps.setString(2, employee.getPhone());
+                    ps.setInt(3, employee.getAccountId());
 
                     if (ps.executeUpdate() != 1) {
                         throw new SQLException("Không thể cập nhật Employee!");

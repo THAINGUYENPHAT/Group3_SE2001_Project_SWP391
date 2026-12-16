@@ -11,16 +11,26 @@ public class CartProduct {
 
     private String productName;
     private String variantLabel;
+    private String imageUrl;
 
     private BigDecimal price = BigDecimal.ZERO;
 
     private int quantity;
     private int stockQuantity;
     private int reservedQuantity;
+    private int defectiveQuantity;
 
     private boolean active;
 
     public CartProduct() {
+    }
+
+    public int getDefectiveQuantity() {
+        return defectiveQuantity;
+    }
+
+    public void setDefectiveQuantity(int defectiveQuantity) {
+        this.defectiveQuantity = defectiveQuantity;
     }
 
     public int getCartItemId() {
@@ -61,6 +71,14 @@ public class CartProduct {
 
     public void setProductName(String productName) {
         this.productName = productName;
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
     }
 
     public String getVariantLabel() {
@@ -112,9 +130,12 @@ public class CartProduct {
     }
 
     public int getAvailableQuantity() {
+
         return Math.max(
                 0,
-                stockQuantity - reservedQuantity
+                stockQuantity
+                - reservedQuantity
+                - defectiveQuantity
         );
     }
 

@@ -641,7 +641,7 @@
 </style>
 
 <div class="detail-page"
-     id="productDetailPage"
+     id="productDetailPage" data-discontinued="${product.discontinued}"
      data-context-path="<c:out value='${pageContext.request.contextPath}'/>"
      data-selected-variant="${selectedVariantId}">
 
@@ -862,6 +862,7 @@
 
                         <c:choose>
 
+                            <c:when test="${product.discontinued}">Ngừng kinh doanh</c:when>
                             <c:when test="${empty selectedVariant}">
 
                                 Liên hệ
@@ -903,11 +904,14 @@
 
                     </div>
 
-                    <div id="displayStock"
+                    <div id="displayStock" role="status" aria-live="polite"
                          class="mt-3 fw-medium">
 
                         <c:choose>
 
+                            <c:when test="${product.discontinued}">
+                                <span class="text-secondary">Sản phẩm này đã ngừng kinh doanh.</span>
+                            </c:when>
                             <c:when test="${empty variants}">
 
                                 <span class="text-muted">
@@ -1020,11 +1024,11 @@
 
                                            data-stock="${variant.availableQuantity}"
 
-                                           data-active="${variant.active}"
+                                           data-active="${product.sellable and variant.active}"
 
                                            ${variant.variantId eq selectedVariantId ? 'checked' : ''}
 
-                                           ${not variant.active or variant.availableQuantity le 0 ? 'disabled' : ''}>
+                                           ${not product.sellable ? 'disabled' : ''}>
 
                                     <label class="variant-label"
                                            for="variant_${variant.variantId}">
@@ -1142,7 +1146,7 @@
                 <form id="addToCartForm"
                       method="post"
                       action="${pageContext.request.contextPath}/cart"
-                      data-can-buy="${not empty sessionScope.loggedInUser and sessionScope.loggedInUser.customer}">
+                      data-can-buy="${canBuyProduct and product.sellable and not empty sessionScope.loggedInUser and sessionScope.loggedInUser.customer}">
 
                     <input type="hidden"
                            name="productId"
@@ -1220,14 +1224,9 @@
 
                 <c:if test="${empty sessionScope.loggedInUser}">
 
-                    <div class="text-center mt-3">
-
-                        <a href="${pageContext.request.contextPath}/login">
-
-                            Đăng nhập để mua hàng
-
-                        </a>
-
+                    <div class="text-center text-warning mt-3 small">
+                        <i class="bi bi-exclamation-circle me-1"></i>
+                        Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng.
                     </div>
 
                 </c:if>
@@ -1636,7 +1635,7 @@
                                var="related"
                                varStatus="st">
 
-                        <c:if test="${st.index lt 8}">
+                        <c:if test="${st.index lt 8 and related.visibleInShop}">
 
                             <div class="col-6 col-md-4 col-lg-3">
 
@@ -1703,6 +1702,7 @@
 
                                         <c:choose>
 
+                                            <c:when test="${related.discontinued}"><span class="badge bg-secondary">Ngừng kinh doanh</span></c:when>
                                             <c:when test="${related.minPrice gt 0}">
 
                                                 <fmt:formatNumber
@@ -1950,9 +1950,9 @@
                                     data-price="${variant.price}"
                                     data-original-price="${variant.originalPrice}"
                                     data-stock="${variant.availableQuantity}"
-                                    data-active="${variant.active}"
+                                    data-active="${product.sellable and variant.active}"
                                     aria-pressed="false"
-                                    ${not variant.active or variant.availableQuantity le 0 ? 'disabled' : ''}>
+                                    ${not product.sellable ? 'disabled' : ''}>
                                 <c:choose>
                                     <c:when test="${not empty variant.attributeValues}">
                                         <c:forEach items="${variant.attributeValues}"
@@ -1962,6 +1962,10 @@
                                         </c:forEach>
                                     </c:when>
                                     <c:otherwise>Phiên bản #${variant.variantId}</c:otherwise>
+                                </c:choose>
+                                <c:choose>
+                                    <c:when test="${not variant.active}"> · Ngừng kinh doanh</c:when>
+                                    <c:when test="${variant.availableQuantity le 0}"> · Hết hàng</c:when>
                                 </c:choose>
                             </button>
                         </c:forEach>
@@ -1999,7 +2003,7 @@
 
 <script>
 
-    document.addEventListener("DOMContentLoaded", function () {
+    (function () {
 
         "use strict";
         // =========================================
@@ -2012,6 +2016,14 @@
         if (!page) {
             return;
         }
+
+        const lifecycle = new AbortController();
+        const signal = lifecycle.signal;
+        document.addEventListener("turbo:before-render", function () {
+            const dialog = document.getElementById("productLightbox");
+            if (dialog?.open) dialog.close();
+            lifecycle.abort();
+        }, {once: true, signal});
 
         const contextPath =
                 page.dataset.contextPath || "";
@@ -2073,6 +2085,15 @@
         const btnBuyNow =
                 document.getElementById("btnBuyNow");
 
+
+        const purchaseForm = document.getElementById("addToCartForm");
+        const discontinued = page.dataset.discontinued === "true";
+        const purchaseAllowed = !discontinued && purchaseForm.dataset.canBuy === "true";
+        purchaseForm.addEventListener("submit", function (event) {
+            if (!purchaseAllowed || btnAddToCart.disabled) {
+                event.preventDefault();
+            }
+        });
 
         const addToCartText =
                 document.getElementById("addToCartText");
@@ -2580,7 +2601,7 @@
 
                         moveGalleryImage(1);
                     }
-                }
+                }, { signal }
         );
 
         // =========================================
@@ -2633,6 +2654,15 @@
             displayOriginalPrice.hidden = true;
             displayDiscount.hidden = true;
 
+            if (discontinued) {
+                cartVariantInput.value = "";
+                displayPrice.textContent = "Ngừng kinh doanh";
+                displayStock.className = "mt-3 fw-medium text-secondary";
+                displayStock.textContent = "Sản phẩm này đã ngừng kinh doanh.";
+                addToCartText.textContent = "NGỪNG KINH DOANH";
+                return;
+            }
+
             if (!radio) {
 
                 displayPrice.textContent = "Liên hệ";
@@ -2665,6 +2695,7 @@
 
             // Phien ban ngung ban
             if (!active) {
+                cartVariantInput.value = "";
 
                 displayPrice.textContent =
                         "Ngừng kinh doanh";
@@ -2717,19 +2748,15 @@
                         + " sản phẩm";
 
 
-                const cartForm =
-                        document.getElementById("addToCartForm");
-
-                const canBuy = cartForm.dataset.canBuy === "true";
-
-                btnAddToCart.disabled = !canBuy;
-                btnBuyNow.disabled = !canBuy;
+                btnAddToCart.disabled = !purchaseAllowed;
+                btnBuyNow.disabled = !purchaseAllowed;
 
                 addToCartText.textContent = "THÊM VÀO GIỎ HÀNG";
 
             } else {
 
                 // Het hang: khoa ca hai nut
+                cartVariantInput.value = "";
                 btnAddToCart.disabled = true;
                 btnBuyNow.disabled = true;
 
@@ -3087,8 +3114,7 @@
                     button.dataset.attributeValue =
                             value;
 
-                    button.disabled =
-                            available.length === 0;
+                    button.disabled = discontinued;
 
                     button.setAttribute(
                             "aria-pressed",
@@ -3164,7 +3190,7 @@
                             "click",
                             function () {
 
-                                if (!available.length) {
+                                if (discontinued || !matching.length) {
                                     return;
                                 }
 
@@ -3198,7 +3224,7 @@
                                 }
 
                                 const sorted =
-                                        available.slice().sort(
+                                        matching.slice().sort(
                                         function (a, b) {
 
                                             return score(b)
@@ -3231,7 +3257,7 @@
                                     notice.textContent =
                                             changedOthers
 
-                                            ? "Các thuộc tính khác đã được điều chỉnh để phù hợp với phiên bản còn hàng."
+                                            ? "Tổ hợp này không tồn tại. Vui lòng kiểm tra lại các thuộc tính đã chọn."
 
                                             : "";
                                 }
@@ -3356,7 +3382,7 @@
 
             window.addEventListener(
                     "resize",
-                    updateDescription
+                    updateDescription, { signal }
                     );
 
             content.querySelectorAll("img")
@@ -3401,7 +3427,8 @@
             let submitting = false;
 
             function getStock() {
-                return currentOption ? Number(currentOption.dataset.stock) || 0 : 0;
+                return currentOption && currentOption.dataset.active === "true"
+                        ? Math.max(0, Number(currentOption.dataset.stock) || 0) : 0;
             }
 
             function closePopup() {
@@ -3413,11 +3440,18 @@
                 btnBuyNow.focus();
             }
 
+            function unavailableReason() {
+                if (!currentOption) return "Vui lòng chọn phiên bản.";
+                if (currentOption.dataset.active !== "true") return "Phiên bản này đã ngừng kinh doanh.";
+                return getStock() > 0 ? "" : "Phiên bản này đã hết hàng.";
+            }
+
             function updateQuantity() {
                 const stock = getStock();
                 const raw = quantityInput.value.trim();
                 const quantity = Number(raw);
-                const valid = currentOption !== null
+                const valid = purchaseAllowed && currentOption !== null
+                        && !currentOption.disabled && currentOption.dataset.active === "true"
                         && raw !== ""
                         && Number.isSafeInteger(quantity)
                         && quantity >= 1
@@ -3431,9 +3465,8 @@
                         ? Number(currentOption.dataset.price) || 0 : 0;
                 totalText.textContent = formatPrice(valid ? unitPrice * quantity : 0);
 
-                quantityHint.textContent = !currentOption
-                        ? "Vui lòng chọn phiên bản."
-                        : (valid ? "Kho: " + stock + " sản phẩm."
+                quantityHint.textContent = unavailableReason() || (valid
+                        ? "Kho: " + stock + " sản phẩm."
                         : "Số lượng phải từ 1 đến " + stock + ".");
                 quantityHint.className = valid
                         ? "text-muted d-block mt-2" : "text-danger d-block mt-2";
@@ -3475,21 +3508,22 @@
                 priceText.textContent = formatPrice(price);
                 originalText.hidden = !Number.isFinite(original) || original <= price;
                 originalText.textContent = originalText.hidden ? "" : formatPrice(original);
-                stockText.textContent = "Kho: " + stock + " sản phẩm";
+                stockText.textContent = unavailableReason() || ("Kho: " + stock + " sản phẩm");
+                quantityInput.disabled = stock <= 0;
 
                 // Giữ số lượng khách đã nhập nếu còn hợp lệ ở phiên bản mới.
                 const currentQty = Number(quantityInput.value);
-                quantityInput.max = String(stock);
+                quantityInput.max = String(Math.max(1, stock));
                 quantityInput.value = String(
                         Number.isSafeInteger(currentQty) && currentQty > 0
-                        ? Math.min(currentQty, stock) : 1
+                        ? Math.min(currentQty, Math.max(1, stock)) : 1
                 );
                 updateImage(variantInput.value);
                 updateQuantity();
             }
 
             function openPopup() {
-                if (btnBuyNow.disabled) {
+                if (!purchaseAllowed || btnBuyNow.disabled) {
                     return;
                 }
                 submitting = false;
@@ -3501,9 +3535,11 @@
                 const currentId = document.getElementById("cartVariantId").value;
                 const firstOption = options.find(function (option) {
                     return option.dataset.variantId === currentId && !option.disabled;
-                }) || options.find(function (option) {
-                    return !option.disabled;
                 });
+                if (!firstOption) {
+                    closePopup();
+                    return;
+                }
                 chooseOption(firstOption);
                 closeButton.focus();
             }
@@ -3515,7 +3551,7 @@
                 if (event.key === "Escape" && !overlay.hidden) {
                     closePopup();
                 }
-            });
+            }, { signal });
 
             options.forEach(function (option) {
                 option.addEventListener("click", function () {
@@ -3613,7 +3649,7 @@
 
         setupDescriptionToggle();
 
-    });
+    })();
 
 </script>
 

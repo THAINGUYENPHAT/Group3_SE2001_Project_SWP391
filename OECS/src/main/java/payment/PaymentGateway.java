@@ -1,36 +1,71 @@
 package payment;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
+import com.google.gson.reflect.TypeToken;
+
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.StringJoiner;
 import java.util.TreeMap;
+import java.util.UUID;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 public final class PaymentGateway {
 
+    private static final String SANDBOX = "https://sandbox.vnpayment.vn";
+    private static final String PAY_URL = SANDBOX + "/paymentv2/vpcpay.html";
+    private static final URI QUERY_URL =
+            URI.create(SANDBOX + "/merchant_webapi/api/transaction");
+
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final DateTimeFormatter VN_TIME =
+            DateTimeFormatter.ofPattern("yyyyMMddHHmmss", Locale.ROOT);
+
+    private static final Gson GSON = new Gson();
+    private static final HttpClient CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(3))
+            .build();
+
+    private static final Map<String, String> UNKNOWN = Map.of("status", "UNKNOWN");
+
+    // QueryDR response fields in VNPay checksum order.
+    private static final String[] RESPONSE_FIELDS = {
+        "vnp_ResponseId", "vnp_Command", "vnp_ResponseCode", "vnp_Message",
+        "vnp_TmnCode", "vnp_TxnRef", "vnp_Amount", "vnp_BankCode",
+        "vnp_PayDate", "vnp_TransactionNo", "vnp_TransactionType",
+        "vnp_TransactionStatus", "vnp_OrderInfo",
+        "vnp_PromotionCode", "vnp_PromotionAmount"
+    };
+
     private PaymentGateway() {
     }
 
     public static String config(String key) {
         String value = System.getProperty(key, System.getenv(key));
-
         if (value == null || value.trim().isEmpty()) {
-            throw new IllegalArgumentException(
-                    "Chưa cấu hình " + key
-            );
+            throw new IllegalArgumentException("Chưa cấu hình " + key);
         }
-
         return value.trim();
     }
 
@@ -38,24 +73,15 @@ public final class PaymentGateway {
         if ("COD".equals(method)) {
             return;
         }
-
         if (!"VNPAY".equals(method)) {
-            throw new IllegalArgumentException(
-                    "Phương thức thanh toán không hợp lệ."
-            );
+            throw new IllegalArgumentException("Phương thức thanh toán không hợp lệ.");
         }
 
         URI base = URI.create(config("PAYMENT_BASE_URL"));
-
-        if (!"https".equals(base.getScheme())
-                || base.getHost() == null
-                || base.getQuery() != null
-                || base.getFragment() != null) {
-
+        if (!"https".equals(base.getScheme()) || base.getHost() == null
+                || base.getQuery() != null || base.getFragment() != null) {
             throw new IllegalArgumentException(
-                    "PAYMENT_BASE_URL phải là HTTPS, "
-                    + "có context path và không có query."
-            );
+                    "PAYMENT_BASE_URL phải là HTTPS, có context path và không có query.");
         }
 
         config("VNPAY_TMN_CODE");
@@ -66,102 +92,68 @@ public final class PaymentGateway {
         try {
             requireConfigured(method);
             return true;
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException ex) {
             return false;
         }
     }
 
-    public static String hmac(
-            String algorithm,
-            String secret,
-            String data
-    ) {
+    public static String hmac(String algorithm, String secret, String data) {
         try {
             Mac mac = Mac.getInstance(algorithm);
-
-            mac.init(new SecretKeySpec(
-                    secret.getBytes(StandardCharsets.UTF_8),
-                    algorithm
-            ));
-
-            byte[] hash = mac.doFinal(
-                    data.getBytes(StandardCharsets.UTF_8)
-            );
-
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), algorithm));
+            byte[] hash = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
             StringBuilder result = new StringBuilder();
-
             for (byte b : hash) {
-                result.append(
-                        String.format("%02x", b & 255)
-                );
+                result.append(String.format("%02x", b & 255));
             }
-
             return result.toString();
-
-        } catch (Exception e) {
-            throw new IllegalStateException(
-                    "Không tạo được chữ ký thanh toán.",
-                    e
-            );
+        } catch (Exception ex) {
+            throw new IllegalStateException("Không tạo được chữ ký thanh toán.", ex);
         }
     }
 
-    public static boolean equalSignature(
-            String expected,
-            String actual
-    ) {
-        return actual != null
+    private static String sign(String data) {
+        return hmac("HmacSHA512", config("VNPAY_HASH_SECRET"), data);
+    }
+
+    public static boolean equalSignature(String expected, String actual) {
+        return expected != null && actual != null
                 && MessageDigest.isEqual(
                         expected.getBytes(StandardCharsets.US_ASCII),
-                        actual.toLowerCase(Locale.ROOT)
-                                .getBytes(StandardCharsets.US_ASCII)
-                );
+                        actual.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII));
     }
 
     public static String encode(String value) {
-        return URLEncoder.encode(
-                value,
-                StandardCharsets.UTF_8
-        );
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
-    public static String vnpCanonical(
-            Map<String, String> params
-    ) {
+    public static String vnpCanonical(Map<String, String> params) {
         StringJoiner result = new StringJoiner("&");
-
         new TreeMap<>(params).forEach((key, value) -> {
             if (key.startsWith("vnp_")
                     && !key.equals("vnp_SecureHash")
                     && !key.equals("vnp_SecureHashType")
-                    && value != null
-                    && !value.isEmpty()) {
-
-                result.add(
-                        encode(key) + "=" + encode(value)
-                );
+                    && value != null && !value.isEmpty()) {
+                result.add(encode(key) + "=" + encode(value));
             }
         });
-
         return result.toString();
     }
 
     private static String base() {
-        return config("PAYMENT_BASE_URL")
-                .replaceAll("/+$", "");
+        return config("PAYMENT_BASE_URL").replaceAll("/+$", "");
     }
 
     public static BigDecimal roundVnd(BigDecimal amount) {
         return amount.setScale(0, RoundingMode.HALF_UP);
     }
 
-    public static String create(
-            String method,
-            String ref,
-            BigDecimal amount,
-            long remainingSeconds,
-            String ip
-    ) {
+    /**
+     * Creates a signed VNPay Sandbox payment URL.
+     * BR-51 and BR-52: Use the remaining time from the original order deadline.
+     */
+    public static String create(String method, String ref, BigDecimal amount,
+            long remainingSeconds, String ip) {
 
         if ("COD".equals(method)) {
             throw new IllegalArgumentException("COD không dùng cổng thanh toán.");
@@ -169,92 +161,182 @@ public final class PaymentGateway {
         requireConfigured(method);
 
         long dong = amount.longValueExact();
-
         if (dong <= 0 || remainingSeconds <= 0) {
-            throw new IllegalArgumentException(
-                    "Đơn đã hết hạn hoặc số tiền không hợp lệ."
-            );
+            throw new IllegalArgumentException("Đơn đã hết hạn hoặc số tiền không hợp lệ.");
         }
 
-        ZonedDateTime now = ZonedDateTime.now(
-                ZoneId.of("Asia/Ho_Chi_Minh")
-        );
-
-        DateTimeFormatter formatter =
-                DateTimeFormatter.ofPattern(
-                        "yyyyMMddHHmmss"
-                );
-
+        ZonedDateTime now = ZonedDateTime.now(VN_ZONE);
         Map<String, String> params = new TreeMap<>();
-
         params.put("vnp_Version", "2.1.0");
         params.put("vnp_Command", "pay");
-        params.put(
-                "vnp_TmnCode",
-                config("VNPAY_TMN_CODE")
-        );
-
-        params.put(
-                "vnp_Amount",
-                Long.toString(
-                        Math.multiplyExact(dong, 100)
-                )
-        );
-
+        params.put("vnp_TmnCode", config("VNPAY_TMN_CODE"));
+        params.put("vnp_Amount", Long.toString(Math.multiplyExact(dong, 100)));
         params.put("vnp_CurrCode", "VND");
         params.put("vnp_TxnRef", ref);
-        params.put(
-                "vnp_OrderInfo",
-                "Thanh toan OECS " + ref
-        );
+        params.put("vnp_OrderInfo", "Thanh toan OECS " + ref);
         params.put("vnp_OrderType", "other");
         params.put("vnp_Locale", "vn");
         params.put("vnp_IpAddr", ip);
-
-        params.put(
-                "vnp_ReturnUrl",
-                base() + "/payment/vnpay/return"
-        );
-
-        params.put(
-                "vnp_CreateDate",
-                formatter.format(now)
-        );
-
-        params.put(
-                "vnp_ExpireDate",
-                formatter.format(
-                        now.plusSeconds(remainingSeconds)
-                )
-        );
+        params.put("vnp_ReturnUrl", base() + "/payment/vnpay/return");
+        params.put("vnp_CreateDate", now.format(VN_TIME));
+        params.put("vnp_ExpireDate", now.plusSeconds(remainingSeconds).format(VN_TIME));
 
         String query = vnpCanonical(params);
-
-        String signature = hmac(
-                "HmacSHA512",
-                config("VNPAY_HASH_SECRET"),
-                query
-        );
-
-        return "https://sandbox.vnpayment.vn"
-                + "/paymentv2/vpcpay.html?"
-                + query
-                + "&vnp_SecureHash="
-                + signature;
+        return PAY_URL + "?" + query + "&vnp_SecureHash=" + sign(query);
     }
 
-    public static boolean verifyVnp(
-            Map<String, String> params
-    ) {
-        return config("VNPAY_TMN_CODE").equals(
-                params.get("vnp_TmnCode")
-        ) && equalSignature(
-                hmac(
-                        "HmacSHA512",
-                        config("VNPAY_HASH_SECRET"),
-                        vnpCanonical(params)
-                ),
-                params.get("vnp_SecureHash")
-        );
+    /**
+     * Verifies the merchant and signature of a payment URL, IPN or return URL.
+     * QueryDR uses a separate checksum format.
+     */
+    public static boolean verifyVnp(Map<String, String> params) {
+        return params != null
+                && config("VNPAY_TMN_CODE").equals(params.get("vnp_TmnCode"))
+                && equalSignature(sign(vnpCanonical(params)), params.get("vnp_SecureHash"));
+    }
+
+    /**
+     * Queries one payment attempt without changing the order or inventory.
+     * BR-53: An inconclusive result must block automatic cancellation.
+     *
+     * @param ref transaction_code from PAYMENT_TRANSACTION
+     * @param amount expected transaction amount in VND
+     * @param payUrl signed pay_url stored for this attempt
+     * @return status PAID, FAILED or UNKNOWN, plus transactionNo when paid
+     * @throws InterruptedException if the worker is stopped
+     */
+    public static Map<String, String> queryTransaction(
+            String ref, BigDecimal amount, String payUrl) throws InterruptedException {
+
+        if (ref == null || ref.isBlank() || amount == null
+                || amount.signum() <= 0 || payUrl == null || payUrl.isBlank()) {
+            return UNKNOWN;
+        }
+
+        try {
+            Map<String, String> params = buildQueryRequest(ref, amount, payUrl);
+            HttpRequest request = HttpRequest.newBuilder(QUERY_URL)
+                    .timeout(Duration.ofSeconds(5))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(params)))
+                    .build();
+
+            HttpResponse<String> response = CLIENT.send(
+                    request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
+            if (response.statusCode() != 200 || response.body().isBlank()) {
+                return UNKNOWN;
+            }
+
+            Map<String, String> data = GSON.fromJson(response.body(),
+                    TypeToken.getParameterized(Map.class, String.class, String.class).getType());
+
+            return verifyQueryResponse(data, ref, amount);
+        } catch (IOException | JsonParseException | IllegalArgumentException ex) {
+            // A timeout or invalid response cannot prove a failed payment.
+            return UNKNOWN;
+        }
+    }
+
+    /**
+     * Builds a signed QueryDR request for the original payment attempt.
+     * The transaction date comes from the verified payment URL.
+     */
+    private static Map<String, String> buildQueryRequest(
+            String ref, BigDecimal amount, String payUrl) throws IOException {
+
+        Map<String, String> original = extractPaymentParameters(payUrl);
+        String date = original.get("vnp_CreateDate");
+
+        if (!"pay".equals(original.get("vnp_Command"))
+                || !ref.equals(original.get("vnp_TxnRef"))
+                || !matchesAmount(original.get("vnp_Amount"), amount)
+                || date == null || !date.matches("[0-9]{14}")
+                || !verifyVnp(original)) {
+            throw new IOException("Thông tin thanh toán gốc không hợp lệ.");
+        }
+
+        String ip = System.getProperty("VNPAY_QUERY_IP", System.getenv("VNPAY_QUERY_IP"));
+        if (ip == null || ip.isBlank()) {
+            ip = InetAddress.getLocalHost().getHostAddress();
+        }
+
+        // Keep insertion order for the QueryDR request signature.
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put("vnp_RequestId", UUID.randomUUID().toString().replace("-", ""));
+        params.put("vnp_Version", "2.1.0");
+        params.put("vnp_Command", "querydr");
+        params.put("vnp_TmnCode", config("VNPAY_TMN_CODE"));
+        params.put("vnp_TxnRef", ref);
+        params.put("vnp_TransactionDate", date);
+        params.put("vnp_CreateDate", ZonedDateTime.now(VN_ZONE).format(VN_TIME));
+        params.put("vnp_IpAddr", ip.trim());
+        params.put("vnp_OrderInfo", "Truy van giao dich " + ref);
+        params.put("vnp_SecureHash", sign(String.join("|", params.values())));
+        return params;
+    }
+
+    private static Map<String, String> extractPaymentParameters(String payUrl)
+            throws IOException {
+        if (!payUrl.startsWith(PAY_URL + "?")) {
+            throw new IOException("URL VNPay không hợp lệ.");
+        }
+
+        Map<String, String> params = new HashMap<>();
+        String query = URI.create(payUrl).getRawQuery();
+        for (String entry : query.split("&")) {
+            String[] pair = entry.split("=", 2);
+            if (pair.length != 2) {
+                throw new IOException("Tham số VNPay không hợp lệ.");
+            }
+            String key = URLDecoder.decode(pair[0], StandardCharsets.UTF_8);
+            String value = URLDecoder.decode(pair[1], StandardCharsets.UTF_8);
+            if (params.putIfAbsent(key, value) != null) {
+                throw new IOException("Tham số VNPay bị trùng.");
+            }
+        }
+        return params;
+    }
+
+    /**
+     * Verifies a QueryDR response against the stored payment attempt.
+     * A successful inquiry alone does not prove that the customer paid.
+     */
+    private static Map<String, String> verifyQueryResponse(
+            Map<String, String> data, String ref, BigDecimal amount) {
+
+        if (data == null || !"querydr".equals(data.get("vnp_Command"))
+                || !"00".equals(data.get("vnp_ResponseCode"))
+                || !"01".equals(data.get("vnp_TransactionType"))
+                || !config("VNPAY_TMN_CODE").equals(data.get("vnp_TmnCode"))
+                || !ref.equals(data.get("vnp_TxnRef"))
+                || !matchesAmount(data.get("vnp_Amount"), amount)) {
+            return UNKNOWN;
+        }
+
+        StringJoiner fields = new StringJoiner("|");
+        for (String field : RESPONSE_FIELDS) {
+            String value = data.get(field);
+            fields.add(value == null ? "" : value);
+        }
+        if (!equalSignature(sign(fields.toString()), data.get("vnp_SecureHash"))) {
+            return UNKNOWN;
+        }
+
+        String status = data.get("vnp_TransactionStatus");
+        String number = data.get("vnp_TransactionNo");
+        if ("00".equals(status) && number != null
+                && number.matches("[0-9]{1,15}") && !number.matches("0+")) {
+            return Map.of("status", "PAID", "transactionNo", number);
+        }
+        if ("02".equals(status)) {
+            return Map.of("status", "FAILED");
+        }
+        return UNKNOWN;
+    }
+
+    private static boolean matchesAmount(String raw, BigDecimal amount) {
+        return raw != null && raw.matches("[0-9]{1,20}")
+                && new BigDecimal(raw).movePointLeft(2).compareTo(amount) == 0;
     }
 }

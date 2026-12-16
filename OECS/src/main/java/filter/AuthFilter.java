@@ -1,5 +1,6 @@
 package filter;
 
+import com.google.gson.JsonObject;
 import dao.AccountDAO;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -52,15 +53,18 @@ public class AuthFilter implements Filter {
             "/profile"
     );
 
-    private static final List<String> CUSTOMER_URLS = Arrays.asList(
-            "/cart",
+    private static final List<String> ORDER_CUSTOMER_URLS = Arrays.asList(
             "/checkout",
             "/my-orders",
             "/my-orders/detail",
             "/my-orders/cancel",
             "/order-success",
             "/payment",
-            "/payment/action",
+            "/payment/action"
+    );
+
+    private static final List<String> CUSTOMER_URLS = Arrays.asList(
+            "/cart",
             "/return-exchange",
             "/review",
             "/review/report",
@@ -118,9 +122,18 @@ public class AuthFilter implements Filter {
 
         boolean isStaticResource = PUBLIC_PREFIXES.stream().anyMatch(relativePath::startsWith);
 
+        boolean orderPage = ORDER_CUSTOMER_URLS.contains(relativePath);
+        boolean jsonRequest = "/notification".equals(relativePath)
+                || ("/checkout".equals(relativePath)
+                && "application/json".equals(httpRequest.getHeader("Accept")));
+
         if (isPublicUrl || isStaticResource) {
             chain.doFilter(request, response);
         } else if (user == null) {
+            if (jsonRequest) { // AJAX clients expect JSON instead of the login page.
+                sendJsonError(httpResponse, HttpServletResponse.SC_UNAUTHORIZED, "Phiên đăng nhập đã hết hạn.");
+                return;
+            }
             httpResponse.sendRedirect(contextPath + "/login");
         } else {
             AccountDAO accountDAO = new AccountDAO();
@@ -130,6 +143,10 @@ public class AuthFilter implements Filter {
             if (currentUser == null || !currentUser.isActive()) {
 
                 session.invalidate();
+                if (jsonRequest) {
+                    sendJsonError(httpResponse, HttpServletResponse.SC_UNAUTHORIZED, "Tài khoản đã bị khóa hoặc không còn hợp lệ.");
+                    return;
+                }
 
                 httpRequest.getSession(true).setAttribute("errorMessage",
                         "Tài khoản của bạn đã bị khóa hoặc không còn hợp lệ.");
@@ -145,11 +162,17 @@ public class AuthFilter implements Filter {
                     chain.doFilter(request, response);
                 } else {
 
-                    boolean isCustomerUrl = CUSTOMER_URLS.contains(relativePath);
+                    boolean isCustomerUrl = orderPage || CUSTOMER_URLS.contains(relativePath);
 
                     if (isCustomerUrl) {
 
-                        if (!(user instanceof Customer)) {
+                        if (!(user instanceof Customer) || (orderPage && !validOrderCustomer((Customer) user))) {
+                            if (jsonRequest) {
+                                String message = orderPage ? "Chỉ khách hàng được thanh toán."
+                                        : "Bạn không có quyền xem thông báo này.";
+                                sendJsonError(httpResponse, HttpServletResponse.SC_FORBIDDEN, message);
+                                return;
+                            }
                             session.setAttribute("toastMessage",
                                     "Bạn không có quyền truy cập chức năng dành cho khách hàng!");
 
@@ -157,6 +180,10 @@ public class AuthFilter implements Filter {
 
                             httpResponse.sendRedirect(contextPath + "/home");
                         } else {
+                            // BR-03: Pass the account reloaded from the database to the order controllers.
+                            if (orderPage) {
+                                httpRequest.setAttribute("authenticatedCustomer", user);
+                            }
                             chain.doFilter(request, response);
                         }
                     } else {
@@ -175,77 +202,75 @@ public class AuthFilter implements Filter {
 
                             if (isAdminUrl || isStaffAdminUrl) {
 
-                                if ("/staff/dashboard".equals(relativePath) && !employee.isStaff()) {
-                                    httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
-                                    return;
-                                }
+                                String method = httpRequest.getMethod();
+                                String view = httpRequest.getParameter("view");
 
-                                if (employee.isAdmin()) {
+                                boolean isGet = "GET".equals(method);
+                                boolean isPost = "POST".equals(method);
+                                boolean isAdmin = employee.isAdmin();
+                                boolean isStaff = employee.isStaff();
+                                boolean allowed = false;
 
-                                    chain.doFilter(request, response);
-
-                                } else if (isAdminUrl || !employee.isStaff()) {
-                                    session.setAttribute("toastMessage",
-                                            "Bạn không có quyền truy cập chức năng này!");
-
-                                    session.setAttribute("toastType", "error");
-
-                                    httpResponse.sendRedirect(contextPath + "/home");
-
-                                } else {
-
-                                    String method = httpRequest.getMethod();
-                                    String view = httpRequest.getParameter("view");
-
-                                    boolean isGet = "GET".equals(method);
-                                    boolean isPost = "POST".equals(method);
-                                    boolean allowed = false;
+                                if (isAdmin || (isStaff && !isAdminUrl)) {
 
                                     switch (relativePath) {
                                         case "/brand":
-                                            allowed = isGet && (view == null || "list".equals(view));
+                                            allowed = isAdmin || (isGet && (view == null || "list".equals(view)));
                                             break;
 
                                         case "/product":
-                                            allowed = isGet && (view == null || "list".equals(view) || "detail".equals(view));
+                                            allowed = isAdmin || (isGet && (view == null
+                                                    || "list".equals(view) || "detail".equals(view)));
                                             break;
 
                                         case "/staff/voucher":
-                                            allowed = isGet && (view == null || view.trim().isEmpty()
-                                                    || "list".equals(view) || "usage".equals(view));
+                                            allowed = isAdmin || (isGet && (view == null
+                                                    || view.trim().isEmpty()
+                                                    || "list".equals(view) || "usage".equals(view)));
                                             break;
 
                                         case "/product-sku":
                                         case "/inventory":
                                         case "/staff/reviews":
+                                            allowed = isAdmin || isGet;
+                                            break;
+
                                         case "/staff/dashboard":
+                                            allowed = isStaff && isGet;
+                                            break;
+
                                         case "/staff/refunds":
-                                            allowed = isGet;
+                                        case "/staff/return-exchange":
+                                            allowed = isGet || (isStaff && isPost);
                                             break;
 
                                         case "/admin/orders":
-                                        case "/staff/return-exchange":
-                                            allowed = isGet || isPost;
+                                            // BR-22: Only Staff can change an order.
+                                            allowed = isGet || (isStaff && isPost);
                                             break;
 
                                         case "/admin/orders/detail":
                                             allowed = isGet;
                                             break;
-                                    }
 
-                                    if (allowed) {
-                                        chain.doFilter(request, response);
-                                    } else {
-                                        session.setAttribute("toastMessage",
-                                                "Bạn không có quyền thực hiện thao tác này!");
-                                        session.setAttribute("toastType", "error");
-                                        httpResponse.sendRedirect(contextPath + "/home");
+                                        default:
+                                            allowed = isAdmin;
+                                            break;
                                     }
+                                }
+
+                                if (allowed) {
+                                    chain.doFilter(request, response);
+                                } else {
+                                    session.setAttribute("toastMessage",
+                                            "Bạn không có quyền thực hiện thao tác này!");
+                                    session.setAttribute("toastType", "error");
+
+                                    httpResponse.sendRedirect(contextPath + "/home");
                                 }
 
                             } else {
                                 session.setAttribute("toastMessage", "Đường dẫn không hợp lệ!");
-
                                 session.setAttribute("toastType", "error");
 
                                 httpResponse.sendRedirect(contextPath + "/home");
@@ -255,6 +280,20 @@ public class AuthFilter implements Filter {
                 }
             }
         }
+    }
+
+    private boolean validOrderCustomer(Customer user) {
+        return user.isCustomer() && user.getAccountId() > 0 && user.getCustomerId() > 0;
+    }
+
+    private void sendJsonError(HttpServletResponse response, int status, String message) throws IOException {
+        response.setStatus(status);
+        response.setHeader("Cache-Control", "no-store");
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        JsonObject result = new JsonObject();
+        result.addProperty("error", message);
+        response.getWriter().write(result.toString());
     }
 
     @Override

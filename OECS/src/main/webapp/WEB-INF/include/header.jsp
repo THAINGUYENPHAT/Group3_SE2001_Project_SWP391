@@ -9,6 +9,8 @@
 <% if (loggedInUser instanceof Employee && ((Employee) loggedInUser).isAdminOrStaff()) { %>
 <%@include file="/WEB-INF/slidebar/management-header.jsp"%>
 <% } else { %>
+<c:set var="oecsNavigationPath" value="${not empty requestScope['jakarta.servlet.forward.servlet_path'] ? requestScope['jakarta.servlet.forward.servlet_path'] : pageContext.request.servletPath}"/>
+<c:set var="oecsNavigationPilot" value="${oecsNavigationPath eq '/home' or oecsNavigationPath eq '/' or empty oecsNavigationPath or oecsNavigationPath eq '/guide' or oecsNavigationPath eq '/shop' or (sessionScope.loggedInUser.customer and (oecsNavigationPath eq '/cart' or oecsNavigationPath eq '/my-orders' or oecsNavigationPath eq '/my-orders/detail' or oecsNavigationPath eq '/profile' or oecsNavigationPath eq '/review' or oecsNavigationPath eq '/return-exchange'))}"/>
 <!DOCTYPE html>
 <html lang="vi">
     <head>
@@ -20,12 +22,22 @@
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/bootstrap.css">
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/bootstrap.css" data-turbo-track="dynamic">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" data-turbo-track="dynamic">
 
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/store-layout.css">
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/store-layout.css" data-turbo-track="dynamic">
+        <c:choose>
+            <c:when test="${oecsNavigationPilot}">
+                <meta name="turbo-root" content="${pageContext.request.contextPath}/">
+                <meta name="turbo-cache-control" content="no-cache">
+                <meta name="turbo-prefetch" content="false">
+                <script defer src="${pageContext.request.contextPath}/assets/js/bootstrap.bundle.js"></script>
+            </c:when>
+            <c:otherwise><meta name="turbo-visit-control" content="reload"></c:otherwise>
+        </c:choose>
+        <script type="module" src="${pageContext.request.contextPath}/assets/js/oecs-navigation.js?v=7" data-turbo-track="reload"></script>
     </head>
-    <body>
+    <body data-turbo="false" data-oecs-context-path="${pageContext.request.contextPath}" data-oecs-store-pilot="${oecsNavigationPilot}">
 
         <div class="top-subbar d-none d-md-block">
             <div class="container-fluid px-4 px-lg-5">
@@ -55,7 +67,7 @@
 
                     <div class="d-flex align-items-center gap-3">
                         <a class="brand-logo-header d-flex align-items-center gap-3 text-decoration-none" href="${pageContext.request.contextPath}/home">
-                            <div class="d-flex align-items-center justify-content-center shadow-sm flex-shrink-0" 
+                            <div class="d-flex align-items-center justify-content-center shadow-sm flex-shrink-0"
                                  style="width: 40px; height: 40px; border-radius: 10px; background: rgba(37, 99, 235, 0.18); border: 1px solid rgba(59, 130, 246, 0.35);">
                                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                                 <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="#3B82F6"/>
@@ -354,7 +366,7 @@
                     <div class="header-search-wrapper d-none d-md-block flex-grow-1 px-3">
                         <form action="${pageContext.request.contextPath}/shop" method="GET" class="position-relative mb-0">
                             <i class="bi bi-search position-absolute text-secondary" style="left: 14px; top: 50%; transform: translateY(-50%);"></i>
-                            <input type="text" name="keyword" id="headerSearchInput" class="form-control header-search-input" 
+                            <input type="text" name="keyword" id="headerSearchInput" class="form-control header-search-input"
                                    placeholder="Tìm kiếm tên, danh mục..." autocomplete="off"
                                    value="<c:out value='${param.keyword}' />">
                             <span class="search-shortcut-badge">Enter ↵</span>
@@ -386,6 +398,7 @@
                               <div class="notification-wrapper">
                                   <button type="button"
                                           id="notificationBell"
+                                          aria-controls="notificationPanel"
                                           class="header-icon-btn"
                                           title="Thông báo đơn hàng"
                                           aria-label="Thông báo đơn hàng"
@@ -404,6 +417,7 @@
                                           <span id="notificationTotal"></span>
                                       </div>
 
+                                      <p id="notificationError" class="notification-empty text-danger mb-0" role="alert" hidden></p>
                                       <div id="notificationList"
                                            class="notification-list">
                                           <p class="notification-empty">
@@ -463,289 +477,5 @@
                 </div>
             </div>
         </header>
-        <script>
-            function escapeHTML(str) {
-                if (!str)
-                    return '';
-                return String(str).replace(/[&<>'"]/g, function (tag) {
-                    const charsToReplace = {
-                        '&': '&amp;',
-                        '<': '&lt;',
-                        '>': '&gt;',
-                        "'": '&#39;',
-                        '"': '&quot;'
-                    };
-                    return charsToReplace[tag] || tag;
-                });
-            }
-
-            document.addEventListener("DOMContentLoaded", function () {
-                const searchInput = document.getElementById('headerSearchInput');
-                const searchSuggestions = document.getElementById('searchSuggestions');
-                if (!searchInput || !searchSuggestions)
-                    return;
-                let timeoutId = null;
-                let revision = 0;
-                function searchNotice(message) {
-                    const notice = document.createElement('div');
-                    notice.className = 'suggestion-empty';
-                    notice.textContent = message;
-                    searchSuggestions.replaceChildren(notice);
-                    searchSuggestions.classList.remove('d-none');
-                }
-                searchInput.form.addEventListener('submit', function (event) {
-                    if (!searchInput.value.trim()) {
-                        event.preventDefault();
-                        searchNotice('Vui lòng nhập từ khóa tìm kiếm.');
-                        searchInput.focus();
-                    }
-                });
-
-                searchInput.addEventListener('input', function () {
-                    const keyword = this.value.trim();
-                    const current = ++revision;
-                    clearTimeout(timeoutId);
-                    searchSuggestions.classList.add('d-none');
-
-                    if (keyword.length < 2) {
-                        searchSuggestions.classList.add('d-none');
-                        return;
-                    }
-
-                    timeoutId = setTimeout(() => {
-                        fetch(`${pageContext.request.contextPath}/api/search?q=` + encodeURIComponent(keyword))
-                                .then(response => {
-                                    if (!response.ok)
-                                        throw new Error(String(response.status));
-                                    return response.json();
-                                })
-                                .then(data => {
-                                    if (current !== revision)
-                                        return;
-                                    searchSuggestions.innerHTML = '';
-
-                                    if (data.length === 0) {
-                                        searchSuggestions.innerHTML = '<div class="suggestion-empty">Không tìm thấy sản phẩm nào!</div>';
-                                    } else {
-                                        data.forEach(item => {
-                                            const priceStr = item.price > 0
-                                                    ? new Intl.NumberFormat('vi-VN').format(item.price) + ' ₫'
-                                                    : 'Liên hệ';
-
-                                            const safeName = escapeHTML(item.name);
-
-                                            let imageHtml = '';
-                                            if (item.imageUrl && item.imageUrl.trim() !== '') {
-                                                const safeImgUrl = escapeHTML(item.imageUrl);
-                                                imageHtml = `<img src="${pageContext.request.contextPath}/\${safeImgUrl}" alt="\${safeName}" style="width: 100%; height: 100%; object-fit: contain; border-radius: 4px;">`;
-                                            } else {
-                                                imageHtml = `<i class="bi bi-box-seam fs-5 text-secondary"></i>`;
-                                            }
-
-                                            const html = `
-                                <a href="${pageContext.request.contextPath}/shop?action=detail&id=\${item.id}" class="suggestion-item">
-                                    <div class="suggestion-img d-flex align-items-center justify-content-center bg-light border p-1">
-                                        \${imageHtml}
-                                    </div>
-                                    <div class="suggestion-info">
-                                        <span class="suggestion-name">\${safeName}</span>
-                                        <span class="suggestion-price">\${priceStr}</span>
-                                    </div>
-                                </a>
-                                `;
-                                            searchSuggestions.insertAdjacentHTML('beforeend', html);
-                                        });
-                                    }
-                                    searchSuggestions.classList.remove('d-none');
-                                })
-                                .catch(err => {
-                                    if (current !== revision)
-                                        return;
-                                    searchNotice(err.message === '400'
-                                            ? 'Vui lòng nhập từ khóa có chữ hoặc số.'
-                                            : 'Không thể tải gợi ý. Vui lòng thử lại hoặc nhấn Enter để tìm kiếm.');
-                                });
-                    }, 300);
-                });
-
-                document.addEventListener('click', function (e) {
-                    if (!searchInput.contains(e.target) && !searchSuggestions.contains(e.target)) {
-                        ++revision;
-                        clearTimeout(timeoutId);
-                        searchSuggestions.classList.add('d-none');
-                    }
-                });
-
-                document.addEventListener('keydown', function (e) {
-                    if (e.ctrlKey && e.key === 'k') {
-                        e.preventDefault();
-                        searchInput.focus();
-                    }
-                });
-            });
-        </script>
-        <c:if test="${not empty sessionScope.loggedInUser
-                      and sessionScope.loggedInUser.customer}">
-              <script>
-                  (() => {
-                      const contextPath = '${pageContext.request.contextPath}';
-                      const bell = document.getElementById('notificationBell');
-                      const panel = document.getElementById('notificationPanel');
-                      const badge = document.getElementById('notificationBadge');
-                      const list = document.getElementById('notificationList');
-                      const total = document.getElementById('notificationTotal');
-
-                      if (!bell || !panel || !badge || !list)
-                          return;
-
-                      async function loadCount() {
-                          try {
-                              const response = await fetch(
-                                      contextPath + '/notification?action=count',
-                                      {credentials: 'same-origin'}
-                              );
-
-                              if (!response.ok)
-                                  return;
-
-                              const data = await response.json();
-                              const count = Number(data.count) || 0;
-
-                              badge.textContent = count > 99 ? '99+' : String(count);
-                              badge.hidden = count === 0;
-                              total.textContent = count > 0 ? count + ' chưa đọc' : '';
-                          } catch (error) {
-                              console.error('Cannot load notification count.', error);
-                          }
-                      }
-
-                      async function loadList() {
-                          list.replaceChildren();
-
-                          const loading = document.createElement('p');
-                          loading.className = 'notification-empty';
-                          loading.textContent = 'Đang tải thông báo...';
-                          list.appendChild(loading);
-
-                          try {
-                              const response = await fetch(
-                                      contextPath + '/notification?action=list',
-                                      {credentials: 'same-origin'}
-                              );
-
-                              if (!response.ok) {
-                                  throw new Error('Không thể tải thông báo.');
-                              }
-
-                              const notifications = await response.json();
-                              list.replaceChildren();
-
-                              if (notifications.length === 0) {
-                                  const empty = document.createElement('p');
-                                  empty.className = 'notification-empty';
-                                  empty.textContent = 'Bạn chưa có thông báo nào.';
-                                  list.appendChild(empty);
-                                  total.textContent = '';
-                                  return;
-                              }
-
-                              await loadCount();
-
-                              notifications.forEach(n => {
-                                  const item = document.createElement('button');
-                                  item.type = 'button';
-                                  item.className = 'notification-item'
-                                          + (n.read ? '' : ' unread');
-
-                                  const title = document.createElement('span');
-                                  title.className = 'notification-item-title';
-                                  title.textContent = n.title || 'Thông báo';
-
-                                  const message = document.createElement('span');
-                                  message.className = 'notification-item-message';
-                                  message.textContent = n.message || '';
-
-                                  const time = document.createElement('span');
-                                  time.className = 'notification-item-time';
-                                  time.textContent = n.createdAt || '';
-
-                                  item.append(title, message, time);
-
-                                  item.addEventListener('click', async () => {
-                                      try {
-                                          const body = new URLSearchParams({
-                                              action: 'read',
-                                              id: String(n.id)
-                                          });
-
-                                          const readResponse = await fetch(
-                                                  contextPath + '/notification',
-                                                  {
-                                                      method: 'POST',
-                                                      credentials: 'same-origin',
-                                                      headers: {
-                                                          'Content-Type': 'application/x-www-form-urlencoded',
-                                                          'X-Requested-With': 'XMLHttpRequest'
-                                                      },
-                                                      body: body.toString()
-                                                  }
-                                          );
-
-                                          if (!readResponse.ok) {
-                                              throw new Error(
-                                                      'Không thể cập nhật trạng thái đã đọc.'
-                                                      );
-                                          }
-
-                                          await loadCount();
-
-                                          if (n.orderId != null) {
-                                              window.location.href =
-                                                      contextPath + '/my-orders/detail?id='
-                                                      + encodeURIComponent(n.orderId);
-                                          } else {
-                                              await loadList();
-                                          }
-                                      } catch (error) {
-                                          console.error(error);
-                                      }
-                                  });
-
-                                  list.appendChild(item);
-                              });
-                          } catch (error) {
-                              list.replaceChildren();
-
-                              const failed = document.createElement('p');
-                              failed.className = 'notification-empty';
-                              failed.textContent = 'Không tải được thông báo. Vui lòng thử lại.';
-                              list.appendChild(failed);
-
-                              console.error(error);
-                          }
-                      }
-
-                      bell.addEventListener('click', async () => {
-                          const isOpening = panel.hidden;
-                          panel.hidden = !isOpening;
-                          bell.setAttribute('aria-expanded', String(isOpening));
-
-                          if (isOpening) {
-                              await loadList();
-                              await loadCount();
-                          }
-                      });
-
-                      document.addEventListener('click', event => {
-                          if (!event.target.closest('.notification-wrapper')) {
-                              panel.hidden = true;
-                              bell.setAttribute('aria-expanded', 'false');
-                          }
-                      });
-
-                      loadCount();
-                  })();
-              </script>
-        </c:if>
         <main class="page-main">
 <% } %>

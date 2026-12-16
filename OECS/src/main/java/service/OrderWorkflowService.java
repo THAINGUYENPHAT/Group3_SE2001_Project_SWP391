@@ -4,29 +4,27 @@ import dao.NotificationDAO;
 import dao.OrderInventoryDAO;
 import dao.OrderPolicyDAO;
 import dao.OrderWorkflowDAO;
-import model.OrderWorkflowState;
+import dao.RefundDAO;
+import dao.SkuAssignmentDAO;
 import db.CheckoutConnectionFactory;
 import db.DBContext;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Arrays;
+import model.OrderWorkflowState;
 
-/**
- * Handles order status changes and cancellation requests.
- */
 public final class OrderWorkflowService {
+
+    private static final boolean ORDER_WORKFLOW_ENABLED = true;
 
     private enum CancellationAction {
         CUSTOMER_CANCEL, STAFF_CANCEL, APPROVE_REQUEST, REJECT_REQUEST
     }
-    private static final boolean ORDER_WORKFLOW_ENABLED = true;
 
-    public static boolean isWorkflowEnabled() {
-        return ORDER_WORKFLOW_ENABLED;
-    }
     private final CheckoutConnectionFactory connections;
     private final OrderWorkflowDAO workflow = new OrderWorkflowDAO();
+    private final OrderInventoryDAO inventory = new OrderInventoryDAO();
 
     public OrderWorkflowService() {
         this(() -> new DBContext().getConnection());
@@ -36,401 +34,521 @@ public final class OrderWorkflowService {
         this.connections = connections;
     }
 
-    public String advanceOrder(
-            int staffId,
-            int orderId,
-            String action,
-            String expectedStatus)
-            throws SQLException {
+    public static boolean isWorkflowEnabled() {
+        return ORDER_WORKFLOW_ENABLED;
+    }
 
+    public String advanceOrder(int staffId, int orderId, String action,
+            String expectedStatus) throws SQLException {
         return advanceOrder(staffId, orderId, action, expectedStatus, null);
     }
 
-    public String advanceOrder(int staffId, int orderId, String action, String expectedStatus,
-            String[] physicalSkus) throws SQLException {
-        if (!ORDER_WORKFLOW_ENABLED) {
+    /**
+     * UC-16.3 / UC-16.4: Assign SKUs at approval and deduct stock at dispatch.
+     * Commit inventory, order status, history and notification together.
+     */
+    public String advanceOrder(int staffId, int orderId, String action,
+            String expectedStatus, String[] physicalSkus) throws SQLException {
 
-            throw new IllegalArgumentException(
-                    "Chức năng xử lý đơn hàng đang được cập nhật."
-            );
-        }
+        validateInput(staffId, orderId);
 
-        if (staffId <= 0 || orderId <= 0) {
-
-            throw new IllegalArgumentException(
-                    "Thông tin đơn hàng không hợp lệ."
-            );
-        }
-
-        try (Connection connection = connections.open()) {
-
-            if (connection == null) {
-
-                throw new SQLException(
-                        "Không kết nối được cơ sở dữ liệu."
-                );
-            }
-
+        try (Connection connection = openConnection()) {
             connection.setAutoCommit(false);
 
             try {
+                int employeeId = workflow.requireStaffEmployeeId(connection, staffId);
 
-                // 1. Kiểm tra quyền Staff.
-                // staffId ở đây là Account ID.
-                int employeeId = workflow.requireStaffEmployeeId(
-                        connection,
-                        staffId
-                );
-
-                // 2. Khóa đơn hàng.
                 OrderWorkflowState order = workflow.lockOrder(
-                        connection,
-                        orderId,
-                        null
+                        connection, orderId, null
                 );
 
-                // 3. Không xử lý tiếp nếu đang chờ duyệt hủy.
-                if ("PENDING".equals(
-                        order.getCancelRequestStatus())) {
-
+                // BR-71: Block progress during cancellation review.
+                if ("PENDING".equals(order.getCancelRequestStatus())) {
                     throw new IllegalArgumentException(
-                            "Cần duyệt hoặc từ chối yêu cầu hủy "
-                            + "trước khi xử lý tiếp."
+                            "Đơn đang chờ duyệt hủy."
                     );
                 }
 
-                // 4. Kiểm tra đơn đã hoàn kho.
                 if (order.isStockRestored()) {
-
                     throw new IllegalArgumentException(
-                            "Đơn hàng đã hoàn kho, "
-                            + "không thể tiếp tục xử lý."
+                            "Đơn đã hoàn kho."
                     );
                 }
 
-                // 5. Kiểm tra trạng thái hiện tại.
-                String currentStatus = OrderStatusPolicy.normalize(
+                // BR-14: Reject stale requests and invalid transitions.
+                String current = OrderStatusPolicy.normalize(
                         order.getOrderStatus()
                 );
 
-                String expected = OrderStatusPolicy.normalize(
-                        expectedStatus
-                );
-
-                if (currentStatus == null
-                        || !currentStatus.equals(expected)) {
+                if (current == null
+                        || !current.equals(OrderStatusPolicy.normalize(expectedStatus))) {
 
                     throw new IllegalArgumentException(
-                            "Trạng thái đơn hàng đã thay đổi. "
-                            + "Vui lòng tải lại trang."
+                            "Trạng thái đơn đã thay đổi. Vui lòng tải lại."
                     );
                 }
 
-                // 6. Xác định trạng thái tiếp theo.
                 String next = OrderStatusPolicy.requestedStatus(
-                        currentStatus,
-                        action
+                        current, action
                 );
 
                 if (next == null) {
-
                     throw new IllegalArgumentException(
-                            "Thao tác không đúng trình tự xử lý đơn hàng."
+                            "Thao tác không đúng trình tự."
                     );
                 }
 
-                // 7. Kiểm tra phương thức thanh toán.
-                String paymentMethod = order.getPaymentMethod();
+                validatePayment(order);
 
-                String paymentStatus = order.getPaymentStatus();
-
-                if ("COD".equals(paymentMethod)) {
-
-                    if (!"UNPAID".equals(paymentStatus)
-                            && !isFreeOrder(order)) {
-
-                        throw new IllegalArgumentException(
-                                "Trạng thái thanh toán COD không hợp lệ. "
-                                + "Cần kiểm tra lại đơn hàng."
-                        );
-                    }
-
-                } else if ("VNPAY".equals(paymentMethod)
-                        || "MOMO".equals(paymentMethod)) {
-
-                    if (!"PAID".equals(paymentStatus)) {
-
-                        throw new IllegalArgumentException(
-                                "Đơn hàng online phải được "
-                                + "thanh toán thành công."
-                        );
-                    }
-
-                } else {
-
-                    throw new IllegalArgumentException(
-                            "Phương thức thanh toán không hợp lệ."
-                    );
-                }
-
-                // 8. Trừ kho duy nhất khi xác nhận đơn hàng.
+                // BR-15 / BR-16: Assign one physical SKU per unit.
                 if ("CONFIRMED".equals(next)) {
-                    new dao.SkuAssignmentDAO().assign(connection, staffId, orderId, physicalSkus);
-
-                    new OrderInventoryDAO().deduct(
-                            connection,
-                            orderId,
-                            employeeId
+                    new SkuAssignmentDAO().assign(
+                            connection, staffId, orderId, physicalSkus
                     );
+                } else {
+                    new SkuAssignmentDAO().validateAssigned(connection, orderId);
                 }
 
-                // 9. Cập nhật trạng thái đơn hàng.
-                workflow.advance(
-                        connection,
-                        order,
-                        next
-                );
+                // BR-58: Deduct stock only on PACKING -> SHIPPING.
+                if ("SHIPPING".equals(next)) {
+                    inventory.deduct(connection, orderId, employeeId);
+                }
 
-                // 10. Ghi lịch sử thay đổi trạng thái.
+                // BR-64: Record the transition and notify the customer.
+                workflow.advance(connection, order, next);
+
                 workflow.addHistory(
-                        connection,
-                        order,
-                        next,
-                        "STAFF",
-                        staffId,
-                        null
+                        connection, order, next, "STAFF", staffId, null
                 );
 
-                // 11. Tạo thông báo cho Customer.
-                if (!NotificationDAO.createOrderStatusNotification(
-                        connection,
-                        orderId,
-                        next)) {
+                notifyCustomer(connection, orderId, next);
 
-                    throw new SQLException(
-                            "Không tạo được thông báo đơn hàng."
-                    );
-                }
-
-                // 12. Hoàn tất Transaction.
                 connection.commit();
 
                 return next;
 
             } catch (SQLException | RuntimeException ex) {
-
                 rollback(connection, ex);
-
                 throw ex;
             }
         }
     }
 
-    public static boolean canCancel(String status) {
-        return Arrays.asList("PENDING_PAYMENT", "PENDING_CONFIRMATION", "CONFIRMED", "PACKING")
-                .contains(OrderService.normalizeStatus(status));
-    }
+    private static void validatePayment(OrderWorkflowState order) {
 
-    public String customerCancel(int userId, int orderId, String reason) throws SQLException {
-        return cancelOrReview(userId, orderId, CancellationAction.CUSTOMER_CANCEL, reason, null);
-    }
+        String method = order.getPaymentMethod();
+        String status = order.getPaymentStatus();
 
-    public String staffCancel(int staffId, int orderId, String reason) throws SQLException {
-        return cancelOrReview(staffId, orderId, CancellationAction.STAFF_CANCEL, reason, null);
-    }
+        if ("COD".equals(method)) {
 
-    public String review(int staffId, int orderId, boolean approve, String note, String expectedRequestVersion)
-            throws SQLException {
-        CancellationAction action = approve ? CancellationAction.APPROVE_REQUEST : CancellationAction.REJECT_REQUEST;
-        return cancelOrReview(staffId, orderId, action, note, expectedRequestVersion);
-    }
+            if (!"UNPAID".equals(status) && !isFreeOrder(order)) {
+                throw new IllegalArgumentException(
+                        "Trạng thái thanh toán COD không hợp lệ."
+                );
+            }
 
-    private String cancelOrReview(int actorId, int orderId, CancellationAction action, String input,
-            String expectedRequestVersion) throws SQLException {
-        if (!ORDER_WORKFLOW_ENABLED) {
+        } else if ("VNPAY".equals(method) || "MOMO".equals(method)) {
 
+            if (!"PAID".equals(status)) {
+                throw new IllegalArgumentException(
+                        "Đơn online chưa thanh toán thành công."
+                );
+            }
+
+        } else {
             throw new IllegalArgumentException(
-                    "Chức năng xử lý đơn hàng đang được cập nhật."
+                    "Phương thức thanh toán không hợp lệ."
             );
         }
-        if (actorId <= 0 || orderId <= 0) {
-            throw new IllegalArgumentException("Thông tin đơn hàng không hợp lệ.");
+    }
+
+    public static boolean canCancel(String status) {
+        return Arrays.asList(
+                "PENDING_PAYMENT",
+                "PENDING_CONFIRMATION",
+                "CONFIRMED",
+                "PACKING"
+        ).contains(OrderStatusPolicy.statusKey(status));
+    }
+
+    private static boolean requiresCancellationApproval(
+            OrderWorkflowState order) {
+
+        return requiresCancellationReview(order.getOrderStatus(),
+                order.getPaymentMethod(), order.getPaymentStatus(),
+                order.getTotalAmount());
+    }
+
+    public static boolean canCustomerCancel(String status, String method,
+            String paymentStatus, BigDecimal amount) {
+        String current = OrderStatusPolicy.statusKey(status);
+        if (!canCancel(current)) {
+            return false;
         }
+        if (isPaidOnline(method, paymentStatus, amount)) {
+            return "VNPAY".equals(method)
+                    && ("PENDING_CONFIRMATION".equals(current)
+                    || "CONFIRMED".equals(current));
+        }
+        return true;
+    }
+
+    public static boolean requiresCancellationReview(String status, String method,
+            String paymentStatus, BigDecimal amount) {
+        if (!canCustomerCancel(status, method, paymentStatus, amount)) {
+            return false;
+        }
+        String current = OrderStatusPolicy.statusKey(status);
+        return isPaidOnline(method, paymentStatus, amount)
+                || "CONFIRMED".equals(current) || "PACKING".equals(current);
+    }
+
+    public String customerCancel(int userId, int orderId,
+            String reason) throws SQLException {
+
+        return cancelOrReview(
+                userId, orderId,
+                CancellationAction.CUSTOMER_CANCEL,
+                reason, null
+        );
+    }
+
+    public String staffCancel(int staffId, int orderId,
+            String reason) throws SQLException {
+
+        return cancelOrReview(
+                staffId, orderId,
+                CancellationAction.STAFF_CANCEL,
+                reason, null
+        );
+    }
+
+    public String review(int staffId, int orderId, boolean approve,
+            String note, String expectedRequestVersion) throws SQLException {
+
+        CancellationAction action = approve
+                ? CancellationAction.APPROVE_REQUEST
+                : CancellationAction.REJECT_REQUEST;
+
+        return cancelOrReview(
+                staffId, orderId, action,
+                note, expectedRequestVersion
+        );
+    }
+
+    /**
+     * UC-8.4 / UC-16.5: Check ownership or staff permission before processing
+     * cancellation and review requests in a single transaction.
+     */
+    private String cancelOrReview(int actorId, int orderId,
+            CancellationAction action, String input,
+            String expectedRequestVersion) throws SQLException {
+
+        validateInput(actorId, orderId);
 
         boolean customer = action == CancellationAction.CUSTOMER_CANCEL;
-        String note = customer ? null : validateReason(input);
-        try (Connection connection = connections.open()) {
-            if (connection == null) {
-                throw new SQLException("Không kết nối được cơ sở dữ liệu.");
-            }
+
+        try (Connection connection = openConnection()) {
             connection.setAutoCommit(false);
+
             try {
                 if (!customer) {
                     workflow.requireStaff(connection, actorId);
                 }
-                OrderWorkflowState order = workflow.lockOrder(connection, orderId, customer ? actorId : null);
+
+                OrderWorkflowState order = workflow.lockOrder(
+                        connection, orderId, customer ? actorId : null
+                );
+
                 String result;
-                switch (action) {
-                    case CUSTOMER_CANCEL:
-                        result = cancelAsCustomer(connection, order, actorId, input);
-                        break;
-                    case STAFF_CANCEL:
-                        result = cancelAsStaff(connection, order, actorId, note);
-                        break;
-                    default:
-                        result = reviewRequest(connection, order, actorId,
-                                action == CancellationAction.APPROVE_REQUEST, note, expectedRequestVersion);
-                        break;
+
+                if ("CANCELLED".equals(order.getOrderStatus())) {
+
+                    result = "UNCHANGED";
+
+                } else if (!canCancel(order.getOrderStatus())
+                        || order.isStockRestored()) {
+
+                    throw new IllegalArgumentException(
+                            "Đơn không còn đủ điều kiện hủy."
+                    );
+
+                } else if (customer) {
+
+                    result = cancelAsCustomer(
+                            connection, order, actorId, input
+                    );
+
+                } else if (action == CancellationAction.STAFF_CANCEL) {
+
+                    if ("PENDING".equals(order.getCancelRequestStatus())) {
+                        throw new IllegalArgumentException(
+                                "Hãy xử lý yêu cầu hủy đang chờ."
+                        );
+                    }
+
+                    result = cancelOrder(
+                            connection, order, actorId,
+                            "STAFF", validateReason(input), false
+                    );
+
+                } else {
+
+                    boolean approve =
+                            action == CancellationAction.APPROVE_REQUEST;
+
+                    result = reviewRequest(
+                            connection, order, actorId, approve,
+                            validateReason(input), expectedRequestVersion
+                    );
                 }
+
                 connection.commit();
+
                 return result;
-            } catch (SQLException | RuntimeException e) {
-                rollback(connection, e);
-                throw e;
+
+            } catch (SQLException | RuntimeException ex) {
+                rollback(connection, ex);
+                throw ex;
             }
         }
     }
 
-    private String cancelAsCustomer(Connection connection, OrderWorkflowState order, int userId, String reason)
-            throws SQLException {
-        if ("CANCELLED".equals(order.getOrderStatus())) {
-            return "UNCHANGED";
-        }
-        requireCancellable(order);
+    /**
+     * BR-13: Cancel eligible pending orders directly.
+     * Paid VNPay orders before packing require a reason and staff approval.
+     * Unpaid confirmed/packing orders retain their existing review workflow.
+     */
+    private String cancelAsCustomer(Connection connection,
+            OrderWorkflowState order, int userId,
+            String reason) throws SQLException {
+
         if ("PENDING".equals(order.getCancelRequestStatus())) {
             return "REQUESTED";
         }
-        if (isPaidOnline(order.getPaymentMethod(), order.getPaymentStatus(), order.getTotalAmount())) {
-            throw new IllegalArgumentException("Đơn đã thanh toán online. Vui lòng liên hệ cửa hàng để hủy.");
+
+        if (!canCustomerCancel(order.getOrderStatus(), order.getPaymentMethod(),
+                order.getPaymentStatus(), order.getTotalAmount())) {
+
+            throw new IllegalArgumentException(
+                    "Đơn không còn đủ điều kiện gửi yêu cầu hủy."
+            );
         }
-        if (hasDeductedStock(order)) {
+
+        if (requiresCancellationApproval(order)) {
+
             String note = validateReason(reason);
+
             workflow.requestCancellation(connection, order, note);
-            workflow.addHistory(connection, order, order.getOrderStatus(), "CUSTOMER", userId, note);
+
+            workflow.addHistory(
+                    connection, order,
+                    order.getOrderStatus(),
+                    "CUSTOMER", userId, note
+            );
+
             return "REQUESTED";
         }
 
-        // Đơn chưa xác nhận có thể hủy ngay. Lịch sử vẫn cần ghi lý do.
         String note = reason == null || reason.trim().isEmpty()
                 ? "Khách hàng tự hủy đơn trước khi xác nhận."
                 : validateReason(reason);
-        return cancelOrder(connection, order, userId, "CUSTOMER", note, false);
+
+        return cancelOrder(
+                connection, order, userId,
+                "CUSTOMER", note, false
+        );
     }
 
-    private String cancelAsStaff(Connection connection, OrderWorkflowState order, int staffId, String note)
-            throws SQLException {
-        if ("CANCELLED".equals(order.getOrderStatus())) {
-            return "UNCHANGED";
-        }
-        requireCancellable(order);
-        if ("PENDING".equals(order.getCancelRequestStatus())) {
-            throw new IllegalArgumentException("Hãy duyệt hoặc từ chối yêu cầu hủy đang chờ.");
-        }
-        return cancelOrder(connection, order, staffId, "STAFF", note, false);
-    }
+    /**
+     * BR-71: Review only the pending request shown to the staff member.
+     * Rejection keeps the order status and reservation unchanged.
+     */
+    private String reviewRequest(Connection connection,
+            OrderWorkflowState order, int staffId,
+            boolean approve, String note,
+            String expectedVersion) throws SQLException {
 
-    private String reviewRequest(Connection connection, OrderWorkflowState order, int staffId, boolean approve,
-            String note, String expectedRequestVersion) throws SQLException {
-        if (!"PENDING".equals(order.getCancelRequestStatus()) || !hasDeductedStock(order)) {
-            throw new IllegalArgumentException("Yêu cầu hủy đã được xử lý hoặc không tồn tại.");
+        if (!"PENDING".equals(order.getCancelRequestStatus())
+                || !requiresCancellationApproval(order)) {
+
+            throw new IllegalArgumentException(
+                    "Không còn yêu cầu hủy đang chờ."
+            );
         }
-        if (expectedRequestVersion == null || !expectedRequestVersion.equals(order.getCancelRequestVersion())) {
-            throw new IllegalArgumentException("Yêu cầu hủy đã thay đổi. Vui lòng tải lại đơn hàng.");
+
+        if (expectedVersion == null
+                || !expectedVersion.equals(order.getCancelRequestVersion())) {
+
+            throw new IllegalArgumentException(
+                    "Yêu cầu hủy đã thay đổi. Vui lòng tải lại."
+            );
         }
+
         if (!approve) {
-            workflow.reviewCancellation(connection, order, staffId, false, note);
-            workflow.addHistory(connection, order, order.getOrderStatus(), "STAFF", staffId, note);
+
+            workflow.reviewCancellation(
+                    connection, order, staffId, false, note
+            );
+
+            workflow.addHistory(
+                    connection, order,
+                    order.getOrderStatus(),
+                    "STAFF", staffId, note
+            );
+
             return "REJECTED";
         }
-        return cancelOrder(connection, order, staffId, "STAFF", note, true);
+
+        return cancelOrder(
+                connection, order, staffId,
+                "STAFF", note, true
+        );
     }
 
-    private String cancelOrder(Connection connection, OrderWorkflowState order, int actorId, String actorType,
-            String note, boolean approveRequest) throws SQLException {
-        if (order.isStockRestored()) {
-            throw new IllegalArgumentException("Đơn hàng đã hoàn kho, cần kiểm tra lại.");
+    /**
+     * BR-60: Release the reservation only when cancellation is accepted.
+     * No physical stock was deducted before dispatch.
+     */
+    private String cancelOrder(Connection connection,
+            OrderWorkflowState order, int actorId,
+            String actorType, String note,
+            boolean approveRequest) throws SQLException {
+
+        if ("COD".equals(order.getPaymentMethod())
+                && !"UNPAID".equals(order.getPaymentStatus())
+                && !isFreeOrder(order)) {
+
+            throw new IllegalArgumentException(
+                    "Đơn COD đã thu tiền cần được đối soát trước khi hủy."
+            );
         }
-        if ("COD".equals(order.getPaymentMethod()) && !"UNPAID".equals(order.getPaymentStatus()) && !isFreeOrder(order)) {
-            throw new IllegalArgumentException("Đơn COD đã thu tiền cần được đối soát trước khi hủy.");
-        }
-        if (isPaidOnline(
+
+        boolean paidOnline = isPaidOnline(
                 order.getPaymentMethod(),
                 order.getPaymentStatus(),
+                order.getTotalAmount());
+
+        if (paidOnline && !canCustomerCancel(order.getOrderStatus(),
+                order.getPaymentMethod(), order.getPaymentStatus(),
                 order.getTotalAmount())) {
 
             throw new IllegalArgumentException(
-                    "Đơn đã thanh toán online cần được "
-                    + "xử lý hoàn tiền trước khi hủy."
+                    "Đơn đã thanh toán online chỉ được hủy trước khi đóng gói."
             );
         }
-        int orderId = order.getOrderId();
-        boolean stockDeducted = hasDeductedStock(order);
-        OrderInventoryDAO inventory = new OrderInventoryDAO();
-        if (stockDeducted) {
-            Integer employeeId = "STAFF".equals(actorType)
-                    ? workflow.requireStaffEmployeeId(connection, actorId)
-                    : null;
 
-            inventory.restore(
-                    connection,
-                    orderId,
-                    employeeId
-            );
-        } else if (inventory.usesReservations(connection)) {
-            inventory.releaseReservation(connection, orderId);
-        }
+        int orderId = order.getOrderId();
 
         if (approveRequest) {
-            workflow.reviewCancellation(connection, order, actorId, true, note);
-        }
-        boolean customerSource = "CUSTOMER".equals(actorType) || approveRequest;
-        workflow.cancel(connection, order, customerSource, stockDeducted);
-        workflow.addHistory(connection, order, "CANCELLED", actorType, actorId, note);
-        if (!NotificationDAO.createOrderStatusNotification(connection, orderId, "CANCELLED")) {
-            throw new SQLException("Không tạo được thông báo hủy đơn.");
-        }
-        if (customerSource) {
-
-            new OrderPolicyDAO().recordCancellation(
-                    connection,
-                    order.getAccountId(),
-                    orderId
+            workflow.reviewCancellation(
+                    connection, order, actorId, true, note
             );
         }
+
+        boolean customerSource =
+                "CUSTOMER".equals(actorType) || approveRequest;
+
+        workflow.cancel(connection, order, customerSource, false);
+
+        inventory.releaseReservation(connection, orderId);
+
+        // BR-66: Create the refund obligation atomically with cancellation.
+        // The existing Refund screen processes repayment outside the website.
+        if (paidOnline) {
+            int employeeId = workflow.requireStaffEmployeeId(connection, actorId);
+            RefundDAO.createOrderCancellationRefunds(connection, orderId, employeeId);
+        }
+
+        workflow.addHistory(
+                connection, order,
+                "CANCELLED", actorType, actorId, note
+        );
+
+        notifyCustomer(connection, orderId, "CANCELLED");
+
+        if (customerSource) {
+            new OrderPolicyDAO().recordCancellation(
+                    connection, order.getAccountId(), orderId
+            );
+        }
+
         return "CANCELLED";
     }
 
-    private static void requireCancellable(OrderWorkflowState order) {
-        if (!canCancel(order.getOrderStatus())) {
-            throw new IllegalArgumentException("Chỉ được hủy đơn hàng trước khi vận chuyển.");
-        }
-    }
+    public static boolean isPaidOnline(String method,
+            String status, BigDecimal totalAmount) {
 
-    private static boolean hasDeductedStock(OrderWorkflowState order) {
-        return "CONFIRMED".equals(order.getOrderStatus()) || "PACKING".equals(order.getOrderStatus());
-    }
-
-    private static void rollback(Connection connection, Exception failure) {
-        try {
-            connection.rollback();
-        } catch (SQLException e) {
-            failure.addSuppressed(e);
-        }
-    }
-
-    public static boolean isPaidOnline(String paymentMethod, String paymentStatus, BigDecimal totalAmount) {
-        return ("VNPAY".equals(paymentMethod) || "MOMO".equals(paymentMethod))
-                && "PAID".equals(paymentStatus) && totalAmount.signum() > 0;
+        return ("VNPAY".equals(method) || "MOMO".equals(method))
+                && "PAID".equals(status)
+                && totalAmount.signum() > 0;
     }
 
     private static boolean isFreeOrder(OrderWorkflowState order) {
-        return "PAID".equals(order.getPaymentStatus()) && order.getTotalAmount().signum() == 0;
+        return "PAID".equals(order.getPaymentStatus())
+                && order.getTotalAmount().signum() == 0;
     }
 
     private static String validateReason(String value) {
-        if (value == null || value.trim().isEmpty() || value.trim().length() > 500) {
-            throw new IllegalArgumentException("Vui lòng nhập lý do từ 1 đến 500 ký tự.");
+
+        if (value == null || value.trim().isEmpty()
+                || value.trim().length() > 500) {
+
+            throw new IllegalArgumentException(
+                    "Vui lòng nhập lý do từ 1 đến 500 ký tự."
+            );
         }
+
         return value.trim();
+    }
+
+    private static void validateInput(int actorId, int orderId) {
+
+        if (!ORDER_WORKFLOW_ENABLED) {
+            throw new IllegalArgumentException(
+                    "Chức năng xử lý đơn đang được cập nhật."
+            );
+        }
+
+        if (actorId <= 0 || orderId <= 0) {
+            throw new IllegalArgumentException(
+                    "Thông tin đơn hàng không hợp lệ."
+            );
+        }
+    }
+
+    private Connection openConnection() throws SQLException {
+
+        Connection connection = connections.open();
+
+        if (connection == null) {
+            throw new SQLException(
+                    "Không kết nối được cơ sở dữ liệu."
+            );
+        }
+
+        return connection;
+    }
+
+    private void notifyCustomer(Connection connection,
+            int orderId, String status) throws SQLException {
+
+        if (!NotificationDAO.createOrderStatusNotification(
+                connection, orderId, status)) {
+
+            throw new SQLException(
+                    "Không tạo được thông báo đơn hàng."
+            );
+        }
+    }
+
+    private static void rollback(Connection connection,
+            Exception failure) {
+
+        try {
+            connection.rollback();
+        } catch (SQLException ex) {
+            failure.addSuppressed(ex);
+        }
     }
 }

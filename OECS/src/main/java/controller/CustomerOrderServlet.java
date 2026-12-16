@@ -13,87 +13,57 @@ import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
 import java.sql.SQLException;
-import java.util.List;
 import java.util.ArrayList;
-import java.util.Map;
-import java.util.Locale;
 import java.util.Collections;
+import java.util.List;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import model.Order;
-import model.Account;
 import model.Customer;
+import model.Order;
 
 import service.OrderService;
+import service.OrderStatusPolicy;
 import service.OrderWorkflowService;
 
-@WebServlet(
-        name = "CustomerOrderServlet",
-        urlPatterns = {
-            "/my-orders",
-            "/my-orders/detail",
-            "/my-orders/cancel"
-        }
-)
+@WebServlet(name = "CustomerOrderServlet", urlPatterns = {
+    "/my-orders",
+    "/my-orders/detail",
+    "/my-orders/cancel"
+})
 public class CustomerOrderServlet extends HttpServlet {
 
-    private static final Logger LOGGER
-            = Logger.getLogger(
-                    CustomerOrderServlet.class.getName()
-            );
+    private static final Logger LOGGER =
+            Logger.getLogger(CustomerOrderServlet.class.getName());
 
     private static final int PAGE_SIZE = 10;
 
-    private final OrderDAO orders
-            = new OrderDAO();
+    private static final String TOKEN = "customerOrderToken";
 
-    private final OrderService service
-            = new OrderService();
+    private final OrderDAO orders = new OrderDAO();
 
-    private final OrderWorkflowService orderWorkflow
-            = new OrderWorkflowService();
+    private final OrderService service = new OrderService();
 
-    private final ReturnExchangeDAO returnExchangeDAO
-            = new ReturnExchangeDAO();
+    private final OrderWorkflowService orderWorkflow =
+            new OrderWorkflowService();
 
-    // =====================================================
-    // 1. DO GET
-    // =====================================================
+    private final ReturnExchangeDAO returnExchangeDAO =
+            new ReturnExchangeDAO();
 
     @Override
-    protected void doGet(
-            HttpServletRequest request,
+    protected void doGet(HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
 
         response.setHeader("Cache-Control", "no-store");
 
-        Customer user = customer(request, response);
+        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
 
-        if (user == null) {
-            return;
-        }
-
-        String servletPath = request.getServletPath();
-
-        // Không cho phép hủy đơn bằng GET.
-
-        if ("/my-orders/cancel".equals(servletPath)) {
-
-            response.setHeader("Allow", "POST");
-
-            response.sendError(
-                    HttpServletResponse.SC_METHOD_NOT_ALLOWED
-            );
-
-            return;
-        }
-
-        HttpSession session = request.getSession();
-
-        ensureOrderToken(session);
+        int accountId = user.getAccountId();
 
         request.setAttribute(
                 "statusLabels",
@@ -101,28 +71,27 @@ public class CustomerOrderServlet extends HttpServlet {
         );
 
         try {
+            switch (request.getServletPath()) {
 
-            if ("/my-orders".equals(servletPath)) {
+                case "/my-orders":
+                    showOrderList(request, response, accountId);
+                    break;
 
-                showOrderList(
-                        request,
-                        response,
-                        user.getAccountId()
-                );
+                case "/my-orders/detail":
+                    showOrderDetail(request, response, accountId);
+                    break;
 
-            } else if ("/my-orders/detail".equals(servletPath)) {
+                case "/my-orders/cancel":
+                    response.setHeader("Allow", "POST");
+                    response.sendError(
+                            HttpServletResponse.SC_METHOD_NOT_ALLOWED
+                    );
+                    break;
 
-                showOrderDetail(
-                        request,
-                        response,
-                        user.getAccountId()
-                );
-
-            } else {
-
-                response.sendError(
-                        HttpServletResponse.SC_NOT_FOUND
-                );
+                default:
+                    response.sendError(
+                            HttpServletResponse.SC_NOT_FOUND
+                    );
             }
 
         } catch (SQLException ex) {
@@ -140,86 +109,60 @@ public class CustomerOrderServlet extends HttpServlet {
         }
     }
 
-    // =====================================================
-    // 2. SHOW ORDER LIST
-    // =====================================================
-
-    private void showOrderList(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            int accountId)
+    /**
+     * UC-8.2: Filter and paginate orders owned by the signed-in customer.
+     */
+    private void showOrderList(HttpServletRequest request,
+            HttpServletResponse response, int accountId)
             throws SQLException, ServletException, IOException {
 
-        Map<String, String> tabs
-                = OrderService.purchaseTabs();
-
-        // Lấy trạng thái đang lọc.
+        Map<String, String> tabs = OrderService.purchaseTabs();
 
         String tab = request.getParameter("status");
 
         tab = tab == null
                 ? "ALL"
-                : tab.toUpperCase(Locale.ROOT);
+                : tab.trim().toUpperCase(Locale.ROOT);
 
         if (!tabs.containsKey(tab)) {
-
             tab = "ALL";
         }
 
-        // Lấy từ khóa tìm kiếm.
-
         String query = request.getParameter("q");
 
-        query = query == null
-                ? ""
-                : query.trim();
+        query = query == null ? "" : query.trim();
 
         if (query.length() > 100) {
-
             query = query.substring(0, 100);
         }
 
-        // Đếm đơn hàng theo trạng thái.
-
-        Map<String, Long> counts
-                = OrderService.purchaseTabCounts(
-                        orders.countPurchasesByStatus(
-                                accountId,
-                                query
-                        )
-                );
-
-        long total = counts.getOrDefault(
-                tab,
-                0L
+        Map<String, Long> counts = OrderService.purchaseTabCounts(
+                orders.countPurchasesByStatus(accountId, query)
         );
 
-        // Tính số trang.
+        long total = counts.getOrDefault(tab, 0L);
 
         long pageCount = Math.max(
                 1L,
                 (total + PAGE_SIZE - 1) / PAGE_SIZE
         );
 
-        long requestedPage = Math.max(
-                1L,
-                positiveId(
-                        request.getParameter("page")
-                )
+        int requestedPage = positiveId(
+                request.getParameter("page")
         );
 
         long page = Math.min(
                 pageCount,
-                requestedPage
+                Math.max(1, requestedPage)
         );
 
-        // Lấy danh sách đơn hàng trong trang.
+        long offset = (page - 1) * PAGE_SIZE;
 
         List<Order> list = orders.findPurchasePage(
                 accountId,
                 query,
                 OrderService.statusesForTab(tab),
-                (page - 1) * PAGE_SIZE,
+                offset,
                 PAGE_SIZE
         );
 
@@ -228,7 +171,7 @@ public class CustomerOrderServlet extends HttpServlet {
         for (Order order : list) {
 
             order.setOrderStatus(
-                    OrderService.normalizeStatus(
+                    OrderStatusPolicy.statusKey(
                             order.getOrderStatus()
                     )
             );
@@ -236,54 +179,35 @@ public class CustomerOrderServlet extends HttpServlet {
             ids.add(order.getOrderId());
         }
 
-        // Lấy sản phẩm của các đơn hàng.
+        request.setAttribute("tabs", tabs);
+        request.setAttribute("tabCounts", counts);
+        request.setAttribute("activeTab", tab);
+        request.setAttribute("query", query);
+        request.setAttribute("currentPage", page);
+        request.setAttribute("pageCount", pageCount);
+        request.setAttribute("resultCount", total);
+        request.setAttribute("orders", list);
 
         request.setAttribute(
                 "orderItems",
-                orders.findItemsForOrders(
-                        accountId,
-                        ids
-                )
+                orders.findItemsForOrders(accountId, ids)
         );
-
-        // Truyền dữ liệu sang JSP.
-
-        request.setAttribute("tabs", tabs);
-
-        request.setAttribute("tabCounts", counts);
-
-        request.setAttribute("activeTab", tab);
-
-        request.setAttribute("query", query);
-
-        request.setAttribute("currentPage", page);
-
-        request.setAttribute("pageCount", pageCount);
-
-        request.setAttribute("resultCount", total);
-
-        request.setAttribute("orders", list);
 
         request.getRequestDispatcher(
                 "/WEB-INF/customer-orders/list.jsp"
         ).forward(request, response);
     }
 
-    // =====================================================
-    // 3. SHOW ORDER DETAIL
-    // =====================================================
-
-    private void showOrderDetail(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            int accountId)
+    /**
+     * UC-8.3 / BR-03: Verify ownership before loading the order details.
+     */
+    private void showOrderDetail(HttpServletRequest request,
+            HttpServletResponse response, int accountId)
             throws SQLException, ServletException, IOException {
 
-        int id = positiveId(
-                request.getParameter("id")
-        );
+        int orderId = positiveId(request.getParameter("id"));
 
-        if (id < 1) {
+        if (orderId < 1) {
 
             response.sendError(
                     HttpServletResponse.SC_BAD_REQUEST,
@@ -293,10 +217,8 @@ public class CustomerOrderServlet extends HttpServlet {
             return;
         }
 
-        // Chỉ lấy đơn thuộc Account đang đăng nhập.
-
         Order order = orders.findByIdAndUser(
-                id,
+                orderId,
                 accountId
         );
 
@@ -310,186 +232,168 @@ public class CustomerOrderServlet extends HttpServlet {
             return;
         }
 
-        // Chuẩn hóa trạng thái đơn hàng.
-
         order.setOrderStatus(
-                OrderService.normalizeStatus(
+                OrderStatusPolicy.statusKey(
                         order.getOrderStatus()
                 )
         );
 
         request.setAttribute("order", order);
 
-        // =================================================
-        // KIỂM TRA QUYỀN HỦY ĐƠN
-        // =================================================
-
-        boolean paidOnline
-                = OrderWorkflowService.isPaidOnline(
-                        order.getPaymentMethod(),
-                        order.getPaymentStatus(),
-                        order.getTotalAmount()
-                );
-
-        boolean cancellableStatus
-                = OrderWorkflowService.canCancel(
-                        order.getOrderStatus()
-                );
-
-        boolean waitingForReview
-                = "PENDING".equals(
-                        order.getCancelRequestStatus()
-                );
-
-        boolean workflowEnabled
-                = OrderWorkflowService.isWorkflowEnabled();
-
-        request.setAttribute(
-                "orderWorkflowEnabled",
-                workflowEnabled
-        );
-
-        request.setAttribute(
-                "canCancelOrder",
-                workflowEnabled
-                && cancellableStatus
-                && !waitingForReview
-                && !paidOnline
-        );
-
-        request.setAttribute(
-                "contactStoreToCancel",
-                cancellableStatus
-                && !waitingForReview
-                && paidOnline
-        );
-
-        // =================================================
-        // KIỂM TRA ĐIỀU KIỆN TRẢ HÀNG
-        // =================================================
-
-        boolean canRequestReturn
-                = returnExchangeDAO.canRequest(
-                        id,
-                        accountId
-                );
-
-        request.setAttribute(
-                "canRequestReturnExchange",
-                canRequestReturn
-        );
-
-        // =================================================
-        // LẤY TOÀN BỘ YÊU CẦU TRẢ HÀNG
-        // =================================================
-
-        List<Map<String, Object>> returnRequests
-                = returnExchangeDAO.getRequestsByOrder(
-                        id,
-                        accountId
-                );
-
-        request.setAttribute(
-                "returnExchangeRequests",
-                returnRequests
-        );
-
-        // Danh sách được sắp xếp mới nhất trước.
-
-        Map<String, Object> latestRequest
-                = returnRequests.isEmpty()
-                ? null
-                : returnRequests.get(0);
-
-        request.setAttribute(
-                "latestReturnExchangeRequest",
-                latestRequest
-        );
-
-        // =================================================
-        // LẤY DANH SÁCH SẢN PHẨM
-        // =================================================
-
         request.setAttribute(
                 "items",
-                orders.findItems(
-                        id,
-                        accountId
-                )
+                orders.findItems(orderId, accountId)
         );
 
-        // =================================================
-        // LẤY LỊCH SỬ TRẠNG THÁI
-        // =================================================
-
-        List<Map<String, Object>> history
-                = service.findHistory(
-                        id,
-                        accountId
-                );
+        List<Map<String, Object>> history =
+                service.findHistory(orderId, accountId);
 
         request.setAttribute(
                 "trackingSteps",
-                OrderService.trackingSteps(
-                        order,
-                        history
-                )
+                OrderService.trackingSteps(order, history)
         );
 
-        List<Map<String, Object>> displayHistory
-                = new ArrayList<>(history);
+        List<Map<String, Object>> displayHistory =
+                new ArrayList<>(history);
 
         Collections.reverse(displayHistory);
 
-        request.setAttribute(
-                "history",
-                displayHistory
-        );
+        request.setAttribute("history", displayHistory);
 
-        // =================================================
-        // THÔNG BÁO SAU KHI GỬI YÊU CẦU TRẢ HÀNG
-        // =================================================
+        setCancelOptions(request, order);
 
-        loadReturnSuccessMessage(request, id);
-
-        // =================================================
-        // FORWARD JSP
-        // =================================================
+        loadReturnRequests(request, orderId, accountId);
 
         request.getRequestDispatcher(
                 "/WEB-INF/customer-orders/detail.jsp"
         ).forward(request, response);
     }
 
-    // =====================================================
-    // 4. DO POST
-    // =====================================================
+    /**
+     * BR-13: Use the same cancellation policy as the transactional service.
+     */
+    private void setCancelOptions(
+            HttpServletRequest request, Order order) {
 
+        boolean enabled =
+                OrderWorkflowService.isWorkflowEnabled();
+
+        boolean eligible =
+                OrderWorkflowService.canCustomerCancel(
+                        order.getOrderStatus(), order.getPaymentMethod(),
+                        order.getPaymentStatus(), order.getTotalAmount()
+                );
+
+        boolean pending =
+                "PENDING".equals(order.getCancelRequestStatus());
+
+        boolean paidOnline =
+                OrderWorkflowService.isPaidOnline(
+                        order.getPaymentMethod(),
+                        order.getPaymentStatus(),
+                        order.getTotalAmount()
+                );
+
+        boolean canCancel =
+                enabled && eligible && !pending;
+
+        if (canCancel) {
+            ensureOrderToken(request.getSession());
+        }
+
+        request.setAttribute("orderWorkflowEnabled", enabled);
+
+        request.setAttribute("canCancelOrder", canCancel);
+
+        request.setAttribute("needsReview",
+                OrderWorkflowService.requiresCancellationReview(
+                        order.getOrderStatus(), order.getPaymentMethod(),
+                        order.getPaymentStatus(), order.getTotalAmount()));
+        request.setAttribute("paidOnline", paidOnline);
+
+    }
+
+    private void loadReturnRequests(
+            HttpServletRequest request, int orderId, int accountId)
+            throws SQLException {
+
+        boolean canRequest =
+                returnExchangeDAO.canRequest(orderId, accountId);
+
+        List<Map<String, Object>> returns =
+                returnExchangeDAO.getRequestsByOrder(
+                        orderId,
+                        accountId
+                );
+
+        request.setAttribute(
+                "canRequestReturnExchange",
+                canRequest
+        );
+
+        request.setAttribute(
+                "returnExchangeRequests",
+                returns
+        );
+
+        // Match each return line to the original order line, not the variant.
+        Map<Integer, Map<String, Object>> returnByOrderItemId = new HashMap<>();
+        for (Map<String, Object> returnRequest : returns) {
+            Object lines = returnRequest.get("items");
+            if (!(lines instanceof List<?>)) continue;
+            for (Object row : (List<?>) lines) {
+                if (!(row instanceof Map<?, ?>)) continue;
+                @SuppressWarnings("unchecked")
+                Map<String, Object> line = (Map<String, Object>) row;
+                Object id = line.get("orderItemId");
+                if (id instanceof Number && ((Number) id).intValue() > 0) {
+                    returnByOrderItemId.put(((Number) id).intValue(), line);
+                }
+            }
+        }
+        request.setAttribute("returnByOrderItemId", returnByOrderItemId);
+
+        request.setAttribute(
+                "latestReturnExchangeRequest",
+                returns.isEmpty() ? null : returns.get(0)
+        );
+
+        HttpSession session = request.getSession();
+
+        Object message =
+                session.getAttribute("returnSuccessMessage");
+
+        if (message instanceof String
+                && Integer.valueOf(orderId).equals(
+                        session.getAttribute("returnSuccessOrderId"))) {
+
+            request.setAttribute(
+                    "returnSuccessMessage",
+                    message
+            );
+
+            session.removeAttribute("returnSuccessMessage");
+            session.removeAttribute("returnSuccessOrderId");
+        }
+    }
+
+    /**
+     * UC-8.4: Validate the form and let the service recheck
+     * ownership and order status.
+     */
     @Override
-    protected void doPost(
-            HttpServletRequest request,
-            HttpServletResponse response)
-            throws IOException {
+    protected void doPost(HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
 
         request.setCharacterEncoding("UTF-8");
 
-        response.setHeader(
-                "Cache-Control",
-                "no-store"
-        );
+        response.setHeader("Cache-Control", "no-store");
 
-        Customer user = customer(request, response);
+        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
 
-        if (user == null) {
-            return;
-        }
+        if (!"/my-orders/cancel".equals(request.getServletPath())) {
 
-        // Chỉ endpoint /my-orders/cancel nhận POST.
-
-        if (!"/my-orders/cancel".equals(
-                request.getServletPath())) {
-
-            response.setHeader("Allow", "GET");
+            response.setHeader("Allow", "GET, HEAD");
 
             response.sendError(
                     HttpServletResponse.SC_METHOD_NOT_ALLOWED
@@ -500,39 +404,22 @@ public class CustomerOrderServlet extends HttpServlet {
 
         HttpSession session = request.getSession();
 
-        // =================================================
-        // CHECK CSRF TOKEN
-        // =================================================
-
-        String token = request.getParameter(
-                "csrfToken"
-        );
-
-        Object expected = session.getAttribute(
-                "customerOrderToken"
-        );
+        Object expected = session.getAttribute(TOKEN);
 
         if (!(expected instanceof String)
-                || !expected.equals(token)) {
+                || !expected.equals(request.getParameter("csrfToken"))) {
 
             response.sendError(
                     HttpServletResponse.SC_FORBIDDEN,
-                    "Yêu cầu không hợp lệ. "
-                    + "Vui lòng tải lại trang."
+                    "Yêu cầu không hợp lệ. Vui lòng tải lại trang."
             );
 
             return;
         }
 
-        // =================================================
-        // VALIDATE ORDER ID
-        // =================================================
+        int orderId = positiveId(request.getParameter("id"));
 
-        int id = positiveId(
-                request.getParameter("id")
-        );
-
-        if (id < 1) {
+        if (orderId < 1) {
 
             response.sendError(
                     HttpServletResponse.SC_BAD_REQUEST,
@@ -542,102 +429,32 @@ public class CustomerOrderServlet extends HttpServlet {
             return;
         }
 
-        // =================================================
-        // CHECK MIGRATION STATUS
-        // =================================================
-
-        if (!OrderWorkflowService.isWorkflowEnabled()) {
-
-            session.removeAttribute(
-                    "customerOrderMessage"
-            );
-
-            session.setAttribute(
-                    "customerOrderError",
-                    "Chức năng hủy đơn đang được cập nhật."
-            );
-
-            redirectOrderDetail(
-                    request,
-                    response,
-                    id
-            );
-
-            return;
-        }
-
-        // =================================================
-        // CUSTOMER CANCEL ORDER
-        // =================================================
-
-        session.removeAttribute(
-                "customerOrderMessage"
-        );
-
-        session.removeAttribute(
-                "customerOrderError"
-        );
+        session.removeAttribute("customerOrderMessage");
+        session.removeAttribute("customerOrderError");
 
         try {
 
-            String reason = request.getParameter(
-                    "reason"
+            String result = orderWorkflow.customerCancel(
+                    user.getAccountId(),
+                    orderId,
+                    request.getParameter("reason")
             );
-
-            // Service kiểm tra quyền sở hữu, trạng thái,
-            // lý do hủy và xử lý tồn kho trong Transaction.
-
-            String result
-                    = orderWorkflow.customerCancel(
-                            user.getAccountId(),
-                            id,
-                            reason
-                    );
-
-            String message;
-
-            switch (result == null ? "" : result) {
-
-                case "REQUESTED":
-
-                    message =
-                            "Đã gửi yêu cầu hủy, "
-                            + "vui lòng chờ nhân viên duyệt.";
-
-                    break;
-
-                case "UNCHANGED":
-
-                    message =
-                            "Đơn hàng đã được hủy trước đó.";
-
-                    break;
-
-                default:
-
-                    message =
-                            "Yêu cầu hủy đã được xử lý. "
-                            + "Vui lòng kiểm tra trạng thái đơn.";
-
-                    break;
-            }
 
             session.setAttribute(
                     "customerOrderMessage",
-                    message
+                    cancellationMessage(result)
             );
 
         } catch (OrderNotFoundException ex) {
 
             response.sendError(
                     HttpServletResponse.SC_NOT_FOUND,
-                    ex.getMessage()
+                    "Không tìm thấy đơn hàng."
             );
 
             return;
 
-        } catch (IllegalArgumentException
-                | IllegalStateException ex) {
+        } catch (IllegalArgumentException | IllegalStateException ex) {
 
             session.setAttribute(
                     "customerOrderError",
@@ -655,158 +472,54 @@ public class CustomerOrderServlet extends HttpServlet {
             session.setAttribute(
                     "customerOrderError",
                     "Chưa xác nhận được kết quả hủy. "
-                    + "Vui lòng tải lại đơn hàng và thử lại."
+                    + "Vui lòng kiểm tra lại đơn hàng."
             );
         }
 
-        // POST - REDIRECT - GET.
+        String url = request.getContextPath()
+                + "/my-orders/detail?id=" + orderId;
 
-        redirectOrderDetail(
-                request,
-                response,
-                id
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+
+        response.setHeader(
+                "Location",
+                response.encodeRedirectURL(url)
         );
     }
 
-    // =====================================================
-    // 5. CHECK CUSTOMER AUTHORIZATION
-    // =====================================================
+    private String cancellationMessage(String result) {
 
-    private Customer customer(
-            HttpServletRequest request,
-            HttpServletResponse response)
-            throws IOException {
-
-        HttpSession session
-                = request.getSession(false);
-
-        Object value = session == null
-                ? null
-                : session.getAttribute("loggedInUser");
-
-        if (!(value instanceof Customer)) {
-
-            request.getSession().setAttribute(
-                    "redirectUrl",
-                    request.getContextPath()
-                    + "/my-orders"
-            );
-
-            response.sendRedirect(
-                    request.getContextPath()
-                    + "/login"
-            );
-
-            return null;
+        if ("CANCELLED".equals(result)) {
+            return "Đã hủy đơn hàng thành công.";
         }
 
-        Customer user = (Customer) value;
-
-        if (!user.isActive()
-                || user.getCustomerId() <= 0) {
-
-            response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN,
-                    "Chỉ Customer được truy cập đơn hàng."
-            );
-
-            return null;
+        if ("REQUESTED".equals(result)) {
+            return "Yêu cầu hủy đang chờ nhân viên duyệt.";
         }
 
-        return user;
+        if ("UNCHANGED".equals(result)) {
+            return "Đơn hàng đã được hủy trước đó.";
+        }
+
+        throw new IllegalStateException(
+                "Chưa xác định được kết quả hủy. "
+                + "Vui lòng kiểm tra lại."
+        );
     }
 
-    // =====================================================
-    // 6. GENERATE CSRF TOKEN
-    // =====================================================
-
-    private void ensureOrderToken(
-            HttpSession session) {
+    private void ensureOrderToken(HttpSession session) {
 
         synchronized (session) {
 
-            if (!(session.getAttribute(
-                    "customerOrderToken")
-                    instanceof String)) {
+            if (!(session.getAttribute(TOKEN) instanceof String)) {
 
                 session.setAttribute(
-                        "customerOrderToken",
+                        TOKEN,
                         UUID.randomUUID().toString()
                 );
             }
         }
     }
-
-    // =====================================================
-    // 7. LOAD RETURN SUCCESS MESSAGE
-    // =====================================================
-
-    private void loadReturnSuccessMessage(
-            HttpServletRequest request,
-            int orderId) {
-
-        HttpSession session =
-                request.getSession(false);
-
-        if (session == null) {
-            return;
-        }
-
-        Object message = session.getAttribute(
-                "returnSuccessMessage"
-        );
-
-        Object successOrderId = session.getAttribute(
-                "returnSuccessOrderId"
-        );
-
-        if (message instanceof String
-                && successOrderId instanceof Integer
-                && ((Integer) successOrderId)
-                        .intValue() == orderId) {
-
-            request.setAttribute(
-                    "returnSuccessMessage",
-                    message
-            );
-
-            session.removeAttribute(
-                    "returnSuccessMessage"
-            );
-
-            session.removeAttribute(
-                    "returnSuccessOrderId"
-            );
-        }
-    }
-
-    // =====================================================
-    // 8. REDIRECT ORDER DETAIL
-    // =====================================================
-
-    private void redirectOrderDetail(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            int orderId)
-            throws IOException {
-
-        response.setStatus(
-                HttpServletResponse.SC_SEE_OTHER
-        );
-
-        response.setHeader(
-                "Location",
-                response.encodeRedirectURL(
-                        request.getContextPath()
-                        + "/my-orders/detail?id="
-                        + orderId
-                )
-        );
-    }
-
-    // =====================================================
-    // 9. PARSE POSITIVE ID
-    // =====================================================
 
     private int positiveId(String value) {
 

@@ -120,60 +120,14 @@ public class DashboardDAO extends DBContext {
             OrderStatistics statistics)
             throws SQLException {
 
-        String period = byMonth
-                ? "CONVERT(CHAR(7), o.created_at, 126)"
-                : "CAST(o.created_at AS DATE)";
-
-        String sql = "SELECT " + period
-                + " AS sale_period, "
-                + "SUM(o.total_amount "
-                + "- COALESCE(refunds.refunded_amount, 0)) "
-                + "AS revenue "
-                + "FROM dbo.[ORDER] o "
-                + "OUTER APPLY ( "
-                + "SELECT CAST(COALESCE(SUM(f.refund_amount), 0) "
-                + "AS DECIMAL(18,2)) AS refunded_amount "
-                + "FROM dbo.REFUND f "
-                + "JOIN dbo.RETURN_REQUEST_PRODUCT rp "
-                + "ON rp.request_product_id = f.request_product_id "
-                + "JOIN dbo.RETURN_REQUEST r "
-                + "ON r.request_id = rp.request_id "
-                + "WHERE r.order_id = o.order_id "
-                + "AND f.refund_status = 'SUCCESS' "
-                + ") refunds "
-                + "WHERE o.created_at >= ? "
-                + "AND o.created_at < ? "
-                + "AND o.order_status = 'COMPLETED' "
-                + "AND o.payment_status = 'PAID' "
-                + "GROUP BY " + period
-                + " ORDER BY sale_period";
-
-        try (PreparedStatement ps
-                = conn.prepareStatement(sql)) {
-
-            setDateRange(ps, start, endExclusive);
-
-            try (ResultSet rs = ps.executeQuery()) {
-
-                while (rs.next()) {
-
-                    BigDecimal revenue
-                            = rs.getBigDecimal("revenue");
-
-                    Object label = byMonth
-                            ? rs.getString("sale_period")
-                            : rs.getDate("sale_period");
-
-                    statistics.addRevenueRow(new Object[]{
-                        label, revenue
-                    });
-
-                    statistics.setRevenue(
-                            statistics.getRevenue().add(revenue)
-                    );
-                }
-            }
+        model.SalesReport revenue = ReportDAO.loadRevenue(conn, start, endExclusive);
+        Map<Object, BigDecimal> periods = new LinkedHashMap<>();
+        for (Object[] row : revenue.getRevenueByDate()) {
+            Object period = byMonth ? row[0].toString().substring(0, 7) : row[0];
+            periods.merge(period, (BigDecimal) row[3], BigDecimal::add);
         }
+        periods.forEach((period, amount) -> statistics.addRevenueRow(new Object[]{period, amount}));
+        statistics.setRevenue(revenue.getRevenue());
     }
 
     private void loadTopProducts(
@@ -252,19 +206,20 @@ public class DashboardDAO extends DBContext {
 
         String sql = "SELECT "
                 + "COUNT(CASE WHEN "
-                + "stock_quantity - reserved_quantity > 5 "
+                + "stock_quantity - reserved_quantity - defective_quantity > 5 "
                 + "THEN 1 END) AS in_stock, "
                 + "COUNT(CASE WHEN "
-                + "stock_quantity - reserved_quantity "
+                + "stock_quantity - reserved_quantity - defective_quantity "
                 + "BETWEEN 1 AND 5 "
                 + "THEN 1 END) AS low_stock, "
                 + "COUNT(CASE WHEN "
-                + "stock_quantity - reserved_quantity = 0 "
+                + "stock_quantity - reserved_quantity - defective_quantity = 0 "
                 + "THEN 1 END) AS out_stock, "
                 + "COALESCE(SUM(CAST(stock_quantity "
                 + "AS BIGINT)), 0) AS total_stock, "
                 + "COALESCE(SUM(CAST(reserved_quantity "
-                + "AS BIGINT)), 0) AS total_reserved "
+                + "AS BIGINT)), 0) AS total_reserved, "
+                + "COALESCE(SUM(CAST(defective_quantity AS BIGINT)), 0) AS total_defective "
                 + "FROM dbo.PRODUCT_VARIANT";
 
         try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
@@ -281,13 +236,15 @@ public class DashboardDAO extends DBContext {
             int reservedStock = Math.toIntExact(
                     rs.getLong("total_reserved"));
 
+            int defectiveStock = Math.toIntExact(rs.getLong("total_defective"));
             return Map.of(
+                    "defectiveStock", defectiveStock,
                     "stockAvailable", rs.getInt("in_stock"),
                     "stockLow", rs.getInt("low_stock"),
                     "stockOut", rs.getInt("out_stock"),
                     "totalStock", totalStock,
                     "reservedStock", reservedStock,
-                    "sellableStock", totalStock - reservedStock
+                    "sellableStock", totalStock - reservedStock - defectiveStock
             );
 
         } catch (SQLException ex) {
@@ -346,13 +303,13 @@ public class DashboardDAO extends DBContext {
 
         String sql = "SELECT v.variant_id, "
                 + "p.product_name, p.image_url, "
-                + "v.stock_quantity - v.reserved_quantity "
+                + "v.stock_quantity - v.reserved_quantity - v.defective_quantity "
                 + "AS available, v.price "
                 + "FROM dbo.PRODUCT_VARIANT v "
                 + "JOIN dbo.PRODUCT p "
                 + "ON p.product_id = v.product_id "
                 + "WHERE v.stock_quantity "
-                + "- v.reserved_quantity <= 5 "
+                + "- v.reserved_quantity - v.defective_quantity <= 5 "
                 + "ORDER BY available, "
                 + "p.product_name, v.variant_id";
 

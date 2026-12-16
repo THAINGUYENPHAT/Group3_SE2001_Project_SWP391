@@ -92,6 +92,12 @@ public class CartServlet extends HttpServlet {
 
         String action = request.getParameter("action");
 
+        if ("update".equals(action)
+                && "XMLHttpRequest".equals(request.getHeader("X-Requested-With"))) {
+            updateQuantityAjax(request, response, session, customerId);
+            return;
+        }
+
         session.removeAttribute("successMessage");
         session.removeAttribute("errorMessage");
 
@@ -151,10 +157,7 @@ public class CartServlet extends HttpServlet {
                     // Luu san pham thanh cong
                     if (success) {
 
-                        response.sendRedirect(
-                                request.getContextPath()
-                                + "/checkout"
-                        );
+                        redirectAfterPost(response, request.getContextPath() + "/checkout");
 
                         return;
                     }
@@ -307,10 +310,7 @@ public class CartServlet extends HttpServlet {
                     if ("checkout".equals(
                             request.getParameter("next"))) {
 
-                        response.sendRedirect(
-                                request.getContextPath()
-                                + "/checkout"
-                        );
+                        redirectAfterPost(response, request.getContextPath() + "/checkout");
 
                         return;
                     }
@@ -344,7 +344,7 @@ public class CartServlet extends HttpServlet {
 
             // Nếu xảy ra lỗi khi thêm từ Detail, vẫn quay về Detail.
             int productId = parsePositiveInt(request.getParameter("productId"));
-            if ("add".equals(action) || "buyNow".equals(action) && productId > 0) {
+            if (("add".equals(action) || "buyNow".equals(action)) && productId > 0) {
                 session.setAttribute(
                         "cartAddMessage",
                         "Không thể thêm sản phẩm. Vui lòng thử lại."
@@ -613,6 +613,63 @@ public class CartServlet extends HttpServlet {
                 customerId,
                 quantity
         );
+    }
+
+    // UC-7.3: AJAX cập nhật số lượng, không redirect hoặc reload trang.
+    private void updateQuantityAjax(HttpServletRequest request,
+            HttpServletResponse response, HttpSession session, int customerId)
+            throws IOException {
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        try {
+            boolean success = updateItem(request, customerId);
+            if (success) {
+                invalidateCheckout(session);
+            }
+
+            // Đọc lại giá, số lượng và tồn kho thực tế từ database.
+            List<CartProduct> items = cartDAO.getCartItems(customerId);
+            if (items == null) {
+                throw new IllegalStateException("Không thể đọc lại giỏ hàng.");
+            }
+            List<Integer> selected = getSelectedIds(session);
+            if (selected.removeIf(id -> items.stream().noneMatch(item ->
+                    item.getCartItemId() == id && item.isPurchasable()))) {
+                session.setAttribute("checkoutSelectedItemIds", selected);
+                invalidateCheckout(session);
+            }
+
+            // JSON chỉ chứa số, boolean và tên trường cố định.
+            StringBuilder json = new StringBuilder();
+            json.append("{\"success\":").append(success)
+                    .append(",\"total\":").append(cartDAO.calculateTotal(items).toPlainString())
+                    .append(",\"items\":[");
+            boolean first = true;
+            for (CartProduct item : items) {
+                if (!first) {
+                    json.append(',');
+                }
+                first = false;
+                json.append("{\"id\":").append(item.getCartItemId())
+                        .append(",\"quantity\":").append(item.getQuantity())
+                        .append(",\"available\":").append(item.getAvailableQuantity())
+                        .append(",\"active\":").append(item.isActive())
+                        .append(",\"purchasable\":").append(item.isPurchasable())
+                        .append(",\"price\":").append(item.getPriceAmount().toPlainString())
+                        .append(",\"subtotal\":").append(item.getSubtotal().toPlainString())
+                        .append('}');
+            }
+            json.append("]}");
+            if (!success) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+            }
+            response.getWriter().write(json.toString());
+        } catch (RuntimeException ex) {
+            invalidateCheckout(session);
+            LOGGER.log(Level.SEVERE, "Lỗi cập nhật số lượng AJAX", ex);
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            response.getWriter().write("{\"success\":false}");
+        }
     }
 
     // =========================================
@@ -901,9 +958,7 @@ public class CartServlet extends HttpServlet {
             url += "&variantId=" + variantId;
         }
 
-        response.sendRedirect(
-                response.encodeRedirectURL(url + "#cartAddFeedback")
-        );
+        redirectAfterPost(response, url + "#cartAddFeedback");
     }
 
     private void redirectCart(
@@ -911,8 +966,13 @@ public class CartServlet extends HttpServlet {
             HttpServletResponse response)
             throws IOException {
 
-        response.sendRedirect(
-                request.getContextPath() + "/cart"
-        );
+        redirectAfterPost(response, request.getContextPath() + "/cart");
+    }
+
+    // POST/Redirect/GET: compatible with native navigation, Fetch and Turbo.
+    private void redirectAfterPost(HttpServletResponse response, String url)
+            throws IOException {
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", response.encodeRedirectURL(url));
     }
 }

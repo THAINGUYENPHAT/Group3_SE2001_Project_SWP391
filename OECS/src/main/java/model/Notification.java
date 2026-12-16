@@ -40,15 +40,6 @@ public class Notification {
         this.customerId = customerId;
     }
 
-    // Tương thích với code cũ.
-    public int getUserId() {
-        return accountId;
-    }
-
-    public void setUserId(int userId) {
-        this.accountId = userId;
-    }
-
     public Integer getOrderId() {
         return orderId;
     }

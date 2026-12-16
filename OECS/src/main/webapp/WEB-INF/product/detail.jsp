@@ -16,13 +16,26 @@
         <c:otherwise>
             <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center my-3">
                 <h1 class="h3 mb-0"><c:out value="${product.productName}"/></h1>
-                <div class="d-flex gap-2">
+                <div class="d-flex flex-wrap gap-2">
                     <a class="btn btn-outline-primary" href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}">Xem SKU</a>
                     <c:if test="${sessionScope.loggedInUser.admin}">
                         <a class="btn btn-primary" href="${productPath}?view=edit&amp;id=${product.productId}">Chỉnh sửa</a>
-                        <c:if test="${product.active}">
-                            <a class="btn btn-outline-danger" href="${productPath}?view=delete&amp;id=${product.productId}">Ngừng hoạt động</a>
-                        </c:if>
+                        <c:choose>
+                            <c:when test="${product.archived}">
+                                <a class="btn btn-outline-primary" href="${productPath}?view=restore&amp;id=${product.productId}"><i class="bi bi-arrow-counterclockwise"></i> Khôi phục</a>
+                            </c:when>
+                            <c:otherwise>
+                                <c:choose>
+                                    <c:when test="${product.active}">
+                                        <a class="btn btn-outline-secondary" href="${productPath}?view=discontinue&amp;id=${product.productId}"><i class="bi bi-pause-circle"></i> Ngừng kinh doanh</a>
+                                    </c:when>
+                                    <c:otherwise>
+                                        <a class="btn btn-outline-success" href="${productPath}?view=reactivate&amp;id=${product.productId}"><i class="bi bi-play-circle"></i> Kinh doanh trở lại</a>
+                                    </c:otherwise>
+                                </c:choose>
+                                <a class="btn btn-outline-danger" href="${productPath}?view=delete&amp;id=${product.productId}"><i class="bi bi-trash"></i> Xóa sản phẩm</a>
+                            </c:otherwise>
+                        </c:choose>
                     </c:if>
                 </div>
             </div>
@@ -42,7 +55,11 @@
                         </div>
                     </div>
                     <div class="col-md-8">
-                        <span class="badge ${product.active ? 'bg-success' : 'bg-secondary'}">${product.active ? 'Hoạt động' : 'Đã ngừng hoạt động'}</span>
+                        <c:choose>
+                            <c:when test="${product.archived}"><span class="badge bg-secondary">Đã xóa (lưu trữ)</span></c:when>
+                            <c:when test="${product.discontinued}"><span class="badge bg-warning text-dark">Ngừng kinh doanh</span></c:when>
+                            <c:otherwise><span class="badge bg-success">Đang kinh doanh</span></c:otherwise>
+                        </c:choose>
                         <dl class="row mt-3">
                             <dt class="col-sm-4">Model</dt><dd class="col-sm-8"><c:out value="${product.modelCode}" default="—"/></dd>
                             <dt class="col-sm-4">Danh mục</dt><dd class="col-sm-8"><c:out value="${product.category.categoryName}"/></dd>
@@ -79,7 +96,9 @@
                             <span class="me-3"><c:out value="${attr.attributeName}"/>: <c:out value="${attr.displayValue}"/></span>
                         </c:forEach>
                         <div class="my-2">Giá <strong><fmt:formatNumber value="${variant.price}" maxFractionDigits="2"/> ₫</strong>
-                            · Tồn thực tế ${variant.stockQuantity} · Giữ chỗ ${variant.reservedQuantity}</div>
+                            · Tồn thực tế ${variant.stockQuantity} · Giữ chỗ ${variant.reservedQuantity}
+                            · Hàng lỗi ${variant.defectiveQuantity}
+                            · Khả dụng <strong>${variant.availableQuantity}</strong></div>
                         <div class="d-flex gap-2 flex-wrap">
                             <c:forEach items="${variantImages[variant.variantId]}" var="photo">
                                 <img class="img-thumbnail" width="72" loading="lazy" alt="${fn:escapeXml(photo.altText)}"

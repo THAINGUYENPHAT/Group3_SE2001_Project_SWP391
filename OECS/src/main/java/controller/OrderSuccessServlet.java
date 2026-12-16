@@ -2,17 +2,20 @@ package controller;
 
 import dao.OrderDAO;
 import model.Order;
-import model.Account;
+import service.OrderService;
+import service.OrderStatusPolicy;
+import java.util.List;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import model.Customer;
@@ -28,6 +31,7 @@ public class OrderSuccessServlet extends HttpServlet {
 
     private final OrderDAO orderDAO = new OrderDAO();
 
+    /** UC-8.1, BR-03: Load the signed-in customer's saved order and its preview. */
     @Override
     protected void doGet(
             HttpServletRequest request,
@@ -36,31 +40,8 @@ public class OrderSuccessServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        HttpSession session = request.getSession(false);
+        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
 
-        Object loggedInUser = session == null
-                ? null
-                : session.getAttribute("loggedInUser");
-
-        if (!(loggedInUser instanceof Customer)) {
-            response.sendRedirect(
-                    request.getContextPath() + "/login"
-            );
-            return;
-        }
-
-        Customer user = (Customer) loggedInUser;
-        if (!user.isActive()
-                || !user.isCustomer()
-                || user.getCustomerId() <= 0) {
-
-            response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN,
-                    "Chỉ Customer được truy cập đơn hàng."
-            );
-
-            return;
-        }
         int orderId;
 
         try {
@@ -94,7 +75,37 @@ public class OrderSuccessServlet extends HttpServlet {
                 return;
             }
 
+            // Lấy tên sản phẩm từ đơn hàng đã lưu, không lấy từ giỏ hàng.
+            Map<Integer, String> productNames = new LinkedHashMap<>();
+            long totalQuantity = 0;
+
+            List<Map<String, Object>> items = orderDAO.findItems(orderId, user.getAccountId());
+            for (Map<String, Object> item : items) {
+                int productId = ((Number) item.get("productId")).intValue();
+                String name = (String) item.get("productName");
+                productNames.putIfAbsent(productId,
+                        name == null || name.trim().isEmpty()
+                                ? "Sản phẩm" : name.trim());
+                totalQuantity += ((Number) item.get("quantity")).longValue();
+            }
+
+            String productTitle = "";
+            if (!productNames.isEmpty()) {
+                productTitle = productNames.values().iterator().next();
+                if (productNames.size() > 1) {
+                    productTitle += " và " + (productNames.size() - 1)
+                            + " loại sản phẩm khác";
+                }
+            }
+
+            request.setAttribute("productTitle", productTitle);
+            request.setAttribute("totalQuantity", totalQuantity);
+
+            String status = OrderStatusPolicy.statusKey(order.getOrderStatus());
             request.setAttribute("order", order);
+            request.setAttribute("orderItems", items);
+            request.setAttribute("orderStatus", status);
+            request.setAttribute("orderStatusLabel", OrderService.statusLabel(status));
 
             request.getRequestDispatcher(
                     "/WEB-INF/checkout/order-success.jsp"

@@ -3,6 +3,7 @@
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<fmt:setLocale value="vi_VN"/>
 
 <style>
     .return-detail {
@@ -155,11 +156,6 @@
         margin-top: 14px;
         min-width: 280px;
         max-width: 450px;
-    }
-
-    .return-detail .qc-card textarea {
-        min-height: 90px;
-        font-size: 13px;
     }
 
     .return-detail .qc-title {
@@ -407,6 +403,14 @@
             width: 100%;
         }
     }
+    .return-detail .return-products-table tbody td { vertical-align: top; padding: 14px; }
+    .return-detail .return-products-table .item-history-note { margin-top: 8px; }
+    .return-detail .return-product-heading { display:flex; align-items:flex-start; gap:12px; }
+    .return-detail .return-product-photo { width:60px; height:60px; object-fit:contain; border:1px solid #e5eaf1; border-radius:8px; padding:4px; flex:none; background:#fff; }
+    .return-detail .return-product-info { min-width:0; overflow-wrap:anywhere; }
+    .return-detail .return-refund-summary { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px; margin-top:16px; }
+    .return-detail .return-refund-summary .summary-line { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:8px; }
+    .return-detail .return-refund-summary .summary-line:last-child { margin-bottom:0; }
 </style>
 
 <div class="return-detail container py-4">
@@ -431,18 +435,6 @@
 
                     </c:when>
 
-                    <c:when test="${param.message eq 'refundSuccess'}">
-
-                        Đã ghi nhận hoàn tiền thành công.
-
-                    </c:when>
-
-                    <c:when test="${param.message eq 'refundFailed'}">
-
-                        Đã lưu kết quả hoàn tiền thất bại.
-                        Cần tiếp tục đối soát.
-
-                    </c:when>
 
                     <c:when test="${param.message eq 'approved'}">
 
@@ -469,7 +461,7 @@
                     <c:when test="${param.message eq 'qcPassed'}">
 
                         Sản phẩm đã đạt kiểm tra chất lượng.
-                        Sản phẩm đang chờ xử lý hoàn tiền.
+                        Hệ thống đã tự động tạo hồ sơ hoàn tiền.
 
                     </c:when>
 
@@ -524,8 +516,15 @@
 
                     <c:when test="${param.error eq 'invalid'}">
 
-                        Dữ liệu hoặc trạng thái xử lý không hợp lệ.
-                        Vui lòng kiểm tra lại yêu cầu.
+                        <c:choose>
+                            <c:when test="${not empty returnValidationError}">
+                                <c:out value="${returnValidationError}"/>
+                            </c:when>
+                            <c:otherwise>
+                                Dữ liệu hoặc trạng thái xử lý không hợp lệ.
+                                Vui lòng kiểm tra lại yêu cầu.
+                            </c:otherwise>
+                        </c:choose>
 
                     </c:when>
 
@@ -978,94 +977,13 @@
 
             </div>
 
-            <%-- =========================================
-                 5. RETURN PROCESS INSTRUCTION
-                 ========================================= --%>
-
-            <div class="contact-note mb-4">
-
-                <div class="fw-bold mb-1">
-
+            <c:if test="${selectedRequest.requestStatus eq 'APPROVED'}">
+                <div class="contact-note mb-4">
                     <i class="bi bi-info-circle-fill me-2"></i>
-
-                    Hướng dẫn xử lý trả hàng
-
+                    Xác nhận đã nhận đủ hàng trước khi QC. Khi đạt QC, hệ thống tự tạo hồ sơ hoàn tiền;
+                    hàng bán lại được vào kho bán, hàng lỗi vào kho lỗi.
                 </div>
-
-                <c:choose>
-
-                    <c:when test="${selectedRequest.requestStatus eq 'PENDING'}">
-
-                        Kiểm tra thông tin đơn hàng,
-                        lý do trả hàng và điều kiện
-                        theo chính sách của cửa hàng.
-
-                        <div class="mt-1">
-
-                            Chấp nhận yêu cầu không đồng nghĩa
-                            với đã nhận hàng, nhập kho
-                            hoặc hoàn tiền.
-
-                        </div>
-
-                    </c:when>
-
-                    <c:when test="${selectedRequest.requestStatus eq 'APPROVED'}">
-
-                        Staff cần liên hệ khách hàng để
-                        hướng dẫn gửi lại sản phẩm.
-
-                        <div class="mt-1">
-
-                            Sau khi nhận đủ số lượng hàng trả,
-                            xác nhận nhận hàng trên hệ thống.
-
-                        </div>
-
-                        <div class="mt-1">
-
-                            Thực hiện kiểm tra chất lượng
-                            từng dòng sản phẩm.
-
-                        </div>
-
-                        <div class="mt-1">
-
-                            Chỉ nhập lại kho nếu sản phẩm
-                            đạt QC và đủ điều kiện bán lại.
-
-                        </div>
-
-                        <div class="mt-1">
-
-                            Sản phẩm đạt QC sẽ được chuyển
-                            sang chờ hoàn tiền.
-                            Việc hoàn tiền chưa được tự động
-                            thực hiện tại bước này.
-
-                        </div>
-
-                    </c:when>
-
-                    <c:when test="${selectedRequest.requestStatus eq 'REJECTED'}">
-
-                        Yêu cầu đã bị từ chối.
-                        Không thực hiện tiếp nhận hàng,
-                        kiểm tra chất lượng hoặc hoàn tiền
-                        thông qua yêu cầu này.
-
-                    </c:when>
-
-                    <c:otherwise>
-
-                        Vui lòng kiểm tra lại trạng thái
-                        yêu cầu trả hàng.
-
-                    </c:otherwise>
-
-                </c:choose>
-
-            </div>
+            </c:if>
 
             <%-- =========================================
                  6. RETURN PRODUCT LIST
@@ -1096,33 +1014,15 @@
 
                 <div class="table-responsive">
 
-                    <table class="table table-custom align-middle">
+                    <table class="table table-custom align-middle return-products-table">
 
                         <thead>
 
                             <tr>
 
                                 <th>SẢN PHẨM</th>
-
-                                <th>SKU</th>
-
-                                <th class="text-center">
-
-                                    SỐ LƯỢNG TRẢ
-
-                                </th>
-
-                                <th class="text-end">
-
-                                    ĐƠN GIÁ
-
-                                </th>
-
-                                <th class="text-end">
-
-                                    GIÁ TRỊ
-
-                                </th>
+                                <th>MÃ SKU</th>
+                                <th class="text-end">GIÁ MUA</th>
 
                             </tr>
 
@@ -1147,10 +1047,24 @@
 
                                     <td>
 
-                                        <div class="fw-semibold text-dark">
-
-                                            <c:out value="${item.productName}"/>
-
+                                        <div class="return-product-heading">
+                                            <c:choose>
+                                                <c:when test="${not empty item.imageUrl}">
+                                                    <img class="return-product-photo" src="${pageContext.request.contextPath}/<c:out value='${item.imageUrl}'/>" alt="" loading="lazy">
+                                                </c:when>
+                                                <c:otherwise>
+                                                    <span class="return-product-photo d-flex align-items-center justify-content-center text-muted"><i class="bi bi-box-seam fs-4"></i></span>
+                                                </c:otherwise>
+                                            </c:choose>
+                                            <div class="return-product-info">
+                                                <div class="fw-semibold text-dark"><c:out value="${item.productName}"/></div>
+                                                <div class="small text-muted mt-1">
+                                                    <c:choose>
+                                                        <c:when test="${not empty item.variantLabel}"><c:out value="${item.variantLabel}"/></c:when>
+                                                        <c:otherwise>Chưa có thông tin thuộc tính phiên bản.</c:otherwise>
+                                                    </c:choose>
+                                                </div>
+                                            </div>
                                         </div>
 
                                         <%-- Product Return Status --%>
@@ -1282,18 +1196,13 @@
 
                                         </div>
 
-                                        <%-- Latest History Note --%>
+                                        <c:if test="${not empty item.updatedAt}">
+                                            <div class="small text-muted mt-1">Cập nhật: <fmt:formatDate value="${item.updatedAt}" pattern="dd/MM/yyyy HH:mm"/></div>
+                                        </c:if>
 
-                                        <c:if test="${not empty item.latestNote}">
-
-                                            <div class="item-history-note">
-
-                                                <i class="bi bi-chat-left-text me-1"></i>
-
-                                                <c:out value="${item.latestNote}"/>
-
-                                            </div>
-
+                                        <%-- Hide redundant automatic submission note; keep actual processing notes. --%>
+                                        <c:if test="${not empty item.latestNote and item.itemStatus ne 'PENDING'}">
+                                            <div class="item-history-note"><i class="bi bi-chat-left-text me-1"></i> <c:out value="${item.latestNote}"/></div>
                                         </c:if>
 
                                         <%-- =================================
@@ -1301,6 +1210,7 @@
                                              ================================= --%>
 
                                         <c:if test="${selectedRequest.requestStatus eq 'APPROVED'
+                                                      and sessionScope.loggedInUser.staff
                                                       and (item.itemStatus eq 'APPROVED'
                                                       or item.itemStatus eq 'WAITING_CUSTOMER_SHIP')}">
 
@@ -1325,24 +1235,6 @@
                                                          name="csrfToken"
                                                          value="<c:out value='${sessionScope.returnCsrfToken}'/>">
 
-                                                  <div class="mb-2">
-
-                                                      <label class="form-label small text-secondary"
-                                                             for="receive-note-${item.requestProductId}">
-
-                                                          Ghi chú tiếp nhận (không bắt buộc)
-
-                                                      </label>
-
-                                                      <input type="text"
-                                                             name="staffNote"
-                                                             id="receive-note-${item.requestProductId}"
-                                                             class="form-control form-control-sm"
-                                                             maxlength="1000"
-                                                             placeholder="Nhập ghi chú nhận hàng...">
-
-                                                  </div>
-
                                                   <button type="submit"
                                                           class="btn btn-sm btn-outline-primary">
 
@@ -1361,6 +1253,7 @@
                                              ================================= --%>
 
                                         <c:if test="${selectedRequest.requestStatus eq 'APPROVED'
+                                                      and sessionScope.loggedInUser.staff
                                                       and item.itemStatus eq 'RECEIVED_PENDING_QC'}">
 
                                               <form method="post"
@@ -1394,60 +1287,26 @@
                                                   </div>
 
                                                   <div class="mb-3">
-
-                                                      <label class="form-label fw-semibold small"
-                                                             for="qc-note-${item.requestProductId}">
-
-                                                          Kết quả kiểm tra
-
-                                                          <span class="text-danger">*</span>
-
-                                                      </label>
-
-                                                      <textarea
-                                                          id="qc-note-${item.requestProductId}"
-                                                          name="qcNote"
-                                                          class="form-control qc-note"
-                                                          rows="3"
-                                                          maxlength="900"
-                                                          placeholder="Nhập tình trạng và kết quả kiểm tra sản phẩm..."
-                                                          required></textarea>
-
-                                                      <div class="form-text">
-
-                                                          Tối đa 900 ký tự.
-
-                                                      </div>
-
+                                                      <label for="restock-${item.requestProductId}" class="form-label">Phân loại sau kiểm tra</label>
+                                                      <select name="stockDestination" id="restock-${item.requestProductId}" class="form-select qc-destination">
+                                                          <option value="">Không nhập kho (từ chối)</option>
+                                                          <option value="GOOD">Nhập kho bán</option>
+                                                          <option value="DEFECTIVE">Nhập kho lỗi</option>
+                                                      </select>
+                                                      <div class="form-text">Nếu đủ điều kiện hoàn tiền, hãy chọn kho theo tình trạng thực tế của SKU.</div>
                                                   </div>
 
-                                                  <div class="form-check mb-3">
-
-                                                      <input type="checkbox"
-                                                             name="restock"
-                                                             value="true"
-                                                             class="form-check-input restock-checkbox"
-                                                             id="restock-${item.requestProductId}">
-
-                                                      <label class="form-check-label"
-                                                             for="restock-${item.requestProductId}">
-
-                                                          Sản phẩm đủ chất lượng
-                                                          để nhập lại kho bán
-
+                                                  <div class="mb-3">
+                                                      <label class="form-label"
+                                                             for="qcNote-${item.requestProductId}">
+                                                          Ghi chú kiểm tra chất lượng
                                                       </label>
-
-                                                  </div>
-
-                                                  <div class="text-muted small mb-3">
-
-                                                      <i class="bi bi-info-circle me-1"></i>
-
-                                                      Chỉ chọn nhập kho nếu
-                                                      toàn bộ số lượng sản phẩm
-                                                      trả lại còn đủ điều kiện
-                                                      kinh doanh.
-
+                                                      <textarea name="qcNote"
+                                                                id="qcNote-${item.requestProductId}"
+                                                                class="form-control qc-note"
+                                                                rows="3" maxlength="900" required
+                                                                placeholder="Ghi kết quả kiểm tra SKU, tình trạng sản phẩm và lý do chấp nhận hoặc từ chối."></textarea>
+                                                      <div class="form-text">Bắt buộc, tối đa 900 ký tự.</div>
                                                   </div>
 
                                                   <div class="validation-error qc-error"
@@ -1487,415 +1346,74 @@
 
                                         </c:if>
 
-                                        <%-- Refund Calculation --%>
-
-                                        <c:if test="${item.itemStatus eq 'REFUND_PENDING'}">
-
-                                            <div class="qc-card mt-3">
-
-                                                <div class="qc-title mb-3">
-
-                                                    <i class="bi bi-cash-coin
-                                                       text-success me-1"></i>
-
-                                                    Thông tin hoàn tiền dự kiến
-
+                                        <%-- Refund: view only, except recovery for old QC records --%>
+                                        <c:choose>
+                                            <c:when test="${not empty item.refundId}">
+                                                <div class="qc-card mt-3">
+                                                    <div class="qc-title mb-2">
+                                                        <i class="bi bi-wallet2 me-1"></i>
+                                                        Hồ sơ hoàn tiền
+                                                    </div>
+                                                    <div class="small d-flex justify-content-between gap-2 mb-1"><span>Giá trị hàng trả</span><span><fmt:formatNumber value="${item.returnGross}" maxFractionDigits="0"/> đ</span></div>
+                                                    <div class="small d-flex justify-content-between gap-2 mb-1"><span>Giảm giá phân bổ</span><span><fmt:formatNumber value="${item.allocatedDiscount}" maxFractionDigits="0"/> đ</span></div>
+                                                    <div class="small d-flex justify-content-between gap-2 mb-2"><span>Hoàn phí giao hàng ban đầu</span><span><fmt:formatNumber value="${item.originalShippingRefund}" maxFractionDigits="0"/> đ</span></div>
+                                                    <div class="text-muted small mb-2">Phần phí giao hàng được xác định từ toàn bộ hồ sơ của đơn; tổng tiền hoàn đã lưu là số tiền chính thức.</div>
+                                                    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                                        <span class="text-muted small">Số tiền hoàn</span>
+                                                        <strong class="text-success fs-5 text-nowrap">
+                                                            <fmt:formatNumber value="${item.storedRefundAmount}" maxFractionDigits="0"/> đ
+                                                        </strong>
+                                                    </div>
+                                                    <c:choose>
+                                                        <c:when test="${item.refundStatus eq 'SUCCESS'}">
+                                                            <span class="badge bg-success">Thành công</span>
+                                                        </c:when>
+                                                        <c:when test="${item.refundStatus eq 'FAILED'}">
+                                                            <span class="badge bg-danger">Thất bại</span>
+                                                        </c:when>
+                                                        <c:when test="${item.refundStatus eq 'PROCESSING'}">
+                                                            <span class="badge bg-info text-dark">Đang hoàn tiền</span>
+                                                        </c:when>
+                                                        <c:when test="${item.refundStatus eq 'PENDING'}">
+                                                            <span class="badge bg-warning text-dark">Chờ hoàn tiền</span>
+                                                        </c:when>
+                                                        <c:otherwise>
+                                                            <span class="badge bg-secondary">Không xác định</span>
+                                                        </c:otherwise>
+                                                    </c:choose>
+                                                    <div class="mt-3">
+                                                        <a class="btn btn-outline-primary btn-sm"
+                                                           href="${pageContext.request.contextPath}/staff/refunds?view=detail&amp;refundId=${item.refundId}">
+                                                            <i class="bi bi-wallet2 me-1"></i>
+                                                            Xem hồ sơ hoàn tiền
+                                                        </a>
+                                                    </div>
                                                 </div>
-
-                                                <c:choose>
-
-                                                    <c:when test="${not empty item.refundCalculationError}">
-
-                                                        <div class="alert alert-warning
-                                                             small mb-0">
-
-                                                            <i class="bi bi-exclamation-triangle me-1"></i>
-
-                                                            <c:out value="${item.refundCalculationError}"/>
-
-                                                        </div>
-
-                                                    </c:when>
-
-                                                    <c:when test="${item.refundAmount ne null}">
-
-                                                        <div class="d-flex
-                                                             justify-content-between
-                                                             gap-3 small mb-2">
-
-                                                            <span class="text-muted">
-                                                                Giá trị hàng trả
-                                                            </span>
-
-                                                            <span class="fw-semibold">
-
-                                                                <fmt:formatNumber
-                                                                    value="${item.returnGross}"
-                                                                    maxFractionDigits="0"/> đ
-
-                                                            </span>
-
-                                                        </div>
-
-                                                        <div class="d-flex
-                                                             justify-content-between
-                                                             gap-3 small mb-2">
-
-                                                            <span class="text-muted">
-                                                                Giảm giá phân bổ
-                                                            </span>
-
-                                                            <span>
-
-                                                                <fmt:formatNumber
-                                                                    value="${item.allocatedDiscount}"
-                                                                    maxFractionDigits="0"/> đ
-
-                                                            </span>
-
-                                                        </div>
-
-                                                        <hr class="my-3">
-
-                                                        <div class="d-flex
-                                                             justify-content-between
-                                                             align-items-center gap-3">
-
-                                                            <span class="fw-semibold">
-                                                                Tiền hoàn dự kiến
-                                                            </span>
-
-                                                            <span class="fw-bold
-                                                                  text-success fs-5 text-nowrap">
-
-                                                                <fmt:formatNumber
-                                                                    value="${item.refundAmount}"
-                                                                    maxFractionDigits="0"/> đ
-
-                                                            </span>
-
-                                                        </div>
-
-                                                        <div class="text-muted small mt-3">
-
-                                                            <i class="bi bi-info-circle me-1"></i>
-
-                                                            Số tiền được tính theo giá mua
-                                                            và giảm giá của đơn hàng ban đầu.
-
-                                                            Không bao gồm phí vận chuyển.
-
-                                                        </div>
-
-                                                        <div class="alert alert-info
-                                                             small mt-3 mb-0">
-
-                                                            Đang chờ xử lý hoàn tiền.
-                                                            Chưa thực hiện giao dịch Refund.
-
-                                                        </div>
-
-                                                    </c:when>
-
-                                                    <c:otherwise>
-
-                                                        <div class="text-muted small">
-
-                                                            Chưa xác định được số tiền hoàn.
-
-                                                        </div>
-
-                                                    </c:otherwise>
-
-                                                </c:choose>
-
-                                            </div>
-
-                                        </c:if>
-
-                                        <%-- =====================================
-     REFUND MANAGEMENT
-     ===================================== --%>
-
-                                        <c:if test="${selectedRequest.requestStatus eq 'APPROVED'
-                                                      and item.itemStatus eq 'REFUND_PENDING'}">
-
-                                              <div class="qc-card mt-3">
-
-                                                  <div class="qc-title mb-3">
-
-                                                      <i class="bi bi-wallet2 me-1"></i>
-                                                      Xử lý hoàn tiền
-
-                                                  </div>
-
-                                                  <c:choose>
-
-                                                      <%-- Chưa tạo Refund --%>
-
-                                                      <c:when test="${empty item.refundId}">
-
-                                                          <c:if test="${empty item.refundCalculationError
-                                                                        and item.refundAmount ne null}">
-
-                                                                <form method="post"
-                                                                      action="${pageContext.request.contextPath}/staff/return-exchange"
-                                                                      onsubmit="return confirm('Xác nhận tạo bản ghi hoàn tiền?');">
-
-                                                                    <input type="hidden"
-                                                                           name="action"
-                                                                           value="createRefund">
-
-                                                                    <input type="hidden"
-                                                                           name="id"
-                                                                           value="${selectedRequest.requestId}">
-
-                                                                    <input type="hidden"
-                                                                           name="requestProductId"
-                                                                           value="${item.requestProductId}">
-
-                                                                    <input type="hidden"
-                                                                           name="csrfToken"
-                                                                           value="<c:out value='${sessionScope.returnCsrfToken}'/>">
-
-                                                                    <button type="submit"
-                                                                            class="btn btn-primary btn-sm">
-
-                                                                        <i class="bi bi-plus-circle me-1"></i>
-                                                                        Tạo Refund
-
-                                                                    </button>
-
-                                                                </form>
-
-                                                                <div class="form-text mt-2">
-
-                                                                    Thao tác này chỉ tạo bản ghi,
-                                                                    chưa thực hiện chuyển tiền.
-
-                                                                </div>
-
-                                                          </c:if>
-
-                                                      </c:when>
-
-                                                      <%-- Đang chờ kết quả Refund --%>
-
-                                                      <c:when test="${item.refundStatus eq 'PENDING'}">
-
-                                                          <span class="badge bg-warning text-dark mb-3">
-
-                                                              Chờ xác nhận hoàn tiền
-
-                                                          </span>
-
-                                                          <div class="mb-3">
-
-                                                              <span class="text-muted small">
-                                                                  Số tiền đã ghi nhận
-                                                              </span>
-
-                                                              <div class="text-success fw-bold fs-5">
-
-                                                                  <fmt:formatNumber
-                                                                      value="${item.storedRefundAmount}"
-                                                                      maxFractionDigits="0"/> đ
-
-                                                              </div>
-
-                                                          </div>
-
-                                                          <form method="post"
-                                                                action="${pageContext.request.contextPath}/staff/return-exchange">
-
-                                                              <input type="hidden"
-                                                                     name="id"
-                                                                     value="${selectedRequest.requestId}">
-
-                                                              <input type="hidden"
-                                                                     name="requestProductId"
-                                                                     value="${item.requestProductId}">
-
-                                                              <input type="hidden"
-                                                                     name="csrfToken"
-                                                                     value="<c:out value='${sessionScope.returnCsrfToken}'/>">
-
-                                                              <div class="mb-3">
-
-                                                                  <label class="form-label small fw-semibold">
-
-                                                                      Mã đối soát hoàn tiền
-
-                                                                  </label>
-
-                                                                  <input type="text"
-                                                                         name="refundReference"
-                                                                         class="form-control"
-                                                                         maxlength="150"
-                                                                         placeholder="Nhập mã giao dịch đã xác minh">
-
-                                                                  <div class="form-text">
-
-                                                                      Bắt buộc khi xác nhận thành công
-                                                                      với khoản hoàn lớn hơn 0.
-
-                                                                  </div>
-
-                                                              </div>
-
-                                                              <div class="mb-3">
-
-                                                                  <label class="form-label small fw-semibold">
-
-                                                                      Ghi chú xử lý
-
-                                                                  </label>
-
-                                                                  <textarea name="refundNote"
-                                                                            class="form-control"
-                                                                            maxlength="900"
-                                                                            rows="3"
-                                                                            required
-                                                                            placeholder="Nhập kết quả đối soát hoàn tiền..."></textarea>
-
-                                                              </div>
-
-                                                              <div class="alert alert-warning small">
-
-                                                                  Chỉ xác nhận thành công khi đã
-                                                                  kiểm tra khoản tiền thực tế được hoàn.
-
-                                                                  Không xác nhận thất bại nếu giao dịch
-                                                                  vẫn đang chờ kết quả hoặc chưa đối soát.
-
-                                                              </div>
-
-                                                              <div class="d-flex flex-wrap gap-2">
-
-                                                                  <button type="submit"
-                                                                          name="action"
-                                                                          value="refundSuccess"
-                                                                          class="btn btn-success btn-sm"
-                                                                          onclick="return confirm('Xác nhận khoản hoàn đã được xử lý đúng số tiền?');">
-
-                                                                      <i class="bi bi-check-circle me-1"></i>
-                                                                      Thành công
-
-                                                                  </button>
-
-                                                                  <button type="submit"
-                                                                          name="action"
-                                                                          value="refundFail"
-                                                                          class="btn btn-outline-danger btn-sm"
-                                                                          onclick="return confirm('Xác nhận giao dịch đã thất bại và chưa chuyển tiền?');">
-
-                                                                      <i class="bi bi-x-circle me-1"></i>
-                                                                      Thất bại
-
-                                                                  </button>
-
-                                                              </div>
-
-                                                          </form>
-
-                                                      </c:when>
-
-                                                  </c:choose>
-
-                                              </div>
-
-                                        </c:if><c:if test="${item.refundStatus eq 'SUCCESS'
-                                                             or item.refundStatus eq 'FAILED'}">
-
-                                                     <div class="qc-card mt-3">
-
-                                                         <div class="qc-title mb-3">
-
-                                                             Kết quả hoàn tiền
-
-                                                         </div>
-
-                                                         <c:choose>
-
-                                                             <c:when test="${item.refundStatus eq 'SUCCESS'}">
-
-                                                                 <span class="badge bg-success">
-
-                                                                     Hoàn tất
-
-                                                                 </span>
-
-                                                             </c:when>
-
-                                                             <c:otherwise>
-
-                                                                 <span class="badge bg-danger">
-
-                                                                     Thất bại
-
-                                                                 </span>
-
-                                                             </c:otherwise>
-
-                                                         </c:choose>
-
-                                                         <div class="mt-3">
-
-                                                             <div class="text-muted small">
-
-                                                                 Số tiền của bản ghi Refund
-
-                                                             </div>
-
-                                                             <div class="fw-bold fs-5">
-
-                                                                 <fmt:formatNumber
-                                                                     value="${item.storedRefundAmount}"
-                                                                     maxFractionDigits="0"/> đ
-
-                                                             </div>
-
-                                                         </div>
-
-                                                         <c:if test="${not empty item.refundReference}">
-
-                                                             <div class="small mt-2">
-
-                                                                 Mã đối soát:
-
-                                                                 <c:out value="${item.refundReference}"/>
-
-                                                             </div>
-
-                                                         </c:if>
-
-                                                         <c:if test="${not empty item.refundProcessedAt}">
-
-                                                             <div class="small mt-2">
-
-                                                                 Thời gian xử lý (UTC):
-
-                                                                 <fmt:formatDate
-                                                                     value="${item.refundProcessedAt}"
-                                                                     pattern="dd/MM/yyyy HH:mm"/>
-
-                                                             </div>
-
-                                                         </c:if>
-
-                                                         <c:if test="${not empty item.refundNote}">
-
-                                                             <div class="item-history-note">
-
-                                                                 <c:out value="${item.refundNote}"/>
-
-                                                             </div>
-
-                                                         </c:if>
-
-                                                     </div>
-
-                                        </c:if>
+                                            </c:when>
+                                            <c:when test="${selectedRequest.requestStatus eq 'APPROVED' and item.itemStatus eq 'REFUND_PENDING'}">
+                                                <div class="qc-card mt-3">
+                                                    <div class="text-warning small mb-2">Sản phẩm đã đạt QC nhưng chưa có hồ sơ hoàn tiền.</div>
+                                                    <c:choose>
+                                                        <c:when test="${not empty item.refundCalculationError}">
+                                                            <div class="text-danger small"><c:out value="${item.refundCalculationError}"/></div>
+                                                        </c:when>
+                                                        <c:when test="${sessionScope.loggedInUser.staff}">
+                                                            <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange"
+                                                                  onsubmit="return confirm('Xác nhận tạo bổ sung hồ sơ hoàn tiền?');">
+                                                                <input type="hidden" name="action" value="createRefund">
+                                                                <input type="hidden" name="id" value="${selectedRequest.requestId}">
+                                                                <input type="hidden" name="requestProductId" value="${item.requestProductId}">
+                                                                <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.returnCsrfToken}'/>">
+                                                                <button type="submit" class="btn btn-outline-primary btn-sm">Tạo bổ sung hồ sơ</button>
+                                                            </form>
+                                                        </c:when>
+                                                        <c:otherwise>
+                                                            <div class="text-muted small">Cần Staff kiểm tra hồ sơ.</div>
+                                                        </c:otherwise>
+                                                    </c:choose>
+                                                </div>
+                                            </c:when>
+                                        </c:choose>
 
                                         <%-- QC Failed Information --%>
 
@@ -1907,21 +1425,6 @@
 
                                                 Sản phẩm không đủ điều kiện
                                                 hoàn tiền và không được nhập kho.
-
-                                            </div>
-
-                                        </c:if>
-
-                                        <%-- Refund Failed Information --%>
-
-                                        <c:if test="${item.itemStatus eq 'REFUND_FAILED'}">
-
-                                            <div class="small text-warning mt-2">
-
-                                                <i class="bi bi-exclamation-triangle me-1"></i>
-
-                                                Cần kiểm tra và xử lý lại
-                                                giao dịch hoàn tiền.
 
                                             </div>
 
@@ -1942,40 +1445,13 @@
 
                                     </td>
 
-                                    <%-- Quantity --%>
-
-                                    <td class="text-center">
-
-                                        <span class="badge
-                                              bg-primary-subtle
-                                              text-primary
-                                              rounded-pill px-3 py-2">
-
-                                            <c:out value="${item.quantity}"/>
-
-                                        </span>
-
-                                    </td>
-
-                                    <%-- Original Price --%>
-
-                                    <td class="text-end text-nowrap">
-
-                                        <fmt:formatNumber
-                                            value="${item.price}"
-                                            maxFractionDigits="0"/> đ
-
-                                    </td>
-
                                     <%-- Line Total --%>
 
                                     <td class="text-end
                                         fw-semibold
                                         text-nowrap">
 
-                                        <fmt:formatNumber
-                                            value="${lineTotal}"
-                                            maxFractionDigits="0"/> đ
+                                        <fmt:formatNumber value="${lineTotal}" maxFractionDigits="0"/> đ
 
                                     </td>
 
@@ -1989,7 +1465,7 @@
 
                                 <tr>
 
-                                    <td colspan="5"
+                                    <td colspan="3"
                                         class="text-center
                                         text-muted py-4">
 
@@ -2015,10 +1491,10 @@
 
                                 <tr>
 
-                                    <td colspan="4"
+                                    <td colspan="2"
                                         class="text-end fw-bold py-3">
 
-                                        Tổng giá trị sản phẩm yêu cầu:
+                                        Tổng giá trị hàng yêu cầu trả:
 
                                     </td>
 
@@ -2046,15 +1522,33 @@
 
                     <i class="bi bi-info-circle me-1"></i>
 
-                    Tổng giá trị trên được tính theo
-                    đơn giá sản phẩm trong đơn hàng
-                    để tham khảo, chưa bao gồm việc
-                    phân bổ Voucher và các khoản điều chỉnh.
-
-                    Đây không phải số tiền hoàn trả
-                    đã được xác nhận.
+                    Giá mua tại thời điểm đặt hàng, trước khi phân bổ voucher.
+                    Số tiền hoàn chính thức được xác định khi sản phẩm đạt QC.
 
                 </p>
+
+                <c:if test="${not empty requestItems and not empty staffRefundSummary}">
+                    <div class="return-refund-summary">
+                        <h6 class="fw-bold mb-3"><i class="bi bi-wallet2 me-2"></i>Chi tiết hoàn tiền</h6>
+                        <c:if test="${staffRefundSummary.hasPendingEstimate}">
+                            <c:choose>
+                                <c:when test="${staffRefundSummary.estimatedRefundTotal ne null}">
+                                    <div class="small text-muted mb-2">Các sản phẩm chưa được tạo hồ sơ hoàn tiền (giả sử đủ điều kiện QC):</div>
+                                    <div class="summary-line"><span>Giá trị hàng còn chờ xác định</span><strong><fmt:formatNumber value="${staffRefundSummary.pendingEstimateGross}" maxFractionDigits="0"/> ₫</strong></div>
+                                    <div class="summary-line"><span>Giảm giá phân bổ dự kiến</span><strong>−<fmt:formatNumber value="${staffRefundSummary.pendingEstimateDiscount}" maxFractionDigits="0"/> ₫</strong></div>
+                                    <div class="summary-line"><span>Hoàn phí giao hàng ban đầu dự kiến</span><strong><fmt:formatNumber value="${staffRefundSummary.pendingEstimateShipping}" maxFractionDigits="0"/> ₫</strong></div>
+                                    <div class="summary-line border-top pt-2"><strong>Tổng tiền hoàn dự kiến của yêu cầu</strong><strong class="text-primary fs-5"><fmt:formatNumber value="${staffRefundSummary.estimatedRefundTotal}" maxFractionDigits="0"/> ₫</strong></div>
+                                    <p class="small text-muted">Bao gồm khoản đã ghi nhận và phần còn dự kiến; có thể thay đổi theo QC và các yêu cầu trả khác.</p>
+                                </c:when>
+                                <c:otherwise><p class="small text-muted">Chưa xác định được tiền hoàn dự kiến. Vui lòng kiểm tra dữ liệu đơn hàng và các hồ sơ hoàn trước đó.</p></c:otherwise>
+                            </c:choose>
+                        </c:if>
+                        <div class="summary-line"><span>Đã ghi nhận hoàn tiền</span><strong><fmt:formatNumber value="${staffRefundSummary.allocatedRefundTotal}" maxFractionDigits="0"/> ₫</strong></div>
+                        <div class="summary-line"><span>Chưa hoàn thành công</span><strong><fmt:formatNumber value="${staffRefundSummary.unpaidAllocatedTotal}" maxFractionDigits="0"/> ₫</strong></div>
+                        <div class="summary-line"><span>Đã hoàn thành công</span><strong class="text-success"><fmt:formatNumber value="${staffRefundSummary.paidRefundTotal}" maxFractionDigits="0"/> ₫</strong></div>
+                        <div class="small text-muted border-top pt-2 mt-2">Phí gửi hàng trả về: cửa hàng chịu nếu lỗi thuộc về sản phẩm hoặc cửa hàng; khách hàng chịu nếu lỗi thuộc về khách hàng. Khoản phí này xử lý riêng.</div>
+                    </div>
+                </c:if>
 
             </div>
 
@@ -2075,52 +1569,7 @@
 
                 <c:choose>
 
-                    <%-- Pending Request --%>
-
-                    <c:when test="${selectedRequest.requestStatus eq 'PENDING'}">
-
-                        <div class="alert alert-info
-                             border-0 rounded-3 small">
-
-                            <i class="bi bi-info-circle-fill me-2"></i>
-
-                            Vui lòng kiểm tra thông tin đơn hàng,
-                            sản phẩm và lý do trả hàng.
-
-                            <div class="mt-2">
-
-                                Chấp nhận yêu cầu khi khách hàng
-                                đáp ứng điều kiện theo chính sách
-                                trả hàng của cửa hàng.
-
-                            </div>
-
-                            <div class="mt-2">
-
-                                Sau khi chấp nhận, sản phẩm
-                                được chuyển sang trạng thái
-                                chờ khách gửi hàng.
-
-                            </div>
-
-                            <div class="mt-2">
-
-                                Tồn kho chỉ được cập nhật
-                                sau khi Staff đã nhận hàng,
-                                kiểm tra chất lượng và xác nhận
-                                sản phẩm đủ điều kiện bán lại.
-
-                            </div>
-
-                            <div class="mt-2">
-
-                                Chấp nhận yêu cầu không tự động
-                                thực hiện hoàn tiền.
-
-                            </div>
-
-                        </div>
-
+                    <c:when test="${selectedRequest.requestStatus eq 'PENDING' and sessionScope.loggedInUser.staff}">
                         <form method="post"
                               action="${pageContext.request.contextPath}/staff/return-exchange"
                               id="reviewForm">
@@ -2142,7 +1591,7 @@
                                 <label for="staffNote"
                                        class="form-label fw-semibold">
 
-                                    Ghi chú của Staff
+                                    Ghi chú (bắt buộc khi từ chối)
 
                                 </label>
 
@@ -2166,12 +1615,6 @@
 
                                 </div>
 
-                                <div class="form-text">
-
-                                    Nếu từ chối yêu cầu,
-                                    Staff bắt buộc nhập lý do cụ thể.
-
-                                </div>
 
                             </div>
 
@@ -2216,6 +1659,10 @@
 
                     </c:when>
 
+                    <c:when test="${selectedRequest.requestStatus eq 'PENDING'}">
+                        <p class="text-muted mb-0">Yêu cầu đang chờ Staff xử lý.</p>
+                    </c:when>
+
                     <%-- Reviewed Request --%>
 
                     <c:otherwise>
@@ -2252,14 +1699,6 @@
                                         kiểm tra chất lượng sẽ
                                         xuất hiện theo trạng thái
                                         hiện tại của sản phẩm.
-
-                                    </div>
-
-                                    <div class="mt-2">
-
-                                        Yêu cầu được chấp nhận không
-                                        đồng nghĩa với đã hoàn tất
-                                        việc trả hàng hoặc hoàn tiền.
 
                                     </div>
 
@@ -2420,550 +1859,7 @@
 
 </div>
 
-<script>
-
-    // =========================================
-    // 1. REVIEW REQUEST MODAL
-    // =========================================
-
-    let reviewAction = null;
-
-    function validateReviewNote(action) {
-
-        const note = document.getElementById("staffNote");
-        const error = document.getElementById("noteError");
-        const errorText = document.getElementById("noteErrorText");
-
-        if (!note) {
-            return false;
-        }
-
-        const value = note.value.trim();
-
-        let message = "";
-
-        if (action === "reject" && value === "") {
-
-            message = "Vui lòng nhập lý do từ chối.";
-
-        } else if (value.length > 1000) {
-
-            message = "Ghi chú không được vượt quá 1000 ký tự.";
-        }
-
-        if (message !== "") {
-
-            if (errorText) {
-                errorText.textContent = message;
-            }
-
-            if (error) {
-                error.classList.add("show");
-            }
-
-            note.focus();
-
-            return false;
-        }
-
-        if (error) {
-            error.classList.remove("show");
-        }
-
-        return true;
-    }
-
-    function showReviewModal(action) {
-
-        if (action !== "approve" && action !== "reject") {
-            return;
-        }
-
-        const form = document.getElementById("reviewForm");
-
-        if (!form) {
-            return;
-        }
-
-        if (form.dataset.submitting === "true") {
-            return;
-        }
-
-        if (!validateReviewNote(action)) {
-            return;
-        }
-
-        reviewAction = action;
-
-        const modal = document.getElementById("reviewModal");
-
-        const icon = document.getElementById("reviewModalIcon");
-
-        const title = document.getElementById("reviewModalTitle");
-
-        const message = document.getElementById("reviewModalMessage");
-
-        const confirmButton =
-                document.getElementById("confirmReviewButton");
-
-        confirmButton.disabled = false;
-
-        if (action === "approve") {
-
-            icon.className = "review-modal-icon";
-
-            icon.innerHTML =
-                    '<i class="bi bi-check-circle-fill"></i>';
-
-            title.textContent =
-                    "Xác nhận chấp nhận yêu cầu trả hàng";
-
-            message.textContent =
-                    "Bạn có chắc chắn muốn chấp nhận "
-                    + "yêu cầu trả hàng này không? "
-                    + "Sau khi chấp nhận, sản phẩm sẽ được "
-                    + "chuyển sang chờ khách gửi hàng. "
-                    + "Hệ thống chưa thực hiện nhập kho "
-                    + "hoặc hoàn tiền.";
-
-            confirmButton.className =
-                    "review-modal-btn review-modal-btn-approve";
-
-            confirmButton.textContent = "Chấp nhận";
-
-        } else {
-
-            icon.className = "review-modal-icon reject";
-
-            icon.innerHTML =
-                    '<i class="bi bi-exclamation-triangle-fill"></i>';
-
-            title.textContent =
-                    "Xác nhận từ chối yêu cầu trả hàng";
-
-            message.textContent =
-                    "Bạn có chắc chắn muốn từ chối "
-                    + "yêu cầu này không? "
-                    + "Vui lòng kiểm tra lý do từ chối.";
-
-            confirmButton.className =
-                    "review-modal-btn review-modal-btn-reject";
-
-            confirmButton.textContent = "Từ chối";
-        }
-
-        modal.classList.add("show");
-
-        confirmButton.focus();
-    }
-
-    function closeReviewModal() {
-
-        const modal = document.getElementById("reviewModal");
-
-        const form = document.getElementById("reviewForm");
-
-        if (!modal) {
-            return;
-        }
-
-        if (form && form.dataset.submitting === "true") {
-            return;
-        }
-
-        modal.classList.remove("show");
-
-        reviewAction = null;
-    }
-
-    function confirmReview() {
-
-        if (reviewAction !== "approve"
-                && reviewAction !== "reject") {
-
-            return;
-        }
-
-        const form = document.getElementById("reviewForm");
-
-        if (!form || form.dataset.submitting === "true") {
-
-            return;
-        }
-
-        if (!validateReviewNote(reviewAction)) {
-
-            closeReviewModal();
-
-            return;
-        }
-
-        const actionInput =
-                document.getElementById("reviewAction");
-
-        const confirmButton =
-                document.getElementById("confirmReviewButton");
-
-        actionInput.value = reviewAction;
-
-        form.dataset.submitting = "true";
-
-        confirmButton.disabled = true;
-
-        confirmButton.textContent = "Đang xử lý...";
-
-        form.submit();
-    }
-
-    // =========================================
-    // 2. RECEIVE RETURN PRODUCT
-    // =========================================
-
-    function confirmReceiveProduct(form) {
-
-        if (form.dataset.submitting === "true") {
-
-            return false;
-        }
-
-        const confirmed = window.confirm(
-                "Xác nhận cửa hàng đã nhận đủ số lượng "
-                + "sản phẩm trả lại? "
-                + "Sản phẩm sẽ chuyển sang chờ "
-                + "kiểm tra chất lượng."
-                );
-
-        if (!confirmed) {
-
-            return false;
-        }
-
-        form.dataset.submitting = "true";
-
-        const button = form.querySelector(
-                'button[type="submit"]'
-                );
-
-        if (button) {
-
-            button.disabled = true;
-
-            button.textContent = "Đang xử lý...";
-        }
-
-        return true;
-    }
-
-    // =========================================
-    // 3. QUALITY CONTROL VALIDATION
-    // =========================================
-
-    function showQCError(form, message) {
-
-        const error = form.querySelector(".qc-error");
-
-        const errorText = form.querySelector(
-                ".qc-error-text"
-                );
-
-        if (errorText) {
-
-            errorText.textContent = message;
-        }
-
-        if (error) {
-
-            error.classList.add("show");
-        }
-    }
-
-    function clearQCError(form) {
-
-        const error = form.querySelector(".qc-error");
-
-        const errorText = form.querySelector(
-                ".qc-error-text"
-                );
-
-        if (error) {
-
-            error.classList.remove("show");
-        }
-
-        if (errorText) {
-
-            errorText.textContent = "";
-        }
-    }
-
-    function validateQCForm(event, form) {
-
-        if (form.dataset.submitting === "true") {
-
-            return false;
-        }
-
-        const actionInput = form.querySelector(
-                ".qc-action"
-                );
-
-        const noteInput = form.querySelector(
-                ".qc-note"
-                );
-
-        const restockInput = form.querySelector(
-                ".restock-checkbox"
-                );
-
-        const submitter = event.submitter;
-
-        const action = submitter
-                ? submitter.dataset.qcAction
-                : null;
-
-        clearQCError(form);
-
-        if (!actionInput || !noteInput || !restockInput) {
-
-            showQCError(
-                    form,
-                    "Thông tin biểu mẫu QC không hợp lệ."
-                    );
-
-            return false;
-        }
-
-        if (action !== "qcPass" && action !== "qcFail") {
-
-            showQCError(
-                    form,
-                    "Vui lòng chọn kết quả kiểm tra chất lượng."
-                    );
-
-            return false;
-        }
-
-        const note = noteInput.value.trim();
-
-        // Hỗ trợ kiểm tra dữ liệu tại giao diện.
-        // Servlet và DAO vẫn phải kiểm tra lại.
-
-        if (note === "") {
-
-            showQCError(
-                    form,
-                    "Vui lòng nhập kết quả kiểm tra sản phẩm."
-                    );
-
-            noteInput.focus();
-
-            return false;
-        }
-
-        if (note.length > 900) {
-
-            showQCError(
-                    form,
-                    "Ghi chú QC không được vượt quá 900 ký tự."
-                    );
-
-            noteInput.focus();
-
-            return false;
-        }
-
-        // QC Fail không được nhập lại kho.
-
-        if (action === "qcFail" && restockInput.checked) {
-
-            showQCError(
-                    form,
-                    "Sản phẩm không đạt QC không được nhập kho. "
-                    + "Vui lòng bỏ chọn nhập kho."
-                    );
-
-            restockInput.focus();
-
-            return false;
-        }
-
-        let confirmMessage;
-
-        if (action === "qcPass") {
-
-            if (restockInput.checked) {
-
-                confirmMessage =
-                        "Xác nhận sản phẩm đạt QC "
-                        + "và đủ điều kiện bán lại? "
-                        + "Hệ thống sẽ nhập lại số lượng "
-                        + "sản phẩm trả vào kho "
-                        + "và chuyển sang chờ hoàn tiền.";
-
-            } else {
-
-                confirmMessage =
-                        "Xác nhận sản phẩm đạt QC? "
-                        + "Sản phẩm sẽ không được nhập lại kho "
-                        + "và được chuyển sang chờ hoàn tiền.";
-            }
-
-        } else {
-
-            confirmMessage =
-                    "Xác nhận sản phẩm không đạt QC? "
-                    + "Sản phẩm sẽ không được nhập kho "
-                    + "và không được hoàn tiền.";
-        }
-
-        if (!window.confirm(confirmMessage)) {
-
-            return false;
-        }
-
-        // Sử dụng hidden input để giữ action
-        // khi các nút submit bị disable.
-
-        actionInput.value = action;
-
-        noteInput.value = note;
-
-        form.dataset.submitting = "true";
-
-        form.querySelectorAll(
-                'button[type="submit"]'
-                ).forEach(function (button) {
-
-            button.disabled = true;
-        });
-
-        if (submitter) {
-
-            submitter.textContent = "Đang xử lý...";
-        }
-
-        return true;
-    }
-
-    // =========================================
-    // 4. INITIALIZATION
-    // =========================================
-
-    document.addEventListener(
-            "DOMContentLoaded",
-            function () {
-
-                const note =
-                        document.getElementById("staffNote");
-
-                const error =
-                        document.getElementById("noteError");
-
-                if (note && error) {
-
-                    note.addEventListener(
-                            "input",
-                            function () {
-
-                                if (this.value.trim() !== ""
-                                        && this.value.trim().length <= 1000) {
-
-                                    error.classList.remove("show");
-                                }
-                            }
-                    );
-                }
-
-                // Xóa lỗi QC khi Staff thay đổi dữ liệu.
-
-                document.querySelectorAll(
-                        ".return-detail .qc-form"
-                        ).forEach(function (form) {
-
-                    const noteInput =
-                            form.querySelector(".qc-note");
-
-                    const restockInput =
-                            form.querySelector(".restock-checkbox");
-
-                    if (noteInput) {
-
-                        noteInput.addEventListener(
-                                "input",
-                                function () {
-
-                                    clearQCError(form);
-                                }
-                        );
-                    }
-
-                    if (restockInput) {
-
-                        restockInput.addEventListener(
-                                "change",
-                                function () {
-
-                                    clearQCError(form);
-                                }
-                        );
-                    }
-                });
-
-                // Tự động ẩn thông báo.
-
-                document.querySelectorAll(
-                        ".return-detail .notification"
-                        ).forEach(function (notification) {
-
-                    setTimeout(function () {
-
-                        notification.classList.add(
-                                "notification-hide"
-                                );
-
-                        setTimeout(function () {
-
-                            notification.remove();
-
-                        }, 300);
-
-                    }, 3500);
-                });
-
-                // Đóng modal khi click bên ngoài.
-
-                const modal =
-                        document.getElementById("reviewModal");
-
-                if (modal) {
-
-                    modal.addEventListener(
-                            "click",
-                            function (event) {
-
-                                if (event.target === modal) {
-
-                                    closeReviewModal();
-                                }
-                            }
-                    );
-                }
-            }
-    );
-
-    // Đóng modal bằng phím Escape.
-
-    document.addEventListener(
-            "keydown",
-            function (event) {
-
-                if (event.key === "Escape") {
-
-                    closeReviewModal();
-                }
-            }
-    );
-
-</script>
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=6"
+        data-oecs-detail="returnDetail"></script>
 
 <%@include file="/WEB-INF/include/footer.jsp" %>

@@ -23,21 +23,60 @@ public class CartDAO {
     // 1. SQL LAY THONG TIN GIO HANG
     // =========================================
 
-    private static final String CART_SELECT =
-            "SELECT ci.CART_PRODUCT_id, ci.customer_id, "
-            + "ci.variant_id, ci.quantity, "
-            + "v.product_id, v.price, "
-            + "v.stock_quantity, v.reserved_quantity, "
+    // Shared by cart and order history. Both queries use v for PRODUCT_VARIANT.
+    static final String VARIANT_LABEL_SQL =
+            "( "
+            + "    SELECT STRING_AGG( "
+            + "        CAST(CONCAT( "
+            + "            a.attribute_name, N': ', "
+            + "            CASE "
+            + "                WHEN av.text_value IS NOT NULL "
+            + "                    THEN av.text_value "
+            + "                WHEN av.numeric_value IS NOT NULL "
+            + "                    THEN CONCAT( "
+            + "                        av.numeric_value, N' ', "
+            + "                        COALESCE(a.unit, N'') "
+            + "                    ) "
+            + "                WHEN av.boolean_value = 1 "
+            + "                    THEN N'Có' "
+            + "                ELSE N'Không' "
+            + "            END "
+            + "        ) AS NVARCHAR(MAX)), N' | ' "
+            + "    ) WITHIN GROUP "
+            + "        (ORDER BY av.attribute_id) "
+            + "    FROM dbo.VARIANT_ATTRIBUTE_VALUE av "
+            + "    INNER JOIN dbo.ATTRIBUTE a "
+            + "    ON av.attribute_id = a.attribute_id "
+            + "    WHERE av.variant_id = v.variant_id "
+            + ") AS variant_label ";
+
+    private static final String CART_SELECT
+            = "SELECT ci.CART_PRODUCT_id, "
+            + "ci.customer_id, "
+            + "ci.variant_id, "
+            + "v.product_id, "
+            + "ci.quantity, "
             + "p.product_name, "
+            + "COALESCE((SELECT TOP (1) pi.image_url FROM dbo.PRODUCT_IMAGES pi "
+            + "          WHERE pi.variant_id = v.variant_id AND pi.product_id = p.product_id "
+            + "          ORDER BY pi.is_primary DESC, pi.display_order, pi.image_id), "
+            + "         p.image_url) AS image_url, "
+            + "v.price, "
+            + "v.stock_quantity, "
+            + "v.reserved_quantity, v.defective_quantity, "
+
             + "CASE WHEN v.is_active = 1 "
-            + "AND p.is_active = 1 "
+            + "AND p.is_active = 1 AND p.is_archived = 0 "
             + "AND c.is_active = 1 "
             + "AND b.is_active = 1 "
-            + "AND EXISTS ("
-            + "SELECT 1 FROM dbo.PRODUCT_SKU s "
-            + "WHERE s.variant_id = v.variant_id "
-            + "AND s.is_active = 1"
-            + ") THEN 1 ELSE 0 END AS is_active "
+            + "AND EXISTS ( "
+            + "    SELECT 1 FROM dbo.PRODUCT_SKU s "
+            + "    WHERE s.variant_id = v.variant_id "
+            + "    AND s.is_active = 1 "
+            + ") THEN 1 ELSE 0 END AS is_active, "
+
+            + VARIANT_LABEL_SQL
+
             + "FROM dbo.CART_PRODUCT ci "
             + "JOIN dbo.PRODUCT_VARIANT v "
             + "ON ci.variant_id = v.variant_id "
@@ -84,6 +123,9 @@ public class CartDAO {
         item.setStockQuantity(rs.getInt("stock_quantity"));
         item.setReservedQuantity(rs.getInt("reserved_quantity"));
 
+        item.setImageUrl(rs.getString("image_url"));
+        item.setVariantLabel(rs.getString("variant_label"));
+        item.setDefectiveQuantity(rs.getInt("defective_quantity"));
         item.setActive(rs.getBoolean("is_active"));
 
         return item;
@@ -248,8 +290,9 @@ public class CartDAO {
             Connection conn,
             int variantId) throws SQLException {
 
-        String sql =
-                "SELECT v.stock_quantity - v.reserved_quantity "
+        String sql
+                = "SELECT v.stock_quantity "
+                + "- v.reserved_quantity - v.defective_quantity "
                 + "AS available_quantity "
                 + "FROM dbo.PRODUCT_VARIANT v WITH (UPDLOCK, HOLDLOCK) "
                 + "JOIN dbo.PRODUCT p "
@@ -260,7 +303,7 @@ public class CartDAO {
                 + "ON p.brand_id = b.brand_id "
                 + "WHERE v.variant_id = ? "
                 + "AND v.is_active = 1 "
-                + "AND p.is_active = 1 "
+                + "AND p.is_active = 1 AND p.is_archived = 0 "
                 + "AND c.is_active = 1 "
                 + "AND b.is_active = 1 "
                 + "AND EXISTS ("
@@ -692,7 +735,7 @@ public class CartDAO {
             );
         }
     }
-    
+
     private void rollback(
             Connection conn,
             Throwable cause) {

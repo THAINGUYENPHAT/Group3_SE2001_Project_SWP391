@@ -4,6 +4,15 @@
 
 <%@include file="/WEB-INF/include/header.jsp"%>
 
+<c:url var="productPath" value="/product"/>
+<c:if test="${not empty sessionScope.successMsg}">
+    <div class="alert alert-success" role="status"><c:out value="${sessionScope.successMsg}"/></div>
+    <c:remove var="successMsg" scope="session"/>
+</c:if>
+<c:if test="${not empty sessionScope.errorMsg}">
+    <div class="alert alert-danger" role="alert"><c:out value="${sessionScope.errorMsg}"/></div>
+    <c:remove var="errorMsg" scope="session"/>
+</c:if>
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
     <div>
         <h3 class="fw-bold text-dark mb-1">Quản lý Sản Phẩm</h3>
@@ -29,7 +38,7 @@
             </div>
             <div class="mt-2">
                 <span class="fs-3 fw-bold text-dark">${not empty productList ? fn:length(productList) : 0}</span>
-                <span class="text-success fs-7 ms-2">Đang hoạt động</span>
+                <span class="text-success fs-7 ms-2">trong danh sách</span>
             </div>
         </div>
     </div>
@@ -65,7 +74,7 @@
     </div>
 </div>
 
-<c:if test="${param.section eq 'sku'}"><div class="alert alert-info">Chọn biểu tượng SKU của một sản phẩm để xem danh sách SKU tương ứng.</div></c:if>
+
 <div class="card-custom overflow-hidden">
 
     <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
@@ -93,7 +102,7 @@
                     <th>SẢN PHẨM</th>
                     <th>DANH MỤC</th>
                     <th>THƯƠNG HIỆU</th>
-                    <th style="width: 130px;" class="text-end">THAO TÁC</th>
+                    <th style="min-width: 245px;" class="text-end">THAO TÁC</th>
                 </tr>
             </thead>
 
@@ -109,7 +118,7 @@
                                 <td>
                                     <c:choose>
                                         <c:when test="${not empty product.imageUrl}">
-                                            <img src="${pageContext.request.contextPath}/${product.imageUrl}" class="img-thumbnail rounded" style="width: 50px; height: 50px; object-fit: cover;">
+                                            <img src="${pageContext.request.contextPath}/${fn:escapeXml(product.imageUrl)}" class="img-thumbnail rounded" style="width: 50px; height: 50px; object-fit: cover;">
                                         </c:when>
                                         <c:otherwise>
                                             <div class="bg-light text-secondary d-flex align-items-center justify-content-center rounded border" style="width: 50px; height: 50px;">
@@ -121,6 +130,11 @@
 
                                 <td>
                                     <div class="fw-bold text-dark"><c:out value="${product.productName}" /></div>
+                                    <c:choose>
+                            <c:when test="${product.archived}"><span class="badge bg-secondary">Đã xóa (lưu trữ)</span></c:when>
+                            <c:when test="${product.discontinued}"><span class="badge bg-warning text-dark">Ngừng kinh doanh</span></c:when>
+                            <c:otherwise><span class="badge bg-success">Đang kinh doanh</span></c:otherwise>
+                        </c:choose>
                                     <small class="text-muted">Ngày: <c:out value="${product.createdAt}" /></small>
                                 </td>
 
@@ -147,16 +161,31 @@
                                 </td>
 
                                 <td class="text-end">
-                                    <div class="d-inline-flex gap-1">
-                                        <a href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}" class="btn btn-sm btn-light text-success border rounded-2" title="Quản lý SKU (Giá & Tồn kho)">
+                                    <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                        <a href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}" class="btn btn-sm btn-light text-success border rounded-2" title="Xem mã SKU vật lý">
                                             <i class="bi bi-tags"></i>
                                         </a>
                                         <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/product?view=edit&id=${product.productId}" class="btn btn-sm btn-light text-primary border rounded-2" title="Chỉnh sửa">
                                             <i class="bi bi-pencil-square"></i>
                                         </a></c:if>
-                                        <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/product?view=delete&id=${product.productId}" class="btn btn-sm btn-light text-danger border rounded-2" title="Xóa">
-                                            <i class="bi bi-trash"></i>
-                                        </a></c:if>
+                                        <c:if test="${sessionScope.loggedInUser.admin}">
+                                            <c:choose>
+                                                <c:when test="${product.archived}">
+                                                    <a class="btn btn-sm btn-outline-primary" href="${productPath}?view=restore&amp;id=${product.productId}"><i class="bi bi-arrow-counterclockwise"></i> Khôi phục</a>
+                                                </c:when>
+                                                <c:otherwise>
+                                                    <c:choose>
+                                                        <c:when test="${product.active}">
+                                                            <a class="btn btn-sm btn-outline-secondary" href="${productPath}?view=discontinue&amp;id=${product.productId}"><i class="bi bi-pause-circle"></i> Ngừng kinh doanh</a>
+                                                        </c:when>
+                                                        <c:otherwise>
+                                                            <a class="btn btn-sm btn-outline-success" href="${productPath}?view=reactivate&amp;id=${product.productId}"><i class="bi bi-play-circle"></i> Kinh doanh trở lại</a>
+                                                        </c:otherwise>
+                                                    </c:choose>
+                                                    <a class="btn btn-sm btn-outline-danger" href="${productPath}?view=delete&amp;id=${product.productId}"><i class="bi bi-trash"></i> Xóa sản phẩm</a>
+                                                </c:otherwise>
+                                            </c:choose>
+                                        </c:if>
                                     </div>
                                 </td>
                             </tr>

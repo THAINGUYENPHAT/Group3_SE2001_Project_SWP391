@@ -31,13 +31,26 @@ import java.util.logging.Logger;
 
 public class ShopDAO extends DBContext {
 
+    private static final String PRODUCT_COLUMNS =
+            "p.product_id, "
+                + "p.product_name, "
+                + "p.description, "
+                + "p.created_at, "
+                + "p.image_url, "
+                + "p.model_code, "
+                + "p.is_active AS product_active, "
+                + "p.is_archived AS product_archived, "
+                + "c.category_id, "
+                + "c.category_name, "
+                + "b.brand_id, "
+                + "b.brand_name ";
+
     private static final Logger LOGGER
             = Logger.getLogger(ShopDAO.class.getName());
 
     // =====================================================
     // 1. GET CATALOG PRODUCTS
     // =====================================================
-
     public List<Product> getCatalogProducts() {
 
         return getFilteredCatalog(
@@ -52,33 +65,22 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 2. GET PRODUCT DETAIL
     // =====================================================
-
     public Product getProductDetail(int productId) {
 
         String sql
                 = "SELECT "
-                + "p.product_id, "
-                + "p.product_name, "
-                + "p.description, "
-                + "p.created_at, "
-                + "p.image_url, "
-                + "p.model_code, "
-                + "c.category_id, "
-                + "c.category_name, "
-                + "b.brand_id, "
-                + "b.brand_name "
-                + "FROM PRODUCT p "
-                + "INNER JOIN CATEGORY c "
+                + PRODUCT_COLUMNS
+                + " FROM dbo.PRODUCT p "
+                + "INNER JOIN dbo.CATEGORY c "
                 + "ON p.category_id = c.category_id "
-                + "INNER JOIN BRAND b "
+                + "INNER JOIN dbo.BRAND b "
                 + "ON p.brand_id = b.brand_id "
                 + "WHERE p.product_id = ? "
-                + "AND p.is_active = 1 "
+                + "AND p.is_archived = 0 "
                 + "AND c.is_active = 1 "
                 + "AND b.is_active = 1";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
@@ -87,10 +89,6 @@ public class ShopDAO extends DBContext {
                 if (rs.next()) {
 
                     Product product = mapProduct(rs);
-
-                    product.setModelCode(
-                            rs.getString("model_code")
-                    );
 
                     return product;
                 }
@@ -113,11 +111,26 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 3. GET PRODUCT VARIANTS
     // =====================================================
-
     public List<ProductVariant> getProductVariants(
             int productId) {
 
+        return loadVariants(productId, false);
+    }
+
+    // Trang quản trị vẫn đọc trạng thái gốc của phiên bản.
+    public List<ProductVariant> getShopVariants(int productId) {
+        return loadVariants(productId, true);
+    }
+
+    private List<ProductVariant> loadVariants(int productId, boolean storefront) {
         List<ProductVariant> variants = new ArrayList<>();
+        // Cùng điều kiện với CartDAO. Không lọc bỏ các phiên bản ngừng bán.
+        String activeColumn = storefront
+                ? "CASE WHEN v.is_active = 1 AND EXISTS ("
+                    + "SELECT 1 FROM dbo.PRODUCT_SKU s "
+                    + "WHERE s.variant_id = v.variant_id AND s.is_active = 1"
+                    + ") THEN 1 ELSE 0 END AS is_active "
+                : "v.is_active AS is_active ";
 
         String sql
                 = "SELECT "
@@ -127,14 +140,14 @@ public class ShopDAO extends DBContext {
                 + "original_price, "
                 + "stock_quantity, "
                 + "reserved_quantity, "
-                + "is_active "
-                + "FROM PRODUCT_VARIANT "
+                + "defective_quantity, "
+                + activeColumn
+                + "FROM dbo.PRODUCT_VARIANT v "
                 + "WHERE product_id = ? "
                 + "ORDER BY is_active DESC, "
                 + "price ASC, variant_id ASC";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
@@ -175,6 +188,9 @@ public class ShopDAO extends DBContext {
 
                     variant.setReservedQuantity(
                             rs.getInt("reserved_quantity")
+                    );
+                    variant.setDefectiveQuantity(
+                            rs.getInt("defective_quantity")
                     );
 
                     variant.setActive(
@@ -219,7 +235,6 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 4. LOAD VARIANT ATTRIBUTE VALUES
     // =====================================================
-
     private void loadVariantAttributeValues(
             Connection conn,
             int productId,
@@ -237,7 +252,7 @@ public class ShopDAO extends DBContext {
                 + "v.numeric_value, "
                 + "v.boolean_value "
                 + "FROM VARIANT_ATTRIBUTE_VALUE v "
-                + "INNER JOIN PRODUCT_VARIANT pv "
+                + "INNER JOIN dbo.PRODUCT_VARIANT pv "
                 + "ON v.variant_id = pv.variant_id "
                 + "INNER JOIN ATTRIBUTE a "
                 + "ON v.attribute_id = a.attribute_id "
@@ -307,7 +322,6 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 5. GET PRODUCT SPECIFICATIONS
     // =====================================================
-
     public List<ProductSpec> getProductSpecs(
             int productId) {
 
@@ -323,8 +337,7 @@ public class ShopDAO extends DBContext {
                 + "WHERE ps.product_id = ? "
                 + "ORDER BY a.attribute_name";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
@@ -358,7 +371,6 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 6. GET PRODUCT IMAGES
     // =====================================================
-
     public List<ProductImage> getProductImages(
             int productId) {
 
@@ -379,8 +391,7 @@ public class ShopDAO extends DBContext {
                 + "display_order ASC, "
                 + "image_id ASC";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
@@ -409,7 +420,6 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 7. GET VARIANT IMAGES BY PRODUCT
     // =====================================================
-
     public Map<Integer, List<ProductImage>>
             getVariantImagesByProduct(int productId) {
 
@@ -426,7 +436,7 @@ public class ShopDAO extends DBContext {
                 + "pi.display_order, "
                 + "pi.alt_text "
                 + "FROM PRODUCT_IMAGES pi "
-                + "INNER JOIN PRODUCT_VARIANT v "
+                + "INNER JOIN dbo.PRODUCT_VARIANT v "
                 + "ON pi.variant_id = v.variant_id "
                 + "AND pi.product_id = v.product_id "
                 + "WHERE pi.product_id = ? "
@@ -435,8 +445,7 @@ public class ShopDAO extends DBContext {
                 + "pi.display_order ASC, "
                 + "pi.image_id ASC";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);
 
@@ -498,7 +507,6 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 8. REMOVE ACCENTS
     // =====================================================
-
     private static String removeAccents(String text) {
 
         if (text == null) {
@@ -524,7 +532,6 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 9. NORMALIZE SEARCH QUERY
     // =====================================================
-
     private static String normalizeUserQuery(
             String rawKeyword) {
 
@@ -558,7 +565,6 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 10. CATEGORY SYNONYMS
     // =====================================================
-
     private String getCategorySynonyms(
             String categoryName) {
 
@@ -616,7 +622,6 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 11. CALCULATE SEARCH MATCH SCORE
     // =====================================================
-
     private int calculateMatchScore(
             Product product,
             String normalizedQuery) {
@@ -731,7 +736,6 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 12. SEARCH PRODUCTS
     // =====================================================
-
     public static boolean isSearchable(String keyword) {
         return keyword != null && !normalizeUserQuery(keyword).isEmpty();
     }
@@ -766,7 +770,6 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 13. GET FILTERED CATALOG
     // =====================================================
-
     public List<Product> getFilteredCatalog(
             String keyword,
             String[] categoryIds,
@@ -778,50 +781,40 @@ public class ShopDAO extends DBContext {
 
         StringBuilder sql = new StringBuilder(
                 "SELECT "
-                + "p.product_id, "
-                + "p.product_name, "
-                + "p.description, "
-                + "p.created_at, "
-                + "p.image_url, "
-                + "c.category_id, "
-                + "c.category_name, "
-                + "b.brand_id, "
-                + "b.brand_name, "
+                + PRODUCT_COLUMNS
+                + ", "
                 + "ISNULL(mp.min_price, 0) AS min_price, "
                 + "ISNULL(rv.avg_rating, 0) AS avg_rating, "
                 + "ISNULL(rv.review_count, 0) AS review_count "
-                + "FROM PRODUCT p "
-                + "INNER JOIN CATEGORY c "
+                + "FROM dbo.PRODUCT p "
+                + "INNER JOIN dbo.CATEGORY c "
                 + "ON p.category_id = c.category_id "
-                + "INNER JOIN BRAND b "
+                + "INNER JOIN dbo.BRAND b "
                 + "ON p.brand_id = b.brand_id "
-
                 + "LEFT JOIN ( "
                 + "    SELECT product_id, "
                 + "           MIN(price) AS min_price "
-                + "    FROM PRODUCT_VARIANT "
+                + "    FROM dbo.PRODUCT_VARIANT "
                 + "    WHERE is_active = 1 "
                 + "    GROUP BY product_id "
                 + ") mp "
                 + "ON p.product_id = mp.product_id "
-
                 + "LEFT JOIN ( "
                 + "    SELECT v.product_id, "
                 + "           AVG(CAST(r.rating AS FLOAT)) "
                 + "               AS avg_rating, "
                 + "           COUNT(r.review_id) "
                 + "               AS review_count "
-                + "    FROM PRODUCT_REVIEW r "
-                + "    INNER JOIN PRODUCT_SKU s "
+                + "    FROM dbo.PRODUCT_REVIEW r "
+                + "    INNER JOIN dbo.PRODUCT_SKU s "
                 + "    ON r.sku_id = s.sku_id "
-                + "    INNER JOIN PRODUCT_VARIANT v "
+                + "    INNER JOIN dbo.PRODUCT_VARIANT v "
                 + "    ON s.variant_id = v.variant_id "
                 + "    WHERE r.is_hidden = 0 "
                 + "    GROUP BY v.product_id "
                 + ") rv "
                 + "ON p.product_id = rv.product_id "
-
-                + "WHERE p.is_active = 1 "
+                + "WHERE p.is_archived = 0 "
                 + "AND c.is_active = 1 "
                 + "AND b.is_active = 1 "
         );
@@ -970,8 +963,7 @@ public class ShopDAO extends DBContext {
             );
         }
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps
+        try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql.toString())) {
 
             for (int i = 0;
@@ -1069,7 +1061,6 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 14. GET RELATED PRODUCTS
     // =====================================================
-
     public List<Product> getRelatedProducts(
             int productId,
             int categoryId) {
@@ -1083,22 +1074,14 @@ public class ShopDAO extends DBContext {
 
         String sql
                 = "SELECT TOP (8) "
-                + "p.product_id, "
-                + "p.product_name, "
-                + "p.description, "
-                + "p.created_at, "
-                + "p.image_url, "
-                + "c.category_id, "
-                + "c.category_name, "
-                + "b.brand_id, "
-                + "b.brand_name, "
+                + PRODUCT_COLUMNS
+                + ", "
                 + "s.min_price "
-                + "FROM PRODUCT p "
-                + "INNER JOIN CATEGORY c "
+                + "FROM dbo.PRODUCT p "
+                + "INNER JOIN dbo.CATEGORY c "
                 + "ON p.category_id = c.category_id "
-                + "INNER JOIN BRAND b "
+                + "INNER JOIN dbo.BRAND b "
                 + "ON p.brand_id = b.brand_id "
-
                 + "INNER JOIN ( "
                 + "    SELECT "
                 + "        product_id, "
@@ -1107,36 +1090,34 @@ public class ShopDAO extends DBContext {
                 + "                CASE "
                 + "                    WHEN "
                 + "                    stock_quantity "
-                + "                    - reserved_quantity > 0 "
+                + "                    - reserved_quantity - defective_quantity > 0 "
                 + "                    THEN price "
                 + "                END "
                 + "            ), "
                 + "            MIN(price) "
                 + "        ) AS min_price, "
-                + "        SUM(stock_quantity "
-                + "            - reserved_quantity) AS total_stock "
-                + "    FROM PRODUCT_VARIANT "
+                + "        SUM(CAST(stock_quantity AS BIGINT) "
+                + "            - reserved_quantity - defective_quantity) AS total_stock "
+                + "    FROM dbo.PRODUCT_VARIANT "
                 + "    WHERE is_active = 1 "
                 + "    GROUP BY product_id "
                 + ") s "
                 + "ON p.product_id = s.product_id "
-
                 + "WHERE p.category_id = ? "
                 + "AND p.product_id <> ? "
-                + "AND p.is_active = 1 "
+                + "AND p.is_archived = 0 "
                 + "AND c.is_active = 1 "
                 + "AND b.is_active = 1 "
                 + "ORDER BY "
                 + "CASE "
-                + "    WHEN s.total_stock > 0 "
+                + "    WHEN p.is_active = 1 AND s.total_stock > 0 "
                 + "    THEN 0 "
                 + "    ELSE 1 "
                 + "END, "
                 + "p.created_at DESC, "
                 + "p.product_id DESC";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps
+        try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql)) {
 
             ps.setInt(1, categoryId);
@@ -1176,7 +1157,6 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 15. MAP PRODUCT
     // =====================================================
-
     private Product mapProduct(ResultSet rs)
             throws SQLException {
 
@@ -1203,6 +1183,9 @@ public class ShopDAO extends DBContext {
                 brand
         );
 
+        product.setModelCode(rs.getString("model_code"));
+        product.setActive(rs.getBoolean("product_active"));
+        product.setArchived(rs.getBoolean("product_archived"));
         product.setImageUrl(
                 rs.getString("image_url")
         );
@@ -1213,7 +1196,6 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 16. GET PRODUCT SPECIFICATION GROUPS
     // =====================================================
-
     public Map<String, List<ProductSpec>>
             getProductSpecGroups(int productId) {
 
@@ -1240,8 +1222,7 @@ public class ShopDAO extends DBContext {
                 + "COALESCE(ca.display_order, 9999), "
                 + "a.attribute_name";
 
-        try (Connection conn = getConnection();
-                PreparedStatement ps
+        try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql)) {
 
             ps.setInt(1, productId);

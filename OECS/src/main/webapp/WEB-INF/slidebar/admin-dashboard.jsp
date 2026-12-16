@@ -17,21 +17,21 @@
 <c:if test="${not empty dateError}"><div class="alert alert-warning"><c:out value="${dateError}"/> Đang hiển thị 30 ngày gần nhất.</div></c:if>
 <a class="refund-summary" href="${pageContext.request.contextPath}/staff/refunds"><span><i class="bi bi-cash-coin me-2" aria-hidden="true"></i><strong><fmt:formatNumber value="${refundCaseCount}"/></strong> đơn cần đối soát hoàn tiền</span><span>Xem danh sách <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></span></a>
 <div class="dashboard-kpis">
-    <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-cash-stack" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Tổng doanh thu</div><div class="dashboard-kpi-value money"><fmt:formatNumber value="${totalRevenue}" pattern="#,##0"/> đ</div><div class="dashboard-kpi-small">Đơn hoàn thành, đã thanh toán; đã trừ hoàn tiền thành công</div></div></div>
-    <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-cart3" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Tổng đơn hàng</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${totalOrders}"/></div><div class="dashboard-kpi-small">Đơn được tạo trong kỳ</div></div></div>
+    <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-cash-stack" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Tổng doanh thu</div><div class="dashboard-kpi-value money"><fmt:formatNumber value="${totalRevenue}" pattern="#,##0"/> đ</div><div class="dashboard-kpi-small">Giao thành công trong kỳ, trừ tiền hoàn thành công trong kỳ</div></div></div>
+    <a class="dashboard-kpi" href="${pageContext.request.contextPath}/admin/orders" aria-label="Quản lý đơn hàng: xem danh sách"><span class="dashboard-kpi-icon"><i class="bi bi-cart3" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Tổng đơn hàng</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${totalOrders}"/></div><div class="dashboard-kpi-small">Đơn được tạo trong kỳ</div></div></a>
     <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-check-circle" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Đơn hoàn thành</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${completedOrders}"/></div><div class="dashboard-kpi-small">Trong khoảng ngày đã chọn</div></div></div>
     <div class="dashboard-kpi"><span class="dashboard-kpi-icon warning"><i class="bi bi-x-circle" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Đơn đã hủy</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${cancelledOrders}"/></div><div class="dashboard-kpi-small">Trong khoảng ngày đã chọn</div></div></div>
 </div>
 <div class="dashboard-kpis">
     <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-clock" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Đơn đang xử lý</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${processingOrders}"/></div><div class="dashboard-kpi-small">Chờ xác nhận, xác nhận và đóng gói hiện tại</div></div></div>
-    <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-boxes" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Tồn kho thực tế</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${totalStock}"/></div><div class="dashboard-kpi-small">Số đơn vị hàng hiện tại</div></div></div>
+    <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-boxes" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Tồn kho thực tế</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${totalStock}"/></div><div class="dashboard-kpi-small">Trong đó có <fmt:formatNumber value="${defectiveStock}"/> hàng lỗi</div></div></div>
     <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-bookmark-check" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Hàng giữ chỗ</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${reservedStock}"/></div><div class="dashboard-kpi-small">Đã dành cho các đơn hàng</div></div></div>
-    <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-box-seam" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Hàng khả dụng</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${sellableStock}"/></div><div class="dashboard-kpi-small">Tồn thực tế trừ giữ chỗ</div></div></div>
+    <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-box-seam" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Hàng khả dụng</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${sellableStock}"/></div><div class="dashboard-kpi-small">Tồn thực tế trừ giữ chỗ và hàng lỗi</div></div></div>
 </div>
 <section class="dashboard-panel" aria-labelledby="revenue-heading">
-    <div class="dashboard-panel-heading"><div><h2 id="revenue-heading">Doanh thu theo ${groupBy eq 'month' ? 'tháng' : 'ngày'}</h2><div class="small text-muted mt-1">Theo ngày tạo đơn · VNĐ</div></div><a class="btn btn-outline-primary btn-sm" href="<c:out value='${dashboardReportUrl}'/>">Báo cáo</a></div>
+    <div class="dashboard-panel-heading"><div><h2 id="revenue-heading">Doanh thu theo ${groupBy eq 'month' ? 'tháng' : 'ngày'}</h2><div class="small text-muted mt-1">Theo ngày giao thành công và ngày hoàn tiền · VNĐ</div></div><a class="btn btn-outline-primary btn-sm" href="<c:out value='${dashboardReportUrl}'/>">Báo cáo</a></div>
     <c:choose>
-        <c:when test="${empty revenueByDate}"><p class="text-muted text-center py-5 mb-0">Không có đơn hoàn thành đã thanh toán trong kỳ.</p></c:when>
+        <c:when test="${empty revenueByDate}"><p class="text-muted text-center py-5 mb-0">Không có doanh thu hoặc hoàn tiền trong kỳ.</p></c:when>
         <c:otherwise>
             <div id="dashboard-chart-area" class="dashboard-chart"><canvas id="dashboard-revenue-chart" role="img" aria-label="Biểu đồ doanh thu theo khoảng ngày đã chọn"></canvas></div>
             <div id="dashboard-chart-fallback" class="dashboard-panel-body table-responsive">
@@ -67,5 +67,5 @@
     </section>
 </div>
 <script src="${pageContext.request.contextPath}/assets/vendor/chartjs/chart.umd.js"></script>
-<script src="${pageContext.request.contextPath}/assets/slidebar/js/admin-dashboard.js"></script>
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/admin-dashboard.js?v=2"></script>
 <%@include file="/WEB-INF/include/footer.jsp"%>

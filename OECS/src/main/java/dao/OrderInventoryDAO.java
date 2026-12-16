@@ -4,92 +4,150 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public final class OrderInventoryDAO {
 
-    public void reserve(
-            Connection connection,
+    // Dùng transaction của OrderService, OrderWorkflowService hoặc PaymentDAO.
+    public void reserve(Connection connection, int orderId) throws SQLException {
+        apply(connection, orderId, "RESERVE", null);
+    }
+
+    public void releaseReservation(Connection connection, int orderId) throws SQLException {
+        apply(connection, orderId, "RELEASE", null);
+    }
+
+    public void deduct(Connection connection, int orderId, Integer employeeId) throws SQLException {
+        apply(connection, orderId, "SHIPPING", employeeId);
+    }
+
+    // BR-57, BR-58, BR-60. Khóa đơn trước khi khóa từng phiên bản theo thứ tự ID.
+    private void apply(Connection c, int orderId, String type, Integer employeeId)
+            throws SQLException {
+        if (c == null || c.getAutoCommit() || orderId <= 0) {
+            throw new SQLException("Thao tác kho cần mã đơn hợp lệ và transaction.");
+        }
+        String orderSql = "SELECT order_status, stock_restored_at FROM dbo.[ORDER] "
+                + "WITH (UPDLOCK,HOLDLOCK) WHERE order_id=?";
+        try (PreparedStatement ps = c.prepareStatement(orderSql)) {
+            ps.setInt(1, orderId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next() || rs.getTimestamp("stock_restored_at") != null) {
+                    throw new SQLException("Đơn không tồn tại hoặc đã hoàn kho.");
+                }
+                String status = rs.getString("order_status");
+                boolean valid = "RESERVE".equals(type)
+                        ? "PENDING_PAYMENT".equals(status) || "PENDING_CONFIRMATION".equals(status)
+                        : "RELEASE".equals(type)
+                        ? "CANCELLED".equals(status) || "EXPIRED".equals(status)
+                        : "PACKING".equals(status);
+                if (!valid) throw new SQLException("Trạng thái đơn không phù hợp với " + type);
+            }
+        }
+
+        String note = "Đơn hàng #" + orderId;
+        String read = "SELECT v.stock_quantity,v.reserved_quantity,v.defective_quantity "
+                + "FROM dbo.PRODUCT_VARIANT v WITH (UPDLOCK,HOLDLOCK) WHERE v.variant_id=? ";
+        // Chỉ kiểm tra trạng thái bán khi giữ chỗ mới. Đơn cũ vẫn được giao hoặc hủy.
+        if ("RESERVE".equals(type)) {
+            read += "AND v.is_active=1 AND EXISTS (SELECT 1 FROM dbo.PRODUCT p WITH (HOLDLOCK) "
+                    + "JOIN dbo.CATEGORY ct WITH (HOLDLOCK) ON ct.category_id=p.category_id "
+                    + "JOIN dbo.BRAND b WITH (HOLDLOCK) ON b.brand_id=p.brand_id "
+                    + "WHERE p.product_id=v.product_id AND p.is_active=1 AND p.is_archived=0 "
+                    + "AND ct.is_active=1 AND b.is_active=1) "
+                    + "AND EXISTS (SELECT 1 FROM dbo.PRODUCT_SKU s WITH (HOLDLOCK) "
+                    + "WHERE s.variant_id=v.variant_id AND s.is_active=1) ";
+        }
+        String duplicate = "SELECT TOP (1) 1 FROM dbo.INVENTORY_MOVEMENT "
+                + "WHERE variant_id=? AND movement_type=? AND note=?";
+        String update = "UPDATE dbo.PRODUCT_VARIANT SET stock_quantity=?,reserved_quantity=? "
+                + "WHERE variant_id=? AND stock_quantity=? AND reserved_quantity=? AND defective_quantity=?";
+        Map<Integer,Integer> items = getOrderVariants(c, orderId);
+        try (PreparedStatement lock = c.prepareStatement(read);
+             PreparedStatement check = c.prepareStatement(duplicate);
+             PreparedStatement write = c.prepareStatement(update)) {
+            for (Map.Entry<Integer,Integer> item : items.entrySet()) {
+                int id = item.getKey(), quantity = item.getValue();
+                int stock, reserved, defective;
+                lock.setInt(1, id);
+                try (ResultSet rs = lock.executeQuery()) {
+                    if (!rs.next()) throw new IllegalArgumentException("Phiên bản #" + id + " không còn hợp lệ.");
+                    stock = rs.getInt("stock_quantity");
+                    reserved = rs.getInt("reserved_quantity");
+                    defective = rs.getInt("defective_quantity");
+                }
+                check.setInt(1, id);
+                check.setString(2, type);
+                check.setNString(3, note);
+                try (ResultSet rs = check.executeQuery()) {
+                    if (rs.next()) throw new SQLException("Biến động đã được ghi cho " + note);
+                }
+                int[] next = balance(type, stock, reserved, defective, quantity);
+                write.setInt(1, next[0]);
+                write.setInt(2, next[1]);
+                write.setInt(3, id);
+                write.setInt(4, stock);
+                write.setInt(5, reserved);
+                write.setInt(6, defective);
+                if (write.executeUpdate() != 1) throw new SQLException("Tồn kho đã thay đổi.");
+                InventoryMovementHelper.record(c, id, type, stock, next[0],
+                        reserved, next[1], defective, defective, note, employeeId);
+            }
+        }
+        if ("RELEASE".equals(type)) {
+            String sql = "UPDATE dbo.[ORDER] SET stock_restored_at=SYSUTCDATETIME() "
+                    + "WHERE order_id=? AND stock_restored_at IS NULL AND order_status IN ('CANCELLED','EXPIRED')";
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                ps.setInt(1, orderId);
+                if (ps.executeUpdate()!=1) throw new SQLException("Không thể xác nhận giải phóng giữ chỗ.");
+            }
+        }
+    }
+
+    static int[] balance(String type, int stock, int reserved, int defective, int quantity) {
+        if (quantity <= 0 || reserved < 0 || defective < 0 || (long) reserved + defective > stock) {
+            throw new IllegalArgumentException("Số lượng tồn kho không hợp lệ.");
+        }
+        switch (type) {
+            case "RESERVE":
+                if (quantity > stock - reserved - defective)
+                    throw new IllegalArgumentException("Không đủ hàng khả dụng để giữ chỗ.");
+                return new int[]{stock, reserved + quantity};
+            case "RELEASE":
+            case "SHIPPING":
+                if (quantity > reserved)
+                    throw new IllegalArgumentException("Không đủ hàng đã giữ chỗ.");
+                return new int[]{"SHIPPING".equals(type) ? stock - quantity : stock, reserved - quantity};
+            default:
+                throw new IllegalArgumentException("Biến động đơn hàng không hợp lệ.");
+        }
+    }
+
+    /**
+     * Retrieves the total ordered quantity for each product variant.
+     * Variants are processed in a consistent order to reduce deadlock risk.
+     */
+    private Map<Integer, Integer> getOrderVariants(Connection connection,
             int orderId) throws SQLException {
 
-        changeReservation(connection, orderId, true);
-    }
-
-    public void releaseReservation(
-            Connection connection,
-            int orderId) throws SQLException {
-
-        changeReservation(connection, orderId, false);
-    }
-
-    public void deduct(
-            Connection connection,
-            int orderId)
-            throws SQLException {
-
-        deduct(connection, orderId, null);
-    }
-
-    public void deduct(
-            Connection connection,
-            int orderId,
-            Integer employeeId)
-            throws SQLException {
-
-        adjust(connection, orderId, true, employeeId);
-    }
-
-    public void restore(
-            Connection connection,
-            int orderId)
-            throws SQLException {
-
-        restore(connection, orderId, null);
-    }
-
-    public void restore(
-            Connection connection,
-            int orderId,
-            Integer employeeId)
-            throws SQLException {
-
-        adjust(connection, orderId, false, employeeId);
-    }
-
-    // DB mới luôn hỗ trợ reserved_quantity.
-    public boolean usesReservations(
-            Connection connection) throws SQLException {
-
-        return true;
-    }
-
-    // Lấy tổng số lượng theo Variant.
-    private List<long[]> getOrderVariants(
-            Connection connection,
-            int orderId) throws SQLException {
-
-        if (connection.getAutoCommit()) {
-
+        if (connection == null || connection.getAutoCommit()) {
             throw new SQLException(
-                    "Thao tác kho phải nằm trong Transaction."
+                    "Thao tác kho phải nằm trong transaction."
             );
         }
 
-        String sql
-                = "SELECT s.variant_id, "
+        String sql = "SELECT s.variant_id, "
                 + "SUM(CAST(op.quantity AS BIGINT)) AS qty "
                 + "FROM dbo.ORDER_PRODUCT op "
-                + "INNER JOIN dbo.PRODUCT_SKU s "
-                + "ON op.sku_id = s.sku_id "
+                + "JOIN dbo.PRODUCT_SKU s ON op.sku_id = s.sku_id "
                 + "WHERE op.order_id = ? "
                 + "GROUP BY s.variant_id "
                 + "ORDER BY s.variant_id";
 
-        List<long[]> items = new ArrayList<>();
+        Map<Integer, Integer> items = new LinkedHashMap<>();
 
-        try (PreparedStatement ps
-                = connection.prepareStatement(sql)) {
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
 
             ps.setInt(1, orderId);
 
@@ -99,173 +157,26 @@ public final class OrderInventoryDAO {
 
                     long quantity = rs.getLong("qty");
 
-                    if (quantity <= 0
-                            || quantity > Integer.MAX_VALUE) {
-
+                    if (quantity <= 0 || quantity > Integer.MAX_VALUE) {
                         throw new SQLException(
                                 "Số lượng trong đơn không hợp lệ."
                         );
                     }
 
-                    items.add(new long[]{
-                        rs.getInt("variant_id"),
-                        quantity
-                    });
+                    items.put(
+                            rs.getInt("variant_id"),
+                            (int) quantity
+                    );
                 }
             }
         }
 
         if (items.isEmpty()) {
-
             throw new SQLException(
                     "Đơn hàng không có sản phẩm."
             );
         }
 
         return items;
-    }
-
-    // Giữ chỗ hoặc giải phóng giữ chỗ.
-    private void changeReservation(
-            Connection connection,
-            int orderId,
-            boolean reserve)
-            throws SQLException {
-
-        List<long[]> items
-                = getOrderVariants(connection, orderId);
-
-        String sql;
-
-        if (reserve) {
-
-            sql = "UPDATE dbo.PRODUCT_VARIANT "
-                    + "SET reserved_quantity = reserved_quantity + ? "
-                    + "WHERE variant_id = ? "
-                    + "AND stock_quantity - reserved_quantity >= ? "
-                    + "AND is_active = 1 "
-                    + "AND EXISTS ( "
-                    + "SELECT 1 FROM dbo.PRODUCT p "
-                    + "INNER JOIN dbo.CATEGORY c "
-                    + "ON p.category_id = c.category_id "
-                    + "INNER JOIN dbo.BRAND b "
-                    + "ON p.brand_id = b.brand_id "
-                    + "WHERE p.product_id = PRODUCT_VARIANT.product_id "
-                    + "AND p.is_active = 1 "
-                    + "AND c.is_active = 1 "
-                    + "AND b.is_active = 1)";
-
-        } else {
-
-            sql = "UPDATE dbo.PRODUCT_VARIANT "
-                    + "SET reserved_quantity = reserved_quantity - ? "
-                    + "WHERE variant_id = ? "
-                    + "AND reserved_quantity >= ?";
-        }
-
-        try (PreparedStatement ps
-                = connection.prepareStatement(sql)) {
-
-            for (long[] item : items) {
-
-                int variantId = (int) item[0];
-                int quantity = (int) item[1];
-
-                ps.setInt(1, quantity);
-                ps.setInt(2, variantId);
-                ps.setInt(3, quantity);
-
-                if (ps.executeUpdate() != 1) {
-
-                    throw new IllegalArgumentException(
-                            "Variant #" + variantId
-                            + (reserve
-                                    ? " không đủ hàng khả dụng hoặc đã ngừng bán."
-                                    : " không đủ số lượng giữ chỗ.")
-                    );
-                }
-            }
-        }
-    }
-
-    // Trừ tồn thực tế hoặc hoàn kho.
-    private void adjust(
-            Connection connection,
-            int orderId,
-            boolean deduct,
-            Integer employeeId)
-            throws SQLException {
-
-        List<long[]> items
-                = getOrderVariants(connection, orderId);
-
-        String sql;
-
-        if (deduct) {
-
-            sql = "UPDATE dbo.PRODUCT_VARIANT "
-                    + "SET stock_quantity = stock_quantity - ?, "
-                    + "reserved_quantity = reserved_quantity - ? "
-                    + "WHERE variant_id = ? "
-                    + "AND stock_quantity >= ? "
-                    + "AND reserved_quantity >= ? "
-                    + "AND is_active = 1 "
-                    + "AND EXISTS ( "
-                    + "SELECT 1 FROM dbo.PRODUCT p "
-                    + "WHERE p.product_id = PRODUCT_VARIANT.product_id "
-                    + "AND p.is_active = 1)";
-
-        } else {
-
-            sql = "UPDATE dbo.PRODUCT_VARIANT "
-                    + "SET stock_quantity = stock_quantity + ? "
-                    + "WHERE variant_id = ? "
-                    + "AND stock_quantity <= 2147483647 - ?";
-        }
-
-        try (PreparedStatement ps
-                = connection.prepareStatement(sql)) {
-
-            for (long[] item : items) {
-
-                int variantId = (int) item[0];
-                int quantity = (int) item[1];
-
-                if (deduct) {
-
-                    ps.setInt(1, quantity);
-                    ps.setInt(2, quantity);
-                    ps.setInt(3, variantId);
-                    ps.setInt(4, quantity);
-                    ps.setInt(5, quantity);
-
-                } else {
-
-                    ps.setInt(1, quantity);
-                    ps.setInt(2, variantId);
-                    ps.setInt(3, quantity);
-                }
-
-                if (ps.executeUpdate() != 1) {
-
-                    throw new SQLException(
-                            "Không thể cập nhật tồn kho Variant #"
-                            + variantId
-                    );
-                }
-
-                InventoryMovementHelper.recordAfterDelta(
-                        connection,
-                        variantId,
-                        deduct ? -quantity : quantity,
-                        deduct ? "OUT" : "IN",
-                        (deduct
-                                ? "Xác nhận đơn hàng #"
-                                : "Hoàn kho đơn hàng #")
-                        + orderId,
-                        employeeId
-                );
-            }
-        }
     }
 }

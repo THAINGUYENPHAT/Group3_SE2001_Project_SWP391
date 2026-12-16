@@ -36,46 +36,6 @@ public class PaymentServlet extends HttpServlet {
     private final PaymentDAO payments = new PaymentDAO();
     private final OrderDAO orders = new OrderDAO();
 
-    // Kiem tra dang nhap va quyen Customer
-    private Customer customer(
-            HttpServletRequest request,
-            HttpServletResponse response
-    ) throws IOException {
-
-        HttpSession session = request.getSession(false);
-
-        Object value = session == null
-                ? null
-                : session.getAttribute("loggedInUser");
-
-        if (!(value instanceof Customer)) {
-            request.getSession().setAttribute(
-                    "redirectUrl",
-                    request.getContextPath() + "/my-orders"
-            );
-
-            response.sendRedirect(
-                    request.getContextPath() + "/login"
-            );
-
-            return null;
-        }
-
-        Customer user = (Customer) value;
-
-        if (!user.isActive()
-                || !user.isCustomer()
-                || user.getCustomerId() <= 0) {
-            response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN
-            );
-
-            return null;
-        }
-
-        return user;
-    }
-
     private int getOrderId(HttpServletRequest request) {
         try {
             return Integer.parseInt(
@@ -102,11 +62,7 @@ public class PaymentServlet extends HttpServlet {
         }
         response.setHeader("Cache-Control", "no-store");
 
-        Customer user = customer(request, response);
-
-        if (user == null) {
-            return;
-        }
+        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
 
         if (!"/payment".equals(request.getServletPath())) {
             response.setHeader("Allow", "POST");
@@ -216,11 +172,7 @@ public class PaymentServlet extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
 
-        Customer user = customer(request, response);
-
-        if (user == null) {
-            return;
-        }
+        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
 
         if (!"/payment/action".equals(
                 request.getServletPath()
@@ -263,37 +215,11 @@ public class PaymentServlet extends HttpServlet {
 
             if ("pay".equals(action)) {
 
-                PaymentDAO.Attempt attempt = payments.begin(
-                        user.getAccountId(),
-                        orderId
-                );
-
-                String paymentUrl = attempt.url;
-
-                if (paymentUrl == null) {
-                    paymentUrl = PaymentGateway.create(
-                            attempt.method,
-                            attempt.ref,
-                            attempt.amount,
-                            attempt.seconds,
-                            request.getRemoteAddr()
-                    );
-
-                    payments.saveUrl(
-                            attempt.ref,
-                            paymentUrl
-                    );
-                }
-
-                response.setStatus(
-                        HttpServletResponse.SC_SEE_OTHER
-                );
-
-                response.setHeader(
-                        "Location",
-                        paymentUrl
-                );
-
+                // BR-52: Retry the same order without extending its payment deadline.
+                String paymentUrl = payments.getOrCreatePaymentUrl(
+                        user.getAccountId(), orderId, request.getRemoteAddr());
+                response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+                response.setHeader("Location", paymentUrl);
                 return;
 
             } else if ("cod".equals(action)

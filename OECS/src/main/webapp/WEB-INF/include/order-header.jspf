@@ -1,0 +1,15 @@
+<%@ page pageEncoding="UTF-8" %>
+<%-- Only omit the shell when the browser already has the same layout. The
+     servlet still authenticates and prepares the model on every request. --%>
+<%
+    response.setHeader("Cache-Control", "no-store");
+    response.addHeader("Vary", "X-OECS-Layout");
+    boolean orderFragment = pageContext.getAttribute("orderLayout").equals(request.getHeader("X-OECS-Layout"));
+    if (orderFragment) {
+%>
+<main>
+<% } else { %>
+<%@ include file="/WEB-INF/include/header.jsp" %>
+<% } %>
+<span hidden data-order-page="${orderPage}" data-layout="${orderLayout}"
+      data-title="<c:out value='${orderTitle}'/>" data-account="${sessionScope.loggedInUser.accountId}"></span>

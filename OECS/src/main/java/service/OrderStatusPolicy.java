@@ -1,59 +1,44 @@
 package service;
 
 import java.util.Locale;
+import java.util.Set;
 
 public final class OrderStatusPolicy {
+
+    private static final Set<String> VALID_STATUSES = Set.of(
+            "PENDING_PAYMENT", "PENDING_CONFIRMATION",
+            "CONFIRMED", "PACKING", "SHIPPING",
+            "COMPLETED", "CANCELLED", "EXPIRED", "RETURNED"
+    );
 
     private OrderStatusPolicy() {
     }
 
-    // 1. NORMALIZE STATUS
+    // Older orders use PENDING for PENDING_CONFIRMATION.
+    private static String canonicalCode(String status) {
+        String code = status.trim().toUpperCase(Locale.ROOT);
+        return "PENDING".equals(code) ? "PENDING_CONFIRMATION" : code;
+    }
 
+    /** Preserve legacy labels in history without making them valid transitions. */
+    public static String statusKey(String status) {
+        return status == null ? "" : canonicalCode(status).replace(' ', '_');
+    }
+
+    /** BR-14: Accept only known workflow codes for a status transition. */
     public static String normalize(String status) {
-
         if (status == null) {
             return null;
         }
-
-        switch (status.trim().toUpperCase(Locale.ROOT)) {
-
-            case "PENDING":
-            case "PENDING_CONFIRMATION":
-                return "PENDING_CONFIRMATION";
-
-            case "PENDING_PAYMENT":
-                return "PENDING_PAYMENT";
-
-            case "CONFIRMED":
-                return "CONFIRMED";
-
-            case "PACKING":
-                return "PACKING";
-
-            case "SHIPPING":
-                return "SHIPPING";
-
-            case "COMPLETED":
-                return "COMPLETED";
-
-            case "CANCELLED":
-                return "CANCELLED";
-
-            case "EXPIRED":
-                return "EXPIRED";
-
-            case "RETURNED":
-                return "RETURNED";
-
-            default:
-                return null;
-        }
+        String code = canonicalCode(status);
+        return VALID_STATUSES.contains(code) ? code : null;
     }
 
-    // 2. GET NEXT STATUS
-
+    /**
+     * BR-14: Return the next fulfillment status in the required sequence.
+     * Return null if staff cannot advance the order through this workflow.
+     */
     public static String nextStatus(String currentStatus) {
-
         String current = normalize(currentStatus);
 
         if (current == null) {
@@ -61,7 +46,6 @@ public final class OrderStatusPolicy {
         }
 
         switch (current) {
-
             case "PENDING_CONFIRMATION":
                 return "CONFIRMED";
 
@@ -79,32 +63,25 @@ public final class OrderStatusPolicy {
         }
     }
 
-    // 3. VALIDATE REQUESTED ACTION
-
-    public static String requestedStatus(
-            String currentStatus,
-            String action) {
-
+    /**
+     * UC-16.3 / UC-16.4: Require explicit approval before fulfillment.
+     * Reject actions that do not match the current order status.
+     */
+    public static String requestedStatus(String currentStatus, String action) {
         String next = nextStatus(currentStatus);
 
         if (next == null) {
             return null;
         }
 
-        if ("confirm".equals(action)) {
+        String expectedAction = "CONFIRMED".equals(next)
+                ? "confirm"
+                : "nextStep";
 
-            return "CONFIRMED".equals(next)
-                    ? next
-                    : null;
+        if (!expectedAction.equals(action)) {
+            return null;
         }
 
-        if ("nextStep".equals(action)) {
-
-            return !"CONFIRMED".equals(next)
-                    ? next
-                    : null;
-        }
-
-        return null;
+        return next;
     }
 }

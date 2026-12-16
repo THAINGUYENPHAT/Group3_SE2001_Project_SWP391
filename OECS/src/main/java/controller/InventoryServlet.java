@@ -192,10 +192,10 @@ public class InventoryServlet extends HttpServlet {
             return;
         }
 
-        // BR-33: Chỉ Admin được điều chỉnh tồn kho thủ công.
+        // BR-33: Chá»‰ Admin Ä‘Æ°á»£c Ä‘iá»u chá»‰nh tá»“n kho thá»§ cÃ´ng.
         if (!user.isAdmin()) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN,
-                    "Chỉ Admin được phép cập nhật tồn kho.");
+                    "Chá»‰ Admin Ä‘Æ°á»£c phÃ©p cáº­p nháº­t tá»“n kho.");
             return;
         }
 
@@ -239,11 +239,13 @@ public class InventoryServlet extends HttpServlet {
 
         try {
 
-            if (variantId <= 0 || quantity < 0) {
-
-                throw new IllegalArgumentException(
-                        "Variant hoáº·c sá»‘ lÆ°á»£ng khÃ´ng há»£p lá»‡."
-                );
+            String actionLabel = actionLabel(action);
+            if (variantId <= 0 || quantity < 0 || (quantity == 0 && !"SET".equals(action))) {
+                throw new IllegalArgumentException("PhiÃªn báº£n hoáº·c sá»‘ lÆ°á»£ng khÃ´ng há»£p lá»‡.");
+            }
+            String version = request.getParameter("stockVersion");
+            if (version == null || version.isBlank()) {
+                throw new IllegalArgumentException("Thiáº¿u phiÃªn báº£n tá»“n kho. Vui lÃ²ng táº£i láº¡i trang.");
             }
 
             int newStock
@@ -254,15 +256,13 @@ public class InventoryServlet extends HttpServlet {
                             note,
                             user.getEmployeeId(),
                             user.getAccountId(),
-                            request.getParameter("stockVersion"),
+                            version,
                             request.getRemoteAddr()
                     );
 
             session.setAttribute(
                     "inventorySuccess",
-                    "Cáº­p nháº­t tá»“n kho thÃ nh cÃ´ng. "
-                    + "Sá»‘ tá»“n má»›i: "
-                    + newStock + "."
+                    actionLabel + " thÃ nh cÃ´ng. Tá»“n kho váº­t lÃ½ hiá»‡n táº¡i lÃ  " + newStock + "."
             );
 
             session.removeAttribute(
@@ -425,11 +425,31 @@ public class InventoryServlet extends HttpServlet {
     // =========================================
     // 5. NORMALIZE STATUS
     // =========================================
+    private static String actionLabel(String action) {
+        switch (action) {
+            case "IN":
+                return "Nháº­p kho";
+            case "OUT":
+                return "Xuáº¥t kho";
+            case "SET":
+                return "Kiá»ƒm kÃª";
+            case "MARK_DEFECTIVE":
+                return "Chuyá»ƒn sang hÃ ng lá»—i";
+            case "RESTORE_DEFECTIVE":
+                return "KhÃ´i phá»¥c hÃ ng lá»—i";
+            case "SUPPLIER_RETURN":
+                return "Tráº£ hÃ ng cho nhÃ  cung cáº¥p";
+            default:
+                throw new IllegalArgumentException("Thao tÃ¡c Ä‘iá»u chá»‰nh kho khÃ´ng há»£p lá»‡.");
+        }
+    }
+
     private static String normalizeStatus(
             String status) {
 
         return "LOW".equals(status)
                 || "OUT".equals(status)
+                || "DEFECTIVE".equals(status)
                 ? status
                 : "ALL";
     }

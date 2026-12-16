@@ -42,6 +42,6 @@
     </div>
 </div>
 
-<script src="${pageContext.request.contextPath}/assets/js/payment.js?v=2"></script>
+<script src="${pageContext.request.contextPath}/assets/js/payment-result.js?v=2"></script>
 
 <%@ include file="/WEB-INF/include/footer.jsp" %>
