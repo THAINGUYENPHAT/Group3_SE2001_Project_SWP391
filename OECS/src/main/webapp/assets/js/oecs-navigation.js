@@ -11,7 +11,7 @@ let busy = false;
 let refreshCount = 0;
 let refreshing = false;
 const ctx = document.body.dataset.oecsContextPath;
-const storePaths = new Set(['/', '/home', '/guide', '/shop', '/cart', '/my-orders', '/my-orders/detail', '/return-exchange', '/profile', '/review'].map(path => ctx + path));
+const storePaths = new Set(['/', '/home', '/shop', '/cart', '/my-orders', '/my-orders/detail', '/return-exchange', '/profile', '/review'].map(path => ctx + path));
 function pilot() {
     return document.body.dataset.oecsStorePilot === 'true' && storePaths.has(location.pathname);
 }

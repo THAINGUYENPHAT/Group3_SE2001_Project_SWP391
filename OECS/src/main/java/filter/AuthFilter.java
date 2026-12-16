@@ -35,7 +35,6 @@ public class AuthFilter implements Filter {
             "/forgot-password",
             "/reset-password",
             "/logout",
-            "/guide",
             "/favicon.ico",
             "/payment/vnpay/ipn",
             "/payment/vnpay/return"
