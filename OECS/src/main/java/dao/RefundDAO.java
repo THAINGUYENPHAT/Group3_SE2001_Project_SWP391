@@ -13,9 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Refund management and read-only reconciliation.
- */
 public class RefundDAO extends DBContext {
 
     public static final int PAGE_SIZE = 20;
@@ -225,6 +222,44 @@ public class RefundDAO extends DBContext {
         return refund;
     }
 
+    private static final String RETURN_PRODUCT_JOINS
+            = " LEFT JOIN dbo.RETURN_REQUEST_PRODUCT rp ON f.refund_reason = 'RETURN' "
+            + "AND rp.request_product_id = f.request_product_id "
+            + "LEFT JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id AND r.order_id = f.order_id "
+            + "LEFT JOIN dbo.ORDER_PRODUCT op ON op.order_id = r.order_id AND op.sku_id = rp.sku_id "
+            + "LEFT JOIN dbo.PRODUCT_SKU s ON s.sku_id = op.sku_id "
+            + "LEFT JOIN dbo.PRODUCT_VARIANT v ON v.variant_id = s.variant_id "
+            + "LEFT JOIN dbo.PRODUCT p ON p.product_id = v.product_id ";
+
+    private static final String RETURN_PRODUCT_COLUMNS
+            = "r.request_id AS return_request_id, rp.sku_id AS return_sku_id, "
+            + "rp.quantity AS return_quantity, op.order_product_id, op.price AS purchase_price, "
+            + "COALESCE(op.sku_code_snapshot, s.sku_code) AS return_sku_code, "
+            + "COALESCE(op.product_name_snapshot, p.product_name) AS return_product_name ";
+
+    private Map<String, Object> mapReturnProduct(ResultSet rs) throws SQLException {
+
+        Integer requestId = rs.getObject("return_request_id", Integer.class);
+        Integer orderProductId = rs.getObject("order_product_id", Integer.class);
+        if (requestId == null || orderProductId == null) {
+            return null;
+        }
+        Map<String, Object> product = new LinkedHashMap<>();
+        BigDecimal price = rs.getBigDecimal("purchase_price");
+        int quantity = rs.getInt("return_quantity");
+        product.put("requestId", requestId);
+        product.put("requestProductId", rs.getInt("request_product_id"));
+        product.put("orderProductId", orderProductId);
+        product.put("skuId", rs.getInt("return_sku_id"));
+        product.put("skuCode", rs.getString("return_sku_code"));
+        product.put("productName", rs.getString("return_product_name"));
+        product.put("quantity", quantity);
+        product.put("purchasePrice", price);
+        product.put("returnGross", price.multiply(BigDecimal.valueOf(quantity)));
+        product.put("refundAmount", rs.getBigDecimal("refund_amount"));
+        return product;
+    }
+
     public Map<String, Object> getRefunds(String keyword, String reason,
             String status, int requestedPage) {
 
@@ -233,11 +268,21 @@ public class RefundDAO extends DBContext {
         String statusFilter = status == null || status.equals("ALL") ? "" : status;
         String pattern = "%" + search + "%";
 
+        // Base query: search by refund, order, customer, product, SKU and transaction.
         String base = " FROM dbo.REFUND f "
                 + "JOIN dbo.[ORDER] o ON f.order_id = o.order_id "
-                + "WHERE (CONVERT(VARCHAR(20), f.refund_id) LIKE ? "
+                + "LEFT JOIN dbo.PAYMENT_TRANSACTION pt "
+                + "ON pt.transaction_id = f.transaction_id "
+                + RETURN_PRODUCT_JOINS
+                + "WHERE ("
+                + "CONVERT(VARCHAR(20), f.refund_id) LIKE ? "
                 + "OR CONVERT(VARCHAR(20), f.order_id) LIKE ? "
-                + "OR o.recipient_name LIKE ?) "
+                + "OR o.recipient_name LIKE ? "
+                + "OR COALESCE(op.sku_code_snapshot, s.sku_code) LIKE ? "
+                + "OR COALESCE(op.product_name_snapshot, p.product_name) LIKE ? "
+                + "OR CONVERT(VARCHAR(20), f.transaction_id) LIKE ? "
+                + "OR COALESCE(pt.transaction_code, '') LIKE ? "
+                + "OR COALESCE(pt.provider_transaction_id, '') LIKE ?) "
                 + "AND (? = '' OR f.refund_reason = ?) "
                 + "AND (? = '' OR f.refund_status = ?) ";
 
@@ -245,40 +290,71 @@ public class RefundDAO extends DBContext {
 
             long total;
 
+            // 1. Count matching refund records.
             try (PreparedStatement ps = prepare(conn,
                     "SELECT COUNT_BIG(*) " + base,
-                    pattern, pattern, pattern,
+                    pattern, pattern, pattern, pattern,
+                    pattern, pattern, pattern, pattern,
                     reasonFilter, reasonFilter,
                     statusFilter, statusFilter); ResultSet rs = ps.executeQuery()) {
 
                 if (!rs.next()) {
-                    throw new SQLException("Không đếm được hồ sơ hoàn tiền.");
+                    throw new SQLException(
+                            "Không đếm được hồ sơ hoàn tiền.");
                 }
+
                 total = rs.getLong(1);
             }
 
-            long totalPages = Math.max(1, (total + PAGE_SIZE - 1) / PAGE_SIZE);
-            int page = (int) Math.min(totalPages, Math.max(1, requestedPage));
+            // 2. Calculate pagination.
+            long totalPages = Math.max(
+                    1, (total + PAGE_SIZE - 1) / PAGE_SIZE
+            );
 
-            String sql = "SELECT f.* " + base
+            int page = (int) Math.min(
+                    totalPages, Math.max(1, requestedPage)
+            );
+
+            // 3. Query refund records with pagination.
+            String sql = "SELECT f.*, "
+                    + RETURN_PRODUCT_COLUMNS
+                    + base
                     + "ORDER BY f.created_at DESC, f.refund_id DESC "
                     + "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
 
             List<Refund> refunds = new ArrayList<>();
 
+            Map<Long, Map<String, Object>> refundProducts
+                    = new LinkedHashMap<>();
+
             try (PreparedStatement ps = prepare(conn, sql,
-                    pattern, pattern, pattern,
+                    pattern, pattern, pattern, pattern,
+                    pattern, pattern, pattern, pattern,
                     reasonFilter, reasonFilter,
                     statusFilter, statusFilter,
-                    ((long) page - 1) * PAGE_SIZE, PAGE_SIZE); ResultSet rs = ps.executeQuery()) {
+                    ((long) page - 1) * PAGE_SIZE,
+                    PAGE_SIZE); ResultSet rs = ps.executeQuery()) {
 
                 while (rs.next()) {
-                    refunds.add(mapRefund(rs));
+
+                    Refund refund = mapRefund(rs);
+                    refunds.add(refund);
+
+                    Map<String, Object> product = mapReturnProduct(rs);
+
+                    if (product != null) {
+                        refundProducts.put(
+                                refund.getRefundId(), product
+                        );
+                    }
                 }
             }
 
+            // 4. Return result to Servlet.
             Map<String, Object> result = new LinkedHashMap<>();
+
             result.put("refundCases", refunds);
+            result.put("refundProducts", refundProducts);
             result.put("totalCases", total);
             result.put("totalPages", totalPages);
             result.put("currentPage", page);
@@ -286,7 +362,10 @@ public class RefundDAO extends DBContext {
             return result;
 
         } catch (SQLException ex) {
-            throw new IllegalStateException("Không tải được danh sách hoàn tiền.", ex);
+
+            throw new IllegalStateException(
+                    "Không tải được danh sách hoàn tiền.", ex
+            );
         }
     }
 
@@ -305,6 +384,55 @@ public class RefundDAO extends DBContext {
         }
 
         return null;
+    }
+
+    public Map<String, Object> getRefundProduct(long refundId) {
+        // Match ReturnExchangeDAO's last-eligible-SKU shipping rule. The amount
+        // itself is always the stored REFUND.refund_amount, not a recalculation.
+        String sql = "SELECT f.request_product_id, f.refund_amount, " + RETURN_PRODUCT_COLUMNS
+                + ", CASE WHEN allocation.last_refund_id = f.refund_id "
+                + "AND allocation.first_request_id = r.request_id "
+                + "AND allocation.last_request_id = r.request_id "
+                + "AND allocation.units = original_order.total_units "
+                + "AND allocation.amount = o.total_amount AND o.shipping_fee > 0 "
+                + "THEN o.shipping_fee ELSE 0 END AS shipping_refund "
+                + "FROM dbo.REFUND f JOIN dbo.[ORDER] o ON o.order_id = f.order_id "
+                + RETURN_PRODUCT_JOINS
+                + "OUTER APPLY (SELECT COALESCE(SUM(CONVERT(bigint, p0.quantity)), 0) AS total_units "
+                + "FROM dbo.ORDER_PRODUCT p0 WHERE p0.order_id = f.order_id) original_order "
+                + "OUTER APPLY (SELECT MAX(f0.refund_id) AS last_refund_id, "
+                + "MIN(r0.request_id) AS first_request_id, MAX(r0.request_id) AS last_request_id, "
+                + "COALESCE(SUM(CONVERT(bigint, rp0.quantity)), 0) AS units, "
+                + "COALESCE(SUM(f0.refund_amount), 0) AS amount "
+                + "FROM dbo.REFUND f0 "
+                + "JOIN dbo.RETURN_REQUEST_PRODUCT rp0 ON rp0.request_product_id = f0.request_product_id "
+                + "JOIN dbo.RETURN_REQUEST r0 ON r0.request_id = rp0.request_id AND r0.order_id = f0.order_id "
+                + "WHERE f0.order_id = f.order_id AND f0.refund_reason = 'RETURN') allocation "
+                + "WHERE f.refund_id = ? AND f.refund_reason = 'RETURN'";
+
+        try (Connection conn = open(); PreparedStatement ps = prepare(conn, sql, refundId); ResultSet rs = ps.executeQuery()) {
+            if (!rs.next()) {
+                return null;
+            }
+            Map<String, Object> product = mapReturnProduct(rs);
+            if (product == null) {
+                return null;
+            }
+            BigDecimal shipping = rs.getBigDecimal("shipping_refund");
+            BigDecimal merchandise = ((BigDecimal) product.get("refundAmount")).subtract(shipping);
+            BigDecimal allocatedDiscount = ((BigDecimal) product.get("returnGross")).subtract(merchandise);
+            // Legacy/inconsistent amounts must be reconciled, not silently displayed
+            // as a negative discount or a negative merchandise refund.
+            boolean consistent = merchandise.signum() >= 0 && allocatedDiscount.signum() >= 0;
+            product.put("shippingRefund", consistent ? shipping : null);
+            product.put("merchandiseRefund", consistent ? merchandise : null);
+            product.put("allocatedDiscount", consistent ? allocatedDiscount : null);
+            product.put("refundCalculationError", consistent ? null
+                    : "Số tiền hoàn đã lưu không khớp giá trị SKU. Cần đối soát.");
+            return product;
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Không tải được sản phẩm hoàn tiền.", ex);
+        }
     }
 
     public Map<String, Object> getRefundSummary() {
@@ -407,8 +535,7 @@ public class RefundDAO extends DBContext {
                             + "JOIN dbo.RETURN_REQUEST_HISTORY h ON h.request_product_id = rp.request_product_id "
                             + "WHERE rp.request_product_id = ? AND r.order_id = ? AND r.request_status = 'APPROVED' "
                             + "ORDER BY h.updated_at DESC, h.history_id DESC";
-                    try (PreparedStatement ps = prepare(conn, itemSql, refund.getRequestProductId(), orderId);
-                            ResultSet rs = ps.executeQuery()) {
+                    try (PreparedStatement ps = prepare(conn, itemSql, refund.getRequestProductId(), orderId); ResultSet rs = ps.executeQuery()) {
                         String expectedStatus = "FAILED".equals(oldStatus) ? "REFUND_FAILED" : "REFUND_PENDING";
                         if (!"COMPLETED".equals(orderStatus) || !"PAID".equals(paymentStatus)
                                 || !paymentMethod.equals(refund.getRefundMethod())
@@ -523,7 +650,9 @@ public class RefundDAO extends DBContext {
         }
     }
 
-    /** Create/reuse one pending refund per collected VNPay transaction. */
+    /**
+     * Create/reuse one pending refund per collected VNPay transaction.
+     */
     public static void createOrderCancellationRefunds(Connection conn, int orderId,
             int employeeId) throws SQLException {
         if (conn == null || conn.isClosed() || conn.getAutoCommit()) {
@@ -534,8 +663,7 @@ public class RefundDAO extends DBContext {
                 + "WITH (UPDLOCK, HOLDLOCK) WHERE order_id = ? "
                 + "AND payment_method = 'VNPAY' AND status = 'SUCCESS' AND amount > 0 "
                 + "ORDER BY transaction_id";
-        try (PreparedStatement ps = prepare(conn, sql, orderId);
-                ResultSet rs = ps.executeQuery()) {
+        try (PreparedStatement ps = prepare(conn, sql, orderId); ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 payments.put(rs.getLong("transaction_id"), rs.getBigDecimal("amount"));
             }
@@ -597,8 +725,7 @@ public class RefundDAO extends DBContext {
         String paymentSql = "SELECT amount FROM dbo.PAYMENT_TRANSACTION WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE transaction_id = ? AND order_id = ? AND status = 'SUCCESS' AND payment_method = 'VNPAY'";
 
-        try (PreparedStatement ps = prepare(conn, paymentSql, transactionId, orderId);
-                ResultSet rs = ps.executeQuery()) {
+        try (PreparedStatement ps = prepare(conn, paymentSql, transactionId, orderId); ResultSet rs = ps.executeQuery()) {
             if (!rs.next()) {
                 throw new IllegalArgumentException("Không xác minh được giao dịch thanh toán gốc.");
             }

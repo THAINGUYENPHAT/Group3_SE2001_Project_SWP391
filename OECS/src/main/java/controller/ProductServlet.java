@@ -5,6 +5,7 @@ import dao.BrandDAO;
 import dao.CategoryAttributeDAO;
 import dao.CategoryDAO;
 import dao.ProductDAO;
+import dao.ProductDAO.StatusAction;
 import dao.ProductSkuDAO;
 import dao.ShopDAO;
 import model.ProductSku;
@@ -122,8 +123,14 @@ public class ProductServlet extends HttpServlet {
                 showEdit(request, response);
                 break;
 
+            case "archive":
+                showStatusConfirmation(request, response, StatusAction.DELETE);
+                break;
             case "delete":
-                showDelete(request, response);
+            case "discontinue":
+            case "restore":
+            case "reactivate":
+                showStatusConfirmation(request, response, StatusAction.parse(view));
                 break;
 
             default:
@@ -268,37 +275,35 @@ public class ProductServlet extends HttpServlet {
         ).forward(request, response);
     }
 
-    private void showDelete(
-            HttpServletRequest request,
-            HttpServletResponse response)
+    private void showStatusConfirmation(HttpServletRequest request,
+            HttpServletResponse response, StatusAction operation)
             throws ServletException, IOException {
-
-        Integer productId = parseOptionalPositiveInt(
-                request.getParameter("id")
-        );
-
-        Product product = productId == null ? null : new ProductDAO().getById(productId);
-        if (product == null || !product.isActive()) {
-            setError(request, "KhÃ´ng thá»ƒ táº£i sáº£n pháº©m hoáº·c sáº£n pháº©m Ä‘Ã£ ngá»«ng hoáº¡t Ä‘á»™ng.");
+        Integer id = parseOptionalPositiveInt(request.getParameter("id"));
+        Product product;
+        try {
+            product = id == null ? null : new ProductDAO().getStatusTarget(id);
+        } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE, "Cannot load product " + id, ex);
+            setError(request, "KhÃ´ng thá»ƒ Ä‘á»c sáº£n pháº©m. Vui lÃ²ng thá»­ láº¡i.");
             redirectToList(request, response);
             return;
         }
-
+        if (product == null || !operation.accepts(product.isActive(), product.isArchived())) {
+            setError(request, "Sáº£n pháº©m khÃ´ng tá»“n táº¡i hoáº·c thao tÃ¡c khÃ´ng cÃ²n phÃ¹ há»£p.");
+            redirectToList(request, response);
+            return;
+        }
         String token = UUID.randomUUID().toString();
         String version = product.getUpdatedAt() == null ? "" : product.getUpdatedAt().toString();
         HttpSession session = request.getSession(false);
-        session.setAttribute("productDelete." + productId,
-                new String[] {token, version, Integer.toString(getLoggedInUser(request).getAccountId())});
+        String key = "productStatus.v2." + operation.key + "." + id;
+        session.setAttribute(key, new String[]{token, version,
+                Integer.toString(getLoggedInUser(request).getAccountId())});
+        response.setHeader("Cache-Control", "no-store");
+        request.setAttribute("productAction", operation.key);
         request.setAttribute("productDeleteToken", token);
-
-        request.setAttribute(
-                "product",
-                product
-        );
-
-        request.getRequestDispatcher(
-                "/WEB-INF/product/delete.jsp"
-        ).forward(request, response);
+        request.setAttribute("product", product);
+        request.getRequestDispatcher("/WEB-INF/product/delete.jsp").forward(request, response);
     }
 
     @Override
@@ -325,9 +330,9 @@ public class ProductServlet extends HttpServlet {
 
                 updateProduct(request, response);
 
-            } else if ("delete".equals(action)) {
+            } else if (StatusAction.parse(action) != null) {
 
-                deleteProduct(request, response);
+                changeProductStatus(request, response, StatusAction.parse(action));
 
             } else {
 
@@ -564,44 +569,67 @@ public class ProductServlet extends HttpServlet {
         redirectToList(request, response);
     }
 
-    private void deleteProduct(
-            HttpServletRequest request,
-            HttpServletResponse response)
-            throws IOException {
-
-        Integer productId = parseOptionalPositiveInt(request.getParameter("id"));
+    private void changeProductStatus(HttpServletRequest request,
+            HttpServletResponse response, StatusAction operation) throws IOException {
+        Integer id = parseOptionalPositiveInt(request.getParameter("id"));
         HttpSession session = request.getSession(false);
         Employee admin = getLoggedInUser(request);
         if (session == null || admin == null || !admin.isActive() || !admin.isAdmin()) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
-
-        String key = "productDelete." + productId;
-        String[] confirmation = (String[]) session.getAttribute(key);
-        if (productId == null || confirmation == null
-                || !"yes".equals(request.getParameter("confirmDelete"))
-                || !confirmation[0].equals(request.getParameter("productDeleteToken"))
-                || !confirmation[2].equals(Integer.toString(admin.getAccountId()))) {
-            setError(request, "XÃ¡c nháº­n khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ háº¿t háº¡n. Vui lÃ²ng chá»n láº¡i sáº£n pháº©m.");
-            redirectToList(request, response);
-            return;
+        String key = "productStatus.v2." + operation.key + "." + id;
+        String[] confirmation;
+        synchronized (session) {
+            confirmation = (String[]) session.getAttribute(key);
+            if (id == null || confirmation == null || confirmation.length != 3
+                    || !"yes".equals(request.getParameter("confirmDelete"))
+                    || !confirmation[0].equals(request.getParameter("productDeleteToken"))
+                    || !confirmation[2].equals(Integer.toString(admin.getAccountId()))) {
+                setError(request, "XÃ¡c nháº­n khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ háº¿t háº¡n. HÃ£y chá»n láº¡i thao tÃ¡c.");
+                redirectToList(request, response);
+                return;
+            }
+            session.removeAttribute(key);
         }
-        session.removeAttribute(key);
-
         try {
             java.sql.Timestamp version = confirmation[1].isEmpty()
                     ? null : java.sql.Timestamp.valueOf(confirmation[1]);
-            boolean changed = new ProductDAO().deactivateProduct(
-                    productId, version, admin.getAccountId(), request.getRemoteAddr());
-            if (changed) {
-                setSuccess(request, "ÄÃ£ ngá»«ng hoáº¡t Ä‘á»™ng sáº£n pháº©m. SKU vÃ  lá»‹ch sá»­ Ä‘Æ¡n hÃ ng Ä‘Æ°á»£c giá»¯ nguyÃªn.");
-            } else {
-                setError(request, "Sáº£n pháº©m Ä‘Ã£ thay Ä‘á»•i hoáº·c khÃ´ng cÃ²n hoáº¡t Ä‘á»™ng. Vui lÃ²ng kiá»ƒm tra láº¡i.");
+            ProductDAO dao = new ProductDAO();
+            int actor = admin.getAccountId();
+            String ip = request.getRemoteAddr();
+            boolean changed;
+            String message;
+            switch (operation) {
+                case DELETE:
+                    changed = dao.deleteProduct(id, version, actor, ip);
+                    message = "ÄÃ£ xÃ³a sáº£n pháº©m khá»i cá»­a hÃ ng. Admin cÃ³ thá»ƒ khÃ´i phá»¥c tá»« danh sÃ¡ch quáº£n lÃ½.";
+                    break;
+                case DISCONTINUE:
+                    changed = dao.deactivateProduct(id, version, actor, ip);
+                    message = "ÄÃ£ ngá»«ng kinh doanh. KhÃ¡ch váº«n xem Ä‘Æ°á»£c sáº£n pháº©m.";
+                    break;
+                case RESTORE:
+                    changed = dao.restoreProduct(id, version, actor, ip);
+                    message = "ÄÃ£ khÃ´i phá»¥c vá» tráº¡ng thÃ¡i ngá»«ng kinh doanh. Chá»n Kinh doanh trá»Ÿ láº¡i khi sáºµn sÃ ng.";
+                    break;
+                case REACTIVATE:
+                    changed = dao.reactivateProduct(id, version, actor, ip);
+                    message = "ÄÃ£ báº­t kinh doanh trá»Ÿ láº¡i. KhÃ¡ch cÃ³ thá»ƒ mua cÃ¡c phiÃªn báº£n Ä‘á»§ Ä‘iá»u kiá»‡n.";
+                    break;
+                default: throw new IllegalArgumentException("Thao tÃ¡c khÃ´ng há»£p lá»‡.");
             }
-        } catch (java.sql.SQLException ex) {
-            LOGGER.log(Level.SEVERE, "Cannot deactivate product " + productId, ex);
-            setError(request, "KhÃ´ng thá»ƒ ngá»«ng hoáº¡t Ä‘á»™ng sáº£n pháº©m. Vui lÃ²ng táº£i láº¡i danh sÃ¡ch vÃ  thá»­ láº¡i.");
+            if (changed) setSuccess(request, message);
+            else setError(request, "Sáº£n pháº©m Ä‘Ã£ thay Ä‘á»•i hoáº·c khÃ´ng cÃ²n tá»“n táº¡i. Vui lÃ²ng kiá»ƒm tra láº¡i.");
+        } catch (SecurityException ex) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE, "Cannot change product status " + id, ex);
+            setError(request, ex instanceof java.sql.SQLIntegrityConstraintViolationException
+                    || ex.getErrorCode() == 547
+                    ? "CÃ³ xung Ä‘á»™t dá»¯ liá»‡u liÃªn quan. Vui lÃ²ng kiá»ƒm tra láº¡i SKU vÃ  Ä‘Æ¡n hÃ ng."
+                    : "KhÃ´ng thá»ƒ cáº­p nháº­t tráº¡ng thÃ¡i sáº£n pháº©m. Vui lÃ²ng táº£i láº¡i danh sÃ¡ch.");
         }
         redirectToList(request, response);
     }
@@ -1231,7 +1259,7 @@ public class ProductServlet extends HttpServlet {
             }
         }
 
-        if ("delete".equals(action)) {
+        if (StatusAction.parse(action) != null) {
 
             Integer productId = parseOptionalPositiveInt(
                     request.getParameter("id")
@@ -1241,7 +1269,7 @@ public class ProductServlet extends HttpServlet {
 
                 response.sendRedirect(
                         request.getContextPath()
-                        + "/product?view=delete&id="
+                        + "/product?view=" + action + "&id="
                         + productId
                 );
 

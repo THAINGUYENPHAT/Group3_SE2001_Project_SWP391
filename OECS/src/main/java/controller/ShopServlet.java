@@ -152,6 +152,8 @@ public class ShopServlet extends HttpServlet {
             );
         }
 
+        catalog = visibleProducts(catalog);
+
         // Slice only after the DAO has applied all filters and relevance ordering.
         int total = catalog.size();
         int pages = Math.max(1, (int) ((total + (long) PAGE_SIZE - 1) / PAGE_SIZE));
@@ -230,7 +232,7 @@ public class ShopServlet extends HttpServlet {
         Product product
                 = shopDAO.getProductDetail(productId);
 
-        if (product == null) {
+        if (product == null || product.isArchived()) {
 
             showMessage(request, response, 404, "Sản phẩm không tồn tại hoặc hiện không có trong danh mục.");
 
@@ -254,7 +256,7 @@ public class ShopServlet extends HttpServlet {
         // 3.3. DANH SÁCH PRODUCT VARIANT
         // -------------------------------------
         List<ProductVariant> variants
-                = shopDAO.getProductVariants(productId);
+                = shopDAO.getShopVariants(productId);
 
         if (variants == null) {
 
@@ -264,8 +266,28 @@ public class ShopServlet extends HttpServlet {
         // -------------------------------------
         // 3.4. VARIANT MẶC ĐỊNH
         // -------------------------------------
+        // Chỉ thay đổi danh sách hiển thị của request này, không ghi vào DB.
+        // JSP hiện tại dùng variant.active để bật các nút mua.
+        if (!product.isSellable()) {
+            for (ProductVariant variant : variants) {
+                if (variant != null) {
+                    variant.setActive(false);
+                }
+            }
+        }
+
         ProductVariant selectedVariant
                 = chooseDefaultVariant(variants);
+
+        Integer requestedVariant = parsePositiveInt(request.getParameter("variantId"));
+        if (requestedVariant != null) {
+            for (ProductVariant variant : variants) {
+                if (variant != null && variant.getVariantId() == requestedVariant.intValue()) {
+                    selectedVariant = variant;
+                    break;
+                }
+            }
+        }
 
         Integer selectedVariantId
                 = selectedVariant == null
@@ -273,7 +295,7 @@ public class ShopServlet extends HttpServlet {
                         : selectedVariant.getVariantId();
 
         boolean hasAvailableVariant
-                = hasAvailableVariant(variants);
+                = product.isSellable() && hasAvailableVariant(variants);
 
         boolean hasActiveVariant
                 = hasActiveVariant(variants);
@@ -370,11 +392,9 @@ public class ShopServlet extends HttpServlet {
                         product.getCategoryId()
                 );
 
-        if (relatedProducts == null) {
-
-            relatedProducts
-                    = Collections.emptyList();
-        }
+        relatedProducts = visibleProducts(relatedProducts);
+        request.setAttribute("productDiscontinued", product.isDiscontinued());
+        request.setAttribute("canBuyProduct", hasAvailableVariant);
 
         // -------------------------------------
         // 3.9. DỮ LIỆU CHO DETAIL JSP
@@ -921,6 +941,18 @@ public class ShopServlet extends HttpServlet {
     // =========================================
     // 9. CHỌN VARIANT MẶC ĐỊNH
     // =========================================
+    private static List<Product> visibleProducts(List<Product> products) {
+        List<Product> visible = new ArrayList<>();
+        if (products != null) {
+            for (Product product : products) {
+                if (product != null && product.isVisibleInShop()) {
+                    visible.add(product);
+                }
+            }
+        }
+        return visible;
+    }
+
     private ProductVariant chooseDefaultVariant(
             List<ProductVariant> variants) {
 
@@ -933,8 +965,7 @@ public class ShopServlet extends HttpServlet {
         for (ProductVariant variant : variants) {
 
             if (variant != null
-                    && variant.isActive()
-                    && variant.getAvailableQuantity() > 0) {
+                    && variant.isInStock()) {
 
                 return variant;
             }
@@ -968,8 +999,7 @@ public class ShopServlet extends HttpServlet {
         for (ProductVariant variant : variants) {
 
             if (variant != null
-                    && variant.isActive()
-                    && variant.getAvailableQuantity() > 0) {
+                    && variant.isInStock()) {
 
                 return true;
             }

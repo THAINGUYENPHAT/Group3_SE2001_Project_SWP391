@@ -8,14 +8,14 @@
 <%@ include file="/WEB-INF/include/order-header.jspf" %>
 
 <style>
-    
+
     .home-page {
         background: #f5f7fb;
         min-height: 100vh;
         padding-bottom: 60px;
     }
 
-   
+
     .home-hero {
         position: relative;
         width: 100%;
@@ -116,7 +116,7 @@
         box-shadow: 0 10px 26px rgba(13, 110, 253, 0.38);
     }
 
-   
+
     .service-bar {
         background: white;
         border-radius: 14px;
@@ -173,7 +173,7 @@
         border-right: 1px solid #edf0f5;
     }
 
- 
+
     .home-section {
         margin-top: 55px;
     }
@@ -213,7 +213,7 @@
         color: #0b5ed7;
     }
 
-   
+
     .category-card {
         position: relative;
         height: 145px;
@@ -325,7 +325,7 @@
         background-position: center;
     }
 
-   
+
     .product-card {
         background: white;
         border-radius: 14px;
@@ -424,7 +424,7 @@
         margin-bottom: 14px;
     }
 
-    
+
     .promo-banner {
         position: relative;
 
@@ -519,7 +519,7 @@
         }
     }
 
-    
+
     .home-slider {
         position: relative;
         width: 100%;
@@ -664,7 +664,7 @@
     <div class="container">
 
 
-     
+
         <section class="service-bar">
             <div class="row g-0">
                 <div class="col-lg-3 col-md-6 px-3 service-divider">
@@ -719,18 +719,18 @@
 
 
 
-        
+
         <section class="home-section">
 
             <c:if test="${sessionScope.loggedInUser.accountType eq 'EMPLOYEE'
-              and sessionScope.loggedInUser.roleId eq 2}">
-                <div class="d-flex justify-content-end mb-3">
-                    <a href="${pageContext.request.contextPath}/staff/banner"
-                       class="btn btn-primary fw-semibold rounded-3 px-4 py-2">
-                        <i class="bi bi-images me-2"></i>
-                        Quản lý banner
-                    </a>
-                </div>
+                          and sessionScope.loggedInUser.roleId eq 2}">
+                  <div class="d-flex justify-content-end mb-3">
+                      <a href="${pageContext.request.contextPath}/staff/banner"
+                         class="btn btn-primary fw-semibold rounded-3 px-4 py-2">
+                          <i class="bi bi-images me-2"></i>
+                          Quản lý banner
+                      </a>
+                  </div>
             </c:if>
 
             <div class="home-slider" id="homeSlider">
@@ -801,7 +801,7 @@
         </section>
 
 
-       
+
         <section class="home-section">
             <div class="row g-3">
                 <div class="col-6 col-lg-2">
@@ -859,7 +859,7 @@
                 </div>
             </div>
         </section>
-        
+
         <section class="home-section">
             <div class="promo-banner">
                 <div class="promo-content">
@@ -869,7 +869,7 @@
             </div>
         </section>
 
-        
+
         <section class="home-section" id="recommended-products">
             <div class="section-header">
                 <div>
@@ -885,26 +885,30 @@
                 <c:choose>
                     <c:when test="${not empty productList}">
                         <c:forEach var="product" items="${productList}" begin="0" end="7">
-                            <div class="col-12 col-sm-6 col-lg-3">
-                                <a href="${pageContext.request.contextPath}/shop?action=detail&id=${product.productId}" class="product-card text-decoration-none">
+                            <c:if test="${product.visibleInShop}">
+                                <div class="col-12 col-sm-6 col-lg-3">
+                                    <a href="${pageContext.request.contextPath}/shop?action=detail&id=${product.productId}" class="product-card text-decoration-none">
 
-                                    <div class="product-image text-dark">
-                                        <c:choose>
-                                            <c:when test="${not empty product.imageUrl}">
-                                                <img src="${pageContext.request.contextPath}/${product.imageUrl}" alt="<c:out value='${product.productName}'/>">
-                                            </c:when>
-                                            <c:otherwise>
-                                                <i class="bi bi-box-seam"></i>
-                                            </c:otherwise>
-                                        </c:choose>
-                                    </div>
+                                        <div class="product-image text-dark">
+                                            <c:choose>
+                                                <c:when test="${not empty product.imageUrl}">
+                                                    <img src="${pageContext.request.contextPath}/${fn:escapeXml(product.imageUrl)}" alt="<c:out value='${product.productName}'/>">
+                                                </c:when>
+                                                <c:otherwise>
+                                                    <i class="bi bi-box-seam"></i>
+                                                </c:otherwise>
+                                            </c:choose>
+                                        </div>
 
-                                    <div class="product-info">
-                                        <div class="product-brand"><c:out value="${product.brand.brandName}"/></div>
-                                        <div class="product-name text-dark"><c:out value="${product.productName}"/></div>
-                                    </div>
-                                </a>
-                            </div>
+                                        <div class="product-info">
+                                            <div class="product-brand"><c:out value="${product.brand.brandName}"/>
+                                                <c:if test="${product.discontinued}"><span class="badge bg-secondary">Ngừng kinh doanh</span></c:if>
+                                                </div>
+                                                <div class="product-name text-dark"><c:out value="${product.productName}"/></div>
+                                        </div>
+                                    </a>
+                                </div>
+                            </c:if>
                         </c:forEach>
                     </c:when>
 

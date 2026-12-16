@@ -18,6 +18,7 @@ public class Product {
 
     private String modelCode;
     private boolean active = true;
+    private boolean archived = false;
     private Timestamp updatedAt;
 
     private double minPrice;
@@ -296,5 +297,46 @@ public class Product {
         this.specifications = specifications != null
                 ? specifications
                 : new ArrayList<>();
+    }
+
+    public boolean isArchived() {
+        return archived;
+    }
+
+    public boolean getIsArchived() {
+        return archived;
+    }
+
+    public void setArchived(boolean archived) {
+        this.archived = archived;
+    }
+
+    public void setIsArchived(boolean archived) {
+        this.archived = archived;
+    }
+
+    public boolean isDiscontinued() {
+        return !active && !archived;
+    }
+
+    public boolean isVisibleInShop() {
+        return !archived;
+    }
+
+    public boolean isSellable() {
+        return active && !archived;
+    }
+
+    public String getProductStatus() {
+
+        if (archived) {
+            return "ARCHIVED";
+        }
+
+        if (!active) {
+            return "DISCONTINUED";
+        }
+
+        return "ACTIVE";
     }
 }

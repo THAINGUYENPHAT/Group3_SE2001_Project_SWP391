@@ -27,7 +27,7 @@
     <div>
         <h3 class="fw-bold text-dark mb-1">Quản lý tồn kho</h3>
         <p class="text-muted fs-7 mb-0">
-            ${canAdjustStock ? 'Nhập kho, xuất kho, kiểm kê và xem lịch sử biến động tồn kho.' : 'Xem tồn kho và lịch sử biến động theo từng phiên bản.'}
+            ${canAdjustStock ? 'Nhập, xuất, kiểm kê, xử lý hàng lỗi và xem lịch sử kho.' : 'Xem tồn kho và lịch sử biến động theo từng phiên bản.'}
         </p>
     </div>
     <a href="#stockHistory" class="btn btn-light border rounded-3 fw-semibold px-3 py-2">
@@ -68,6 +68,7 @@
                     <option value="ALL" ${status eq 'ALL' ? 'selected' : ''}>Tất cả</option>
                     <option value="LOW" ${status eq 'LOW' ? 'selected' : ''}>Sắp hết (1–5)</option>
                     <option value="OUT" ${status eq 'OUT' ? 'selected' : ''}>Hết hàng (0)</option>
+                    <option value="DEFECTIVE" ${status eq 'DEFECTIVE' ? 'selected' : ''}>Có hàng lỗi</option>
                 </select>
             </div>
             <div class="col-auto">
@@ -89,10 +90,11 @@
                     <th scope="col" style="min-width: 220px;">SẢN PHẨM / PHIÊN BẢN</th>
                     <th scope="col" class="text-end text-nowrap">TỒN THỰC TẾ</th>
                     <th scope="col" class="text-end text-nowrap">GIỮ CHỖ</th>
+                    <th scope="col" class="text-end text-nowrap">HÀNG LỖI</th>
                     <th scope="col" class="text-end text-nowrap">KHẢ DỤNG</th>
                     <th scope="col" class="text-nowrap">TRẠNG THÁI</th>
                     <c:if test="${canAdjustStock}">
-                        <th scope="col" style="min-width: 270px;">NHẬP / XUẤT / KIỂM KÊ</th>
+                        <th scope="col" style="min-width: 340px;">ĐIỀU CHỈNH KHO</th>
                     </c:if>
                     <th scope="col" class="text-end text-nowrap">THAO TÁC</th>
                 </tr>
@@ -118,6 +120,11 @@
                                     <span class="fw-semibold ${item.reservedQuantity gt 0 ? 'text-warning-emphasis' : 'text-muted'}">
                                         <fmt:formatNumber value="${item.reservedQuantity}" pattern="#,##0"/>
                                     </span>
+                                </td>
+                                <td class="text-end">
+                                    <strong class="${item.defectiveQuantity gt 0 ? 'text-danger' : 'text-muted'}">
+                                        <fmt:formatNumber value="${item.defectiveQuantity}" pattern="#,##0"/>
+                                    </strong>
                                 </td>
                                 <td class="text-end">
                                     <strong class="${item.availableQuantity eq 0 ? 'text-danger' : 'text-success'}">
@@ -162,6 +169,9 @@
                                                             <option value="IN">Nhập thêm</option>
                                                             <option value="OUT">Xuất kho</option>
                                                             <option value="SET">Kiểm kê</option>
+                                                            <option value="MARK_DEFECTIVE">Chuyển sang hàng lỗi</option>
+                                                            <option value="RESTORE_DEFECTIVE">Khôi phục hàng lỗi</option>
+                                                            <option value="SUPPLIER_RETURN">Trả nhà cung cấp</option>
                                                         </select>
                                                         <input name="quantity" type="number" class="form-control form-control-sm"
                                                                style="width: 90px; flex-shrink: 0;"
@@ -174,7 +184,7 @@
                                                         <button type="submit" class="btn btn-sm btn-primary">Lưu</button>
                                                     </div>
                                                 </form>
-                                                <small class="text-muted d-block mt-1">Kiểm kê = đặt lại số tồn thực tế.</small>
+                                                <small class="text-muted d-block mt-1">Kiểm kê đặt lại tổng tồn thực tế. Chỉ hàng lỗi được trả nhà cung cấp.</small>
                                             </c:when>
                                             <c:otherwise>
                                                 <small class="text-muted">
@@ -203,7 +213,7 @@
                     </c:when>
                     <c:otherwise>
                         <tr>
-                            <td colspan="${canAdjustStock ? 7 : 6}" class="text-center py-5">
+                            <td colspan="${canAdjustStock ? 8 : 7}" class="text-center py-5">
                                 <i class="bi bi-box-seam fs-1 text-secondary" aria-hidden="true"></i>
                                 <p class="fw-medium mt-2 mb-0">Không tìm thấy phiên bản phù hợp.</p>
                             </td>
@@ -273,8 +283,8 @@
                             <th scope="col" class="text-nowrap">THỜI GIAN</th>
                             <th scope="col">PHIÊN BẢN</th>
                             <th scope="col" class="text-nowrap">LOẠI</th>
-                            <th scope="col" class="text-end text-nowrap">THAY ĐỔI</th>
-                            <th scope="col" class="text-end text-nowrap">TRƯỚC → SAU</th>
+                            <th scope="col" class="text-end text-nowrap">THAY ĐỔI TỒN THỰC TẾ</th>
+                            <th scope="col" class="text-end text-nowrap">SỐ LƯỢNG TRƯỚC → SAU</th>
                             <th scope="col">NHÂN VIÊN</th>
                             <th scope="col">GHI CHÚ</th>
                         </tr>
@@ -291,24 +301,10 @@
                                             <strong class="text-dark">Variant #${m.variantId}</strong>
                                             <div class="small text-muted"><c:out value="${m.productName}"/></div>
                                         </td>
-                                        <td class="text-nowrap">
-                                            <c:choose>
-                                                <c:when test="${m.movementType eq 'IN'}">
-                                                    <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle">Nhập kho</span>
-                                                </c:when>
-                                                <c:when test="${m.movementType eq 'OUT'}">
-                                                    <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle">Xuất kho</span>
-                                                </c:when>
-                                                <c:when test="${m.movementType eq 'SET'}">
-                                                    <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle">Kiểm kê</span>
-                                                </c:when>
-                                                <c:when test="${m.movementType eq 'OPENING'}">
-                                                    <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle">Số dư đầu</span>
-                                                </c:when>
-                                                <c:otherwise>
-                                                    <span class="badge rounded-pill bg-secondary-subtle text-secondary border border-secondary-subtle">Hệ thống</span>
-                                                </c:otherwise>
-                                            </c:choose>
+                                        <td>
+                                            <span class="badge bg-light text-secondary border text-wrap text-start">
+                                                <c:out value="${m.movementTypeName}"/>
+                                            </span>
                                         </td>
                                         <td class="text-end">
                                             <span class="fw-semibold ${m.quantityDelta ge 0 ? 'text-success' : 'text-danger'}">
@@ -316,7 +312,16 @@
                                             </span>
                                         </td>
                                         <td class="text-end text-nowrap">
-                                            ${m.quantityBefore} → ${m.quantityAfter}
+                                            <div class="fw-semibold text-dark">Thực tế ${m.quantityBefore} → ${m.quantityAfter}</div>
+                                            <c:if test="${m.reservedBefore ne null and m.reservedAfter ne null}">
+                                                <div class="small text-muted">Giữ chỗ ${m.reservedBefore} → ${m.reservedAfter}</div>
+                                            </c:if>
+                                            <c:if test="${m.defectiveBefore ne null and m.defectiveAfter ne null}">
+                                                <div class="small text-muted">Hàng lỗi ${m.defectiveBefore} → ${m.defectiveAfter}</div>
+                                            </c:if>
+                                            <c:if test="${m.availableBefore ne null and m.availableAfter ne null}">
+                                                <div class="small text-muted">Khả dụng ${m.availableBefore} → ${m.availableAfter}</div>
+                                            </c:if>
                                         </td>
                                         <td><c:out value="${m.actorName}" default="Không ghi nhận"/></td>
                                         <td style="max-width: 280px; overflow-wrap: anywhere;">

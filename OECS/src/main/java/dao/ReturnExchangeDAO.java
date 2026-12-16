@@ -10,9 +10,7 @@ import java.util.*;
 public class ReturnExchangeDAO {
 
     private final CheckoutConnectionFactory connections;
-
-    // BR-47: mỗi SKU vật lý chỉ được yêu cầu trả một lần trong cùng đơn.
-    // Kiểm tra cả yêu cầu đã bị từ chối; không lọc theo request_status.
+   
     private static final String RETURNABLE_SKU
             = "AND op.quantity = 1 "
             + "AND NULLIF(LTRIM(RTRIM(op.sku_code_snapshot)), '') IS NOT NULL "
@@ -22,7 +20,6 @@ public class ReturnExchangeDAO {
             + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id "
             + ") ";
 
-    // BR-03 / BR-18: đơn thuộc Customer, hoàn thành và còn trong 7 ngày.
     private static final String ELIGIBLE_ORDER_CONDITIONS
             = "AND a.is_active = 1 "
             + "AND a.deleted_at IS NULL "
@@ -247,6 +244,15 @@ public class ReturnExchangeDAO {
             // shipping is added only to the last eligible unit of a full-order request.
             if (allocatedUnits >= totalUnits) {
                 throw new IllegalArgumentException("Đơn hàng đã phân bổ hoàn tiền cho toàn bộ sản phẩm.");
+            }
+            // Verify prior allocations so a historical discrepancy is not
+            // transferred to the SKU currently being inspected.
+            BigDecimal expectedPrevious = RefundCalculator.calculateCumulative(
+                    subtotal, discount, shipping, total, BigDecimal.ZERO,
+                    BigDecimal.ZERO, BigDecimal.ZERO, previousGross, false).merchandise;
+            if (previousMerchandise.compareTo(expectedPrevious) != 0) {
+                throw new IllegalArgumentException(
+                        "Số tiền hoàn đã phân bổ không khớp. Cần đối soát trước khi tiếp tục.");
             }
             return RefundCalculator.calculateCumulative(subtotal, discount, shipping, total,
                     previousGross, previousMerchandise, BigDecimal.ZERO, gross, full);
@@ -701,6 +707,7 @@ public class ReturnExchangeDAO {
                 // Tính tổng tiền gốc của toàn bộ đơn.
                 + "LEFT JOIN dbo.REFUND f "
                 + "ON f.request_product_id = rp.request_product_id "
+                + "AND f.order_id = r.order_id AND f.refund_reason = 'RETURN' "
                 + "OUTER APPLY (SELECT COALESCE(SUM(CONVERT(bigint, p0.quantity)),0) AS total_units "
                 + "FROM dbo.ORDER_PRODUCT p0 WHERE p0.order_id=o.order_id) original_order "
                 + "OUTER APPLY (SELECT MAX(f0.refund_id) AS last_refund_id, "
@@ -1703,7 +1710,6 @@ public class ReturnExchangeDAO {
     private static String customerReturnItemLabel(String status, String refundStatus) {
         if ("SUCCESS".equals(refundStatus)) return "Đã hoàn tiền";
         if ("FAILED".equals(refundStatus)) return "Hoàn tiền chưa thành công";
-        if ("PROCESSING".equals(refundStatus)) return "Đang hoàn tiền";
         if ("PENDING".equals(refundStatus)) return "Chờ hoàn tiền";
         if (status == null) return "Đang xác minh";
         switch (status) {
@@ -1766,8 +1772,6 @@ public class ReturnExchangeDAO {
         int orderId = ((Number) request.get("orderId")).intValue();
         int requestId = ((Number) request.get("requestId")).intValue();
         try {
-            // Same formula as QC allocation. This is a live, read-only estimate,
-            // not a new allocation and not a guarantee of the final refund.
             RefundBasis basis = readRefundBasis(conn, orderId, requestId);
             boolean full = basis.allocatedUnits == basis.sameRequestUnits
                     && basis.sameRequestUnits + candidateUnits == basis.totalUnits;
@@ -1777,9 +1781,16 @@ public class ReturnExchangeDAO {
             request.put("pendingEstimateDiscount", amounts.discount);
             request.put("pendingEstimateShipping", amounts.shipping);
         } catch (IllegalArgumentException ex) {
-            // Legacy/inconsistent data or an allocation changed during page load.
-            // Never invent a refund amount; the actual stored amounts remain visible.
+            
         }
+    }
+
+    static int[] returnBalance(int stock, int reserved, int defective, int quantity, boolean resalable) {
+        if (quantity <= 0 || reserved < 0 || defective < 0 || stock < (long) reserved + defective
+                || (long) stock + quantity > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Số lượng trả hoặc tồn kho không hợp lệ.");
+        }
+        return new int[]{stock + quantity, resalable ? defective : defective + quantity};
     }
 
     public boolean inspectReturnProduct(
@@ -1804,11 +1815,10 @@ public class ReturnExchangeDAO {
                 ? ""
                 : note.trim();
 
-        if (normalizedNote.isEmpty()
-                || normalizedNote.length() > 900) {
+        if (normalizedNote.length() > 900) {
 
             throw new IllegalArgumentException(
-                    "Ghi chú QC phải từ 1 đến 900 ký tự."
+                    "Ghi chú QC tối đa 900 ký tự."
             );
         }
 
@@ -2023,72 +2033,27 @@ public class ReturnExchangeDAO {
                     }
                 }
 
-                // 8. Chỉ nhập kho nếu đạt QC
-                // và Staff xác nhận còn bán được.
-                if (passed && restock) {
-
-                    String stockSql
-                            = "SELECT stock_quantity, is_active "
-                            + "FROM dbo.PRODUCT_VARIANT "
-                            + "WITH (UPDLOCK, HOLDLOCK) "
-                            + "WHERE variant_id = ?";
-
-                    int before;
-
-                    try (PreparedStatement ps = prepare(
-                            conn,
-                            stockSql,
-                            variantId); ResultSet rs = ps.executeQuery()) {
-
-                        if (!rs.next()) {
-
-                            throw new SQLException(
-                                    "Không tìm thấy Variant."
-                            );
-                        }
-
-                        if (!rs.getBoolean("is_active")) {
-
-                            throw new IllegalArgumentException(
-                                    "Variant đã ngừng kinh doanh. "
-                                    + "Không thể nhập vào kho bán."
-                            );
-                        }
-
-                        before = rs.getInt("stock_quantity");
+                // BR-67. Đơn và dòng trả đã được khóa, trạng thái phải là RECEIVED_PENDING_QC.
+                // Đạt điều kiện hoàn tiền và có thể bán lại là hai quyết định khác nhau.
+                if (passed) {
+                    String stockSql = "SELECT stock_quantity, reserved_quantity, defective_quantity "
+                            + "FROM dbo.PRODUCT_VARIANT WITH (UPDLOCK,HOLDLOCK) WHERE variant_id=?";
+                    int stock, reserved, defective;
+                    try (PreparedStatement ps = prepare(conn, stockSql, variantId);
+                            ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next()) throw new SQLException("Không tìm thấy phiên bản trả hàng.");
+                        stock = rs.getInt("stock_quantity");
+                        reserved = rs.getInt("reserved_quantity");
+                        defective = rs.getInt("defective_quantity");
                     }
-
-                    if ((long) before + quantity
-                            > Integer.MAX_VALUE) {
-
-                        throw new IllegalArgumentException(
-                                "Số lượng tồn kho vượt giới hạn."
-                        );
-                    }
-
-                    int after = before + quantity;
-
-                    requireOne(update(
-                            conn,
-                            "UPDATE dbo.PRODUCT_VARIANT "
-                            + "SET stock_quantity = ? "
-                            + "WHERE variant_id = ?",
-                            after,
-                            variantId
-                    ));
-
-                    // Ghi lịch sử nhập kho.
-                    InventoryMovementHelper.record(
-                            conn,
-                            variantId,
-                            "IN",
-                            before,
-                            after,
-                            "Return #" + requestId
-                            + ", return product #"
-                            + requestProductId,
-                            employeeId
-                    );
+                    int[] next = returnBalance(stock, reserved, defective, quantity, restock);
+                    requireOne(update(conn, "UPDATE dbo.PRODUCT_VARIANT "
+                            + "SET stock_quantity=?, defective_quantity=? WHERE variant_id=?",
+                            next[0], next[1], variantId));
+                    InventoryMovementHelper.record(conn, variantId,
+                            restock ? "RETURN_GOOD" : "RETURN_DEFECTIVE",
+                            stock, next[0], reserved, reserved, defective, next[1],
+                            "Dòng trả #" + requestProductId + " | SKU #" + skuId, employeeId);
                 }
 
                 // 9. Xác định kết quả QC.
@@ -2100,18 +2065,18 @@ public class ReturnExchangeDAO {
 
                 if (!passed) {
 
-                    historyNote = "QC FAIL: "
-                            + normalizedNote;
+                    historyNote = "QC FAIL";
 
                 } else if (restock) {
 
-                    historyNote = "QC PASS - Đã nhập kho: "
-                            + normalizedNote;
+                    historyNote = "QC PASS - Đã nhập kho bán";
 
                 } else {
 
-                    historyNote = "QC PASS - Không nhập kho: "
-                            + normalizedNote;
+                    historyNote = "QC PASS - Đã nhập kho lỗi";
+                }
+                if (!normalizedNote.isEmpty()) {
+                    historyNote += ": " + normalizedNote;
                 }
 
                 // 10. Ghi lịch sử trả hàng.
@@ -2123,8 +2088,6 @@ public class ReturnExchangeDAO {
                         historyNote
                 );
 
-                // UC-24.5: QC đạt phải tạo hồ sơ hoàn tiền trong cùng transaction.
-                // Nếu tạo Refund thất bại, rollback cả QC, tồn kho và lịch sử.
                 if (passed) {
                     createReturnRefund(conn, requestId, requestProductId, employeeId);
                 }

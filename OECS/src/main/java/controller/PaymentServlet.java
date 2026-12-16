@@ -36,46 +36,6 @@ public class PaymentServlet extends HttpServlet {
     private final PaymentDAO payments = new PaymentDAO();
     private final OrderDAO orders = new OrderDAO();
 
-    // Kiem tra dang nhap va quyen Customer
-    private Customer customer(
-            HttpServletRequest request,
-            HttpServletResponse response
-    ) throws IOException {
-
-        HttpSession session = request.getSession(false);
-
-        Object value = session == null
-                ? null
-                : session.getAttribute("loggedInUser");
-
-        if (!(value instanceof Customer)) {
-            request.getSession().setAttribute(
-                    "redirectUrl",
-                    request.getContextPath() + "/my-orders"
-            );
-
-            response.sendRedirect(
-                    request.getContextPath() + "/login"
-            );
-
-            return null;
-        }
-
-        Customer user = (Customer) value;
-
-        if (!user.isActive()
-                || !user.isCustomer()
-                || user.getCustomerId() <= 0) {
-            response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN
-            );
-
-            return null;
-        }
-
-        return user;
-    }
-
     private int getOrderId(HttpServletRequest request) {
         try {
             return Integer.parseInt(
@@ -102,11 +62,7 @@ public class PaymentServlet extends HttpServlet {
         }
         response.setHeader("Cache-Control", "no-store");
 
-        Customer user = customer(request, response);
-
-        if (user == null) {
-            return;
-        }
+        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
 
         if (!"/payment".equals(request.getServletPath())) {
             response.setHeader("Allow", "POST");
@@ -216,11 +172,7 @@ public class PaymentServlet extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
 
-        Customer user = customer(request, response);
-
-        if (user == null) {
-            return;
-        }
+        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
 
         if (!"/payment/action".equals(
                 request.getServletPath()

@@ -528,9 +528,14 @@ public class StaffReturnExchangeServlet extends HttpServlet {
 
             String note = request.getParameter("qcNote");
 
-            boolean restock = "true".equals(
-                    request.getParameter("restock")
-            );
+            String destination = request.getParameter("stockDestination");
+            if (passed && !"GOOD".equals(destination) && !"DEFECTIVE".equals(destination)) {
+                throw new IllegalArgumentException("Chọn kho bán hoặc kho lỗi trước khi xác nhận đạt QC.");
+            }
+            if (!passed && destination != null && !destination.isBlank()) {
+                throw new IllegalArgumentException("Chọn không nhập kho khi từ chối hàng trả.");
+            }
+            boolean restock = passed && "GOOD".equals(destination);
 
             boolean updated
                     = returnExchangeService.inspectReturnProduct(
