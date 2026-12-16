@@ -461,7 +461,7 @@
                 );
 
         const restockInput = form.querySelector(
-                ".restock-checkbox"
+                ".qc-destination"
                 );
 
         const noteInput = form.querySelector(".qc-note");
@@ -504,49 +504,22 @@
         }
         noteInput.value = noteInput.value.trim();
 
-        // QC Fail không được nhập lại kho.
-
-        if (action === "qcFail" && restockInput.checked) {
-
-            showQCError(
-                    form,
-                    "Sản phẩm không đạt QC không được nhập kho. "
-                    + "Vui lòng bỏ chọn nhập kho."
-                    );
-
+        const destination = restockInput.value;
+        if (action === "qcPass" && !["GOOD", "DEFECTIVE"].includes(destination)) {
+            showQCError(form, "Chọn kho bán hoặc kho lỗi để xác nhận đạt QC.");
             restockInput.focus();
-
+            return false;
+        }
+        if (action === "qcFail" && destination !== "") {
+            showQCError(form, "Chọn không nhập kho nếu từ chối hàng trả.");
+            restockInput.focus();
             return false;
         }
 
-        let confirmMessage;
-
-        if (action === "qcPass") {
-
-            if (restockInput.checked) {
-
-                confirmMessage =
-                        "Xác nhận sản phẩm đạt QC "
-                        + "và đủ điều kiện bán lại? "
-                        + "Hệ thống sẽ nhập lại số lượng "
-                        + "sản phẩm trả vào kho "
-                        + "và tự động tạo hồ sơ hoàn tiền.";
-
-            } else {
-
-                confirmMessage =
-                        "Xác nhận sản phẩm đạt QC? "
-                        + "Sản phẩm sẽ không được nhập lại kho "
-                        + "và hệ thống sẽ tự động tạo hồ sơ hoàn tiền.";
-            }
-
-        } else {
-
-            confirmMessage =
-                    "Xác nhận sản phẩm không đạt QC? "
-                    + "Sản phẩm sẽ không được nhập kho "
-                    + "và không được hoàn tiền.";
-        }
+        const confirmMessage = action === "qcFail"
+                ? "Từ chối hàng trả? Hệ thống không nhập kho và không tạo hoàn tiền."
+                : "Xác nhận nhập " + (destination === "GOOD" ? "kho bán" : "kho lỗi")
+                  + " và tạo hồ sơ hoàn tiền cho SKU này?";
 
         if (!window.confirm(confirmMessage)) {
 
@@ -609,7 +582,7 @@
                         ).forEach(function (form) {
 
                     const restockInput =
-                            form.querySelector(".restock-checkbox");
+                            form.querySelector(".qc-destination");
 
                     if (restockInput) {
 

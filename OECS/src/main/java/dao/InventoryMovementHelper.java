@@ -5,13 +5,35 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
-import java.util.Arrays;
+import java.util.Set;
 
 public final class InventoryMovementHelper {
 
     private InventoryMovementHelper() {
     }
 
+    // =====================================================
+    // BR-69: SUPPORTED INVENTORY MOVEMENTS
+    // =====================================================
+    private static final Set<String> TYPES = Set.of(
+            "OPENING",
+            "IN",
+            "OUT",
+            "SET",
+            "SYSTEM",
+            "RESERVE",
+            "RELEASE",
+            "SHIPPING",
+            "RETURN_GOOD",
+            "RETURN_DEFECTIVE",
+            "MARK_DEFECTIVE",
+            "RESTORE_DEFECTIVE",
+            "SUPPLIER_RETURN"
+    );
+
+    // =====================================================
+    // 1. RECORD MOVEMENT - EXISTING MODULES
+    // =====================================================
     public static void record(
             Connection conn,
             int variantId,
@@ -22,22 +44,45 @@ public final class InventoryMovementHelper {
             Integer actorEmployeeId)
             throws SQLException {
 
+        record(
+                conn,
+                variantId,
+                movementType,
+                before,
+                after,
+                null,
+                null,
+                null,
+                null,
+                note,
+                actorEmployeeId
+        );
+    }
+
+    // =====================================================
+    // 2. RECORD FULL INVENTORY MOVEMENT
+    // =====================================================
+    public static void record(
+            Connection conn,
+            int variantId,
+            String movementType,
+            int before,
+            int after,
+            Integer reservedBefore,
+            Integer reservedAfter,
+            Integer defectiveBefore,
+            Integer defectiveAfter,
+            String note,
+            Integer actorEmployeeId)
+            throws SQLException {
+
         if (conn == null
                 || variantId <= 0
-                || before < 0
-                || after < 0) {
+                || movementType == null
+                || !TYPES.contains(movementType)) {
 
             throw new IllegalArgumentException(
                     "Thông tin biến động kho không hợp lệ."
-            );
-        }
-
-        if (!Arrays.asList(
-                "OPENING", "IN", "OUT", "SET", "SYSTEM"
-        ).contains(movementType)) {
-
-            throw new IllegalArgumentException(
-                    "Loại biến động kho không hợp lệ."
             );
         }
 
@@ -48,31 +93,78 @@ public final class InventoryMovementHelper {
             );
         }
 
+        // BR-59: Validate inventory balances.
+        validateBalance(
+                before,
+                reservedBefore,
+                defectiveBefore
+        );
+
+        validateBalance(
+                after,
+                reservedAfter,
+                defectiveAfter
+        );
+
         String sql
                 = "INSERT INTO dbo.INVENTORY_MOVEMENT "
-                + "(variant_id, movement_type, quantity_delta, "
-                + "quantity_before, quantity_after, "
-                + "note, actor_employee_id) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+                + "(variant_id, "
+                + "movement_type, "
+                + "quantity_delta, "
+                + "quantity_before, "
+                + "quantity_after, "
+                + "reserved_before, "
+                + "reserved_after, "
+                + "defective_before, "
+                + "defective_after, "
+                + "note, "
+                + "actor_employee_id) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
-        try (PreparedStatement ps =
-                conn.prepareStatement(sql)) {
+        try (PreparedStatement ps
+                = conn.prepareStatement(sql)) {
 
             ps.setInt(1, variantId);
+
             ps.setString(2, movementType);
+
             ps.setInt(3, after - before);
+
             ps.setInt(4, before);
+
             ps.setInt(5, after);
-            ps.setNString(6, note);
 
-            if (actorEmployeeId == null) {
+            ps.setObject(
+                    6,
+                    reservedBefore,
+                    Types.INTEGER
+            );
 
-                ps.setNull(7, Types.INTEGER);
+            ps.setObject(
+                    7,
+                    reservedAfter,
+                    Types.INTEGER
+            );
 
-            } else {
+            ps.setObject(
+                    8,
+                    defectiveBefore,
+                    Types.INTEGER
+            );
 
-                ps.setInt(7, actorEmployeeId);
-            }
+            ps.setObject(
+                    9,
+                    defectiveAfter,
+                    Types.INTEGER
+            );
+
+            ps.setNString(10, note);
+
+            ps.setObject(
+                    11,
+                    actorEmployeeId,
+                    Types.INTEGER
+            );
 
             if (ps.executeUpdate() != 1) {
 
@@ -83,6 +175,42 @@ public final class InventoryMovementHelper {
         }
     }
 
+    // =====================================================
+    // 3. BR-55, BR-56, BR-59: VALIDATE STOCK BALANCE
+    // =====================================================
+    private static void validateBalance(
+            int stock,
+            Integer reserved,
+            Integer defective) {
+
+        int reservedQuantity
+                = reserved == null ? 0 : reserved;
+
+        int defectiveQuantity
+                = defective == null ? 0 : defective;
+
+        if (stock < 0
+                || reservedQuantity < 0
+                || defectiveQuantity < 0) {
+
+            throw new IllegalArgumentException(
+                    "Số lượng tồn kho không được âm."
+            );
+        }
+
+        if ((long) reservedQuantity
+                + defectiveQuantity > stock) {
+
+            throw new IllegalArgumentException(
+                    "Tổng hàng giữ chỗ và hàng lỗi "
+                    + "không được vượt quá tồn kho vật lý."
+            );
+        }
+    }
+
+    // =====================================================
+    // 4. RECORD AFTER STOCK DELTA
+    // =====================================================
     public static void recordAfterDelta(
             Connection conn,
             int variantId,
@@ -92,6 +220,13 @@ public final class InventoryMovementHelper {
             Integer actorEmployeeId)
             throws SQLException {
 
+        if (conn == null || variantId <= 0) {
+
+            throw new IllegalArgumentException(
+                    "Thông tin phiên bản không hợp lệ."
+            );
+        }
+
         String sql
                 = "SELECT stock_quantity "
                 + "FROM dbo.PRODUCT_VARIANT "
@@ -100,8 +235,8 @@ public final class InventoryMovementHelper {
 
         int after;
 
-        try (PreparedStatement ps =
-                conn.prepareStatement(sql)) {
+        try (PreparedStatement ps
+                = conn.prepareStatement(sql)) {
 
             ps.setInt(1, variantId);
 
@@ -110,7 +245,8 @@ public final class InventoryMovementHelper {
                 if (!rs.next()) {
 
                     throw new SQLException(
-                            "Không tìm thấy Variant #" + variantId
+                            "Không tìm thấy phiên bản #"
+                            + variantId
                     );
                 }
 

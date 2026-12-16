@@ -49,6 +49,7 @@
         </c:if>
 
         <%-- BR-52: Retry Payment, Switch to COD or Cancel Order via PaymentServlet.doPost. --%>
+        <%-- UC-10: PaymentServlet.doPost handles pay, cod and cancel. --%>
         <form id="payment-form" method="post" action="${ctx}/payment/action">
             <input type="hidden" name="id" value="${order.orderId}">
             <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.paymentCsrf}'/>">

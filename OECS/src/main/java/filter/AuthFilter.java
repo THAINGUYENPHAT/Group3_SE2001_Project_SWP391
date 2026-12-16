@@ -53,15 +53,18 @@ public class AuthFilter implements Filter {
             "/profile"
     );
 
-    private static final List<String> CUSTOMER_URLS = Arrays.asList(
-            "/cart",
+    private static final List<String> ORDER_CUSTOMER_URLS = Arrays.asList(
             "/checkout",
             "/my-orders",
             "/my-orders/detail",
             "/my-orders/cancel",
             "/order-success",
             "/payment",
-            "/payment/action",
+            "/payment/action"
+    );
+
+    private static final List<String> CUSTOMER_URLS = Arrays.asList(
+            "/cart",
             "/return-exchange",
             "/review",
             "/review/report",
@@ -119,11 +122,16 @@ public class AuthFilter implements Filter {
 
         boolean isStaticResource = PUBLIC_PREFIXES.stream().anyMatch(relativePath::startsWith);
 
+        boolean orderPage = ORDER_CUSTOMER_URLS.contains(relativePath);
+        boolean jsonRequest = "/notification".equals(relativePath)
+                || ("/checkout".equals(relativePath)
+                && "application/json".equals(httpRequest.getHeader("Accept")));
+
         if (isPublicUrl || isStaticResource) {
             chain.doFilter(request, response);
         } else if (user == null) {
-            if ("/notification".equals(relativePath)) {
-                notificationError(httpResponse, HttpServletResponse.SC_UNAUTHORIZED, "Phiên đăng nhập đã hết hạn.");
+            if (jsonRequest) { // AJAX clients expect JSON instead of the login page.
+                sendJsonError(httpResponse, HttpServletResponse.SC_UNAUTHORIZED, "Phiên đăng nhập đã hết hạn.");
                 return;
             }
             httpResponse.sendRedirect(contextPath + "/login");
@@ -135,8 +143,8 @@ public class AuthFilter implements Filter {
             if (currentUser == null || !currentUser.isActive()) {
 
                 session.invalidate();
-                if ("/notification".equals(relativePath)) {
-                    notificationError(httpResponse, HttpServletResponse.SC_UNAUTHORIZED, "Tài khoản đã bị khóa hoặc không còn hợp lệ.");
+                if (jsonRequest) {
+                    sendJsonError(httpResponse, HttpServletResponse.SC_UNAUTHORIZED, "Tài khoản đã bị khóa hoặc không còn hợp lệ.");
                     return;
                 }
 
@@ -154,13 +162,15 @@ public class AuthFilter implements Filter {
                     chain.doFilter(request, response);
                 } else {
 
-                    boolean isCustomerUrl = CUSTOMER_URLS.contains(relativePath);
+                    boolean isCustomerUrl = orderPage || CUSTOMER_URLS.contains(relativePath);
 
                     if (isCustomerUrl) {
 
-                        if (!(user instanceof Customer)) {
-                            if ("/notification".equals(relativePath)) {
-                                notificationError(httpResponse, HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền xem thông báo này.");
+                        if (!(user instanceof Customer) || (orderPage && !validOrderCustomer((Customer) user))) {
+                            if (jsonRequest) {
+                                String message = orderPage ? "Chỉ khách hàng được thanh toán."
+                                        : "Bạn không có quyền xem thông báo này.";
+                                sendJsonError(httpResponse, HttpServletResponse.SC_FORBIDDEN, message);
                                 return;
                             }
                             session.setAttribute("toastMessage",
@@ -170,6 +180,10 @@ public class AuthFilter implements Filter {
 
                             httpResponse.sendRedirect(contextPath + "/home");
                         } else {
+                            // BR-03: Pass the account reloaded from the database to the order controllers.
+                            if (orderPage) {
+                                httpRequest.setAttribute("authenticatedCustomer", user);
+                            }
                             chain.doFilter(request, response);
                         }
                     } else {
@@ -231,11 +245,12 @@ public class AuthFilter implements Filter {
                                             break;
 
                                         case "/admin/orders":
-                                            allowed = isAdmin || isGet || isPost;
+                                            // BR-22: Only Staff can change an order.
+                                            allowed = isGet || (isStaff && isPost);
                                             break;
 
                                         case "/admin/orders/detail":
-                                            allowed = isAdmin || isGet;
+                                            allowed = isGet;
                                             break;
 
                                         default:
@@ -267,7 +282,11 @@ public class AuthFilter implements Filter {
         }
     }
 
-    private void notificationError(HttpServletResponse response, int status, String message) throws IOException {
+    private boolean validOrderCustomer(Customer user) {
+        return user.isCustomer() && user.getAccountId() > 0 && user.getCustomerId() > 0;
+    }
+
+    private void sendJsonError(HttpServletResponse response, int status, String message) throws IOException {
         response.setStatus(status);
         response.setHeader("Cache-Control", "no-store");
         response.setContentType("application/json");

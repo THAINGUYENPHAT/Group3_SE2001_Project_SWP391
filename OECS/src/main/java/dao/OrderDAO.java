@@ -80,24 +80,6 @@ public class OrderDAO {
 
     // UC-8.2 - View Order History
 
-    public List<Order> findByUser(int accountId) throws SQLException {
-        try (Connection conn = getConnection()) {
-            return findByUser(conn, accountId);
-        }
-    }
-
-    public List<Order> findByUser(Connection conn, int accountId)
-            throws SQLException {
-
-        try (PreparedStatement ps = conn.prepareStatement(
-                SELECT_ORDER + NEWEST_FIRST)) {
-
-            ps.setInt(1, accountId);
-
-            return readOrders(ps);
-        }
-    }
-
     /**
      * Binds the same search criteria for the tab counts and the order list.
      */
@@ -322,14 +304,7 @@ public class OrderDAO {
 
     // UC-8.1 - Place Order
 
-    public Integer findIdByToken(int accountId, String checkoutToken)
-            throws SQLException {
-
-        try (Connection conn = getConnection()) {
-            return findIdByToken(conn, accountId, checkoutToken);
-        }
-    }
-
+    /** UC-8.1: Reuse a previous order for the same account and checkout token. */
     public Integer findIdByToken(
             Connection conn, int accountId, String checkoutToken)
             throws SQLException {
@@ -346,12 +321,6 @@ public class OrderDAO {
                 return rs.next() ? rs.getInt("order_id") : null;
             }
         }
-    }
-
-    public int insert(Connection conn, Order order)
-            throws SQLException {
-
-        return insert(conn, order, null);
     }
 
     /**
@@ -443,23 +412,8 @@ public class OrderDAO {
         }
     }
 
-    public void addHistory(Connection conn, int orderId, String status)
+    public void addHistory(Connection conn, int orderId, String status, int accountId)
             throws SQLException {
-
-        saveHistory(conn, orderId, status, null);
-    }
-
-    public void addHistory(
-            Connection conn, int orderId, String status, int accountId)
-            throws SQLException {
-
-        saveHistory(conn, orderId, status, accountId);
-    }
-
-    private void saveHistory(
-            Connection conn, int orderId, String status, Integer accountId)
-            throws SQLException {
-
         String sql = "INSERT INTO dbo.ORDER_STATUS_HISTORY "
                 + "(order_id, status, actor_type, changed_by_account_id) "
                 + "VALUES (?, ?, ?, ?)";
@@ -468,8 +422,8 @@ public class OrderDAO {
 
             ps.setInt(1, orderId);
             ps.setNString(2, status);
-            ps.setString(3, accountId == null ? null : "CUSTOMER");
-            ps.setObject(4, accountId, Types.INTEGER);
+            ps.setString(3, "CUSTOMER");
+            ps.setInt(4, accountId);
 
             if (ps.executeUpdate() != 1) {
                 throw new SQLException(
