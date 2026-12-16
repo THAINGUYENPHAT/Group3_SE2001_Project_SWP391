@@ -14,29 +14,10 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class CategoryAttributeDAO extends DBContext {
-
-    private static final Logger LOGGER
-            = Logger.getLogger(CategoryAttributeDAO.class.getName());
-
-    private static final String BASE_SELECT
-            = "SELECT "
-            + "ca.category_id, "
-            + "ca.attribute_id, "
-            + "ca.group_name, "
-            + "ca.attribute_type, "
-            + "ca.is_required, "
-            + "ca.is_filterable, "
-            + "ca.display_order, "
-            + "a.attribute_name, "
-            + "a.data_type, "
-            + "a.unit "
-            + "FROM CATEGORY_ATTRIBUTE ca "
-            + "INNER JOIN ATTRIBUTE a "
-            + "ON ca.attribute_id = a.attribute_id ";
+    private static final Logger LOGGER = Logger.getLogger(CategoryAttributeDAO.class.getName());
 
     private CategoryAttribute mapCategoryAttribute(
             ResultSet rs) throws SQLException {
-
         return new CategoryAttribute(
                 rs.getInt("category_id"),
                 rs.getInt("attribute_id"),
@@ -53,39 +34,29 @@ public class CategoryAttributeDAO extends DBContext {
 
     public List<CategoryAttribute> getByCategoryId(
             int categoryId) {
+        List<CategoryAttribute> list = new ArrayList<>();
 
-        List<CategoryAttribute> list
-                = new ArrayList<>();
-
-        String sql = BASE_SELECT
-                + "WHERE ca.category_id = ? "
+        String sql = "SELECT ca.category_id, ca.attribute_id, ca.group_name, ca.attribute_type, "
+                + "ca.is_required, ca.is_filterable, ca.display_order, a.attribute_name, a.data_type, a.unit "
+                + "FROM CATEGORY_ATTRIBUTE ca, ATTRIBUTE a "
+                + "WHERE ca.attribute_id = a.attribute_id "
+                + "AND ca.category_id = ? "
                 + "ORDER BY ca.display_order, "
                 + "ca.attribute_id";
 
-        try (Connection conn = this.getConnection(); PreparedStatement ps
+        try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql)) {
-
             ps.setInt(1, categoryId);
 
             try (ResultSet rs = ps.executeQuery()) {
-
                 while (rs.next()) {
                     list.add(mapCategoryAttribute(rs));
                 }
             }
-
         } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE, "Loi lay thuoc tinh theo danh muc!", ex);
 
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Loi lay thuoc tinh theo danh muc!",
-                    ex
-            );
-
-            throw new IllegalStateException(
-                    "Khong the tai cau hinh thuoc tinh danh muc.",
-                    ex
-            );
+            throw new IllegalStateException("Khong the tai cau hinh thuoc tinh danh muc.", ex);
         }
 
         return list;
@@ -93,42 +64,32 @@ public class CategoryAttributeDAO extends DBContext {
 
     public List<CategoryAttribute> getSpecificationAttributes(
             int categoryId) {
+        List<CategoryAttribute> list = new ArrayList<>();
 
-        List<CategoryAttribute> list
-                = new ArrayList<>();
-
-        String sql = BASE_SELECT
-                + "WHERE ca.category_id = ? "
+        String sql = "SELECT ca.category_id, ca.attribute_id, ca.group_name, ca.attribute_type, "
+                + "ca.is_required, ca.is_filterable, ca.display_order, a.attribute_name, a.data_type, a.unit "
+                + "FROM CATEGORY_ATTRIBUTE ca, ATTRIBUTE a "
+                + "WHERE ca.attribute_id = a.attribute_id "
+                + "AND ca.category_id = ? "
                 + "AND ca.attribute_type IN "
                 + "('SPECIFICATION', 'BOTH') "
                 + "AND a.is_active = 1 "
                 + "ORDER BY ca.display_order, "
                 + "ca.attribute_id";
 
-        try (Connection conn = this.getConnection(); PreparedStatement ps
+        try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql)) {
-
             ps.setInt(1, categoryId);
 
             try (ResultSet rs = ps.executeQuery()) {
-
                 while (rs.next()) {
                     list.add(mapCategoryAttribute(rs));
                 }
             }
-
         } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE, "Loi lay thuoc tinh thong so ky thuat!", ex);
 
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Loi lay thuoc tinh thong so ky thuat!",
-                    ex
-            );
-
-            throw new IllegalStateException(
-                    "Khong the tai thuoc tinh thong so ky thuat.",
-                    ex
-            );
+            throw new IllegalStateException("Khong the tai thuoc tinh thong so ky thuat.", ex);
         }
 
         return list;
@@ -136,42 +97,32 @@ public class CategoryAttributeDAO extends DBContext {
 
     public List<CategoryAttribute> getVariantAttributes(
             int categoryId) {
+        List<CategoryAttribute> list = new ArrayList<>();
 
-        List<CategoryAttribute> list
-                = new ArrayList<>();
-
-        String sql = BASE_SELECT
-                + "WHERE ca.category_id = ? "
+        String sql = "SELECT ca.category_id, ca.attribute_id, ca.group_name, ca.attribute_type, "
+                + "ca.is_required, ca.is_filterable, ca.display_order, a.attribute_name, a.data_type, a.unit "
+                + "FROM CATEGORY_ATTRIBUTE ca, ATTRIBUTE a "
+                + "WHERE ca.attribute_id = a.attribute_id "
+                + "AND ca.category_id = ? "
                 + "AND ca.attribute_type IN "
                 + "('VARIANT', 'BOTH') "
                 + "AND a.is_active = 1 "
                 + "ORDER BY ca.display_order, "
                 + "ca.attribute_id";
 
-        try (Connection conn = this.getConnection(); PreparedStatement ps
+        try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql)) {
-
             ps.setInt(1, categoryId);
 
             try (ResultSet rs = ps.executeQuery()) {
-
                 while (rs.next()) {
                     list.add(mapCategoryAttribute(rs));
                 }
             }
-
         } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE, "Loi lay thuoc tinh bien the SKU!", ex);
 
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Loi lay thuoc tinh bien the SKU!",
-                    ex
-            );
-
-            throw new IllegalStateException(
-                    "Khong the tai thuoc tinh bien the SKU.",
-                    ex
-            );
+            throw new IllegalStateException("Khong the tai thuoc tinh bien the SKU.", ex);
         }
 
         return list;
@@ -180,219 +131,167 @@ public class CategoryAttributeDAO extends DBContext {
     public CategoryAttribute getByCategoryAndAttribute(
             int categoryId,
             int attributeId) {
-
-        String sql = BASE_SELECT
-                + "WHERE ca.category_id = ? "
+        CategoryAttribute result = null;
+        String sql = "SELECT ca.category_id, ca.attribute_id, ca.group_name, ca.attribute_type, "
+                + "ca.is_required, ca.is_filterable, ca.display_order, a.attribute_name, a.data_type, a.unit "
+                + "FROM CATEGORY_ATTRIBUTE ca, ATTRIBUTE a "
+                + "WHERE ca.attribute_id = a.attribute_id "
+                + "AND ca.category_id = ? "
                 + "AND ca.attribute_id = ?";
 
-        try (Connection conn = this.getConnection(); PreparedStatement ps
+        try (Connection conn = getConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql)) {
-
             ps.setInt(1, categoryId);
             ps.setInt(2, attributeId);
 
             try (ResultSet rs = ps.executeQuery()) {
-
                 if (rs.next()) {
-                    return mapCategoryAttribute(rs);
+                    result = mapCategoryAttribute(rs);
                 }
             }
-
         } catch (SQLException ex) {
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Lá»—i láº¥y cáº¥u hÃ¬nh CategoryAttribute!",
-                    ex
-            );
+            result = null;
+            LOGGER.log(Level.SEVERE, "Lá»—i láº¥y cáº¥u hÃ¬nh CategoryAttribute!", ex);
         }
 
-        return null;
+        return result;
     }
 
     public boolean save(CategoryAttribute config) {
+        boolean saved = false;
 
-        if (config == null
-                || config.getCategoryId() <= 0
-                || config.getAttributeId() <= 0) {
-            return false;
-        }
+        if (config != null && config.getCategoryId() > 0 && config.getAttributeId() > 0) {
+            String attributeType = config.getAttributeType();
 
-        String attributeType
-                = config.getAttributeType();
+            if (isValidAttributeType(attributeType) && config.getDisplayOrder() >= 0) {
+                String groupName = config.getGroupName();
 
-        if (!isValidAttributeType(attributeType)) {
-            return false;
-        }
+                if (groupName != null && !groupName.trim().isEmpty() && groupName.trim().length() <= 100) {
+                    String sql = "UPDATE CATEGORY_ATTRIBUTE "
+                            + "WITH (UPDLOCK, SERIALIZABLE) "
+                            + "SET group_name = ?, "
+                            + "attribute_type = ?, "
+                            + "is_required = ?, "
+                            + "is_filterable = ?, "
+                            + "display_order = ? "
+                            + "WHERE category_id = ? "
+                            + "AND attribute_id = ?; "
+                            + "IF @@ROWCOUNT = 0 "
+                            + "BEGIN "
+                            + "INSERT INTO CATEGORY_ATTRIBUTE "
+                            + "(category_id, attribute_id, "
+                            + "group_name, attribute_type, "
+                            + "is_required, is_filterable, "
+                            + "display_order) "
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?); "
+                            + "END";
 
-        if (config.getDisplayOrder() < 0) {
-            return false;
-        }
+                    try (Connection conn = getConnection()) {
+                        boolean oldAutoCommit = conn.getAutoCommit();
 
-        String groupName = config.getGroupName();
+                        try {
+                            conn.setAutoCommit(false);
 
-        if (groupName == null
-                || groupName.trim().isEmpty()
-                || groupName.trim().length() > 100) {
-            return false;
-        }
+                            try (PreparedStatement ps
+                                    = conn.prepareStatement(sql)) {
+                                ps.setNString(1, groupName.trim());
+                                ps.setString(2, attributeType);
+                                ps.setBoolean(3, config.isRequired());
+                                ps.setBoolean(4, config.isFilterable());
+                                ps.setInt(5, config.getDisplayOrder());
+                                ps.setInt(6, config.getCategoryId());
+                                ps.setInt(7, config.getAttributeId());
 
-        String sql
-                = "UPDATE CATEGORY_ATTRIBUTE "
-                + "WITH (UPDLOCK, SERIALIZABLE) "
-                + "SET group_name = ?, "
-                + "attribute_type = ?, "
-                + "is_required = ?, "
-                + "is_filterable = ?, "
-                + "display_order = ? "
-                + "WHERE category_id = ? "
-                + "AND attribute_id = ?; "
-                + "IF @@ROWCOUNT = 0 "
-                + "BEGIN "
-                + "INSERT INTO CATEGORY_ATTRIBUTE "
-                + "(category_id, attribute_id, "
-                + "group_name, attribute_type, "
-                + "is_required, is_filterable, "
-                + "display_order) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?); "
-                + "END";
+                                ps.setInt(8, config.getCategoryId());
+                                ps.setInt(9, config.getAttributeId());
+                                ps.setNString(10, groupName.trim());
+                                ps.setString(11, attributeType);
+                                ps.setBoolean(12, config.isRequired());
+                                ps.setBoolean(13, config.isFilterable());
+                                ps.setInt(14, config.getDisplayOrder());
 
-        try (Connection conn = this.getConnection()) {
+                                ps.executeUpdate();
+                            }
 
-            boolean oldAutoCommit
-                    = conn.getAutoCommit();
+                            conn.commit();
+                            saved = true;
+                        } catch (SQLException ex) {
+                            try {
+                                conn.rollback();
+                            } catch (SQLException rollbackEx) {
+                                ex.addSuppressed(rollbackEx);
+                            }
 
-            try {
-                conn.setAutoCommit(false);
+                            LOGGER.log(Level.SEVERE, "Lá»—i lÆ°u CategoryAttribute!", ex);
 
-                try (PreparedStatement ps
-                        = conn.prepareStatement(sql)) {
-
-                    ps.setNString(1, groupName.trim());
-                    ps.setString(2, attributeType);
-                    ps.setBoolean(3, config.isRequired());
-                    ps.setBoolean(4, config.isFilterable());
-                    ps.setInt(5, config.getDisplayOrder());
-                    ps.setInt(6, config.getCategoryId());
-                    ps.setInt(7, config.getAttributeId());
-
-                    ps.setInt(8, config.getCategoryId());
-                    ps.setInt(9, config.getAttributeId());
-                    ps.setNString(10, groupName.trim());
-                    ps.setString(11, attributeType);
-                    ps.setBoolean(12, config.isRequired());
-                    ps.setBoolean(13, config.isFilterable());
-                    ps.setInt(14, config.getDisplayOrder());
-
-                    ps.executeUpdate();
-                }
-
-                conn.commit();
-                return true;
-
-            } catch (SQLException ex) {
-
-                try {
-                    conn.rollback();
-                } catch (SQLException rollbackEx) {
-                    ex.addSuppressed(rollbackEx);
-                }
-
-                LOGGER.log(
-                        Level.SEVERE,
-                        "Lá»—i lÆ°u CategoryAttribute!",
-                        ex
-                );
-
-                return false;
-
-            } finally {
-                try {
-                    conn.setAutoCommit(oldAutoCommit);
-                } catch (SQLException ex) {
-                    LOGGER.log(
-                            Level.WARNING,
-                            "Lá»—i khÃ´i phá»¥c autoCommit!",
-                            ex
-                    );
+                            saved = false;
+                        } finally {
+                            try {
+                                conn.setAutoCommit(oldAutoCommit);
+                            } catch (SQLException ex) {
+                                LOGGER.log(Level.WARNING, "Lá»—i khÃ´i phá»¥c autoCommit!", ex);
+                            }
+                        }
+                    } catch (SQLException ex) {
+                        saved = false;
+                        LOGGER.log(Level.SEVERE, "Lá»—i káº¿t ná»‘i CategoryAttribute!", ex);
+                    }
                 }
             }
-
-        } catch (SQLException ex) {
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Lá»—i káº¿t ná»‘i CategoryAttribute!",
-                    ex
-            );
         }
 
-        return false;
+        return saved;
     }
 
     public boolean delete(
             int categoryId,
             int attributeId) {
+        boolean deleted = false;
 
-        if (categoryId <= 0 || attributeId <= 0) {
-            return false;
+        if (categoryId > 0 && attributeId > 0) {
+            String sql = "DELETE FROM dbo.CATEGORY_ATTRIBUTE "
+                    + "WHERE category_id = ? "
+                    + "AND attribute_id = ? "
+                    + "AND NOT EXISTS ( "
+                    + "SELECT 1 "
+                    + "FROM dbo.PRODUCT p, dbo.PRODUCT_SPECIFICATION ps "
+                    + "WHERE ps.product_id = p.product_id "
+                    + "AND p.category_id = ? "
+                    + "AND ps.attribute_id = ? "
+                    + ") "
+                    + "AND NOT EXISTS ( "
+                    + "SELECT 1 "
+                    + "FROM dbo.PRODUCT p, dbo.PRODUCT_VARIANT v, dbo.VARIANT_ATTRIBUTE_VALUE av "
+                    + "WHERE v.product_id = p.product_id "
+                    + "AND av.variant_id = v.variant_id "
+                    + "AND p.category_id = ? "
+                    + "AND av.attribute_id = ? "
+                    + ")";
+
+            try (Connection conn = getConnection(); PreparedStatement ps
+                    = conn.prepareStatement(sql)) {
+                ps.setInt(1, categoryId);
+                ps.setInt(2, attributeId);
+
+                ps.setInt(3, categoryId);
+                ps.setInt(4, attributeId);
+
+                ps.setInt(5, categoryId);
+                ps.setInt(6, attributeId);
+
+                deleted = ps.executeUpdate() > 0;
+            } catch (SQLException ex) {
+                deleted = false;
+
+                LOGGER.log(Level.SEVERE, "Lỗi xóa cấu hình CategoryAttribute!", ex);
+            }
         }
 
-        String sql
-                = "DELETE FROM dbo.CATEGORY_ATTRIBUTE "
-                + "WHERE category_id = ? "
-                + "AND attribute_id = ? "
-                + "AND NOT EXISTS ( "
-                + "SELECT 1 "
-                + "FROM dbo.PRODUCT p "
-                + "JOIN dbo.PRODUCT_SPECIFICATION ps "
-                + "ON ps.product_id = p.product_id "
-                + "WHERE p.category_id = ? "
-                + "AND ps.attribute_id = ? "
-                + ") "
-                + "AND NOT EXISTS ( "
-                + "SELECT 1 "
-                + "FROM dbo.PRODUCT p "
-                + "JOIN dbo.PRODUCT_VARIANT v "
-                + "ON v.product_id = p.product_id "
-                + "JOIN dbo.VARIANT_ATTRIBUTE_VALUE av "
-                + "ON av.variant_id = v.variant_id "
-                + "WHERE p.category_id = ? "
-                + "AND av.attribute_id = ? "
-                + ")";
-
-        try (Connection conn = getConnection(); PreparedStatement ps
-                = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, categoryId);
-            ps.setInt(2, attributeId);
-
-            ps.setInt(3, categoryId);
-            ps.setInt(4, attributeId);
-
-            ps.setInt(5, categoryId);
-            ps.setInt(6, attributeId);
-
-            return ps.executeUpdate() > 0;
-
-        } catch (SQLException ex) {
-
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Lỗi xóa cấu hình CategoryAttribute!",
-                    ex
-            );
-        }
-
-        return false;
+        return deleted;
     }
 
-    // ======================================================
-    // QUáº¢N LÃ THÃ”NG Sá» THEO DANH Má»¤C (FORM EDIT CATEGORY)
-    // - Chá»‰ quáº£n lÃ½ pháº§n SPECIFICATION.
-    // - KhÃ´ng lÃ m máº¥t VARIANT cá»§a SKU hoáº·c cáº¥u hÃ¬nh inactive.
-    // - ToÃ n bá»™ thay Ä‘á»•i Ä‘Æ°á»£c commit/rollback trong má»™t transaction.
-    // ======================================================
+    // Cấu hình SPECIFICATION độc lập; giữ nguyên dữ liệu VARIANT và thuộc tính inactive.
     public static final class SpecificationSelection {
-
         private final int attributeId;
         private final String groupName;
         private final boolean required;
@@ -410,7 +309,6 @@ public class CategoryAttributeDAO extends DBContext {
     }
 
     private static final class ExistingConfig {
-
         private final String type;
         private final boolean required;
 
@@ -420,23 +318,16 @@ public class CategoryAttributeDAO extends DBContext {
         }
     }
 
-    /**
-     * Ãp dá»¥ng danh sÃ¡ch thÃ´ng sá»‘ Ä‘Æ°á»£c chá»n trÃªn form Edit
-     * Category. CÃ¡c liÃªn káº¿t VARIANT/BOTH Ä‘ang dÃ¹ng cho SKU Ä‘Æ°á»£c
-     * báº£o toÃ n. KhÃ´ng gá»i save()/delete() láº·p láº¡i vÃ¬ chÃºng má»Ÿ
-     * connection riÃªng.
-     */
+    // Lưu toàn bộ cấu hình trong cùng transaction, không mở connection mới cho từng dòng.
     public void saveSpecificationSelections(int categoryId,
             java.util.Set<Integer> visibleAttributeIds,
             List<SpecificationSelection> selections) throws SQLException {
-
         if (categoryId <= 0 || visibleAttributeIds == null
                 || selections == null) {
             throw new IllegalArgumentException("Danh má»¥c hoáº·c cáº¥u hÃ¬nh khÃ´ng há»£p lá»‡.");
         }
 
-        java.util.Map<Integer, SpecificationSelection> chosen
-                = new java.util.LinkedHashMap<>();
+        java.util.Map<Integer, SpecificationSelection> chosen = new java.util.LinkedHashMap<>();
 
         for (SpecificationSelection item : selections) {
             if (item == null || item.attributeId <= 0
@@ -462,47 +353,33 @@ public class CategoryAttributeDAO extends DBContext {
                             "Thuá»™c tÃ­nh khÃ´ng tá»“n táº¡i hoáº·c Ä‘Ã£ ngá»«ng sá»­ dá»¥ng. Táº£i láº¡i trang.");
                 }
 
-                java.util.Map<Integer, ExistingConfig> existing
-                        = loadExistingConfigurations(conn, categoryId);
+                java.util.Map<Integer, ExistingConfig> existing = loadExistingConfigurations(conn, categoryId);
 
-                // Chá»‰ xá»­ lÃ½ thuá»™c tÃ­nh Ä‘ang hoáº¡t Ä‘á»™ng. LiÃªn káº¿t cá»§a thuá»™c tÃ­nh
-                // inactive Ä‘Æ°á»£c giá»¯ nguyÃªn, trÃ¡nh xÃ³a dá»¯ liá»‡u ngoÃ i Ã½ muá»‘n.
+                // Chỉ xử lý thuộc tính hiện trên form; giữ nguyên cấu hình inactive.
                 for (Integer attrId : new java.util.TreeSet<>(visibleAttributeIds)) {
                     ExistingConfig old = existing.get(attrId);
                     SpecificationSelection item = chosen.get(attrId);
 
                     if (item == null) {
-                        if (old == null || "VARIANT".equals(old.type)) {
-                            continue;
-                        }
-                        if (hasProductSpecValue(conn, categoryId, attrId)) {
-                            throw new IllegalStateException(
-                                    "KhÃ´ng thá»ƒ bá» thuá»™c tÃ­nh #" + attrId
-                                    + " vÃ¬ Ä‘Ã£ cÃ³ sáº£n pháº©m dÃ¹ng thÃ´ng sá»‘ nÃ y.");
-                        }
-
-                        if ("BOTH".equals(old.type)) {
-                            // Chá»‰ táº¯t SPECIFICATION; giá»¯ VARIANT vÃ  metadata SKU.
-                            changeAttributeType(conn, categoryId, attrId, "VARIANT");
-                        } else {
-                            if (hasSkuAttributeValue(conn, categoryId, attrId)) {
+                        if (old != null && !"VARIANT".equals(old.type)) {
+                            if (hasProductSpecValue(conn, categoryId, attrId)) {
                                 throw new IllegalStateException(
-                                        "Thuá»™c tÃ­nh #" + attrId
-                                        + " Ä‘Ã£ cÃ³ SKU sá»­ dá»¥ng, khÃ´ng thá»ƒ bá» cáº¥u hÃ¬nh.");
+                                        "KhÃ´ng thá»ƒ bá» thuá»™c tÃ­nh #" + attrId
+                                        + " vÃ¬ Ä‘Ã£ cÃ³ sáº£n pháº©m dÃ¹ng thÃ´ng sá»‘ nÃ y.");
                             }
-                            deleteConfiguration(conn, categoryId, attrId);
-                        }
-                        continue;
-                    }
 
-                    if (old != null && "BOTH".equals(old.type)) {
-                        // ÄÃ£ lÃ  SPEC + VARIANT. KhÃ´ng sá»­a thuá»™c tÃ­nh dÃ¹ng chung
-                        // (required/group/order/filterable) trÃ¡nh tÃ¡c Ä‘á»™ng SKU.
-                        continue;
-                    }
-                    if (old != null && "VARIANT".equals(old.type)) {
-                        // is_required dÃ¹ng chung giá»¯a SKU vÃ  Product.
-                        // KhÃ´ng thay Ä‘á»•i flag, chá»‰ thÃªm vai trÃ² SPECIFICATION.
+                            if ("BOTH".equals(old.type)) {
+                                changeAttributeType(conn, categoryId, attrId, "VARIANT");
+                            } else {
+                                if (hasSkuAttributeValue(conn, categoryId, attrId)) {
+                                    throw new IllegalStateException(
+                                            "Thuá»™c tÃ­nh #" + attrId
+                                            + " Ä‘Ã£ cÃ³ SKU sá»­ dá»¥ng, khÃ´ng thá»ƒ bá» cáº¥u hÃ¬nh.");
+                                }
+                                deleteConfiguration(conn, categoryId, attrId);
+                            }
+                        }
+                    } else if (old != null && "VARIANT".equals(old.type)) {
                         if (old.required && hasProductMissingSpec(conn, categoryId, attrId)) {
                             throw new IllegalStateException(
                                     "Thuá»™c tÃ­nh #" + attrId
@@ -510,20 +387,19 @@ public class CategoryAttributeDAO extends DBContext {
                                     + " cho sáº£n pháº©m hiá»‡n cÃ³ trÆ°á»›c khi báº­t BOTH.");
                         }
                         changeAttributeType(conn, categoryId, attrId, "BOTH");
-                        continue;
-                    }
+                    } else if (old == null || !"BOTH".equals(old.type)) {
+                        validateSpecItem(item);
+                        if (item.required && hasProductMissingSpec(conn, categoryId, attrId)) {
+                            throw new IllegalStateException(
+                                    "ChÆ°a thá»ƒ Ä‘áº·t thuá»™c tÃ­nh #" + attrId
+                                    + " lÃ  báº¯t buá»™c: cÃ³ sáº£n pháº©m trong danh má»¥c chÆ°a nháº­p giÃ¡ trá»‹.");
+                        }
 
-                    validateSpecItem(item);
-                    if (item.required && hasProductMissingSpec(conn, categoryId, attrId)) {
-                        throw new IllegalStateException(
-                                "ChÆ°a thá»ƒ Ä‘áº·t thuá»™c tÃ­nh #" + attrId
-                                + " lÃ  báº¯t buá»™c: cÃ³ sáº£n pháº©m trong danh má»¥c chÆ°a nháº­p giÃ¡ trá»‹.");
-                    }
-
-                    if (old == null) {
-                        insertSpecConfiguration(conn, categoryId, item);
-                    } else {
-                        updateSpecConfiguration(conn, categoryId, item);
+                        if (old == null) {
+                            insertSpecConfiguration(conn, categoryId, item);
+                        } else {
+                            updateSpecConfiguration(conn, categoryId, item);
+                        }
                     }
                 }
 
@@ -547,8 +423,7 @@ public class CategoryAttributeDAO extends DBContext {
         }
     }
 
-    private void assertChildCategory(Connection conn, int categoryId)
-            throws SQLException {
+    private void assertChildCategory(Connection conn, int categoryId) throws SQLException {
         String sql = "SELECT parent_id FROM CATEGORY WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE category_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -565,8 +440,7 @@ public class CategoryAttributeDAO extends DBContext {
         }
     }
 
-    private java.util.Set<Integer> loadActiveAttributeIds(Connection conn)
-            throws SQLException {
+    private java.util.Set<Integer> loadActiveAttributeIds(Connection conn) throws SQLException {
         java.util.Set<Integer> ids = new java.util.LinkedHashSet<>();
         String sql = "SELECT attribute_id FROM ATTRIBUTE WITH (HOLDLOCK) "
                 + "WHERE is_active = 1 ORDER BY attribute_id";
@@ -609,10 +483,9 @@ public class CategoryAttributeDAO extends DBContext {
 
     private boolean hasProductSpecValue(Connection conn, int categoryId,
             int attributeId) throws SQLException {
-        String sql = "SELECT TOP 1 1 FROM PRODUCT p "
-                + "JOIN PRODUCT_SPECIFICATION ps WITH (HOLDLOCK) "
-                + "ON ps.product_id = p.product_id "
-                + "WHERE p.category_id = ? AND ps.attribute_id = ?";
+        String sql = "SELECT TOP 1 1 FROM PRODUCT p, PRODUCT_SPECIFICATION ps WITH (HOLDLOCK) "
+                + "WHERE ps.product_id = p.product_id "
+                + "AND p.category_id = ? AND ps.attribute_id = ?";
         return existsForCategoryAttribute(conn, sql, categoryId, attributeId);
     }
 
@@ -621,24 +494,15 @@ public class CategoryAttributeDAO extends DBContext {
             int categoryId,
             int attributeId)
             throws SQLException {
-
-        String sql
-                = "SELECT TOP 1 1 "
-                + "FROM dbo.PRODUCT p "
-                + "JOIN dbo.PRODUCT_VARIANT v "
-                + "ON v.product_id = p.product_id "
-                + "JOIN dbo.VARIANT_ATTRIBUTE_VALUE av "
-                + "WITH (HOLDLOCK) "
-                + "ON av.variant_id = v.variant_id "
-                + "WHERE p.category_id = ? "
+        String sql = "SELECT TOP 1 1 "
+                + "FROM dbo.PRODUCT p, dbo.PRODUCT_VARIANT v, "
+                + "dbo.VARIANT_ATTRIBUTE_VALUE av WITH (HOLDLOCK) "
+                + "WHERE v.product_id = p.product_id "
+                + "AND av.variant_id = v.variant_id "
+                + "AND p.category_id = ? "
                 + "AND av.attribute_id = ?";
 
-        return existsForCategoryAttribute(
-                conn,
-                sql,
-                categoryId,
-                attributeId
-        );
+        return existsForCategoryAttribute(conn, sql, categoryId, attributeId);
     }
 
     private boolean hasProductMissingSpec(Connection conn, int categoryId,
@@ -727,7 +591,6 @@ public class CategoryAttributeDAO extends DBContext {
     }
 
     private boolean isValidAttributeType(String type) {
-
         return "SPECIFICATION".equals(type)
                 || "VARIANT".equals(type)
                 || "BOTH".equals(type);
