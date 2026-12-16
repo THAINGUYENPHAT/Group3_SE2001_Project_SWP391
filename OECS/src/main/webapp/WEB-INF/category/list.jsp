@@ -6,11 +6,15 @@
 
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
     <div>
-        <h3 class="fw-bold text-dark mb-1">Quản lý Danh Mục</h3>
+        <h3 class="fw-bold text-dark mb-1">Quản lý danh mục</h3>
         <p class="text-muted fs-7 mb-0">
             Quản lý danh mục gốc và danh mục con của các sản phẩm trong hệ thống.
         </p>
     </div>
+    <a class="btn btn-primary fw-semibold px-3 py-2 rounded-3"
+       href="${pageContext.request.contextPath}/category?view=create">
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Thêm danh mục
+    </a>
 </div>
 
 <c:if test="${not empty param.success}">
@@ -62,85 +66,53 @@
     </div>
 </c:if>
 
-<div class="row g-3 mb-4">
-    <div class="col-12 col-sm-6 col-lg-4">
-        <div class="stat-card">
-            <div class="d-flex align-items-center justify-content-between">
-                <span class="text-muted fs-7 fw-medium">Tổng danh mục</span>
-                <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">
-                    <i class="bi bi-tags-fill"></i>
-                </span>
-            </div>
-            <div class="mt-2">
-                <span class="fs-3 fw-bold text-dark">${totalCategories}</span>
-                <span class="text-muted fs-7 ms-2">Danh mục</span>
-            </div>
-        </div>
-    </div>
-</div>
-
 <div class="card-custom overflow-hidden">
 
-    <div class="p-3 border-bottom d-flex flex-column flex-sm-row justify-content-between align-items-center gap-3 bg-white">
-        <form action="${pageContext.request.contextPath}/category"
-              method="get"
-              class="search-box w-100 w-sm-auto d-flex align-items-center gap-2"
-              style="min-width: 300px;">
-
+    <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <form action="${pageContext.request.contextPath}/category" method="get"
+              class="d-flex align-items-center gap-2 flex-grow-1 mb-0"
+              style="flex-basis: 300px; max-width: 540px; min-width: 0;">
             <input type="hidden" name="view" value="list">
-            <i class="bi bi-search"></i>
-
-            <input type="text"
-                   name="keyword"
-                   class="form-control"
-                   placeholder="Tìm kiếm danh mục..."
-                   value="<c:out value='${keyword}'/>">
-
-            <button type="submit" class="btn btn-primary" title="Tìm kiếm">
-                Tìm
-            </button>
-
+            <div class="position-relative flex-grow-1" style="min-width: 0;">
+                <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted" aria-hidden="true"></i>
+                <input type="search" name="keyword" class="form-control ps-5"
+                       placeholder="Tìm kiếm danh mục..." aria-label="Tìm kiếm danh mục"
+                       value="<c:out value='${keyword}'/>">
+            </div>
+            <button type="submit" class="btn btn-primary text-nowrap">Tìm kiếm</button>
             <c:if test="${not empty keyword}">
                 <a href="${pageContext.request.contextPath}/category?view=list"
-                   class="btn btn-outline-secondary"
-                   title="Xóa tìm kiếm">
-                    <i class="bi bi-x-lg"></i>
+                   class="btn btn-light border" title="Xóa tìm kiếm" aria-label="Xóa tìm kiếm">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
                 </a>
             </c:if>
         </form>
 
-        <div class="d-flex align-items-center gap-2 w-100 w-sm-auto justify-content-end">
-            <a class="btn btn-outline-primary btn-md fw-semibold px-3 py-2 rounded-3 d-inline-flex align-items-center gap-2"
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a class="btn btn-light border text-primary text-nowrap"
                href="${pageContext.request.contextPath}/category?view=variantAttributes"
                title="Cấu hình thuộc tính biến thể SKU theo danh mục">
-                <i class="bi bi-layers"></i>
-                <span>Thuộc tính biến thể</span>
+                <i class="bi bi-layers me-1" aria-hidden="true"></i> Biến thể SKU
             </a>
-            <a class="btn btn-outline-success btn-md fw-semibold px-3 py-2 rounded-3 d-inline-flex align-items-center gap-2"
+            <a class="btn btn-light border text-primary text-nowrap"
                href="${pageContext.request.contextPath}/category?view=specificationAttributes"
                title="Cấu hình thông số kỹ thuật của sản phẩm theo danh mục">
-                <i class="bi bi-clipboard-data"></i>
-                <span>Thông số kỹ thuật</span>
-            </a>
-            <a class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3 d-inline-flex align-items-center gap-2"
-               href="${pageContext.request.contextPath}/category?view=create">
-                <i class="bi bi-plus-lg fs-6"></i>
-                <span>Thêm danh mục</span>
+                <i class="bi bi-clipboard-data me-1" aria-hidden="true"></i> Thông số kỹ thuật
             </a>
         </div>
     </div>
 
     <div class="table-responsive">
-        <table class="table table-custom align-middle">
+        <table class="table table-custom align-middle mb-0">
             <thead>
                 <tr>
-                    <th style="width: 90px;">MÃ ID</th>
-                    <th>TÊN DANH MỤC</th>
-                    <th>DANH MỤC CHA</th>
-                    <th>SẢN PHẨM</th>
-                    <th>DANH MỤC CON</th>
-                    <th>TRẠNG THÁI</th>
-                    <th style="width: 140px;" class="text-end">THAO TÁC</th>
+                    <th scope="col" class="text-nowrap">MÃ ID</th>
+                    <th scope="col" style="min-width: 220px;">TÊN DANH MỤC</th>
+                    <th scope="col" style="min-width: 150px;">DANH MỤC CHA</th>
+                    <th scope="col" class="text-end text-nowrap">SẢN PHẨM</th>
+                    <th scope="col" class="text-end text-nowrap">DANH MỤC CON</th>
+                    <th scope="col" class="text-nowrap">TRẠNG THÁI</th>
+                    <th scope="col" class="text-end text-nowrap">THAO TÁC</th>
                 </tr>
             </thead>
 
@@ -156,43 +128,24 @@
                                 </td>
 
                                 <td>
-                                    <div class="d-flex align-items-center gap-3"
+                                    <div class="d-flex align-items-center gap-2"
                                          style="padding-left: ${categoryDepths[category.categoryId] * 24}px;">
-
-                                        <div class="brand-logo-box">
-                                            <div class="avatar-initial ${empty category.parentId ? '' : 'bg-light text-secondary'}">
-                                                <c:choose>
-                                                    <c:when test="${empty category.parentId}">
-                                                        <i class="bi bi-folder-fill"></i>
-                                                    </c:when>
-                                                    <c:otherwise>
-                                                        <i class="bi bi-folder2-open"></i>
-                                                    </c:otherwise>
-                                                </c:choose>
-                                            </div>
-                                        </div>
-
-                                        <div>
-                                            <div class="fw-bold text-dark fs-6">
-                                                <c:if test="${not empty category.parentId}">
-                                                    <i class="bi bi-arrow-return-right text-muted me-1"></i>
-                                                </c:if>
-
-                                                <c:out value="${category.categoryName}"/>
-                                            </div>
-
-                                            <div class="text-muted fs-7">
-                                                <c:choose>
-                                                    <c:when test="${empty category.parentId}">
-                                                        <i class="bi bi-diagram-3 me-1"></i>
-                                                        Danh mục gốc
-                                                    </c:when>
-                                                    <c:otherwise>
-                                                        <i class="bi bi-node-plus me-1"></i>
-                                                        Danh mục con
-                                                    </c:otherwise>
-                                                </c:choose>
-                                            </div>
+                                        <span class="d-inline-flex align-items-center justify-content-center rounded-2 flex-shrink-0 ${empty category.parentId ? 'bg-primary-subtle text-primary' : 'bg-light text-secondary border'}"
+                                              style="width: 32px; height: 32px;">
+                                            <c:choose>
+                                                <c:when test="${empty category.parentId}">
+                                                    <i class="bi bi-folder-fill" aria-hidden="true"></i>
+                                                </c:when>
+                                                <c:otherwise>
+                                                    <i class="bi bi-folder2-open" aria-hidden="true"></i>
+                                                </c:otherwise>
+                                            </c:choose>
+                                        </span>
+                                        <div class="fw-semibold text-dark">
+                                            <c:if test="${not empty category.parentId}">
+                                                <i class="bi bi-arrow-return-right text-muted me-1" aria-hidden="true"></i>
+                                            </c:if>
+                                            <c:out value="${category.categoryName}"/>
                                         </div>
                                     </div>
                                 </td>
@@ -200,7 +153,7 @@
                                 <td>
                                     <c:choose>
                                         <c:when test="${empty category.parentId}">
-                                            <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-1">
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill">
                                                 <i class="bi bi-diagram-3 me-1"></i>
                                                 Danh mục gốc
                                             </span>
@@ -221,29 +174,25 @@
                                     </c:choose>
                                 </td>
 
-                                <td>
-                                    <span class="badge bg-light text-secondary border fw-semibold">
-                                        ${productCounts[category.categoryId]}
-                                    </span>
+                                <td class="text-end">
+                                    <span class="fw-semibold text-dark">${productCounts[category.categoryId]}</span>
                                 </td>
 
-                                <td>
-                                    <span class="badge bg-light text-secondary border fw-semibold">
-                                        ${childCounts[category.categoryId]}
-                                    </span>
+                                <td class="text-end">
+                                    <span class="fw-semibold text-dark">${childCounts[category.categoryId]}</span>
                                 </td>
 
                                 <td>
                                     <c:choose>
                                         <c:when test="${productCounts[category.categoryId] > 0
                                                         or childCounts[category.categoryId] > 0}">
-                                                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">
                                                     <i class="bi bi-check-circle-fill me-1"></i>
                                                     Đang sử dụng
                                                 </span>
                                         </c:when>
                                         <c:otherwise>
-                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1">
+                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill">
                                                 <i class="bi bi-folder2-open me-1"></i>
                                                 Chưa sử dụng
                                             </span>
@@ -251,11 +200,11 @@
                                     </c:choose>
                                 </td>
 
-                                <td class="text-end">
+                                <td class="text-end text-nowrap">
                                     <div class="d-inline-flex gap-1">
                                         <a href="${pageContext.request.contextPath}/category?view=edit&id=${category.categoryId}"
                                            class="btn btn-sm btn-light text-primary border rounded-2 px-2 py-1"
-                                           title="Chỉnh sửa">
+                                           title="Chỉnh sửa" aria-label="Chỉnh sửa danh mục">
                                             <i class="bi bi-pencil-square"></i>
                                         </a>
 
@@ -263,7 +212,7 @@
 
                                             <a href="${pageContext.request.contextPath}/category?view=delete&id=${category.categoryId}"
                                                class="btn btn-sm btn-light text-danger border rounded-2 px-2 py-1"
-                                               title="Xóa">
+                                               title="Xóa" aria-label="Xóa danh mục">
 
                                                 <i class="bi bi-trash"></i>
 
