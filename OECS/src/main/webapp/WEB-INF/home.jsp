@@ -850,7 +850,7 @@
                 </div>
 
                 <div class="col-6 col-lg-2">
-                    <a href="${pageContext.request.contextPath}/shop?categoryId=16" class="category-card category-camera">
+                    <a href="${pageContext.request.contextPath}/shop?categoryId=15" class="category-card category-camera">
                         <div class="category-content">
                             <div class="category-name">Máy ảnh</div>
                             <div class="category-arrow"><i class="bi bi-arrow-right"></i></div>

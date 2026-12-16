@@ -176,7 +176,7 @@ public class ProductCatalogService extends DBContext {
                 validateExistingSpecifications(
                         conn,
                         product.getProductId(),
-                        product.getCategoryId()
+                        specifications
                 );
 
                 int affected
@@ -769,8 +769,8 @@ public class ProductCatalogService extends DBContext {
                 + "ca.is_required, "
                 + "a.attribute_name, "
                 + "a.data_type "
-                + "FROM CATEGORY_ATTRIBUTE ca "
-                + "JOIN ATTRIBUTE a "
+                + "FROM CATEGORY_ATTRIBUTE ca WITH (HOLDLOCK) "
+                + "JOIN ATTRIBUTE a WITH (HOLDLOCK) "
                 + "ON a.attribute_id = ca.attribute_id "
                 + "WHERE ca.category_id = ? "
                 + "AND ca.attribute_type IN "
@@ -805,43 +805,33 @@ public class ProductCatalogService extends DBContext {
         return configs;
     }
 
+    // validateSpecifications has checked the type, role and category of every
+    // submitted ID. A blank optional field is intentional. A missing ID is not.
     private void validateExistingSpecifications(
             Connection conn,
             int productId,
-            int categoryId)
-            throws SQLException {
+            List<ProductSpec> specifications) throws SQLException {
 
-        String sql
-                = "SELECT TOP (1) ps.attribute_id "
-                + "FROM PRODUCT_SPECIFICATION ps "
-                + "LEFT JOIN CATEGORY_ATTRIBUTE ca "
-                + "ON ca.attribute_id = ps.attribute_id "
-                + "AND ca.category_id = ? "
-                + "AND ca.attribute_type IN "
-                + "('SPECIFICATION', 'BOTH') "
-                + "LEFT JOIN ATTRIBUTE a "
-                + "ON a.attribute_id = ps.attribute_id "
-                + "AND a.is_active = 1 "
-                + "WHERE ps.product_id = ? "
-                + "AND (ca.attribute_id IS NULL "
-                + "OR a.attribute_id IS NULL)";
+        Set<Integer> submittedIds = new HashSet<>();
+        if (specifications != null) {
+            for (ProductSpec spec : specifications) {
+                submittedIds.add(spec.getAttributeId());
+            }
+        }
 
-        try (PreparedStatement ps
-                = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, categoryId);
-            ps.setInt(2, productId);
-
+        String sql = "SELECT attribute_id FROM dbo.PRODUCT_SPECIFICATION "
+                + "WITH (UPDLOCK, HOLDLOCK) WHERE product_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, productId);
             try (ResultSet rs = ps.executeQuery()) {
-
-                if (rs.next()) {
-
-                    throw new IllegalArgumentException(
-                            "Sản phẩm có thông số cũ chưa "
-                            + "được cấu hình hợp lệ. "
-                            + "Attribute ID: "
-                            + rs.getInt("attribute_id")
-                    );
+                while (rs.next()) {
+                    int id = rs.getInt("attribute_id");
+                    if (!submittedIds.contains(id)) {
+                        throw new IllegalArgumentException(
+                                "Thiếu thông số đã lưu (ID " + id + "). "
+                                + "Vui lòng tải lại sản phẩm và kiểm tra cấu hình danh mục."
+                        );
+                    }
                 }
             }
         }
