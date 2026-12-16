@@ -123,6 +123,7 @@ public class OrderPolicyDAO {
         }
     }
 
+    /** Count recent customer cancellations under the existing order transaction. */
     public void recordCancellation(
             Connection connection,
             int accountId,

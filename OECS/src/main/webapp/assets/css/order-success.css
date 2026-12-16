@@ -1,8 +1,3 @@
-/* Step 3 uses the same header as checkout and payment. */
-.step:nth-child(2) b { background:#1e3a60; color:#93c5fd; font-size:1rem }
-.step:last-child { color:white; font-weight:600 }
-.step:last-child b { background:#2563eb; color:white }
-.step:last-child:before { background:#60a5fa }
 body { --page:#f5f8fc; --line:#dfe7f2; --muted:#53637b; line-height:1.5; font-variant-numeric:tabular-nums }
 .success-page { width:min(960px,92%); margin:clamp(26px,6vh,72px) auto 24px; text-align:center }
 article { border-radius:22px; overflow:hidden; border:1px solid #d9e3f2; background:white; box-shadow:0 12px 38px #1a43720a,0 2px 5px #1a437205; text-align:left }
@@ -53,15 +48,15 @@ dd { margin:0 0 0 auto; font-weight:600 }
 /* Navigation and quick view */
 .actions { border-top:1px solid var(--line); padding:23px 46px; gap:12px }
 .placed-at { gap:7px; font-size:14px; margin-right:auto }
-.btn { min-height:48px; border-radius:10px; font-size:15px; padding:0 20px; gap:10px; border:1px solid #cdd9ea }
+.order-link { min-height:48px; border-radius:10px; font-size:15px; padding:0 20px; gap:10px; border:1px solid #cdd9ea }
 .actions .bi,.back .bi { font-size:17px }
 .shop:hover { background:#f3f7ff; border-color:#91b3f7 }
 .view-order { background:var(--blue); color:white; border-color:var(--blue); box-shadow:0 3px 8px #1456df1a }
 .view-order:hover { color:white; background:#1348c7 }
 .back { font-weight:500; margin-top:13px; font-size:14px; color:var(--muted) }
 .back:hover { color:var(--blue) }
-#orderPreview .row { flex-wrap:wrap }
-#orderPreview .row button { width:44px; margin-right:-10px }
+#orderPreview .checkout-row { flex-wrap:wrap }
+#orderPreview .checkout-row button { width:44px; margin-right:-10px }
 .preview-item { display:grid; grid-template-columns:62px minmax(0,1fr) auto; gap:12px; align-items:center; padding:16px 0; margin-top:12px; border-top:1px solid var(--line); overflow-wrap:anywhere; font-size:15px }
 .preview-item img { object-fit:contain }
 .preview-total { padding-top:14px; border-top:1px solid var(--line) }
@@ -81,14 +76,14 @@ dd { margin:0 0 0 auto; font-weight:600 }
     .summary { padding-left:25px }
     .shipping-info { padding-right:20px }
     .shipping-info p { margin-left:0 }
-    .actions .btn { padding-inline:14px }
+    .actions .order-link { padding-inline:14px }
 }
 @media(max-width:800px) {
     .order-body { grid-template-columns:100%; padding-block:24px }
     .summary { padding:22px 0 0; margin-top:22px; border:0; border-top:1px solid var(--line) }
     .actions { flex-wrap:wrap; justify-content:center; padding-block:18px }
     .placed-at { width:100%; justify-content:center }
-    .btn { flex:auto }
+    .order-link { flex:auto }
     .hero { min-height:190px; padding-block:24px }
     .art { right:0; width:40% }
     .shipping-info { padding-right:0 }
@@ -116,7 +111,7 @@ dd { margin:0 0 0 auto; font-weight:600 }
     .grand-total { padding-top:12px; margin-top:4px }
     .grand-total dd { font-size:clamp(18px,5vw,20px) }
     .actions { padding:16px 5% 20px; gap:10px }
-    .actions .btn { width:100%; flex:none; min-height:46px }
+    .actions .order-link { width:100%; flex:none; min-height:46px }
     .view-order { order:-1 }
     .placed-at { order:1; font-size:13px; margin:4px 0 0 }
     .back { margin-top:6px }

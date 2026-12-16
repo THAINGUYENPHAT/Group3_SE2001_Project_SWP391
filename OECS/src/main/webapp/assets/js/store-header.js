@@ -1,4 +1,4 @@
-// The store header survives order navigation, but is removed for the checkout layout.
+// Each layout initializes search and notifications for its current header.
 export function initStoreHeader(contextPath, signal, navigate) {
     initSearch(contextPath, signal);
     initNotifications(contextPath, signal, navigate);

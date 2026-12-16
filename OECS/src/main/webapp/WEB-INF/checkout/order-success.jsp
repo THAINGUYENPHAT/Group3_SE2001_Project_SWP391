@@ -1,27 +1,15 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <fmt:setLocale value="vi_VN"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
-<c:set var="checkoutComplete" value="${true}"/>
 <c:set var="paid" value="${order.paymentStatus eq 'PAID'}"/>
 <c:set var="shipping" value="${empty order.shippingFee ? 0 : order.shippingFee}"/>
 <c:set var="discount" value="${empty order.discountAmount ? 0 : order.discountAmount}"/>
 <c:set var="subtotal" value="${order.totalAmount + discount - shipping}"/>
-<!doctype html>
-<html lang="vi">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Đặt hàng thành công · OECS</title>
-        <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
-        <link rel="stylesheet" href="${ctx}/assets/css/checkout.css">
-        <link rel="stylesheet" href="${ctx}/assets/css/order-success.css">
-        <script type="module" src="${ctx}/assets/js/navigation.js?v=3"></script>
-    </head>
-    <body>
-        <span hidden data-order-page="order-success" data-layout="checkout" data-account="${sessionScope.loggedInUser.accountId}"></span>
-        <%@ include file="checkout-header.jspf" %>
+<c:set var="checkoutPage" value="order-success"/>
+<c:set var="checkoutTitle" value="Đặt hàng thành công · OECS"/>
+<%@ include file="checkout-header.jspf" %>
         <main class="success-page">
             <article>
                 <%-- Order confirmation and current fulfillment status --%>
@@ -103,10 +91,10 @@
                         <i class="bi bi-clock" aria-hidden="true"></i>
                         Đặt lúc <fmt:formatDate value="${order.createdAt}" pattern="HH:mm · dd/MM/yyyy"/>
                     </div>
-                    <a class="btn shop" href="${ctx}/shop">
+                    <a class="order-link shop" href="${ctx}/shop">
                         <i class="bi bi-bag" aria-hidden="true"></i> Tiếp tục mua sắm
                     </a>
-                    <a class="btn view-order" id="viewOrder" href="${ctx}/my-orders/detail?id=${order.orderId}">
+                    <a class="order-link view-order" id="viewOrder" href="${ctx}/my-orders/detail?id=${order.orderId}">
                         Xem chi tiết đơn hàng <i class="bi bi-arrow-right" aria-hidden="true"></i>
                     </a>
                 </div>
@@ -117,7 +105,7 @@
         <%-- UC-8.1: OrderSuccessServlet supplies orderItems for the preview in order-success.js. --%>
         <c:if test="${not empty orderItems}">
             <dialog id="orderPreview" aria-labelledby="previewTitle">
-                <div class="row">
+                <div class="checkout-row">
                     <h2 id="previewTitle">Đơn hàng #${order.orderId}</h2>
                     <form method="dialog">
                         <button type="submit" aria-label="Đóng"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
@@ -138,7 +126,7 @@
                         <strong><fmt:formatNumber value="${item.price * item.quantity}" maxFractionDigits="0"/> ₫</strong>
                     </div>
                 </c:forEach>
-                <div class="row preview-total">
+                <div class="checkout-row preview-total">
                     <span>Tổng thanh toán</span>
                     <strong><fmt:formatNumber value="${order.totalAmount}" maxFractionDigits="0"/> ₫</strong>
                 </div>

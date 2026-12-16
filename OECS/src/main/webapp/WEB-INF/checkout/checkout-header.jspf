@@ -1,27 +1,22 @@
 <%@ page pageEncoding="UTF-8" %>
-<header>
-    <div class="wrap bar">
-        <a class="brand" href="${ctx}/home" aria-label="Trang chủ OECS">
-            <svg width="40" height="40" viewBox="-8 -8 40 40" fill="none" aria-hidden="true">
-                <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="#3B82F6"/>
-                <path d="M2 17L12 22L22 17" stroke="#60A5FA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M2 12L12 17L22 12" stroke="#93C5FD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span>OECS<small>MANAGEMENT</small></span>
-        </a>
-        <nav aria-label="Tiến trình đặt hàng">
-            <a class="step" href="${ctx}/cart"><b><i class="bi bi-check-lg"></i></b>Giỏ hàng</a>
-            <c:choose>
-                <c:when test="${checkoutComplete}">
-                    <span class="step"><b><i class="bi bi-check-lg" aria-hidden="true"></i></b>Thanh toán</span>
-                    <span class="step" aria-current="step"><b>3</b>Hoàn tất</span>
-                </c:when>
-                <c:otherwise>
-                    <span class="step" aria-current="step"><b>2</b>Thanh toán</span>
-                    <span class="step"><b>3</b>Hoàn tất</span>
-                </c:otherwise>
-            </c:choose>
-        </nav>
-        <a class="orders" href="${ctx}/my-orders"><i class="bi bi-box-seam"></i> Đơn hàng của tôi</a>
-    </div>
-</header>
+<%@ include file="/WEB-INF/include/header.jsp" %>
+<span hidden data-order-page="${checkoutPage}" data-layout="checkout"
+      data-account="${sessionScope.loggedInUser.accountId}"></span>
+
+<%-- UC-8.1 / UC-10: Both checkout and VNPay use step 2. --%>
+<nav class="checkout-progress" aria-label="Tiến trình đặt hàng">
+    <a class="step done" href="${ctx}/cart">
+        <b aria-hidden="true"><i class="bi bi-check-lg"></i></b>Giỏ hàng
+    </a>
+    <c:choose>
+        <c:when test="${checkoutPage eq 'order-success'}">
+            <span class="step done"><b aria-hidden="true"><i class="bi bi-check-lg"></i></b>Thanh toán</span>
+            <span class="step" aria-current="step"><b>3</b>Hoàn tất</span>
+        </c:when>
+        <c:otherwise>
+            <span class="step" aria-current="step"><b>2</b>Thanh toán</span>
+            <span class="step"><b>3</b>Hoàn tất</span>
+        </c:otherwise>
+    </c:choose>
+    <a class="orders" href="${ctx}/my-orders"><i class="bi bi-box-seam" aria-hidden="true"></i>Đơn hàng của tôi</a>
+</nav>

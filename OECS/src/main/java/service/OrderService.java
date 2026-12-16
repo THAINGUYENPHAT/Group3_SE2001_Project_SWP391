@@ -1,6 +1,8 @@
 package service;
 
 import dao.OrderDAO;
+import dao.OrderDAO.CartLine;
+import dao.OrderDAO.VoucherResult;
 import dao.OrderPolicyDAO;
 import db.CheckoutConnectionFactory;
 import db.DBContext;
@@ -10,8 +12,6 @@ import payment.PaymentGateway;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -52,30 +52,6 @@ public class OrderService {
             BigDecimal discount) {
         return PaymentGateway.roundVnd(
                 subtotal.add(shippingFee).subtract(discount).max(BigDecimal.ZERO));
-    }
-
-    private static final class CartLine {
-        final int cartItemId;
-        final int skuId;
-        final int quantity;
-        final BigDecimal price;
-
-        CartLine(int cartItemId, int skuId, int quantity, BigDecimal price) {
-            this.cartItemId = cartItemId;
-            this.skuId = skuId;
-            this.quantity = quantity;
-            this.price = price;
-        }
-    }
-
-    private static final class VoucherResult {
-        final Integer id;
-        final BigDecimal discount;
-
-        VoucherResult(Integer id, BigDecimal discount) {
-            this.id = id;
-            this.discount = discount;
-        }
     }
 
     /**
@@ -124,21 +100,7 @@ public class OrderService {
             try {
                 // Lock and validate the customer.
                 policy.lockCustomer(conn, userId);
-                int customerId;
-
-                String sql = "SELECT c.customer_id FROM dbo.CUSTOMER c INNER JOIN dbo.ACCOUNT a "
-                        + "ON c.account_id = a.account_id WHERE a.account_id = ? "
-                        + "AND a.account_type = 'CUSTOMER' AND a.is_active = 1 AND a.deleted_at IS NULL "
-                        + "AND (a.locked_until IS NULL OR a.locked_until <= SYSDATETIME())";
-                try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                    ps.setInt(1, userId);
-                    try (ResultSet rs = ps.executeQuery()) {
-                        if (!rs.next()) {
-                            throw new IllegalArgumentException("Tài khoản khách hàng không hợp lệ.");
-                        }
-                        customerId = rs.getInt("customer_id");
-                    }
-                }
+                int customerId = orderDAO.requireActiveCustomer(conn, userId);
 
                 // Return the original order on duplicate submissions.
                 Integer existingOrderId = orderDAO.findIdByToken(conn, userId, checkoutToken);
@@ -153,85 +115,14 @@ public class OrderService {
                 order.setCustomerId(customerId);
                 order.setAddressId(addressId);
 
-                // Load a shipping address owned by this customer.
-                sql = "SELECT recipient_name, phone_number, address_line FROM dbo.CUSTOMER_ADDRESS "
-                        + "WITH (HOLDLOCK) WHERE address_id = ? AND customer_id = ? AND is_deleted = 0";
-                try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                    ps.setInt(1, addressId);
-                    ps.setInt(2, customerId);
-                    try (ResultSet rs = ps.executeQuery()) {
-                        if (!rs.next()) {
-                            throw new IllegalArgumentException("Địa chỉ không hợp lệ.");
-                        }
-                        order.setRecipientName(rs.getString("recipient_name"));
-                        order.setRecipientPhone(rs.getString("phone_number"));
-                        order.setShippingAddress(rs.getString("address_line"));
-                    }
-                }
+                orderDAO.loadShippingAddress(conn, order);
 
-                // Lock cart items and validate available stock.
-                List<CartLine> lines = new ArrayList<>();
+                List<CartLine> lines = orderDAO.lockCartItems(conn, customerId, selectedMode ? selectedIds : null);
                 BigDecimal subtotal = BigDecimal.ZERO;
-                StringBuilder itemsSql = new StringBuilder("SELECT ci.CART_PRODUCT_id, ci.variant_id, "
-                        + "ci.quantity, v.price, v.stock_quantity, v.reserved_quantity, v.defective_quantity, "
-                        + "v.is_active AS variant_active, p.is_active AS product_active, p.is_archived, "
-                        + "c.is_active AS category_active, b.is_active AS brand_active, k.sku_id "
-                        + "FROM dbo.CART_PRODUCT ci WITH (UPDLOCK, HOLDLOCK) "
-                        + "INNER JOIN dbo.PRODUCT_VARIANT v WITH (UPDLOCK, HOLDLOCK) "
-                        + "ON v.variant_id = ci.variant_id "
-                        + "INNER JOIN dbo.PRODUCT p ON p.product_id = v.product_id "
-                        + "INNER JOIN dbo.CATEGORY c ON c.category_id = p.category_id "
-                        + "INNER JOIN dbo.BRAND b ON b.brand_id = p.brand_id "
-                        + "OUTER APPLY ( SELECT MIN(s.sku_id) AS sku_id "
-                        + "FROM dbo.PRODUCT_SKU s WITH (UPDLOCK, HOLDLOCK) "
-                        + "WHERE s.variant_id = v.variant_id AND s.is_active = 1 ) k "
-                        + "WHERE ci.customer_id = ? ");
-                if (selectedMode) {
-                    itemsSql.append("AND ci.CART_PRODUCT_id IN (");
-                    itemsSql.append(String.join(",", Collections.nCopies(selectedIds.size(), "?")));
-                    itemsSql.append(") ");
-                }
-                itemsSql.append("ORDER BY v.variant_id, ci.CART_PRODUCT_id");
                 long totalQuantity = 0;
-                try (PreparedStatement ps = conn.prepareStatement(itemsSql.toString())) {
-                    int index = 1;
-                    ps.setInt(index++, customerId);
-                    if (selectedMode) {
-                        for (Integer id : selectedIds) {
-                            ps.setInt(index++, id);
-                        }
-                    }
-                    try (ResultSet rs = ps.executeQuery()) {
-                        while (rs.next()) {
-                            int cartItemId = rs.getInt("CART_PRODUCT_id");
-                            int variantId = rs.getInt("variant_id");
-                            int quantity = rs.getInt("quantity");
-                            BigDecimal price = rs.getBigDecimal("price");
-                            int available = rs.getInt("stock_quantity")
-                                    - rs.getInt("reserved_quantity") - rs.getInt("defective_quantity");
-                            if (!rs.getBoolean("variant_active") || !rs.getBoolean("product_active")
-                                    || rs.getBoolean("is_archived") || !rs.getBoolean("category_active")
-                                    || !rs.getBoolean("brand_active")) {
-                                throw new IllegalArgumentException("Variant #" + variantId
-                                        + " đã ngừng kinh doanh.");
-                            }
-                            if (quantity <= 0 || quantity > available || price == null
-                                    || price.signum() < 0) {
-                                throw new IllegalArgumentException("Variant #" + variantId
-                                        + " không đủ hàng hoặc không hợp lệ.");
-                            }
-
-                            // Resolve the SKU reference for the order item.
-                            int skuId = rs.getInt("sku_id");
-                            if (rs.wasNull() || skuId <= 0) {
-                                throw new IllegalArgumentException("Biến thể #" + variantId
-                                        + " chưa có SKU hoạt động để tạo dòng hàng.");
-                            }
-                            lines.add(new CartLine(cartItemId, skuId, quantity, price));
-                            subtotal = subtotal.add(price.multiply(BigDecimal.valueOf(quantity)));
-                            totalQuantity += quantity;
-                        }
-                    }
+                for (CartLine line : lines) {
+                    subtotal = subtotal.add(line.price.multiply(BigDecimal.valueOf(line.quantity)));
+                    totalQuantity += line.quantity;
                 }
 
                 if (lines.isEmpty()) {
@@ -244,13 +135,19 @@ public class OrderService {
                 if (totalQuantity > 5) {
                     throw new IllegalArgumentException("Mỗi đơn được mua tối đa 5 sản phẩm.");
                 }
-                VoucherResult voucher = lockAndCalculateVoucher(conn, customerId, voucherCode, subtotal);
+                VoucherResult voucher = null;
+                BigDecimal discount = BigDecimal.ZERO;
+                if (voucherCode != null && !voucherCode.trim().isEmpty()) {
+                    voucher = orderDAO.lockVoucher(conn, customerId, voucherCode, subtotal);
+                    discount = calculateVoucherDiscount(subtotal, voucher.discountType,
+                            voucher.discountValue, voucher.maxDiscount);
+                }
 
                 // Calculate totals and initial payment status.
                 BigDecimal shippingFee = calculateShippingFee(subtotal);
-                BigDecimal totalAmount = calculateTotalAmount(subtotal, shippingFee, voucher.discount);
+                BigDecimal totalAmount = calculateTotalAmount(subtotal, shippingFee, discount);
                 order.setShippingFee(shippingFee);
-                order.setDiscountAmount(voucher.discount);
+                order.setDiscountAmount(discount);
                 order.setTotalAmount(totalAmount);
                 order.setPaymentMethod(paymentMethod);
 
@@ -265,7 +162,7 @@ public class OrderService {
                     throw new SQLException("Không thể tạo đơn hàng.");
                 }
                 if (pendingPayment) {
-                    setPaymentExpiration(conn, orderId);
+                    orderDAO.setPaymentExpiration(conn, orderId, PAYMENT_TIMEOUT_MINUTES);
                 }
 
                 // Save items, reserve inventory and record the initial status.
@@ -276,27 +173,10 @@ public class OrderService {
                 orderDAO.addHistory(conn, orderId, order.getOrderStatus(), userId);
 
                 // Record voucher usage and remove only purchased items.
-                if (voucher.id != null) {
-                    sql = "INSERT INTO dbo.VOUCHER_USAGE (voucher_id, order_id) VALUES (?, ?)";
-                    try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                        ps.setInt(1, voucher.id);
-                        ps.setInt(2, orderId);
-                        if (ps.executeUpdate() != 1) {
-                            throw new SQLException("Không lưu được lượt sử dụng Voucher.");
-                        }
-                    }
+                if (voucher != null) {
+                    orderDAO.recordVoucherUsage(conn, voucher.id, orderId);
                 }
-
-                sql = "DELETE FROM dbo.CART_PRODUCT WHERE customer_id = ? AND CART_PRODUCT_id = ?";
-                try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                    for (CartLine line : lines) {
-                        ps.setInt(1, customerId);
-                        ps.setInt(2, line.cartItemId);
-                        if (ps.executeUpdate() != 1) {
-                            throw new SQLException("Không thể xóa sản phẩm đã đặt khỏi giỏ hàng.");
-                        }
-                    }
-                }
+                orderDAO.removePurchasedItems(conn, customerId, lines);
 
                 conn.commit();
                 return orderId;
@@ -309,91 +189,6 @@ public class OrderService {
                 throw ex;
             }
         }
-    }
-
-    /**
-     * BR-51 and BR-52: Set the initial deadline once, relative to order creation.
-     * SQL Server stores created_at in local time and payment_expires_at in UTC.
-     */
-    private void setPaymentExpiration(Connection conn, int orderId) throws SQLException {
-        String sql = "UPDATE dbo.[ORDER] SET payment_expires_at = DATEADD(MINUTE, "
-                + "? - DATEPART(TZOFFSET, SYSDATETIMEOFFSET()), created_at) WHERE order_id = ? "
-                + "AND order_status = 'PENDING_PAYMENT' AND payment_expires_at IS NULL";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, PAYMENT_TIMEOUT_MINUTES);
-            ps.setInt(2, orderId);
-            if (ps.executeUpdate() != 1) {
-                throw new SQLException("Không thể thiết lập thời hạn thanh toán.");
-            }
-        }
-    }
-
-    /**
-     * Locks the voucher and checks its validity, minimum spend and usage limits.
-     * Cancelled and expired orders are excluded from usage counts.
-     */
-    private VoucherResult lockAndCalculateVoucher(Connection conn, int customerId, String voucherCode,
-            BigDecimal subtotal) throws SQLException {
-        if (voucherCode == null || voucherCode.trim().isEmpty()) {
-            return new VoucherResult(null, BigDecimal.ZERO);
-        }
-
-        String sql = "SELECT voucher_id, discount_type, discount_value, "
-                + "max_discount, usage_limit, per_user_limit FROM dbo.VOUCHER WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE UPPER(code) = UPPER(?) AND SYSDATETIME() BETWEEN valid_from AND valid_to "
-                + "AND min_order_value <= ?";
-        int voucherId;
-        String discountType;
-        BigDecimal discountValue;
-        BigDecimal maxDiscount;
-        Integer usageLimit;
-        Integer perUserLimit;
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, voucherCode.trim());
-            ps.setBigDecimal(2, subtotal);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
-                    throw new IllegalArgumentException("Voucher hết hạn hoặc chưa đủ điều kiện.");
-                }
-                voucherId = rs.getInt("voucher_id");
-                discountType = rs.getString("discount_type");
-                discountValue = rs.getBigDecimal("discount_value");
-                maxDiscount = rs.getBigDecimal("max_discount");
-                int limit = rs.getInt("usage_limit");
-                usageLimit = rs.wasNull() ? null : limit;
-                int perUser = rs.getInt("per_user_limit");
-                perUserLimit = rs.wasNull() ? null : perUser;
-            }
-        }
-
-        if (discountValue == null || discountValue.signum() <= 0) {
-            throw new IllegalArgumentException("Giá trị giảm giá không hợp lệ.");
-        }
-
-        // Count global and per-customer voucher usage.
-        sql = "SELECT COUNT_BIG(*) AS total_used, COALESCE(SUM( CASE WHEN o.customer_id = ? "
-                + "THEN CAST(1 AS BIGINT) ELSE CAST(0 AS BIGINT) END ), 0) AS user_used "
-                + "FROM dbo.VOUCHER_USAGE vu INNER JOIN dbo.[ORDER] o ON o.order_id = vu.order_id "
-                + "WHERE vu.voucher_id = ? AND o.order_status NOT IN ('CANCELLED', 'EXPIRED')";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, customerId);
-            ps.setInt(2, voucherId);
-            try (ResultSet rs = ps.executeQuery()) {
-                rs.next();
-                long totalUsed = rs.getLong("total_used");
-                long userUsed = rs.getLong("user_used");
-                if (usageLimit != null && totalUsed >= usageLimit) {
-                    throw new IllegalArgumentException("Voucher đã hết lượt sử dụng.");
-                }
-                if (perUserLimit != null && userUsed >= perUserLimit) {
-                    throw new IllegalArgumentException("Bạn đã sử dụng hết lượt Voucher này.");
-                }
-            }
-        }
-
-        BigDecimal discount = calculateVoucherDiscount(
-                subtotal, discountType, discountValue, maxDiscount);
-        return new VoucherResult(voucherId, discount);
     }
 
     /** Caps the voucher discount at the merchandise subtotal. */

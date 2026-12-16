@@ -1,27 +1,16 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <fmt:setLocale value="vi_VN"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <jsp:useBean id="paymentClock" class="java.util.Date" scope="page"/>
 <c:set var="remainingMs" value="${empty order.paymentExpiresAt ? 0 : order.paymentExpiresAt.time - paymentClock.time}"/>
-<!doctype html>
-<html lang="vi">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Thanh toán đơn hàng #${order.orderId} · OECS</title>
-    <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
-    <link rel="stylesheet" href="${ctx}/assets/css/checkout.css">
-    <link rel="stylesheet" href="${ctx}/assets/css/payment.css?v=3">
-    <script type="module" src="${ctx}/assets/js/navigation.js?v=3"></script>
-</head>
-<body>
-<span hidden data-order-page="payment" data-layout="checkout" data-account="${sessionScope.loggedInUser.accountId}"></span>
+<c:set var="checkoutPage" value="payment"/>
+<c:set var="checkoutTitle" value="Thanh toán đơn hàng #${order.orderId} · OECS"/>
 <%@ include file="checkout-header.jspf" %>
 <main class="payment-page">
     <section class="retry-card" aria-labelledby="order-title">
-        <div class="row">
+        <div class="checkout-row">
             <h1 id="order-title"><i class="bi bi-bag" aria-hidden="true"></i>Đơn hàng #${order.orderId}</h1>
             <span class="payment-status">Chờ thanh toán</span>
         </div>
@@ -62,7 +51,7 @@
                 <i class="bi bi-truck" aria-hidden="true"></i> Chuyển sang COD
             </button>
             <p class="payment-hint">Nếu đã bị trừ tiền, hãy kiểm tra trạng thái đơn và chờ xác nhận trước khi thử lại.</p>
-            <div class="row payment-links">
+            <div class="checkout-row payment-links">
                 <a href="${ctx}/my-orders/detail?id=${order.orderId}">Xem chi tiết đơn <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
                 <button class="danger" type="submit" name="action" value="cancel">Hủy đơn hàng</button>
             </div>

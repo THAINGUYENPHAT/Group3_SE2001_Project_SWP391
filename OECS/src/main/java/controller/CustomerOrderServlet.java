@@ -208,65 +208,32 @@ public class CustomerOrderServlet extends HttpServlet {
         int orderId = positiveId(request.getParameter("id"));
 
         if (orderId < 1) {
-
-            response.sendError(
-                    HttpServletResponse.SC_BAD_REQUEST,
-                    "Mã đơn hàng không hợp lệ."
-            );
-
-            return;
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Mã đơn hàng không hợp lệ.");
+        } else {
+            Order order = orders.findByIdAndUser(orderId, accountId);
+            if (order == null) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Không tìm thấy đơn hàng.");
+            } else {
+                renderOrderDetail(request, response, order, accountId);
+            }
         }
+    }
 
-        Order order = orders.findByIdAndUser(
-                orderId,
-                accountId
-        );
-
-        if (order == null) {
-
-            response.sendError(
-                    HttpServletResponse.SC_NOT_FOUND,
-                    "Không tìm thấy đơn hàng."
-            );
-
-            return;
-        }
-
-        order.setOrderStatus(
-                OrderStatusPolicy.statusKey(
-                        order.getOrderStatus()
-                )
-        );
-
+    private void renderOrderDetail(HttpServletRequest request, HttpServletResponse response,
+            Order order, int accountId) throws SQLException, ServletException, IOException {
+        int orderId = order.getOrderId();
+        order.setOrderStatus(OrderStatusPolicy.statusKey(order.getOrderStatus()));
         request.setAttribute("order", order);
+        request.setAttribute("items", orders.findItems(orderId, accountId));
+        List<Map<String, Object>> history = service.findHistory(orderId, accountId);
+        request.setAttribute("trackingSteps", OrderService.trackingSteps(order, history));
 
-        request.setAttribute(
-                "items",
-                orders.findItems(orderId, accountId)
-        );
-
-        List<Map<String, Object>> history =
-                service.findHistory(orderId, accountId);
-
-        request.setAttribute(
-                "trackingSteps",
-                OrderService.trackingSteps(order, history)
-        );
-
-        List<Map<String, Object>> displayHistory =
-                new ArrayList<>(history);
-
+        List<Map<String, Object>> displayHistory = new ArrayList<>(history);
         Collections.reverse(displayHistory);
-
         request.setAttribute("history", displayHistory);
-
         setCancelOptions(request, order);
-
         loadReturnRequests(request, orderId, accountId);
-
-        request.getRequestDispatcher(
-                "/WEB-INF/customer-orders/detail.jsp"
-        ).forward(request, response);
+        request.getRequestDispatcher("/WEB-INF/customer-orders/detail.jsp").forward(request, response);
     }
 
     /**
@@ -389,102 +356,50 @@ public class CustomerOrderServlet extends HttpServlet {
 
         response.setHeader("Cache-Control", "no-store");
 
-        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
-
         if (!"/my-orders/cancel".equals(request.getServletPath())) {
-
             response.setHeader("Allow", "GET, HEAD");
-
-            response.sendError(
-                    HttpServletResponse.SC_METHOD_NOT_ALLOWED
-            );
-
-            return;
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        } else {
+            HttpSession session = request.getSession();
+            Object expected = session.getAttribute(TOKEN);
+            int orderId = positiveId(request.getParameter("id"));
+            if (!(expected instanceof String) || !expected.equals(request.getParameter("csrfToken"))) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Yêu cầu không hợp lệ. Vui lòng tải lại trang.");
+            } else if (orderId < 1) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Mã đơn hàng không hợp lệ.");
+            } else {
+                cancelOrder(request, response, session, orderId);
+            }
         }
+    }
 
-        HttpSession session = request.getSession();
-
-        Object expected = session.getAttribute(TOKEN);
-
-        if (!(expected instanceof String)
-                || !expected.equals(request.getParameter("csrfToken"))) {
-
-            response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN,
-                    "Yêu cầu không hợp lệ. Vui lòng tải lại trang."
-            );
-
-            return;
-        }
-
-        int orderId = positiveId(request.getParameter("id"));
-
-        if (orderId < 1) {
-
-            response.sendError(
-                    HttpServletResponse.SC_BAD_REQUEST,
-                    "Mã đơn hàng không hợp lệ."
-            );
-
-            return;
-        }
-
+    /** UC-8.4: Cancel or request cancellation without redirecting an unauthorized customer. */
+    private void cancelOrder(HttpServletRequest request, HttpServletResponse response,
+            HttpSession session, int orderId) throws IOException {
+        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
         session.removeAttribute("customerOrderMessage");
         session.removeAttribute("customerOrderError");
-
+        boolean found = true;
         try {
-
-            String result = orderWorkflow.customerCancel(
-                    user.getAccountId(),
-                    orderId,
-                    request.getParameter("reason")
-            );
-
-            session.setAttribute(
-                    "customerOrderMessage",
-                    cancellationMessage(result)
-            );
-
+            String result = orderWorkflow.customerCancel(user.getAccountId(), orderId, request.getParameter("reason"));
+            session.setAttribute("customerOrderMessage", cancellationMessage(result));
         } catch (OrderNotFoundException ex) {
-
-            response.sendError(
-                    HttpServletResponse.SC_NOT_FOUND,
-                    "Không tìm thấy đơn hàng."
-            );
-
-            return;
-
+            found = false;
         } catch (IllegalArgumentException | IllegalStateException ex) {
-
-            session.setAttribute(
-                    "customerOrderError",
-                    ex.getMessage()
-            );
-
+            session.setAttribute("customerOrderError", ex.getMessage());
         } catch (SQLException ex) {
-
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Cannot cancel customer order",
-                    ex
-            );
-
-            session.setAttribute(
-                    "customerOrderError",
-                    "Chưa xác nhận được kết quả hủy. "
-                    + "Vui lòng kiểm tra lại đơn hàng."
-            );
+            LOGGER.log(Level.SEVERE, "Cannot cancel customer order", ex);
+            session.setAttribute("customerOrderError",
+                    "Chưa xác nhận được kết quả hủy. Vui lòng kiểm tra lại đơn hàng.");
         }
 
-        String url = request.getContextPath()
-                + "/my-orders/detail?id=" + orderId;
-
-        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-
-        response.setHeader(
-                "Location",
-                response.encodeRedirectURL(url)
-        );
+        if (found) {
+            String url = request.getContextPath() + "/my-orders/detail?id=" + orderId;
+            response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+            response.setHeader("Location", response.encodeRedirectURL(url));
+        } else {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND, "Không tìm thấy đơn hàng.");
+        }
     }
 
     private String cancellationMessage(String result) {
