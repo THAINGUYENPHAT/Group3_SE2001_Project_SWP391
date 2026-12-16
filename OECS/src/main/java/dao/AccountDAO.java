@@ -22,6 +22,8 @@ public class AccountDAO extends DBContext {
 
     public Account login(String account, String rawPassword) {
 
+        Account authenticatedAccount = null;
+
         String sql = "SELECT a.account_id, a.username, a.is_active, a.account_type, e.role_id "
                 + "FROM dbo.ACCOUNT a "
                 + "LEFT JOIN dbo.EMPLOYEE e ON e.account_id = a.account_id "
@@ -42,7 +44,6 @@ public class AccountDAO extends DBContext {
                 try (ResultSet rs = statement.executeQuery()) {
                     if (rs.next()) {
 
-                        Account authenticatedAccount;
                         String accountType = rs.getString("account_type");
                         if ("CUSTOMER".equals(accountType)) {
                             authenticatedAccount = new Customer();
@@ -56,8 +57,6 @@ public class AccountDAO extends DBContext {
                         authenticatedAccount.setActive(rs.getBoolean("is_active"));
                         authenticatedAccount.setAccountType(accountType);
 
-                        return authenticatedAccount;
-
                     }
                 }
             }
@@ -65,7 +64,7 @@ public class AccountDAO extends DBContext {
             throw new IllegalStateException("Lỗi truy vấn tài khoản đăng nhập!", ex);
         }
 
-        return null;
+        return authenticatedAccount;
     }
 
     public Account getAccountById(int accountId) {

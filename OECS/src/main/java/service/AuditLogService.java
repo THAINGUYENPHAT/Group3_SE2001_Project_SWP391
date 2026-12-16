@@ -4,7 +4,6 @@ import dao.AuditLogDAO;
 import jakarta.servlet.http.HttpServletRequest;
 import model.Account;
 import model.AuditLog;
-import model.Account;
 
 public class AuditLogService {
 
@@ -73,14 +72,14 @@ public class AuditLogService {
 
     private String getClientIp(HttpServletRequest request) {
 
-        if (request == null) {
-            return null;
-        }
+        String ip = null;
 
-        String ip = request.getHeader("X-Forwarded-For");
+        if (request != null) {
+            ip = request.getHeader("X-Forwarded-For");
 
-        if (ip == null || ip.isEmpty()) {
-            ip = request.getRemoteAddr();
+            if (ip == null || ip.isEmpty()) {
+                ip = request.getRemoteAddr();
+            }
         }
 
         return ip;

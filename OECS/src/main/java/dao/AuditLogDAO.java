@@ -11,6 +11,8 @@ public class AuditLogDAO extends DBContext {
 
     public boolean insert(AuditLog log) {
 
+        boolean inserted = false;
+
         String sql = "INSERT INTO AUDIT_LOG"
                 + "(actor_account_id, "
                 + "actor_identifier,"
@@ -42,13 +44,14 @@ public class AuditLogDAO extends DBContext {
             ps.setString(6, log.getDescription());
             ps.setString(7, log.getIpAddress());
 
-            return ps.executeUpdate() > 0;
+            inserted = ps.executeUpdate() > 0;
 
         } catch (SQLException e) {
+            inserted = false;
             e.printStackTrace();
         }
 
-        return false;
+        return inserted;
     }
 
     public List<AuditLog> getAll() {
@@ -182,8 +185,7 @@ public class AuditLogDAO extends DBContext {
                     log.setEntityType(
                             rs.getString("entity_type"));
 
-                    long entityId
-                            = rs.getLong("entity_id");
+                    long entityId = rs.getLong("entity_id");
 
                     if (!rs.wasNull()) {
                         log.setEntityId(entityId);

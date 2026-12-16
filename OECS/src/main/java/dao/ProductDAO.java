@@ -52,11 +52,9 @@ public class ProductDAO extends DBContext {
             + " FROM PRODUCT_VARIANT v "
             + " WHERE v.product_id = p.product_id "
             + " AND v.is_active = 1) AS min_price "
-            + "FROM PRODUCT p "
-            + "INNER JOIN CATEGORY c "
-            + "ON p.category_id = c.category_id "
-            + "INNER JOIN BRAND b "
-            + "ON p.brand_id = b.brand_id ";
+            + "FROM PRODUCT p, CATEGORY c, BRAND b "
+            + "WHERE p.category_id = c.category_id "
+            + "AND p.brand_id = b.brand_id ";
 
     private Product mapProduct(ResultSet rs)
             throws SQLException {
@@ -158,7 +156,7 @@ public class ProductDAO extends DBContext {
         List<Product> list = new ArrayList<>();
 
         String sql = PRODUCT_SELECT
-                + "WHERE p.is_archived = 0 "
+                + "AND p.is_archived = 0 "
                 + "AND c.is_active = 1 "
                 + "AND b.is_active = 1 "
                 + "ORDER BY p.is_active DESC, p.product_id DESC";
@@ -202,7 +200,7 @@ public class ProductDAO extends DBContext {
     private Product readProduct(int id) throws SQLException {
 
         String sql = PRODUCT_SELECT
-                + "WHERE p.product_id = ?";
+                + "AND p.product_id = ?";
 
         try (Connection conn = openReadConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
@@ -394,10 +392,13 @@ public class ProductDAO extends DBContext {
     }
 
     private void requireStatusAdmin(Connection conn, int accountId) throws SQLException {
-        String sql = "SELECT 1 FROM dbo.ACCOUNT a WITH (HOLDLOCK) "
-                + "JOIN dbo.EMPLOYEE e WITH (HOLDLOCK) ON e.account_id=a.account_id "
-                + "JOIN dbo.[ROLE] r WITH (HOLDLOCK) ON r.role_id=e.role_id "
-                + "WHERE a.account_id=? AND a.account_type='EMPLOYEE' "
+        String sql = "SELECT 1 "
+                + "FROM dbo.ACCOUNT a WITH (HOLDLOCK), "
+                + "dbo.EMPLOYEE e WITH (HOLDLOCK), "
+                + "dbo.[ROLE] r WITH (HOLDLOCK) "
+                + "WHERE e.account_id = a.account_id "
+                + "AND r.role_id = e.role_id "
+                + "AND a.account_id=? AND a.account_type='EMPLOYEE' "
                 + "AND a.is_active=1 AND a.deleted_at IS NULL "
                 + "AND (a.locked_until IS NULL OR a.locked_until<=SYSDATETIME()) "
                 + "AND r.role_name='ADMIN'";
@@ -477,10 +478,11 @@ public class ProductDAO extends DBContext {
 
     private long[] countProtectedReferences(Connection conn, int productId) throws SQLException {
         String sql = "SELECT COUNT_BIG(DISTINCT s.sku_id), COUNT_BIG(op.order_product_id) "
-                + "FROM dbo.PRODUCT_VARIANT v WITH (HOLDLOCK) "
-                + "JOIN dbo.PRODUCT_SKU s WITH (HOLDLOCK) ON s.variant_id = v.variant_id "
+                + "FROM dbo.PRODUCT_VARIANT v WITH (HOLDLOCK), "
+                + "dbo.PRODUCT_SKU s WITH (HOLDLOCK) "
                 + "LEFT JOIN dbo.ORDER_PRODUCT op WITH (HOLDLOCK) ON op.sku_id = s.sku_id "
-                + "WHERE v.product_id = ?";
+                + "WHERE s.variant_id = v.variant_id "
+                + "AND v.product_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, productId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -497,7 +499,7 @@ public class ProductDAO extends DBContext {
         List<Product> list = new ArrayList<>();
 
         String sql = PRODUCT_SELECT
-                + "WHERE ("
+                + "AND ("
                 + "p.product_name LIKE ? "
                 + "OR p.model_code LIKE ? "
                 + "OR c.category_name LIKE ? "
@@ -905,15 +907,14 @@ public class ProductDAO extends DBContext {
                 + "a.unit, "
                 + "ca.group_name, "
                 + "ca.display_order "
-                + "FROM PRODUCT_SPECIFICATION ps "
+                + "FROM ATTRIBUTE a, PRODUCT_SPECIFICATION ps "
                 + "INNER JOIN PRODUCT p "
                 + "ON p.product_id = ps.product_id "
-                + "INNER JOIN ATTRIBUTE a "
-                + "ON a.attribute_id = ps.attribute_id "
                 + "LEFT JOIN CATEGORY_ATTRIBUTE ca "
                 + "ON ca.category_id = p.category_id "
                 + "AND ca.attribute_id = ps.attribute_id "
-                + "WHERE ps.product_id = ? "
+                + "WHERE a.attribute_id = ps.attribute_id "
+                + "AND ps.product_id = ? "
                 + "ORDER BY ca.display_order, "
                 + "ps.attribute_id";
 
