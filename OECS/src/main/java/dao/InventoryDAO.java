@@ -30,12 +30,10 @@ public class InventoryDAO extends DBContext {
 
     private static final String EMPLOYEE_AUTH
             = "SELECT 1 "
-            + "FROM dbo.ACCOUNT a "
-            + "INNER JOIN dbo.EMPLOYEE e "
-            + "ON a.account_id = e.account_id "
-            + "INNER JOIN dbo.[ROLE] r "
-            + "ON e.role_id = r.role_id "
-            + "WHERE a.account_type = 'EMPLOYEE' "
+            + "FROM dbo.ACCOUNT a, dbo.EMPLOYEE e, dbo.[ROLE] r "
+            + "WHERE a.account_id = e.account_id "
+            + "AND e.role_id = r.role_id "
+            + "AND a.account_type = 'EMPLOYEE' "
             + "AND a.is_active = 1 "
             + "AND a.deleted_at IS NULL "
             + "AND (a.locked_until IS NULL "
@@ -192,10 +190,9 @@ public class InventoryDAO extends DBContext {
                 + "        ) AS NVARCHAR(MAX)), N' | ' "
                 + "    ) WITHIN GROUP "
                 + "        (ORDER BY av.attribute_id) "
-                + "    FROM dbo.VARIANT_ATTRIBUTE_VALUE av "
-                + "    INNER JOIN dbo.ATTRIBUTE a "
-                + "    ON av.attribute_id = a.attribute_id "
-                + "    WHERE av.variant_id = v.variant_id "
+                + "    FROM dbo.VARIANT_ATTRIBUTE_VALUE av, dbo.ATTRIBUTE a "
+                + "    WHERE av.attribute_id = a.attribute_id "
+                + "    AND av.variant_id = v.variant_id "
                 + "), N'Phiên bản tiêu chuẩn') "
                 + "AS variant_label "
                 + filter.sql
@@ -268,10 +265,9 @@ public class InventoryDAO extends DBContext {
 
         String sql
                 = "SELECT p.product_name "
-                + "FROM dbo.PRODUCT_VARIANT v "
-                + "INNER JOIN dbo.PRODUCT p "
-                + "ON p.product_id = v.product_id "
-                + "WHERE v.variant_id = ?";
+                + "FROM dbo.PRODUCT_VARIANT v, dbo.PRODUCT p "
+                + "WHERE p.product_id = v.product_id "
+                + "AND v.variant_id = ?";
 
         try (Connection conn = openConnection(); PreparedStatement ps
                 = conn.prepareStatement(sql)) {
@@ -336,18 +332,15 @@ public class InventoryDAO extends DBContext {
                 + "m.defective_before, "
                 + "m.defective_after, "
                 + "m.note, "
-                + "e.full_name AS actor_name, "
+                + "(SELECT e.full_name FROM dbo.EMPLOYEE e "
+                + " WHERE e.employee_id = m.actor_employee_id) AS actor_name, "
                 + "m.created_at "
-                + "FROM dbo.INVENTORY_MOVEMENT m "
-                + "INNER JOIN dbo.PRODUCT_VARIANT v "
-                + "ON m.variant_id = v.variant_id "
-                + "INNER JOIN dbo.PRODUCT p "
-                + "ON v.product_id = p.product_id "
-                + "LEFT JOIN dbo.EMPLOYEE e "
-                + "ON m.actor_employee_id = e.employee_id "
+                + "FROM dbo.INVENTORY_MOVEMENT m, dbo.PRODUCT_VARIANT v, dbo.PRODUCT p "
+                + "WHERE m.variant_id = v.variant_id "
+                + "AND v.product_id = p.product_id "
                 + (variantId == null
                         ? ""
-                        : "WHERE m.variant_id = ? ")
+                        : "AND m.variant_id = ? ")
                 + "ORDER BY m.movement_id DESC "
                 + "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
 
@@ -434,57 +427,23 @@ public class InventoryDAO extends DBContext {
 
         long newDefective = defective;
 
-        switch (action) {
-
-            // Nhập kho.
-            case "IN":
-
-                newStock += quantity;
-
-                break;
-
-            // Xuất hàng khả dụng.
-            case "OUT":
-
-                newStock -= quantity;
-
-                break;
-
-            // Kiểm kê tổng tồn kho vật lý.
-            case "SET":
-
-                newStock = quantity;
-
-                break;
-
-            // Chuyển hàng khả dụng thành hàng lỗi.
-            case "MARK_DEFECTIVE":
-
-                newDefective += quantity;
-
-                break;
-
-            // Khôi phục hàng lỗi thành hàng khả dụng.
-            case "RESTORE_DEFECTIVE":
-
-                newDefective -= quantity;
-
-                break;
-
-            // Trả hàng lỗi cho nhà cung cấp.
-            case "SUPPLIER_RETURN":
-
-                newDefective -= quantity;
-
-                newStock -= quantity;
-
-                break;
-
-            default:
-
-                throw new IllegalArgumentException(
-                        "Thao tác điều chỉnh kho không hợp lệ."
-                );
+        if ("IN".equals(action)) {
+            newStock += quantity;
+        } else if ("OUT".equals(action)) {
+            newStock -= quantity;
+        } else if ("SET".equals(action)) {
+            newStock = quantity;
+        } else if ("MARK_DEFECTIVE".equals(action)) {
+            newDefective += quantity;
+        } else if ("RESTORE_DEFECTIVE".equals(action)) {
+            newDefective -= quantity;
+        } else if ("SUPPLIER_RETURN".equals(action)) {
+            newDefective -= quantity;
+            newStock -= quantity;
+        } else {
+            throw new IllegalArgumentException(
+                    "Thao tác điều chỉnh kho không hợp lệ."
+            );
         }
 
         // BR-59: Không cho phép hàng lỗi âm.
@@ -573,12 +532,10 @@ public class InventoryDAO extends DBContext {
                 + "v.reserved_quantity, "
                 + "v.defective_quantity, "
                 + LAST_MOVEMENT
-                + "FROM dbo.PRODUCT_VARIANT v "
-                + "WITH (UPDLOCK, HOLDLOCK) "
-                + "INNER JOIN dbo.PRODUCT p "
-                + "WITH (HOLDLOCK) "
-                + "ON p.product_id = v.product_id "
-                + "WHERE v.variant_id = ? "
+                + "FROM dbo.PRODUCT_VARIANT v WITH (UPDLOCK, HOLDLOCK), "
+                + "dbo.PRODUCT p WITH (HOLDLOCK) "
+                + "WHERE p.product_id = v.product_id "
+                + "AND v.variant_id = ? "
                 + "AND v.is_active = 1 "
                 + "AND p.is_active = 1 "
                 + "AND p.is_archived = 0";
@@ -856,10 +813,8 @@ public class InventoryDAO extends DBContext {
                     + "%";
 
             String query
-                    = "FROM dbo.PRODUCT_VARIANT v "
-                    + "INNER JOIN dbo.PRODUCT p "
-                    + "ON p.product_id = v.product_id "
-                    + "WHERE 1 = 1 ";
+                    = "FROM dbo.PRODUCT_VARIANT v, dbo.PRODUCT p "
+                    + "WHERE p.product_id = v.product_id ";
 
             // -----------------------------------------
             // Search by Product Name or SKU Code

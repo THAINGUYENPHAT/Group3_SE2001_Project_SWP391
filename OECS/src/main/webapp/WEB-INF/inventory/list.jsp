@@ -23,6 +23,99 @@
     <c:param name="page" value="${pageNumber}"/>
 </c:url>
 
+<style>
+    .inventory-list {
+        container-type: inline-size;
+    }
+    .inventory-list .table-custom tr :is(th, td) {
+        padding: 1rem .55rem;
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+    }
+    .inventory-list .badge {
+        white-space: normal;
+        line-height: 1.3;
+    }
+    .inventory-list .stock-actions {
+        display: grid;
+        gap: .4rem;
+    }
+    .inventory-list .stock-edit {
+        width: 21rem;
+    }
+    .inventory-list .stock-edit :is(input, select) {
+        min-width: 0;
+    }
+    @container (max-width: 62rem) {
+        .inventory-list :is(table, tbody) {
+            display: block;
+        }
+        .inventory-list thead {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
+        .inventory-list tbody tr {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: .85rem;
+            padding: 1.25rem;
+            border-bottom: 1px solid var(--bs-border-color);
+        }
+        .inventory-list .table-custom tbody td {
+            width: auto;
+            padding: 0;
+            border: 0;
+            grid-column: 1 / -1;
+        }
+        .inventory-list .table-custom tbody td[data-label] {
+            grid-column: auto;
+            text-align: left !important;
+        }
+        .inventory-list td[data-label]::before {
+            content: attr(data-label);
+            display: block;
+            color: var(--bs-secondary-color);
+            font-size: .85rem;
+        }
+        .inventory-list .table-custom tbody td:first-child:not([colspan]) {
+            grid-column: 1 / 4;
+        }
+        .inventory-list .table-custom tbody td:nth-child(6) {
+            grid-area: 1 / 4;
+            text-align: right;
+        }
+        .inventory-list .stock-actions {
+            display: flex;
+            flex-wrap: wrap;
+        }
+    }
+    @container (min-width: 42rem) and (max-width: 62rem) {
+        .inventory-list .table-custom tbody td.stock-edit {
+            grid-column: 1 / 4;
+        }
+        .inventory-list .table-custom tbody td.stock-edit + td {
+            grid-column: 4;
+        }
+        .inventory-list .stock-edit + td .stock-actions {
+            display: grid;
+        }
+    }
+    @container (max-width: 30rem) {
+        .inventory-list .table-custom tbody td[data-label] {
+            grid-column: span 2;
+        }
+        .inventory-list .stock-edit form > div {
+            flex-wrap: wrap;
+        }
+        .inventory-list .stock-edit form input[name="note"] {
+            flex: 1;
+        }
+    }
+</style>
+
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
     <div>
         <h3 class="fw-bold text-dark mb-1">Quản lý tồn kho</h3>
@@ -30,7 +123,7 @@
             ${canAdjustStock ? 'Nhập, xuất, kiểm kê, xử lý hàng lỗi và xem lịch sử kho.' : 'Xem tồn kho và lịch sử biến động theo từng phiên bản.'}
         </p>
     </div>
-    <a href="#stockHistory" class="btn btn-light border rounded-3 fw-semibold px-3 py-2">
+    <a href="#stockHistory" class="btn btn-primary rounded-3 fw-semibold px-3 py-2 shadow-sm">
         <i class="bi bi-clock-history me-1" aria-hidden="true"></i> Lịch sử kho
     </a>
 </div>
@@ -49,10 +142,63 @@
     <c:remove var="inventoryError" scope="session"/>
 </c:if>
 
-<section class="card-custom overflow-hidden mb-4" aria-label="Danh sách tồn kho">
-    <div class="p-3 border-bottom">
+<%-- items contains only the current page of filtered variants. --%>
+<c:set var="pageStock" value="${0}"/>
+<c:set var="pageAvailable" value="${0}"/>
+<c:forEach items="${items}" var="stockRow">
+    <c:set var="pageStock" value="${pageStock + stockRow.stockQuantity}"/>
+    <c:set var="pageAvailable" value="${pageAvailable + stockRow.availableQuantity}"/>
+</c:forEach>
+
+<section class="row g-3 mb-4" aria-label="Tổng quan tồn kho">
+    <div class="col-12 col-md-4">
+        <div class="stat-card h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted fs-7 fw-medium">Tổng tồn thực tế</span>
+                <span class="badge bg-primary-subtle text-primary rounded-pill">
+                    <i class="bi bi-box-seam" aria-hidden="true"></i>
+                </span>
+            </div>
+            <div class="mt-2 d-flex flex-wrap align-items-baseline gap-2">
+                <span class="fs-3 fw-bold text-dark"><fmt:formatNumber value="${pageStock}" pattern="#,##0"/></span>
+                <span class="text-muted fs-7">đơn vị trên trang này</span>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="stat-card h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted fs-7 fw-medium">Tồn khả dụng</span>
+                <span class="badge bg-success-subtle text-success rounded-pill">
+                    <i class="bi bi-box2-check" aria-hidden="true"></i>
+                </span>
+            </div>
+            <div class="mt-2 d-flex flex-wrap align-items-baseline gap-2">
+                <span class="fs-3 fw-bold text-dark"><fmt:formatNumber value="${pageAvailable}" pattern="#,##0"/></span>
+                <span class="text-success fs-7">đơn vị trên trang này</span>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="stat-card h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted fs-7 fw-medium">Quản lý</span>
+                <span class="badge bg-info-subtle text-info rounded-pill">
+                    <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                </span>
+            </div>
+            <div class="mt-2 d-flex flex-wrap align-items-baseline gap-2">
+                <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
+                <span class="text-muted fs-7">${canAdjustStock ? 'Điều chỉnh kho' : 'Chỉ xem thông tin'}</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="inventory-list card-custom overflow-hidden mb-4" aria-label="Danh sách tồn kho">
+    <div class="p-3 p-lg-4 border-bottom">
         <form method="GET" action="${pageContext.request.contextPath}/inventory"
-              class="row g-2 align-items-end mb-0">
+              class="row g-3 align-items-end mb-0">
             <div class="col-12 col-md">
                 <label for="inventoryKeyword" class="form-label fw-semibold fs-7 mb-1">Tìm sản phẩm hoặc SKU</label>
                 <div class="position-relative">
@@ -72,7 +218,7 @@
                 </select>
             </div>
             <div class="col-auto">
-                <button type="submit" class="btn btn-primary">Tìm kiếm</button>
+                <button type="submit" class="btn btn-primary fw-semibold px-3">Lọc danh sách</button>
                 <c:if test="${not empty keyword or (not empty status and status ne 'ALL')}">
                     <a class="btn btn-light border" href="${pageContext.request.contextPath}/inventory"
                        title="Đặt lại bộ lọc" aria-label="Đặt lại bộ lọc">
@@ -87,15 +233,15 @@
         <table class="table table-custom align-middle mb-0">
             <thead>
                 <tr>
-                    <th scope="col" style="min-width: 220px;">SẢN PHẨM / PHIÊN BẢN</th>
+                    <th scope="col">SẢN PHẨM / PHIÊN BẢN</th>
                     <th scope="col" class="text-end text-nowrap">TỒN THỰC TẾ</th>
                     <th scope="col" class="text-end text-nowrap">GIỮ CHỖ</th>
                     <th scope="col" class="text-end text-nowrap">HÀNG LỖI</th>
                     <th scope="col" class="text-end text-nowrap">KHẢ DỤNG</th>
                     <th scope="col" class="text-nowrap">TRẠNG THÁI</th>
-                    <c:if test="${canAdjustStock}">
-                        <th scope="col" style="min-width: 340px;">ĐIỀU CHỈNH KHO</th>
-                    </c:if>
+                        <c:if test="${canAdjustStock}">
+                        <th scope="col" class="stock-edit">ĐIỀU CHỈNH KHO</th>
+                        </c:if>
                     <th scope="col" class="text-end text-nowrap">THAO TÁC</th>
                 </tr>
             </thead>
@@ -111,22 +257,22 @@
                                     </div>
                                     <small class="text-muted">Variant #${item.variantId}</small>
                                 </td>
-                                <td class="text-end">
+                                <td data-label="Tồn thực tế" class="text-end">
                                     <strong class="text-dark">
                                         <fmt:formatNumber value="${item.stockQuantity}" pattern="#,##0"/>
                                     </strong>
                                 </td>
-                                <td class="text-end">
+                                <td data-label="Giữ chỗ" class="text-end">
                                     <span class="fw-semibold ${item.reservedQuantity gt 0 ? 'text-warning-emphasis' : 'text-muted'}">
                                         <fmt:formatNumber value="${item.reservedQuantity}" pattern="#,##0"/>
                                     </span>
                                 </td>
-                                <td class="text-end">
+                                <td data-label="Hàng lỗi" class="text-end">
                                     <strong class="${item.defectiveQuantity gt 0 ? 'text-danger' : 'text-muted'}">
                                         <fmt:formatNumber value="${item.defectiveQuantity}" pattern="#,##0"/>
                                     </strong>
                                 </td>
-                                <td class="text-end">
+                                <td data-label="Khả dụng" class="text-end">
                                     <strong class="${item.availableQuantity eq 0 ? 'text-danger' : 'text-success'}">
                                         <fmt:formatNumber value="${item.availableQuantity}" pattern="#,##0"/>
                                     </strong>
@@ -156,7 +302,7 @@
                                     </c:choose>
                                 </td>
                                 <c:if test="${canAdjustStock}">
-                                    <td>
+                                    <td class="stock-edit">
                                         <c:choose>
                                             <c:when test="${item.editable and sessionScope.loggedInUser.admin}">
                                                 <form method="POST" action="${fn:escapeXml(stockListUrl)}" class="mb-0">
@@ -181,7 +327,10 @@
                                                     <div class="d-flex gap-2">
                                                         <input name="note" type="text" class="form-control form-control-sm"
                                                                maxlength="500" placeholder="Nhập lý do" aria-label="Lý do" required>
-                                                        <button type="submit" class="btn btn-sm btn-primary">Lưu</button>
+                                                        <button type="submit"
+                                                                class="btn btn-sm btn-primary text-nowrap flex-shrink-0 px-3 fw-semibold">
+                                                            Lưu
+                                                        </button>
                                                     </div>
                                                 </form>
                                                 <small class="text-muted d-block mt-1">Kiểm kê đặt lại tổng tồn thực tế. Chỉ hàng lỗi được trả nhà cung cấp.</small>
@@ -195,7 +344,7 @@
                                     </td>
                                 </c:if>
                                 <td class="text-end text-nowrap">
-                                    <div class="d-inline-flex gap-1">
+                                    <div class="stock-actions">
                                         <a class="btn btn-sm btn-light text-primary border rounded-2"
                                            href="${pageContext.request.contextPath}/product-sku?productId=${item.productId}"
                                            title="Xem quản lý SKU">
@@ -309,10 +458,10 @@
                                         <td class="text-end">
                                             <span class="fw-semibold ${m.quantityDelta ge 0 ? 'text-success' : 'text-danger'}">
                                                 <c:if test="${m.quantityDelta gt 0}">+</c:if><c:out value="${m.quantityDelta}"/>
-                                            </span>
-                                        </td>
-                                        <td class="text-end text-nowrap">
-                                            <div class="fw-semibold text-dark">Thực tế ${m.quantityBefore} → ${m.quantityAfter}</div>
+                                                </span>
+                                            </td>
+                                            <td class="text-end text-nowrap">
+                                                <div class="fw-semibold text-dark">Thực tế ${m.quantityBefore} → ${m.quantityAfter}</div>
                                             <c:if test="${m.reservedBefore ne null and m.reservedAfter ne null}">
                                                 <div class="small text-muted">Giữ chỗ ${m.reservedBefore} → ${m.reservedAfter}</div>
                                             </c:if>
