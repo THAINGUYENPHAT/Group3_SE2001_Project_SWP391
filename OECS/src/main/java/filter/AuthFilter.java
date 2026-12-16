@@ -82,7 +82,8 @@ public class AuthFilter implements Filter {
             "/staff/return-exchange",
             "/staff/reviews",
             "/staff/dashboard",
-            "/staff/refunds"
+            "/staff/refunds",
+            "/staff/customers"
     );
 
     private static final List<String> ADMIN_URLS = Arrays.asList(
@@ -251,6 +252,12 @@ public class AuthFilter implements Filter {
 
                                         case "/admin/orders/detail":
                                             allowed = isGet;
+                                            break;
+
+                                        case "/staff/customers":
+                                            allowed = isGet && (view == null
+                                                    || "list".equals(view)
+                                                    || "detail".equals(view));
                                             break;
 
                                         default:
