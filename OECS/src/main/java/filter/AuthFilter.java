@@ -19,6 +19,7 @@ import java.util.List;
 import model.Account;
 import model.Employee;
 import model.Customer;
+import service.SessionRegistry;
 
 @WebFilter(filterName = "AuthFilter", urlPatterns = {"/*"})
 
@@ -115,8 +116,49 @@ public class AuthFilter implements Filter {
 
         String relativePath = httpRequest.getRequestURI().substring(contextPath.length());
 
-        Object sessionUser = session == null ? null : session.getAttribute("loggedInUser");
+        Object sessionUser = null;
+        if (session != null) {
+            try {
+                sessionUser = session.getAttribute("loggedInUser");
+            } catch (IllegalStateException e) {
+                session = null;
+            }
+        }
+
         Account user = sessionUser instanceof Account ? (Account) sessionUser : null;
+
+        if (user != null && !SessionRegistry.isCurrent(user.getAccountId(), session)) {
+            try {
+                session.invalidate();
+            } catch (IllegalStateException e) {
+                // Session đã bị hủy bởi request khác.
+            }
+            session = null;
+            user = null;
+        }
+
+        boolean isLoginPage = "/login".equals(relativePath);
+        boolean isHomePage = "".equals(relativePath)
+                || "/".equals(relativePath)
+                || "/home".equals(relativePath);
+
+        if (user instanceof Employee && (isLoginPage || isHomePage)) {
+            Employee employee = (Employee) user;
+
+            if (employee.isAdmin()) {
+                httpResponse.sendRedirect(contextPath + "/admin/dashboard");
+            } else if (employee.isStaff()) {
+                httpResponse.sendRedirect(contextPath + "/staff/dashboard");
+            } else {
+                httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+            }
+            return;
+        }
+
+        if (user != null && isLoginPage) {
+            httpResponse.sendRedirect(contextPath + "/home");
+            return;
+        }
 
         boolean isPublicUrl = PUBLIC_URLS.contains(relativePath);
 
