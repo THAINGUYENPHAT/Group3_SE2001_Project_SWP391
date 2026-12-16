@@ -26,9 +26,9 @@ public final class OrderWorkflowDAO {
         requireTransaction(connection);
 
         String ownerSql = "SELECT o.customer_id, c.account_id "
-                + "FROM dbo.[ORDER] o "
-                + "JOIN dbo.CUSTOMER c ON c.customer_id = o.customer_id "
-                + "WHERE o.order_id = ?";
+                + "FROM dbo.[ORDER] o, dbo.CUSTOMER c "
+                + "WHERE c.customer_id = o.customer_id "
+                + "AND o.order_id = ?";
 
         if (accountId != null) {
             ownerSql += " AND c.account_id = ?";
@@ -94,10 +94,9 @@ public final class OrderWorkflowDAO {
     /** Recheck the current Staff/Admin role for all order reads and writes. */
     public int requireOrderEmployeeId(Connection connection, int accountId) throws SQLException {
         String sql = "SELECT e.employee_id "
-                + "FROM dbo.EMPLOYEE e "
-                + "JOIN dbo.ACCOUNT a ON a.account_id = e.account_id "
-                + "JOIN dbo.[ROLE] r ON r.role_id = e.role_id "
-                + "WHERE a.account_id = ? "
+                + "FROM dbo.EMPLOYEE e, dbo.ACCOUNT a, dbo.[ROLE] r "
+                + "WHERE a.account_id = e.account_id AND r.role_id = e.role_id "
+                + "AND a.account_id = ? "
                 + "AND a.account_type = 'EMPLOYEE' "
                 + "AND a.is_active = 1 "
                 + "AND a.deleted_at IS NULL "

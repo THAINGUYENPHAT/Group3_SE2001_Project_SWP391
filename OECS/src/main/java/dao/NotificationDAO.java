@@ -19,94 +19,55 @@ public class NotificationDAO {
     }
 
     public static boolean createOrderStatusNotification(
-            Connection conn, int orderId, String status)
-            throws SQLException {
-
+            Connection conn, int orderId, String status) throws SQLException {
         if (conn == null || conn.isClosed()) {
             throw new SQLException("Connection không hợp lệ.");
         }
-
         if (orderId <= 0) {
-            throw new IllegalArgumentException(
-                    "Mã đơn hàng không hợp lệ.");
+            throw new IllegalArgumentException("Mã đơn hàng không hợp lệ.");
         }
 
-        String normalized = status == null ? ""
-                : status.trim().toUpperCase(Locale.ROOT);
-
-        String title;
-        String message;
-
-        switch (normalized) {
-
-            case "CONFIRMED":
-                title = "Đơn hàng đã được xác nhận";
-                message = "Đơn hàng #" + orderId
-                        + " đã được xác nhận và đang được chuẩn bị.";
-                break;
-
-            case "PACKING":
-                title = "Đơn hàng đang được đóng gói";
-                message = "Đơn hàng #" + orderId
-                        + " đang trong quá trình đóng gói.";
-                break;
-
-            case "SHIPPING":
-            case "SHIPPED":
-                title = "Đơn hàng đang được vận chuyển";
-                message = "Đơn hàng #" + orderId
-                        + " đang được giao. Vui lòng chú ý điện thoại.";
-                break;
-
-            case "DELIVERED":
-            case "COMPLETED":
-                title = "Đơn hàng đã hoàn tất";
-                message = "Đơn hàng #" + orderId
-                        + " đã hoàn tất. Cảm ơn bạn đã mua sắm tại OECS!";
-                break;
-
-            case "CANCELLED":
-            case "CANCELED":
-                title = "Đơn hàng đã bị hủy";
-                message = "Đơn hàng #" + orderId
-                        + " đã bị hủy.";
-                break;
-
-            case "EXPIRED":
-                title = "Đơn hàng đã hết hạn";
-                message = "Đơn hàng #" + orderId
-                        + " đã quá thời hạn thanh toán.";
-                break;
-
-            case "PENDING_CONFIRMATION":
-                title = "Đơn hàng đang chờ xác nhận";
-                message = "Đơn hàng #" + orderId
-                        + " đang chờ nhân viên xác nhận.";
-                break;
-
-            case "RETURNED":
-                title = "Đơn hàng đã được trả lại";
-                message = "Đơn hàng #" + orderId
-                        + " đã được cập nhật trạng thái trả hàng.";
-                break;
-
-            default:
-                return false;
+        String normalized = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
+        String title = null;
+        String message = null;
+        if ("CONFIRMED".equals(normalized)) {
+            title = "Đơn hàng đã được xác nhận";
+            message = "Đơn hàng #" + orderId + " đã được xác nhận và đang được chuẩn bị.";
+        } else if ("PACKING".equals(normalized)) {
+            title = "Đơn hàng đang được đóng gói";
+            message = "Đơn hàng #" + orderId + " đang trong quá trình đóng gói.";
+        } else if ("SHIPPING".equals(normalized) || "SHIPPED".equals(normalized)) {
+            title = "Đơn hàng đang được vận chuyển";
+            message = "Đơn hàng #" + orderId + " đang được giao. Vui lòng chú ý điện thoại.";
+        } else if ("DELIVERED".equals(normalized) || "COMPLETED".equals(normalized)) {
+            title = "Đơn hàng đã hoàn tất";
+            message = "Đơn hàng #" + orderId + " đã hoàn tất. Cảm ơn bạn đã mua sắm tại OECS!";
+        } else if ("CANCELLED".equals(normalized) || "CANCELED".equals(normalized)) {
+            title = "Đơn hàng đã bị hủy";
+            message = "Đơn hàng #" + orderId + " đã bị hủy.";
+        } else if ("EXPIRED".equals(normalized)) {
+            title = "Đơn hàng đã hết hạn";
+            message = "Đơn hàng #" + orderId + " đã quá thời hạn thanh toán.";
+        } else if ("PENDING_CONFIRMATION".equals(normalized)) {
+            title = "Đơn hàng đang chờ xác nhận";
+            message = "Đơn hàng #" + orderId + " đang chờ nhân viên xác nhận.";
+        } else if ("RETURNED".equals(normalized)) {
+            title = "Đơn hàng đã được trả lại";
+            message = "Đơn hàng #" + orderId + " đã được cập nhật trạng thái trả hàng.";
         }
 
-        String sql = "INSERT INTO dbo.NOTIFICATION "
-                + "(customer_id, order_id, title, message) "
-                + "SELECT o.customer_id, o.order_id, ?, ? "
-                + "FROM dbo.[ORDER] o "
-                + "WHERE o.order_id = ?";
-
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setNString(1, title);
-            ps.setNString(2, message);
-            ps.setInt(3, orderId);
-
-            return ps.executeUpdate() == 1;
+        boolean created = false;
+        if (title != null) {
+            String sql = "INSERT INTO dbo.NOTIFICATION (customer_id, order_id, title, message) "
+                    + "SELECT o.customer_id, o.order_id, ?, ? FROM dbo.[ORDER] o WHERE o.order_id = ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setNString(1, title);
+                ps.setNString(2, message);
+                ps.setInt(3, orderId);
+                created = ps.executeUpdate() == 1;
+            }
         }
+        return created;
     }
 
     public static boolean createCancellationRejectionNotification(
@@ -131,10 +92,9 @@ public class NotificationDAO {
     public int countUnread(int accountId) {
 
         String sql = "SELECT COUNT(*) "
-                + "FROM dbo.NOTIFICATION n "
-                + "JOIN dbo.CUSTOMER c "
-                + "ON c.customer_id = n.customer_id "
-                + "WHERE c.account_id = ? "
+                + "FROM dbo.NOTIFICATION n, dbo.CUSTOMER c "
+                + "WHERE c.customer_id = n.customer_id "
+                + "AND c.account_id = ? "
                 + "AND n.is_read = 0";
 
         try (Connection conn = open();
@@ -159,10 +119,9 @@ public class NotificationDAO {
         String sql = "SELECT TOP 20 "
                 + "n.notification_id, n.order_id, n.title, "
                 + "n.message, n.is_read, n.created_at "
-                + "FROM dbo.NOTIFICATION n "
-                + "JOIN dbo.CUSTOMER c "
-                + "ON c.customer_id = n.customer_id "
-                + "WHERE c.account_id = ? "
+                + "FROM dbo.NOTIFICATION n, dbo.CUSTOMER c "
+                + "WHERE c.customer_id = n.customer_id "
+                + "AND c.account_id = ? "
                 + "ORDER BY n.is_read ASC, n.created_at DESC, "
                 + "n.notification_id DESC";
 
