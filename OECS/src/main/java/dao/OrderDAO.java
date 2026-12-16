@@ -13,25 +13,6 @@ public class OrderDAO {
     private final CheckoutConnectionFactory connections;
     private static final int MAX_PAGE_SIZE = 50;
 
-    // BR-03: Only read orders owned by the signed-in account.
-    private static final String MY_ORDERS =
-            "FROM dbo.[ORDER] o, dbo.CUSTOMER c "
-            + "WHERE o.customer_id = c.customer_id AND c.account_id = ? ";
-
-    private static final String SELECT_ORDER =
-            "SELECT o.*, c.account_id " + MY_ORDERS;
-
-    private static final String NEWEST_FIRST =
-            "ORDER BY o.created_at DESC, o.order_id DESC ";
-
-    private static final String ITEM_TABLES =
-            "FROM dbo.ORDER_PRODUCT i, dbo.PRODUCT_SKU s, "
-            + "dbo.PRODUCT_VARIANT v, dbo.PRODUCT p ";
-
-    private static final String ITEM_LINKS =
-            "WHERE i.sku_id = s.sku_id AND s.variant_id = v.variant_id "
-            + "AND v.product_id = p.product_id ";
-
     // A temporary SKU must not appear in search results or order details.
     private static final String VISIBLE_SKU =
             "CASE WHEN o.order_status IN ('PENDING','PENDING_PAYMENT','PENDING_CONFIRMATION') "
@@ -41,24 +22,15 @@ public class OrderDAO {
 
     private static final String SEARCH =
             "AND (? = N'' OR CONVERT(varchar(20), o.order_id) = ? "
-            + "OR EXISTS (SELECT 1 " + ITEM_TABLES
-            + ITEM_LINKS + "AND i.order_id = o.order_id "
+            + "OR EXISTS (SELECT 1 "
+            + "FROM dbo.ORDER_PRODUCT i, dbo.PRODUCT_SKU s, "
+            + "dbo.PRODUCT_VARIANT v, dbo.PRODUCT p "
+            + "WHERE i.sku_id = s.sku_id "
+            + "AND s.variant_id = v.variant_id "
+            + "AND v.product_id = p.product_id "
+            + "AND i.order_id = o.order_id "
             + "AND (COALESCE(i.product_name_snapshot, p.product_name) LIKE ? ESCAPE '\\' "
             + "OR " + VISIBLE_SKU + " LIKE ? ESCAPE '\\'))) ";
-
-    private static final String SELECT_ITEMS =
-            "SELECT i.order_product_id, i.order_id, i.sku_id, v.variant_id, v.product_id, "
-            + "i.price, i.quantity, o.order_status, "
-            + VISIBLE_SKU + " AS sku_code, "
-            + CartDAO.VARIANT_LABEL_SQL + ", "
-            + "COALESCE(i.product_name_snapshot, p.product_name) AS product_name, "
-            + "COALESCE((SELECT TOP (1) img.image_url FROM dbo.PRODUCT_IMAGES img "
-            + "WHERE img.variant_id = v.variant_id AND img.product_id = p.product_id "
-            + "ORDER BY img.is_primary DESC, img.display_order, img.image_id), "
-            + "p.image_url) AS image_url "
-            + ITEM_TABLES + ", dbo.[ORDER] o, dbo.CUSTOMER c "
-            + ITEM_LINKS + "AND i.order_id = o.order_id "
-            + "AND o.customer_id = c.customer_id AND c.account_id = ? ";
 
     public OrderDAO() {
         this(() -> new DBContext().getConnection());
@@ -106,11 +78,16 @@ public class OrderDAO {
         return index;
     }
 
+    /** UC-8.2 / BR-03: Count matching orders for the signed-in customer only. */
     public Map<String, Long> countPurchasesByStatus(
             int accountId, String query) throws SQLException {
 
         String sql = "SELECT o.order_status, COUNT_BIG(*) AS total "
-                + MY_ORDERS + SEARCH + "GROUP BY o.order_status";
+                + "FROM dbo.[ORDER] o, dbo.CUSTOMER c "
+                + "WHERE o.customer_id = c.customer_id "
+                + "AND c.account_id = ? "
+                + SEARCH
+                + "GROUP BY o.order_status";
 
         Map<String, Long> counts = new LinkedHashMap<>();
 
@@ -150,14 +127,19 @@ public class OrderDAO {
         List<String> filter = statuses == null
                 ? Collections.emptyList() : statuses;
 
-        String sql = SELECT_ORDER + SEARCH;
+        String sql = "SELECT o.*, c.account_id "
+                + "FROM dbo.[ORDER] o, dbo.CUSTOMER c "
+                + "WHERE o.customer_id = c.customer_id "
+                + "AND c.account_id = ? "
+                + SEARCH;
 
         if (!filter.isEmpty()) {
             sql += "AND o.order_status IN ("
                     + placeholders(filter.size()) + ") ";
         }
 
-        sql += NEWEST_FIRST + "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
+        sql += "ORDER BY o.created_at DESC, o.order_id DESC "
+                + "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
 
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -195,7 +177,23 @@ public class OrderDAO {
             );
         }
 
-        String sql = SELECT_ITEMS
+        String sql = "SELECT i.order_product_id, i.order_id, i.sku_id, v.variant_id, v.product_id, "
+                + "i.price, i.quantity, o.order_status, "
+                + VISIBLE_SKU + " AS sku_code, "
+                + CartDAO.VARIANT_LABEL_SQL + ", "
+                + "COALESCE(i.product_name_snapshot, p.product_name) AS product_name, "
+                + "COALESCE((SELECT TOP (1) img.image_url FROM dbo.PRODUCT_IMAGES img "
+                + "WHERE img.variant_id = v.variant_id AND img.product_id = p.product_id "
+                + "ORDER BY img.is_primary DESC, img.display_order, img.image_id), "
+                + "p.image_url) AS image_url "
+                + "FROM dbo.ORDER_PRODUCT i, dbo.PRODUCT_SKU s, "
+                + "dbo.PRODUCT_VARIANT v, dbo.PRODUCT p, dbo.[ORDER] o, dbo.CUSTOMER c "
+                + "WHERE i.sku_id = s.sku_id "
+                + "AND s.variant_id = v.variant_id "
+                + "AND v.product_id = p.product_id "
+                + "AND i.order_id = o.order_id "
+                + "AND o.customer_id = c.customer_id "
+                + "AND c.account_id = ? "
                 + "AND o.order_id IN (" + placeholders(ids.size()) + ") "
                 + "ORDER BY i.order_id, i.order_product_id";
 
@@ -230,16 +228,15 @@ public class OrderDAO {
         return String.join(", ", Collections.nCopies(size, "?"));
     }
 
-    // UC-8.3 - View My Order Detail
-
-    /**
-     * Returns null if the order does not exist
-     * or belongs to another account.
-     */
+    /** UC-8.3 / BR-03: Return null if the order is missing or belongs to another account. */
     public Order findByIdAndUser(int orderId, int accountId)
             throws SQLException {
 
-        String sql = SELECT_ORDER + "AND o.order_id = ?";
+        String sql = "SELECT o.*, c.account_id "
+                + "FROM dbo.[ORDER] o, dbo.CUSTOMER c "
+                + "WHERE o.customer_id = c.customer_id "
+                + "AND c.account_id = ? "
+                + "AND o.order_id = ?";
 
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -537,7 +534,10 @@ public class OrderDAO {
             throws SQLException {
 
         String sql = "SELECT o.order_id "
-                + MY_ORDERS + "AND o.checkout_token = ?";
+                + "FROM dbo.[ORDER] o, dbo.CUSTOMER c "
+                + "WHERE o.customer_id = c.customer_id "
+                + "AND c.account_id = ? "
+                + "AND o.checkout_token = ?";
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
