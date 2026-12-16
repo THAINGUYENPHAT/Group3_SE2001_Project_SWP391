@@ -1,3 +1,4 @@
+
 package controller;
 
 import com.google.gson.JsonObject;
@@ -6,7 +7,7 @@ import dao.CartDAO;
 import dao.VoucherDAO;
 
 import model.Address;
-import model.CartItem;
+import model.CartProduct;
 import model.Voucher;
 import dao.PaymentDAO;
 import payment.PaymentGateway;
@@ -119,7 +120,11 @@ public class CheckoutServlet extends HttpServlet {
             throws ServletException, IOException {
         int accountId = user.getAccountId();
         HttpSession session = request.getSession();
-        List<CartItem> cartItems = loadSelectedItems(request, response, user);
+
+        // Kiểm tra các sản phẩm có thuộc giỏ hàng
+        // của Customer hiện tại hay không.
+        List<CartProduct> cartItems = loadSelectedItems(request, response, user);
+
         if (cartItems.isEmpty()) {
             return;
         }
@@ -520,7 +525,9 @@ public class CheckoutServlet extends HttpServlet {
             return;
         }
 
-        List<CartItem> items = loadSelectedItems(request, response, user);
+        // Lấy lại giá và số lượng hiện tại từ Database.
+        List<CartProduct> items = loadSelectedItems(request, response, user);
+
         if (items.isEmpty()) {
             return;
         }
@@ -723,7 +730,7 @@ public class CheckoutServlet extends HttpServlet {
      * UC-8.1, BR-03, BR-42: Reload the customer's selected items for checkout
      * and voucher previews. An empty result means the response was redirected.
      */
-    private List<CartItem> loadSelectedItems(HttpServletRequest request,
+    private List<CartProduct> loadSelectedItems(HttpServletRequest request,
             HttpServletResponse response, Customer user) throws IOException {
         List<Integer> ids = getSelectedIds(request.getSession());
         if (ids.isEmpty()) {
@@ -731,13 +738,14 @@ public class CheckoutServlet extends HttpServlet {
             return List.of();
         }
 
-        List<CartItem> items = cartDAO.getCartItemsByIds(user.getCustomerId(), ids);
+        List<CartProduct> items = cartDAO.getCartItemsByIds(user.getCustomerId(), ids);
         if (items == null || items.size() != ids.size()) {
             rejectSelection(request, response, "Giỏ hàng đã thay đổi. Vui lòng chọn lại sản phẩm.");
             return List.of();
         }
 
-        for (CartItem item : items) {
+        // Kiểm tra tồn kho và trạng thái kinh doanh.
+        for (CartProduct item : items) {
             if (!item.isPurchasable()) {
                 rejectSelection(request, response, "Sản phẩm " + item.getProductName()
                         + " không còn khả dụng hoặc không đủ tồn kho.");
@@ -769,15 +777,19 @@ public class CheckoutServlet extends HttpServlet {
     }
 
     private BigDecimal calculateSubtotal(
-            List<CartItem> items) {
+            List<CartProduct> items) {
+
         BigDecimal total = BigDecimal.ZERO;
 
         if (items == null) {
             return total;
         }
 
-        for (CartItem item : items) {
-            total = total.add(item.getSubtotal());
+        for (CartProduct item : items) {
+
+            total = total.add(
+                    item.getSubtotal()
+            );
         }
         return total;
     }
