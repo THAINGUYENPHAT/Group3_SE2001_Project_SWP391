@@ -123,6 +123,7 @@ public class OrderPolicyDAO {
         }
     }
 
+    /** Count recent customer cancellations under the existing order transaction. */
     public void recordCancellation(
             Connection connection,
             int accountId,
@@ -199,10 +200,9 @@ public class OrderPolicyDAO {
                 + "OR p.blocked_until <= SYSUTCDATETIME()) "
                 + "AND ( "
                 + "SELECT COALESCE(SUM(CAST(i.quantity AS BIGINT)), 0) "
-                + "FROM dbo.[ORDER] o "
-                + "INNER JOIN dbo.ORDER_PRODUCT i "
-                + "ON i.order_id = o.order_id "
-                + "WHERE o.customer_id = p.customer_id "
+                + "FROM dbo.[ORDER] o, dbo.ORDER_PRODUCT i "
+                + "WHERE i.order_id = o.order_id "
+                + "AND o.customer_id = p.customer_id "
                 + "AND o.order_status = 'CANCELLED' "
                 + "AND o.cancellation_source = 'CUSTOMER' "
                 + "AND o.cancelled_at > "

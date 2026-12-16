@@ -54,6 +54,7 @@ public class CheckoutServlet extends HttpServlet {
         showCheckout(request, response, user);
     }
 
+    /** Validate the token for each checkout action before dispatching the request. */
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
@@ -64,53 +65,44 @@ public class CheckoutServlet extends HttpServlet {
 
         Customer user = (Customer) request.getAttribute("authenticatedCustomer");
 
-        // Kiểm tra CSRF cho các thao tác Checkout.
-        if ("applyVoucher".equals(action)
-                || "removeVoucher".equals(action)
-                || "placeOrder".equals(action)) {
-            if (!validToken(request, "checkoutToken")) {
-                response.sendError(
-                        HttpServletResponse.SC_FORBIDDEN,
-                        "Phiên Checkout không hợp lệ. "
-                        + "Vui lòng tải lại trang."
-                );
-                return;
-            }
-        }
+        boolean checkoutAction = "applyVoucher".equals(action) || "removeVoucher".equals(action)
+                || "placeOrder".equals(action);
+        boolean addressAction = "selectAddress".equals(action) || "editAddress".equals(action)
+                || "deleteAddress".equals(action);
 
-        boolean addressAction = "selectAddress".equals(action)
-                || "editAddress".equals(action) || "deleteAddress".equals(action);
-        if (addressAction && !validToken(request, "addressActionToken")) {
+        if (checkoutAction && !validToken(request, "checkoutToken")) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                    "Phiên Checkout không hợp lệ. Vui lòng tải lại trang.");
+        } else if (addressAction && !validToken(request, "addressActionToken")) {
             sendJsonError(response, HttpServletResponse.SC_FORBIDDEN,
                     "Yêu cầu địa chỉ không hợp lệ. Vui lòng tải lại trang.");
-            return;
-        }
-
-        switch (action == null ? "" : action) {
-            case "addAddress":
-                addAddress(request, response, user);
-                break;
-            case "selectAddress":
-                selectAddress(request, response, user);
-                break;
-            case "editAddress":
-                editAddress(request, response, user);
-                break;
-            case "deleteAddress":
-                deleteAddress(request, response, user);
-                break;
-            case "applyVoucher":
-                applyVoucher(request, response, user);
-                break;
-            case "removeVoucher":
-                removeVoucher(request, response);
-                break;
-            case "placeOrder":
-                placeOrder(request, response, user);
-                break;
-            default:
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Action không hợp lệ.");
-                break;
+        } else {
+            switch (action == null ? "" : action) {
+                case "addAddress":
+                    addAddress(request, response, user);
+                    break;
+                case "selectAddress":
+                    selectAddress(request, response, user);
+                    break;
+                case "editAddress":
+                    editAddress(request, response, user);
+                    break;
+                case "deleteAddress":
+                    deleteAddress(request, response, user);
+                    break;
+                case "applyVoucher":
+                    applyVoucher(request, response, user);
+                    break;
+                case "removeVoucher":
+                    removeVoucher(request, response);
+                    break;
+                case "placeOrder":
+                    placeOrder(request, response, user);
+                    break;
+                default:
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Action không hợp lệ.");
+                    break;
+            }
         }
     }
 
@@ -118,16 +110,16 @@ public class CheckoutServlet extends HttpServlet {
     private void showCheckout(HttpServletRequest request, HttpServletResponse response,
             Customer user)
             throws ServletException, IOException {
+        List<CartProduct> cartItems = loadSelectedItems(request, response, user);
+        if (!cartItems.isEmpty()) {
+            renderCheckout(request, response, user, cartItems);
+        }
+    }
+
+    private void renderCheckout(HttpServletRequest request, HttpServletResponse response,
+            Customer user, List<CartProduct> cartItems) throws ServletException, IOException {
         int accountId = user.getAccountId();
         HttpSession session = request.getSession();
-
-        // Kiểm tra các sản phẩm có thuộc giỏ hàng
-        // của Customer hiện tại hay không.
-        List<CartProduct> cartItems = loadSelectedItems(request, response, user);
-
-        if (cartItems.isEmpty()) {
-            return;
-        }
 
         // Khởi tạo các token cần thiết.
         ensureCheckoutTokens(session);
@@ -149,12 +141,7 @@ public class CheckoutServlet extends HttpServlet {
 
         // Ưu tiên địa chỉ mặc định.
         if (selectedAddress == null) {
-            for (Address address : addresses) {
-                if (address.isDefaultAddress()) {
-                    selectedAddress = address;
-                    break;
-                }
-            }
+            selectedAddress = addresses.stream().filter(Address::isDefaultAddress).findFirst().orElse(null);
         }
 
         // Nếu chưa có địa chỉ mặc định,
@@ -273,76 +260,60 @@ public class CheckoutServlet extends HttpServlet {
             throws IOException {
         HttpSession session = request.getSession();
 
+        boolean accepted;
         synchronized (session) {
-            if (!validToken(request, "addressAddToken")) {
-                session.setAttribute(
-                        "checkoutError",
-                        "Yêu cầu thêm địa chỉ đã được xử lý "
-                        + "hoặc hết hạn."
-                );
-
-                redirectToCheckout(request, response);
-                return;
+            accepted = validToken(request, "addressAddToken");
+            if (accepted) {
+                session.removeAttribute("addressAddToken");
             }
-
-            // Token chỉ sử dụng một lần.
-            session.removeAttribute("addressAddToken");
         }
 
-        session.removeAttribute("checkoutMessage");
-        session.removeAttribute("checkoutError");
-
-        String name = request.getParameter("recipientName");
-        String phone = request.getParameter("phoneNumber");
-        String line = request.getParameter("addressLine");
-
-        if (!validAddressInput(name, phone, line)) {
-            session.setAttribute("checkoutError", "Thông tin địa chỉ không hợp lệ.");
-
-            redirectToCheckout(request, response);
-            return;
+        if (!accepted) {
+            session.setAttribute("checkoutError", "Yêu cầu thêm địa chỉ đã được xử lý hoặc hết hạn.");
+        } else {
+            session.removeAttribute("checkoutMessage");
+            session.removeAttribute("checkoutError");
+            String name = request.getParameter("recipientName");
+            String phone = request.getParameter("phoneNumber");
+            String line = request.getParameter("addressLine");
+            if (!validAddressInput(name, phone, line)) {
+                session.setAttribute("checkoutError", "Thông tin địa chỉ không hợp lệ.");
+            } else {
+                saveNewAddress(session, user, name.trim(), phone.trim(), line.trim());
+            }
         }
+        redirectToCheckout(request, response);
+    }
 
-        int newId = addressDAO.insertAddress(
-                user.getAccountId(),
-                name.trim(),
-                phone.trim(),
-                line.trim()
-        );
-
+    private void saveNewAddress(HttpSession session, Customer user, String name, String phone, String line) {
+        int newId = addressDAO.insertAddress(user.getAccountId(), name, phone, line);
         if (newId <= 0) {
             session.setAttribute("checkoutError", "Không thể thêm địa chỉ.");
+        } else {
+            session.setAttribute("selectedAddressId", newId);
 
-            redirectToCheckout(request, response);
-            return;
-        }
+            try {
+                if (!addressDAO.setDefaultAddress(
+                        newId,
+                        user.getAccountId())) {
+                    throw new SQLException(
+                            "Không lưu được địa chỉ mặc định."
+                    );
+                }
 
-        // Lưu địa chỉ vừa tạo làm địa chỉ đang chọn.
-        session.setAttribute("selectedAddressId", newId);
+                session.setAttribute("checkoutMessage", "Đã thêm địa chỉ thành công.");
 
-        try {
-            if (!addressDAO.setDefaultAddress(
-                    newId,
-                    user.getAccountId())) {
-                throw new SQLException(
-                        "Không lưu được địa chỉ mặc định."
+            } catch (SQLException ex) {
+                LOGGER.log(Level.SEVERE, "Không lưu được địa chỉ mặc định mới.", ex);
+
+                session.setAttribute(
+                        "checkoutError",
+                        "Đã thêm địa chỉ nhưng chưa lưu được "
+                        + "địa chỉ mặc định. "
+                        + "Vui lòng chọn lại địa chỉ."
                 );
             }
-
-            session.setAttribute("checkoutMessage", "Đã thêm địa chỉ thành công.");
-
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE, "Không lưu được địa chỉ mặc định mới.", ex);
-
-            session.setAttribute(
-                    "checkoutError",
-                    "Đã thêm địa chỉ nhưng chưa lưu được "
-                    + "địa chỉ mặc định. "
-                    + "Vui lòng chọn lại địa chỉ."
-            );
         }
-
-        redirectToCheckout(request, response);
     }
 
     private void selectAddress(HttpServletRequest request, HttpServletResponse response,
@@ -352,41 +323,20 @@ public class CheckoutServlet extends HttpServlet {
 
         int addressId = parsePositiveInt(request.getParameter("addressId"));
 
-        if (addressId <= 0) {
-            sendJsonError(response, HttpServletResponse.SC_BAD_REQUEST, "ID địa chỉ không hợp lệ.");
-            return;
-        }
-
         synchronized (session) {
-            Address address = addressDAO.getAddressById(addressId, user.getAccountId());
-
-            if (address == null) {
-                sendJsonError(
-                        response,
-                        HttpServletResponse.SC_NOT_FOUND,
-                        "Địa chỉ không tồn tại hoặc đã bị xóa."
-                );
-                return;
-            }
-
+            Address address = addressId > 0 ? addressDAO.getAddressById(addressId, user.getAccountId()) : null;
             try {
-                if (!addressDAO.setDefaultAddress(
-                        addressId,
-                        user.getAccountId())) {
-                    sendJsonError(
-                            response,
-                            HttpServletResponse.SC_NOT_FOUND,
-                            "Địa chỉ không còn khả dụng."
-                    );
-                    return;
+                if (addressId <= 0) {
+                    sendJsonError(response, HttpServletResponse.SC_BAD_REQUEST, "ID địa chỉ không hợp lệ.");
+                } else if (address == null) {
+                    sendJsonError(response, HttpServletResponse.SC_NOT_FOUND, "Địa chỉ không tồn tại hoặc đã bị xóa.");
+                } else if (!addressDAO.setDefaultAddress(addressId, user.getAccountId())) {
+                    sendJsonError(response, HttpServletResponse.SC_NOT_FOUND, "Địa chỉ không còn khả dụng.");
+                } else {
+                    session.setAttribute("selectedAddressId", addressId);
+                    address.setDefaultAddress(true);
+                    sendSelectedAddressJson(response, addressId, address);
                 }
-
-                session.setAttribute("selectedAddressId", addressId);
-
-                address.setDefaultAddress(true);
-
-                sendSelectedAddressJson(response, addressId, address);
-
             } catch (SQLException ex) {
                 LOGGER.log(Level.SEVERE, "Không lưu được địa chỉ Checkout.", ex);
 
@@ -411,40 +361,20 @@ public class CheckoutServlet extends HttpServlet {
         String phone = request.getParameter("phoneNumber");
         String line = request.getParameter("addressLine");
 
-        if (addressId <= 0
-                || !validAddressInput(name, phone, line)) {
-            sendJsonError(
-                    response,
-                    HttpServletResponse.SC_BAD_REQUEST,
-                    "Nhập đủ tên (tối đa 100 ký tự), "
-                    + "số điện thoại 9–11 chữ số và địa chỉ."
-            );
-            return;
-        }
-
         synchronized (session) {
             try {
-                boolean updated = addressDAO.updateAddress(
-                        addressId,
-                        user.getAccountId(),
-                        name.trim(),
-                        phone.trim(),
-                        line.trim()
-                );
-
-                if (!updated) {
-                    sendJsonError(
-                            response,
-                            HttpServletResponse.SC_NOT_FOUND,
-                            "Địa chỉ không tồn tại hoặc đã bị xóa."
-                    );
-                    return;
+                if (addressId <= 0 || !validAddressInput(name, phone, line)) {
+                    sendJsonError(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "Nhập đủ tên (tối đa 100 ký tự), số điện thoại 9–11 chữ số và địa chỉ.");
+                } else if (!addressDAO.updateAddress(addressId, user.getAccountId(),
+                        name.trim(), phone.trim(), line.trim())) {
+                    sendJsonError(response, HttpServletResponse.SC_NOT_FOUND, "Địa chỉ không tồn tại hoặc đã bị xóa.");
+                } else {
+                    JsonObject result = new JsonObject();
+                    result.addProperty("success", true);
+                    result.add("address", addressJson(addressId, name.trim(), phone.trim(), line.trim()));
+                    sendJson(response, result);
                 }
-
-                JsonObject result = new JsonObject();
-                result.addProperty("success", true);
-                result.add("address", addressJson(addressId, name.trim(), phone.trim(), line.trim()));
-                sendJson(response, result);
             } catch (SQLException ex) {
                 LOGGER.log(Level.SEVERE, "Lỗi sửa địa chỉ.", ex);
 
@@ -465,43 +395,21 @@ public class CheckoutServlet extends HttpServlet {
 
         int addressId = parsePositiveInt(request.getParameter("addressId"));
 
-        if (addressId <= 0) {
-            sendJsonError(response, HttpServletResponse.SC_BAD_REQUEST, "ID địa chỉ không hợp lệ.");
-            return;
-        }
-
         synchronized (session) {
             Object selected = session.getAttribute("selectedAddressId");
-
-            // Không xóa địa chỉ đang dùng cho Checkout.
-            if (selected instanceof Integer
-                    && ((Integer) selected).intValue()
-                    == addressId) {
-                sendJsonError(
-                        response,
-                        HttpServletResponse.SC_CONFLICT,
-                        "Không thể xóa địa chỉ đang chọn. "
-                        + "Vui lòng chọn và xác nhận "
-                        + "địa chỉ khác trước."
-                );
-                return;
+            if (addressId <= 0) {
+                sendJsonError(response, HttpServletResponse.SC_BAD_REQUEST, "ID địa chỉ không hợp lệ.");
+            } else if (Integer.valueOf(addressId).equals(selected)) {
+                sendJsonError(response, HttpServletResponse.SC_CONFLICT,
+                        "Không thể xóa địa chỉ đang chọn. Vui lòng chọn và xác nhận địa chỉ khác trước.");
+            } else if (!addressDAO.deleteAddress(addressId, user.getAccountId())) {
+                sendJsonError(response, HttpServletResponse.SC_BAD_REQUEST, "Không thể xóa địa chỉ này.");
+            } else {
+                JsonObject result = new JsonObject();
+                result.addProperty("success", true);
+                result.addProperty("deletedId", addressId);
+                sendJson(response, result);
             }
-
-            boolean deleted = addressDAO.deleteAddress(addressId, user.getAccountId());
-
-            if (!deleted) {
-                sendJsonError(
-                        response,
-                        HttpServletResponse.SC_BAD_REQUEST,
-                        "Không thể xóa địa chỉ này."
-                );
-                return;
-            }
-
-            JsonObject result = new JsonObject();
-            result.addProperty("success", true);
-            result.addProperty("deletedId", addressId);
-            sendJson(response, result);
         }
     }
 
@@ -522,16 +430,16 @@ public class CheckoutServlet extends HttpServlet {
             session.setAttribute("checkoutError", "Vui lòng chọn Voucher hợp lệ.");
 
             redirectToCheckout(request, response);
-            return;
+        } else {
+            List<CartProduct> items = loadSelectedItems(request, response, user);
+            if (!items.isEmpty()) {
+                previewVoucher(session, user, code, items);
+                redirectToCheckout(request, response);
+            }
         }
+    }
 
-        // Lấy lại giá và số lượng hiện tại từ Database.
-        List<CartProduct> items = loadSelectedItems(request, response, user);
-
-        if (items.isEmpty()) {
-            return;
-        }
-
+    private void previewVoucher(HttpSession session, Customer user, String code, List<CartProduct> items) {
         BigDecimal subtotal = calculateSubtotal(items);
 
         // VoucherDAO nhận Account ID.
@@ -563,7 +471,6 @@ public class CheckoutServlet extends HttpServlet {
             );
         }
 
-        redirectToCheckout(request, response);
     }
 
     private void removeVoucher(HttpServletRequest request, HttpServletResponse response)
@@ -582,122 +489,106 @@ public class CheckoutServlet extends HttpServlet {
     private void placeOrder(HttpServletRequest request, HttpServletResponse response,
             Customer user)
             throws IOException {
-        if (!PLACE_ORDER_ENABLED) {
-            response.sendError(
-                    HttpServletResponse.SC_SERVICE_UNAVAILABLE,
-                    "Chức năng đặt hàng đang được cập nhật."
-            );
-            return;
-        }
-
         HttpSession session = request.getSession(false);
-
-        if (session == null) {
+        if (!PLACE_ORDER_ENABLED) {
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Chức năng đặt hàng đang được cập nhật.");
+        } else if (session == null) {
             redirectToLogin(request, response);
-            return;
+        } else {
+            synchronized (session) {
+                // Recheck inside the lock in case a concurrent submission consumed the token.
+                if (!validToken(request, "checkoutToken")) {
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN, "Phiên đặt hàng không hợp lệ.");
+                } else {
+                    validateAndPlaceOrder(request, response, session, user.getAccountId());
+                }
+            }
         }
+    }
 
-        synchronized (session) {
-            // Kiểm tra lại token trước khi tạo đơn.
-            if (!validToken(request, "checkoutToken")) {
-                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Phiên đặt hàng không hợp lệ.");
-                return;
+    private void validateAndPlaceOrder(HttpServletRequest request, HttpServletResponse response,
+            HttpSession session, int accountId) throws IOException {
+        session.removeAttribute("checkoutError");
+        session.removeAttribute("checkoutMessage");
+        int addressId = parsePositiveInt(request.getParameter("addressId"));
+        String paymentMethod = request.getParameter("paymentMethod");
+
+        if (addressId <= 0) {
+            session.setAttribute("checkoutError", "Vui lòng chọn địa chỉ giao hàng.");
+            redirectToCheckout(request, response);
+        } else if (!"COD".equals(paymentMethod) && !"VNPAY".equals(paymentMethod)) {
+            session.setAttribute("checkoutError", "Phương thức thanh toán không hợp lệ.");
+            redirectToCheckout(request, response);
+        } else if ("VNPAY".equals(paymentMethod)
+                && (!PaymentDAO.isPaymentEnabled() || !PaymentGateway.available("VNPAY"))) {
+            session.setAttribute("checkoutError", "Thanh toán VNPay hiện chưa khả dụng.");
+            redirectToCheckout(request, response);
+        } else {
+            List<Integer> selectedIds = getSelectedIds(session);
+            if (selectedIds.isEmpty()) {
+                rejectSelection(request, response, "Vui lòng chọn sản phẩm cần đặt hàng.");
+            } else {
+                submitOrder(request, response, accountId, addressId, selectedIds, paymentMethod);
+            }
+        }
+    }
+
+    /** Submit the selected lines once and clear the checkout session only after commit. */
+    private void submitOrder(HttpServletRequest request, HttpServletResponse response, int accountId,
+            int addressId, List<Integer> selectedIds, String paymentMethod) throws IOException {
+        HttpSession session = request.getSession();
+        String checkoutToken = request.getParameter("checkoutToken");
+
+        // Lấy Voucher từ Session,
+        // không tin tưởng giá giảm do Client gửi lên.
+        Object value = session.getAttribute("appliedVoucher");
+
+        String voucherCode = value instanceof Voucher
+                ? ((Voucher) value).getCode()
+                : null;
+        try {
+            // OrderService tiếp tục kiểm tra địa chỉ,
+            // giá bán, tồn kho, Voucher và quyền sở hữu.
+            int orderId = orderService.placeOrder(
+                    accountId,
+                    addressId,
+                    checkoutToken,
+                    voucherCode,
+                    selectedIds,
+                    paymentMethod
+            );
+
+            if (orderId <= 0) {
+                throw new SQLException("Không nhận được mã đơn hàng.");
             }
 
+            // Chỉ xóa dữ liệu Checkout sau khi
+            // Transaction tạo đơn đã commit.
+            session.removeAttribute("checkoutSelectedItemIds");
+            session.removeAttribute("appliedVoucher");
+            session.removeAttribute("checkoutToken");
             session.removeAttribute("checkoutError");
             session.removeAttribute("checkoutMessage");
 
-            int accountId = user.getAccountId();
+            redirectAfterOrder(request, response, accountId, orderId, paymentMethod);
 
-            int addressId = parsePositiveInt(request.getParameter("addressId"));
+        } catch (IllegalArgumentException
+                | IllegalStateException ex) {
+            session.setAttribute("checkoutError", ex.getMessage());
 
-            if (addressId <= 0) {
-                session.setAttribute("checkoutError", "Vui lòng chọn địa chỉ giao hàng.");
+            redirectToCheckout(request, response);
 
-                redirectToCheckout(request, response);
-                return;
-            }
+        } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE, "Lỗi tạo đơn hàng.", ex);
 
-            String paymentMethod = request.getParameter("paymentMethod");
+            session.setAttribute(
+                    "checkoutError",
+                    "Chưa xác nhận được kết quả đặt hàng. "
+                    + "Vui lòng kiểm tra lịch sử đơn hàng "
+                    + "trước khi thử lại."
+            );
 
-            if (!"COD".equals(paymentMethod)
-                    && !"VNPAY".equals(paymentMethod)) {
-                session.setAttribute("checkoutError", "Phương thức thanh toán không hợp lệ.");
-
-                redirectToCheckout(request, response);
-                return;
-            }
-
-            if ("VNPAY".equals(paymentMethod)
-                    && (!PaymentDAO.isPaymentEnabled()
-                    || !PaymentGateway.available("VNPAY"))) {
-                session.setAttribute("checkoutError", "Thanh toán VNPay hiện chưa khả dụng.");
-
-                redirectToCheckout(request, response);
-                return;
-            }
-
-            List<Integer> selectedIds = getSelectedIds(session);
-
-            if (selectedIds.isEmpty()) {
-                rejectSelection(request, response, "Vui lòng chọn sản phẩm cần đặt hàng.");
-                return;
-            }
-
-            String checkoutToken = request.getParameter("checkoutToken");
-
-            // Lấy Voucher từ Session,
-            // không tin tưởng giá giảm do Client gửi lên.
-            Object value = session.getAttribute("appliedVoucher");
-
-            String voucherCode = value instanceof Voucher
-                    ? ((Voucher) value).getCode()
-                    : null;
-
-            try {
-                // OrderService tiếp tục kiểm tra địa chỉ,
-                // giá bán, tồn kho, Voucher và quyền sở hữu.
-                int orderId = orderService.placeOrder(
-                        accountId,
-                        addressId,
-                        checkoutToken,
-                        voucherCode,
-                        selectedIds,
-                        paymentMethod
-                );
-
-                if (orderId <= 0) {
-                    throw new SQLException("Không nhận được mã đơn hàng.");
-                }
-
-                // Chỉ xóa dữ liệu Checkout sau khi
-                // Transaction tạo đơn đã commit.
-                session.removeAttribute("checkoutSelectedItemIds");
-                session.removeAttribute("appliedVoucher");
-                session.removeAttribute("checkoutToken");
-                session.removeAttribute("checkoutError");
-                session.removeAttribute("checkoutMessage");
-
-                redirectAfterOrder(request, response, accountId, orderId, paymentMethod);
-
-            } catch (IllegalArgumentException
-                    | IllegalStateException ex) {
-                session.setAttribute("checkoutError", ex.getMessage());
-
-                redirectToCheckout(request, response);
-
-            } catch (SQLException ex) {
-                LOGGER.log(Level.SEVERE, "Lỗi tạo đơn hàng.", ex);
-
-                session.setAttribute(
-                        "checkoutError",
-                        "Chưa xác nhận được kết quả đặt hàng. "
-                        + "Vui lòng kiểm tra lịch sử đơn hàng "
-                        + "trước khi thử lại."
-                );
-
-                redirectToCheckout(request, response);
-            }
+            redirectToCheckout(request, response);
         }
     }
 

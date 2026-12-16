@@ -51,7 +51,7 @@ public final class OrderInventoryDAO {
         apply(connection, orderId, "IN", employeeId);
     }
 
-    // BR-57, BR-58, BR-60. Khóa đơn trước khi khóa từng phiên bản theo thứ tự ID.
+    /** Lock the order first, then apply each stock movement once in variant ID order. */
     private void apply(Connection c, int orderId, String type, Integer employeeId)
             throws SQLException {
         if (c == null || c.getAutoCommit() || orderId <= 0) {
@@ -81,10 +81,11 @@ public final class OrderInventoryDAO {
                 + "FROM dbo.PRODUCT_VARIANT v WITH (UPDLOCK,HOLDLOCK) WHERE v.variant_id=? ";
         // Chỉ kiểm tra trạng thái bán khi giữ chỗ mới. Đơn cũ vẫn được giao hoặc hủy.
         if ("RESERVE".equals(type)) {
-            read += "AND v.is_active=1 AND EXISTS (SELECT 1 FROM dbo.PRODUCT p WITH (HOLDLOCK) "
-                    + "JOIN dbo.CATEGORY ct WITH (HOLDLOCK) ON ct.category_id=p.category_id "
-                    + "JOIN dbo.BRAND b WITH (HOLDLOCK) ON b.brand_id=p.brand_id "
-                    + "WHERE p.product_id=v.product_id AND p.is_active=1 AND p.is_archived=0 "
+            read += "AND v.is_active=1 AND EXISTS (SELECT 1 "
+                    + "FROM dbo.PRODUCT p WITH (HOLDLOCK), dbo.CATEGORY ct WITH (HOLDLOCK), "
+                    + "dbo.BRAND b WITH (HOLDLOCK) "
+                    + "WHERE ct.category_id=p.category_id AND b.brand_id=p.brand_id "
+                    + "AND p.product_id=v.product_id AND p.is_active=1 AND p.is_archived=0 "
                     + "AND ct.is_active=1 AND b.is_active=1) "
                     + "AND EXISTS (SELECT 1 FROM dbo.PRODUCT_SKU s WITH (HOLDLOCK) "
                     + "WHERE s.variant_id=v.variant_id AND s.is_active=1) ";
@@ -174,9 +175,9 @@ public final class OrderInventoryDAO {
 
         String sql = "SELECT s.variant_id, "
                 + "SUM(CAST(op.quantity AS BIGINT)) AS qty "
-                + "FROM dbo.ORDER_PRODUCT op "
-                + "JOIN dbo.PRODUCT_SKU s ON op.sku_id = s.sku_id "
-                + "WHERE op.order_id = ? "
+                + "FROM dbo.ORDER_PRODUCT op, dbo.PRODUCT_SKU s "
+                + "WHERE op.sku_id = s.sku_id "
+                + "AND op.order_id = ? "
                 + "GROUP BY s.variant_id "
                 + "ORDER BY s.variant_id";
 

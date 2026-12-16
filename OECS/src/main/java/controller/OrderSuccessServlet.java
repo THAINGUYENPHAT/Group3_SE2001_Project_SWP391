@@ -43,74 +43,23 @@ public class OrderSuccessServlet extends HttpServlet {
         Customer user = (Customer) request.getAttribute("authenticatedCustomer");
 
         int orderId;
-
         try {
-            orderId = Integer.parseInt(
-                    request.getParameter("id")
-            );
-
-            if (orderId <= 0) {
-                throw new NumberFormatException();
-            }
-
+            orderId = Integer.parseInt(request.getParameter("id"));
         } catch (NumberFormatException e) {
-            response.sendError(
-                    HttpServletResponse.SC_BAD_REQUEST,
-                    "Mã đơn hàng không hợp lệ."
-            );
-            return;
+            orderId = -1;
         }
 
         try {
-            Order order = orderDAO.findByIdAndUser(
-                    orderId,
-                    user.getAccountId()
-            );
-
-            if (order == null) {
-                response.sendError(
-                        HttpServletResponse.SC_NOT_FOUND,
-                        "Không tìm thấy đơn hàng."
-                );
-                return;
-            }
-
-            // Lấy tên sản phẩm từ đơn hàng đã lưu, không lấy từ giỏ hàng.
-            Map<Integer, String> productNames = new LinkedHashMap<>();
-            long totalQuantity = 0;
-
-            List<Map<String, Object>> items = orderDAO.findItems(orderId, user.getAccountId());
-            for (Map<String, Object> item : items) {
-                int productId = ((Number) item.get("productId")).intValue();
-                String name = (String) item.get("productName");
-                productNames.putIfAbsent(productId,
-                        name == null || name.trim().isEmpty()
-                                ? "Sản phẩm" : name.trim());
-                totalQuantity += ((Number) item.get("quantity")).longValue();
-            }
-
-            String productTitle = "";
-            if (!productNames.isEmpty()) {
-                productTitle = productNames.values().iterator().next();
-                if (productNames.size() > 1) {
-                    productTitle += " và " + (productNames.size() - 1)
-                            + " loại sản phẩm khác";
+            if (orderId <= 0) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Mã đơn hàng không hợp lệ.");
+            } else {
+                Order order = orderDAO.findByIdAndUser(orderId, user.getAccountId());
+                if (order == null) {
+                    response.sendError(HttpServletResponse.SC_NOT_FOUND, "Không tìm thấy đơn hàng.");
+                } else {
+                    showOrderSuccess(request, response, order, user.getAccountId());
                 }
             }
-
-            request.setAttribute("productTitle", productTitle);
-            request.setAttribute("totalQuantity", totalQuantity);
-
-            String status = OrderStatusPolicy.statusKey(order.getOrderStatus());
-            request.setAttribute("order", order);
-            request.setAttribute("orderItems", items);
-            request.setAttribute("orderStatus", status);
-            request.setAttribute("orderStatusLabel", OrderService.statusLabel(status));
-
-            request.getRequestDispatcher(
-                    "/WEB-INF/checkout/order-success.jsp"
-            ).forward(request, response);
-
         } catch (SQLException e) {
             LOGGER.log(
                     Level.SEVERE,
@@ -123,5 +72,44 @@ public class OrderSuccessServlet extends HttpServlet {
                     "Chưa tải được thông tin đơn hàng. Vui lòng thử lại."
             );
         }
+    }
+
+    private void showOrderSuccess(HttpServletRequest request, HttpServletResponse response,
+            Order order, int accountId) throws ServletException, IOException, SQLException {
+        // Lấy tên sản phẩm từ đơn hàng đã lưu, không lấy từ giỏ hàng.
+        Map<Integer, String> productNames = new LinkedHashMap<>();
+        long totalQuantity = 0;
+
+        List<Map<String, Object>> items = orderDAO.findItems(order.getOrderId(), accountId);
+        for (Map<String, Object> item : items) {
+            int productId = ((Number) item.get("productId")).intValue();
+            String name = (String) item.get("productName");
+            productNames.putIfAbsent(productId,
+                    name == null || name.trim().isEmpty()
+                            ? "Sản phẩm" : name.trim());
+            totalQuantity += ((Number) item.get("quantity")).longValue();
+        }
+
+        String productTitle = "";
+        if (!productNames.isEmpty()) {
+            productTitle = productNames.values().iterator().next();
+            if (productNames.size() > 1) {
+                productTitle += " và " + (productNames.size() - 1)
+                        + " loại sản phẩm khác";
+            }
+        }
+
+        request.setAttribute("productTitle", productTitle);
+        request.setAttribute("totalQuantity", totalQuantity);
+
+        String status = OrderStatusPolicy.statusKey(order.getOrderStatus());
+        request.setAttribute("order", order);
+        request.setAttribute("orderItems", items);
+        request.setAttribute("orderStatus", status);
+        request.setAttribute("orderStatusLabel", OrderService.statusLabel(status));
+
+        request.getRequestDispatcher(
+                "/WEB-INF/checkout/order-success.jsp"
+        ).forward(request, response);
     }
 }
