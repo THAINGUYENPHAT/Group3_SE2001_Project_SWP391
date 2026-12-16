@@ -79,6 +79,18 @@
         if (path === '/product' && params.get('view') === 'create') {
             return only('view', 'categoryId') && (!params.has('categoryId') || id('categoryId'));
         }
+        if (path === '/product-sku' && params.has('view')) {
+            if (params.get('view') === 'create') {
+                return only('view', 'productId') && (!params.get('productId') || id('productId'));
+            }
+            if (params.get('view') === 'edit') return only('view', 'skuId') && id('skuId');
+            return false;
+        }
+        if (path === '/product-sku' && params.has('confirm')) {
+            return only('confirm', 'productId', 'skuId', 'returnTo') &&
+                ['delete', 'hardDelete'].includes(params.get('confirm')) && id('productId') && id('skuId') &&
+                (!params.has('returnTo') || params.get('returnTo') === 'index');
+        }
         if (path === '/product-sku' && params.has('productId')) {
             return only('productId', 'variantId', 'scope', 'q', 'page') && id('productId') &&
                 (!params.has('variantId') || ['', '0'].includes(params.get('variantId')) || id('variantId')) &&
@@ -107,13 +119,11 @@
     const normalize = text => text.replace(/\r\n/g, '\n').split('\n').map(line => line.trim()).join('\n').trim();
     const audited = {
         categoryEdit: normalize("(function () {\n                    const form = document.getElementById('categorySpecsForm');\n                    if (!form)\n                        return;\n                    form.querySelectorAll('.oecs-spec-row').forEach(function (row) {\n                        const checkbox = row.querySelector('.oecs-spec-selected');\n                        const fields = row.querySelectorAll('.oecs-spec-field');\n                        function update() {\n                            const locked = row.dataset.locked === 'true';\n                            fields.forEach(function (field) {\n                                field.disabled = locked || !checkbox.checked;\n                            });\n                        }\n                        checkbox.addEventListener('change', update);\n                        update();\n                    });\n                }());"),
-        orders: normalize("(() => {\n    const byId = id => document.getElementById(id);\n    const search = byId('orderSearch'), status = byId('orderStatus'), review = byId('orderReview');\n    const rows = Array.from(document.querySelectorAll('#orderList tbody tr'));\n    const pageSize = 10;\n    let page = 0;\n\n    function filterOrders() {\n        const term = search.value.trim().toLocaleLowerCase('vi').replace(/^#/, '');\n        let count = 0;\n        const start = page * pageSize;\n        for (const row of rows) {\n            const data = row.dataset;\n            const matches = (data.id.includes(term) || data.recipient.toLocaleLowerCase('vi').includes(term))\n                && (!status.value || status.value === data.status)\n                && (!review.value || data[review.value] === 'true');\n            row.hidden = !matches || count < start || count >= start + pageSize;\n            if (matches) count++;\n        }\n        byId('orderCount').textContent = count ? (start + 1) + '–' + Math.min(start + pageSize, count) + ' / ' + count + ' đơn' : '0 đơn';\n        byId('noOrders').hidden = count > 0;\n        byId('prevPage').disabled = page === 0;\n        byId('nextPage').disabled = start + pageSize >= count;\n    }\n\n    for (const field of [search, status, review]) {\n        field.addEventListener('input', () => { page = 0; filterOrders(); });\n    }\n    byId('resetFilters').onclick = () => {\n        search.value = status.value = review.value = '';\n        page = 0;\n        filterOrders();\n        search.focus();\n    };\n    byId('prevPage').onclick = () => { page--; filterOrders(); };\n    byId('nextPage').onclick = () => { page++; filterOrders(); };\n    filterOrders();\n})();"),
         returns: normalize("document.addEventListener(\"DOMContentLoaded\", function () {\n\n    const searchInput =\n            document.getElementById(\"searchRequest\");\n\n    const statusFilter =\n            document.getElementById(\"filterStatus\");\n\n    const fromDateFilter =\n            document.getElementById(\"filterFromDate\");\n\n    const toDateFilter =\n            document.getElementById(\"filterToDate\");\n\n    const resetButton =\n            document.getElementById(\"resetFilters\");\n\n    const resultLabel =\n            document.getElementById(\"filterResult\");\n\n    const noResultRow =\n            document.getElementById(\"noFilterResult\");\n\n    const rows =\n            document.querySelectorAll(\".request-row\");\n\n\n    function filterRequests() {\n\n        const keyword =\n                searchInput.value.trim().toLowerCase();\n\n        const selectedStatus =\n                statusFilter.value;\n\n        const fromDate =\n                fromDateFilter.value;\n\n        const toDate =\n                toDateFilter.value;\n\n        let visibleCount = 0;\n\n        rows.forEach(function (row) {\n\n\n            const customerName =\n                    row.cells[2].innerText\n                    .trim()\n                    .toLowerCase();\n\n            const rowStatus =\n                    row.dataset.status;\n\n            const dateElement =\n                    row.querySelector(\".filter-date\");\n\n            const rowDate =\n                    dateElement\n                    ? dateElement.textContent.trim()\n                    : \"\";\n\n            const matchesKeyword =\n                    customerName.includes(keyword);\n\n            const matchesStatus =\n                    selectedStatus === \"\"\n                    || rowStatus === selectedStatus;\n\n            const matchesFromDate =\n                    fromDate === \"\"\n                    || rowDate >= fromDate;\n\n            const matchesToDate =\n                    toDate === \"\"\n                    || rowDate <= toDate;\n\n            const isMatched =\n                    matchesKeyword\n                    && matchesStatus\n                    && matchesFromDate\n                    && matchesToDate;\n\n            row.style.display =\n                    isMatched ? \"\" : \"none\";\n\n            if (isMatched) {\n                visibleCount++;\n            }\n        });\n\n        if (noResultRow) {\n\n            noResultRow.style.display =\n                    rows.length > 0 && visibleCount === 0\n                    ? \"\"\n                    : \"none\";\n        }\n\n        if (resultLabel) {\n\n            resultLabel.textContent =\n                    \"Hiển thị \"\n                    + visibleCount\n                    + \" / \"\n                    + rows.length\n                    + \" yêu cầu\";\n        }\n    }\n\n\n    searchInput.addEventListener(\n            \"input\",\n            filterRequests\n    );\n\n    statusFilter.addEventListener(\n            \"change\",\n            filterRequests\n    );\n\n    fromDateFilter.addEventListener(\n            \"change\",\n            filterRequests\n    );\n\n    toDateFilter.addEventListener(\n            \"change\",\n            filterRequests\n    );\n\n\n    resetButton.addEventListener(\n            \"click\",\n            function () {\n\n                searchInput.value = \"\";\n                statusFilter.value = \"\";\n                fromDateFilter.value = \"\";\n                toDateFilter.value = \"\";\n\n                filterRequests();\n            }\n    );\n\n    filterRequests();\n\n});"),
         attributes: normalize("function confirmAttributeHardDelete(form) {\n        var name = form.getAttribute('data-attribute-name');\n        var answer = window.prompt(\n                'XÓA VĨNH VIỄN thuộc tính \"' + name + '\" khỏi toàn hệ thống?\\n'\n                + 'Mọi liên kết của nó với danh mục sẽ bị gỡ.\\n'\n                + 'Nếu đã có giá trị Product/SKU, hệ thống sẽ không cho xóa.\\n\\n'\n                + 'Để xác nhận, nhập chính xác tên thuộc tính:');\n        if (answer === null || answer !== name) {\n            if (answer !== null)\n                window.alert('Tên xác nhận không khớp. Đã hủy thao tác.');\n            return false;\n        }\n        form.elements['confirmedAttributeName'].value = answer;\n        return true;\n    }"),
     };
     function expectedScript(url) {
         const path = url.pathname.slice(ctx.length);
-        if (path === '/admin/orders') return 'orders';
         if (path === '/staff/return-exchange') return 'returns';
         if (path === '/category' && attributeViews.has(url.searchParams.get('view'))) return 'attributes';
         if (path === '/category' && url.searchParams.get('view') === 'edit') return 'categoryEdit';
@@ -186,7 +196,8 @@
             if (url.searchParams.get('view') === 'create') return 'productCreate';
             if (url.searchParams.get('view') === 'edit') return 'productEdit';
         }
-        if (path === '/product-sku' && url.searchParams.has('productId')) return 'skuList';
+        if (path === '/product-sku' && url.searchParams.has('productId') &&
+            !url.searchParams.has('view') && !url.searchParams.has('confirm')) return 'skuList';
         if (path === '/sku-bulk') return 'skuBulk';
         return null;
     }
@@ -223,10 +234,9 @@
         }
     }
     const detailScript = ctx + '/assets/slidebar/js/management-details.js';
-    const detailKinds = new Set(['orderDetail', 'returnDetail', 'refundDetail']);
+    const detailKinds = new Set(['returnDetail', 'refundDetail']);
     function detailKind(url) {
         const path = url.pathname.slice(ctx.length);
-        if (path === '/admin/orders/detail') return 'orderDetail';
         if (url.searchParams.get('view') !== 'detail') return null;
         if (path === '/staff/return-exchange') return 'returnDetail';
         if (path === '/staff/refunds') return 'refundDetail';
@@ -242,7 +252,6 @@
         const source = new URL(script.getAttribute('src'), location.href);
         if (source.origin !== location.origin || source.pathname !== detailScript || source.search !== '?v=2' || source.hash ||
             script.getAttribute('data-oecs-detail') !== kind) return null;
-        if (kind === 'orderDetail' && !node.querySelector('#orderDetail[data-order-id]')) return null;
         if (kind === 'returnDetail' && !node.querySelector('.return-detail')) return null;
         if (kind === 'refundDetail' && node.querySelector('#refundStatusForm:not([data-has-refund-amount])')) return null;
         return [kind];
@@ -276,6 +285,7 @@
         const scripts = [...node.querySelectorAll('script')];
         const team = teamKind(node, url);
         if (team) return scripts.length ? null : [team];
+        if ([ctx + '/admin/orders', ctx + '/admin/orders/detail'].includes(url.pathname)) return null;
         const detail = detailKind(url);
         if (detail) return inspectDetailScripts(node, scripts, detail, requireScript);
         const form = formKind(url);
@@ -309,45 +319,6 @@
             window.OECSManagementForms.initialize(kind);
         } else if (kind === 'dashboard' || kind === 'report') {
             window.OECSManagementCharts[kind]();
-        } else if (kind === 'orders') {
-            (() => {
-                const byId = id => document.getElementById(id);
-                const search = byId('orderSearch'), status = byId('orderStatus'), review = byId('orderReview');
-                const rows = Array.from(document.querySelectorAll('#orderList tbody tr'));
-                const pageSize = 10;
-                let page = 0;
-
-                function filterOrders() {
-                    const term = search.value.trim().toLocaleLowerCase('vi').replace(/^#/, '');
-                    let count = 0;
-                    const start = page * pageSize;
-                    for (const row of rows) {
-                        const data = row.dataset;
-                        const matches = (data.id.includes(term) || data.recipient.toLocaleLowerCase('vi').includes(term))
-                            && (!status.value || status.value === data.status)
-                            && (!review.value || data[review.value] === 'true');
-                        row.hidden = !matches || count < start || count >= start + pageSize;
-                        if (matches) count++;
-                    }
-                    byId('orderCount').textContent = count ? (start + 1) + '–' + Math.min(start + pageSize, count) + ' / ' + count + ' đơn' : '0 đơn';
-                    byId('noOrders').hidden = count > 0;
-                    byId('prevPage').disabled = page === 0;
-                    byId('nextPage').disabled = start + pageSize >= count;
-                }
-
-                for (const field of [search, status, review]) {
-                    field.addEventListener('input', () => { page = 0; filterOrders(); });
-                }
-                byId('resetFilters').onclick = () => {
-                    search.value = status.value = review.value = '';
-                    page = 0;
-                    filterOrders();
-                    search.focus();
-                };
-                byId('prevPage').onclick = () => { page--; filterOrders(); };
-                byId('nextPage').onclick = () => { page++; filterOrders(); };
-                filterOrders();
-            })();
         } else if (kind === 'returns') {
                 const searchInput =
                         document.getElementById("searchRequest");
@@ -637,7 +608,8 @@
             ![...document.querySelectorAll('#orderAdvanceForm select')].some(el => el.value);
     }
     function teamOrderStates(node) {
-        return [...node.querySelectorAll('[data-order-state]')].map(el => el.dataset.orderState).join(';');
+        return [...node.querySelectorAll('[data-order-state], [data-order-stock]')]
+            .map(el => el.dataset.orderState || el.dataset.orderStock).join(';');
     }
     function restartTeamWatch() {
         clearInterval(teamRefreshTimer); teamRefreshChecks = 0;

@@ -8,10 +8,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class NotificationDAO extends DBContext {
+public class NotificationDAO {
 
     private Connection open() throws SQLException {
-        Connection conn = getConnection();
+        Connection conn = new DBContext().getConnection();
         if (conn == null || conn.isClosed()) {
             throw new SQLException("Không kết nối được database.");
         }
@@ -109,6 +109,25 @@ public class NotificationDAO extends DBContext {
         }
     }
 
+    public static boolean createCancellationRejectionNotification(
+            Connection conn, int orderId, String reason) throws SQLException {
+        if (conn == null || conn.isClosed() || conn.getAutoCommit()) {
+            throw new SQLException("Thông báo quyết định hủy phải nằm trong transaction.");
+        }
+        if (orderId <= 0 || reason == null || reason.trim().isEmpty()) {
+            throw new IllegalArgumentException("Thiếu đơn hàng hoặc lý do từ chối.");
+        }
+        String sql = "INSERT INTO dbo.NOTIFICATION (customer_id, order_id, title, message) "
+                + "SELECT customer_id, order_id, ?, ? FROM dbo.[ORDER] WHERE order_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setNString(1, "Yêu cầu hủy đơn bị từ chối");
+            ps.setNString(2, "Yêu cầu hủy đơn hàng #" + orderId
+                    + " đã bị từ chối. Lý do: " + reason.trim());
+            ps.setInt(3, orderId);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
     public int countUnread(int accountId) {
 
         String sql = "SELECT COUNT(*) "
@@ -138,8 +157,7 @@ public class NotificationDAO extends DBContext {
         List<Notification> list = new ArrayList<>();
 
         String sql = "SELECT TOP 20 "
-                + "n.notification_id, n.customer_id, "
-                + "c.account_id, n.order_id, n.title, "
+                + "n.notification_id, n.order_id, n.title, "
                 + "n.message, n.is_read, n.created_at "
                 + "FROM dbo.NOTIFICATION n "
                 + "JOIN dbo.CUSTOMER c "
@@ -161,9 +179,6 @@ public class NotificationDAO extends DBContext {
 
                     n.setNotificationId(
                             rs.getInt("notification_id"));
-
-                    n.setAccountId(rs.getInt("account_id"));
-                    n.setCustomerId(rs.getInt("customer_id"));
 
                     int orderId = rs.getInt("order_id");
                     n.setOrderId(rs.wasNull() ? null : orderId);

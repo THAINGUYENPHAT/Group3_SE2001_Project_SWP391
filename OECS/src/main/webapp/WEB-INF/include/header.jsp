@@ -35,7 +35,7 @@
             </c:when>
             <c:otherwise><meta name="turbo-visit-control" content="reload"></c:otherwise>
         </c:choose>
-        <script type="module" src="${pageContext.request.contextPath}/assets/js/oecs-navigation.js?v=7" data-turbo-track="reload"></script>
+        <script type="module" src="${pageContext.request.contextPath}/assets/js/oecs-navigation.js?v=8" data-turbo-track="reload"></script>
     </head>
     <body data-turbo="false" data-oecs-context-path="${pageContext.request.contextPath}" data-oecs-store-pilot="${oecsNavigationPilot}">
 

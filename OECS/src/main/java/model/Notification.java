@@ -6,8 +6,6 @@ import java.time.format.DateTimeFormatter;
 public class Notification {
 
     private int notificationId;
-    private int accountId;
-    private int customerId;
     private Integer orderId;
 
     private String title;
@@ -22,22 +20,6 @@ public class Notification {
 
     public void setNotificationId(int notificationId) {
         this.notificationId = notificationId;
-    }
-
-    public int getAccountId() {
-        return accountId;
-    }
-
-    public void setAccountId(int accountId) {
-        this.accountId = accountId;
-    }
-
-    public int getCustomerId() {
-        return customerId;
-    }
-
-    public void setCustomerId(int customerId) {
-        this.customerId = customerId;
     }
 
     public Integer getOrderId() {

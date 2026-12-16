@@ -91,24 +91,8 @@ public final class OrderWorkflowDAO {
         }
     }
 
-    public void requireStaff(Connection connection, int accountId)
-            throws SQLException {
-
-        requireStaffEmployeeId(connection, accountId);
-    }
-
-    /** BR-22: Staff and Admin may read the order list and detail. */
-    public void requireOrderViewer(Connection connection, int accountId) throws SQLException {
-        requireOrderEmployee(connection, accountId, false);
-    }
-
-    /** BR-22: Recheck the Staff role inside each order write transaction. */
-    public int requireStaffEmployeeId(Connection connection, int accountId) throws SQLException {
-        return requireOrderEmployee(connection, accountId, true);
-    }
-
-    private int requireOrderEmployee(Connection connection, int accountId,
-            boolean staffOnly) throws SQLException {
+    /** Recheck the current Staff/Admin role for all order reads and writes. */
+    public int requireOrderEmployeeId(Connection connection, int accountId) throws SQLException {
         String sql = "SELECT e.employee_id "
                 + "FROM dbo.EMPLOYEE e "
                 + "JOIN dbo.ACCOUNT a ON a.account_id = e.account_id "
@@ -119,8 +103,7 @@ public final class OrderWorkflowDAO {
                 + "AND a.deleted_at IS NULL "
                 + "AND (a.locked_until IS NULL "
                 + "OR a.locked_until <= SYSDATETIME()) "
-                + (staffOnly ? "AND r.role_name = 'STAFF'"
-                             : "AND r.role_name IN ('ADMIN', 'STAFF')");
+                + "AND r.role_name IN ('ADMIN', 'STAFF')";
 
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
 
@@ -135,8 +118,7 @@ public final class OrderWorkflowDAO {
         }
 
         throw new IllegalArgumentException(
-                staffOnly ? "Chỉ Staff được xử lý đơn hàng."
-                          : "Chỉ Admin và Staff được xem đơn hàng."
+                "Chỉ Admin và Staff được xử lý đơn hàng."
         );
     }
 
@@ -205,7 +187,7 @@ public final class OrderWorkflowDAO {
             OrderWorkflowState order, int staffAccountId,
             boolean approved, String note) throws SQLException {
 
-        int employeeId = requireStaffEmployeeId(
+        int employeeId = requireOrderEmployeeId(
                 connection, staffAccountId
         );
 
@@ -238,16 +220,10 @@ public final class OrderWorkflowDAO {
 
     /**
      * BR-60 / BR-65: Cancel an eligible order before dispatch.
-     * The service releases the reservation in the same transaction.
+     * The service restores stock or releases the reservation in the same transaction.
      */
     public void cancel(Connection connection, OrderWorkflowState order,
             boolean customerSource, boolean deducted) throws SQLException {
-
-        if (deducted) {
-            throw new IllegalArgumentException(
-                    "Đơn đã xuất kho cần được kiểm tra riêng."
-            );
-        }
 
         // OrderPolicyDAO.recordCancellation fills both fields
         // for customer cancellations.
@@ -260,7 +236,9 @@ public final class OrderWorkflowDAO {
                 + "payment_status = CASE "
                 + "WHEN payment_status = 'PAID' "
                 + "THEN 'PAID' ELSE 'CANCELLED' END, "
-                + "payment_expires_at = NULL "
+                + "payment_expires_at = NULL, "
+                + "stock_restored_at = CASE WHEN ? = 1 THEN SYSUTCDATETIME() "
+                + "ELSE stock_restored_at END "
                 + "WHERE order_id = ? "
                 + "AND order_status = ? "
                 + "AND order_status IN ( "
@@ -278,6 +256,7 @@ public final class OrderWorkflowDAO {
                 connection, sql,
                 fromCustomer,
                 fromCustomer,
+                deducted ? 1 : 0,
                 order.getOrderId(),
                 order.getOrderStatus()
         ));

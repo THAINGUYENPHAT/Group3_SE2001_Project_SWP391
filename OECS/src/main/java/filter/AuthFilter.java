@@ -245,8 +245,8 @@ public class AuthFilter implements Filter {
                                             break;
 
                                         case "/admin/orders":
-                                            // BR-22: Only Staff can change an order.
-                                            allowed = isGet || (isStaff && isPost);
+                                            // Staff and Admin may process orders; controllers recheck state and CSRF.
+                                            allowed = isGet || isPost;
                                             break;
 
                                         case "/admin/orders/detail":

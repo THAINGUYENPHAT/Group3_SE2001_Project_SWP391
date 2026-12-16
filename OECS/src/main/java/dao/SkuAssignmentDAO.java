@@ -1,21 +1,11 @@
 package dao;
 
 import db.DBContext;
-import db.CheckoutConnectionFactory;
 import java.math.BigDecimal;
 import java.sql.*;
 import java.util.*;
 
 public final class SkuAssignmentDAO {
-    private final CheckoutConnectionFactory connections;
-
-    public SkuAssignmentDAO() {
-        this(() -> new DBContext().getConnection());
-    }
-
-    public SkuAssignmentDAO(CheckoutConnectionFactory connections) {
-        this.connections = connections;
-    }
 
     public static final class Group {
         private final int variantId;
@@ -57,13 +47,13 @@ public final class SkuAssignmentDAO {
             if (quantity <= 0) return "Số lượng đặt hàng không hợp lệ.";
             if (stock - defective < quantity) return "Tồn kho sau khi trừ hàng lỗi không đủ " + quantity + " chiếc cần giao.";
             if (reserved < quantity) return "Chưa giữ đủ " + quantity + " chiếc cho đơn hàng. Cần kiểm tra lại tồn kho giữ chỗ.";
-            if (choices.size() < quantity) return "Chỉ còn " + choices.size() + " SKU vật lý khả dụng, cần " + quantity + ". Cần bổ sung hoặc kiểm tra lại SKU trong kho.";
+            if (choices.size() < quantity) return "Chỉ còn " + choices.size() + " SKU vật lý khả dụng, cần " + quantity + ". Báo Admin kiểm tra và bổ sung SKU hoặc hàng trong kho.";
             return "";
         }
     }
 
     public List<Group> preview(int actorAccountId, int orderId) throws SQLException {
-        try (Connection c = connections.open()) {
+        try (Connection c = new DBContext().getConnection()) {
             if (c == null) throw new SQLException("Không có kết nối Database.");
             List<Group> groups = load(c, actorAccountId, orderId, false);
             loadVariantLabels(c, groups);
@@ -145,8 +135,15 @@ public final class SkuAssignmentDAO {
         if (picks.size() != groups.size()) throw new IllegalArgumentException("Danh sách biến thể đã thay đổi.");
         for (Group g : groups) {
             Set<Integer> ids = picks.get(g.variantId);
-            if (!g.isReady() || ids == null || ids.size() != g.quantity || !g.choices.keySet().containsAll(ids)) {
-                throw new IllegalArgumentException("Kiểm tra lại số lượng và SKU khả dụng của biến thể #" + g.variantId);
+            if (!g.isReady()) {
+                throw new IllegalArgumentException(g.name + ": " + g.getBlockReason());
+            }
+            if (ids == null || ids.size() != g.quantity) {
+                throw new IllegalArgumentException("Chọn đủ " + g.quantity + " mã SKU khác nhau cho " + g.name + ".");
+            }
+            if (!g.choices.keySet().containsAll(ids)) {
+                throw new IllegalArgumentException("SKU đã chọn cho " + g.name
+                        + " không còn khả dụng hoặc đã được gán cho đơn khác. Vui lòng chọn lại SKU.");
             }
         }
         for (Group g : groups) save(c, orderId, g, picks.get(g.variantId));
@@ -154,9 +151,9 @@ public final class SkuAssignmentDAO {
 
     public void validateAssigned(int actorAccountId, int orderId) throws SQLException {
         if (actorAccountId <= 0 || orderId <= 0) throw new IllegalArgumentException("Tài khoản hoặc đơn hàng không hợp lệ.");
-        try (Connection c = connections.open()) {
+        try (Connection c = new DBContext().getConnection()) {
             if (c == null) throw new SQLException("Không có kết nối Database.");
-            new OrderWorkflowDAO().requireStaffEmployeeId(c, actorAccountId);
+            new OrderWorkflowDAO().requireOrderEmployeeId(c, actorAccountId);
             validateAssigned(c, orderId);
         }
     }
@@ -200,7 +197,7 @@ public final class SkuAssignmentDAO {
 
     private List<Group> load(Connection c, int actor, int orderId, boolean lock) throws SQLException {
         if (actor <= 0 || orderId <= 0) throw new IllegalArgumentException("Tài khoản hoặc đơn hàng không hợp lệ.");
-        new OrderWorkflowDAO().requireStaffEmployeeId(c, actor);
+        new OrderWorkflowDAO().requireOrderEmployeeId(c, actor);
         String update = lock ? " WITH (UPDLOCK,HOLDLOCK) " : " ";
         String hold = lock ? " WITH (HOLDLOCK) " : " ";
         String eligible = "SELECT 1 FROM dbo.[ORDER] o" + update
