@@ -1,0 +1,582 @@
+/* Giao diện chung cho danh sách Voucher, Review và Cart */
+
+.oe-list-standard {
+    --oe-page: #f7f8fa;
+    --oe-white: #fff;
+    --oe-line: #e1e4e8;
+    --oe-ink: #20262d;
+    --oe-muted: #626b75;
+    --oe-blue: #2563eb;
+    --oe-blue-dark: #1d4ed8;
+    --oe-radius: 12px;
+    color: var(--oe-ink);
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+body:has(.oe-list-standard) {
+    --bg-main: #f7f8fa;
+    background-color: #f7f8fa !important;
+}
+
+.oe-list-standard :is(h1, h2, h3, h4, h5) {
+    color: var(--oe-ink);
+}
+
+.oe-list-standard :is(a, button, input, select, textarea):focus-visible {
+    outline: 2px solid var(--oe-blue);
+    outline-offset: 2px;
+}
+
+.oe-list-standard :is(.page-heading, .page-header, .oe-heading) {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+}
+
+.oe-list-standard :is(.page-heading h1, .page-title h1,
+                     h1.page-title, .oe-heading h1, .cart-title) {
+    font-size: 26px;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -.025em;
+    margin: 0 0 5px;
+    color: var(--oe-ink);
+}
+
+.oe-list-standard :is(.page-heading p, .page-title p, .oe-heading p,
+                     .page-description, .oe-subtitle) {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--oe-muted);
+    margin-bottom: 0;
+}
+
+.oe-list-standard .oe-heading-actions {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.oe-list-standard .oe-result-count {
+    font-size: 13px;
+    color: var(--oe-muted);
+    white-space: nowrap;
+}
+
+.oe-list-standard .oe-result-count strong {
+    color: var(--oe-ink);
+}
+
+.oe-list-standard.voucher-page,
+.oe-list-standard.usage-page,
+.oe-list-standard.staff-review-page {
+    padding: 0 0 32px !important;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+}
+
+/* Thẻ thống kê */
+
+.oe-list-standard .oe-stat-grid {
+    --bs-gutter-x: 16px;
+    --bs-gutter-y: 16px;
+}
+
+.oe-list-standard :is(.stat-card, .review-stat) {
+    position: relative;
+    min-height: 112px;
+    height: 100%;
+    border: 1px solid var(--oe-line);
+    border-radius: var(--oe-radius);
+    padding: 19px 20px;
+    background: var(--oe-white);
+    box-shadow: 0 1px 2px #00000003;
+}
+
+.oe-list-standard .stat-title {
+    display: block;
+    margin: 0 30px 12px 0;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--oe-muted);
+}
+
+.oe-list-standard .stat-icon {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    width: 25px;
+    height: 21px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    font-size: 12px;
+}
+
+.oe-list-standard .stat-icon.blue {
+    background: #dbe8fc;
+    color: #2563eb;
+}
+
+.oe-list-standard .stat-icon.green {
+    background: #d8ece4;
+    color: #187b58;
+}
+
+.oe-list-standard .stat-icon.cyan {
+    background: #d8f3f8;
+    color: #1287a2;
+}
+
+.oe-list-standard .stat-icon.warning {
+    background: #fff1d9;
+    color: #9b600a;
+}
+
+.oe-list-standard .stat-icon.red {
+    background: #f8dde0;
+    color: #ae3441;
+}
+
+.oe-list-standard .stat-value {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 10px;
+}
+
+.oe-list-standard .stat-value strong {
+    display: inline-block;
+    font-size: 27px;
+    line-height: 1.2;
+    font-weight: 700;
+    color: var(--oe-ink);
+    margin: 0;
+}
+
+.oe-list-standard .stat-value span {
+    color: var(--oe-muted);
+    font-size: 13px;
+}
+
+.oe-list-standard .stat-value .oe-positive {
+    color: #187b58;
+}
+
+.oe-list-standard .stat-value .oe-warning {
+    color: #955a09;
+}
+
+.oe-list-standard .stat-value .oe-negative {
+    color: #ae3441;
+}
+
+/* Khung danh sách */
+
+.oe-list-standard :is(.voucher-card, .usage-card,
+                     .review-panel, .history-card) {
+    background: var(--oe-white);
+    border: 1px solid var(--oe-line);
+    border-radius: var(--oe-radius);
+    box-shadow: 0 1px 2px #00000003;
+    margin-top: 22px;
+    overflow: hidden;
+}
+
+.oe-list-standard :is(.voucher-card-header, .usage-header,
+                     .review-panel-head, .history-header) {
+    padding: 15px 16px;
+    border-bottom: 1px solid var(--oe-line);
+    flex-wrap: wrap;
+}
+
+.oe-list-standard :is(.voucher-card-header h5, .usage-header h5,
+                     .review-panel-head h5, .history-header h5) {
+    font-size: 16px;
+    font-weight: 650;
+    color: var(--oe-ink);
+}
+
+/* Bộ lọc */
+
+.oe-list-standard .oe-filter-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    padding: 15px 16px;
+    margin: 0;
+    border-bottom: 1px solid var(--oe-line);
+}
+
+.oe-list-standard .voucher-filter-note {
+    padding: 8px 16px;
+    font-size: 12px;
+    border-bottom: 1px solid var(--oe-line);
+}
+
+.oe-list-standard .oe-filter-field {
+    flex: 1 1 250px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.oe-list-standard .oe-filter-field label {
+    display: block;
+    margin: 0 0 7px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--oe-ink);
+}
+
+.oe-list-standard :is(.form-select, .form-control, .search-box input) {
+    border: 1px solid #d8dce1;
+    border-radius: 6px;
+    background-color: #fff;
+    color: var(--oe-ink);
+    font-size: 14px;
+    min-height: 36px;
+}
+
+.oe-list-standard :is(.form-select, .form-control, .search-box input):focus {
+    border-color: #91b3fa;
+    box-shadow: 0 0 0 3px #2563eb15;
+}
+
+.oe-list-standard .oe-filter-submit,
+.oe-list-standard .oe-filter-reset {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 14px;
+    border-radius: 6px;
+    font-weight: 500;
+}
+
+.oe-list-standard .oe-filter-submit {
+    flex: 0 1 160px;
+    background: var(--oe-blue);
+    color: #fff;
+    border: 1px solid var(--oe-blue);
+}
+
+.oe-list-standard .oe-filter-submit:hover {
+    color: #fff;
+    background: var(--oe-blue-dark);
+}
+
+.oe-list-standard .oe-filter-reset {
+    width: 38px;
+    background: white;
+    color: #525b66;
+    border: 1px solid #838b94;
+}
+
+.oe-list-standard .oe-filter-reset:hover {
+    background: #f1f3f5;
+}
+
+/* Bảng dữ liệu */
+
+.oe-list-standard :is(.voucher-table, .usage-table,
+                     .review-compact, .cart-table) {
+    width: 100%;
+    margin-bottom: 0;
+    --bs-table-bg: #fff;
+    --bs-table-hover-bg: #fafbfc;
+    --bs-table-color: var(--oe-ink);
+}
+
+.oe-list-standard :is(.voucher-table, .usage-table,
+                     .review-compact, .cart-table) thead th {
+    background: #f7f8fa;
+    border-bottom: 1px solid var(--oe-line);
+    color: #657282;
+    font-size: 11px;
+    letter-spacing: .045em;
+    font-weight: 650;
+    white-space: nowrap;
+    text-transform: uppercase;
+    vertical-align: middle;
+    padding: 14px 17px;
+}
+
+.oe-list-standard :is(.voucher-table, .usage-table,
+                     .review-compact, .cart-table) tbody td {
+    padding: 16px 17px;
+    color: var(--oe-ink);
+    font-size: 13px;
+    vertical-align: middle;
+    border-bottom-color: #edf0f2;
+}
+
+.oe-list-standard :is(.voucher-table, .usage-table,
+                     .review-compact, .cart-table) tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.oe-list-standard :is(.id-badge, .usage-number) {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--oe-ink);
+    font-weight: 600;
+    font-size: 13px;
+}
+
+.oe-list-standard .voucher-code {
+    font-weight: 650;
+    font-size: 14px;
+    color: var(--oe-ink);
+}
+
+.oe-list-standard .voucher-value {
+    font-weight: 650;
+}
+
+.oe-list-standard :is(.time-start, .time-end, .time-separator) {
+    color: var(--oe-muted);
+}
+
+.oe-list-standard .time-separator {
+    margin: 1px 0;
+    font-size: 11px;
+}
+
+/* Trạng thái */
+
+.oe-list-standard :is(.voucher-state, .review-state) {
+    display: inline-block;
+    border-radius: 999px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.oe-list-standard :is(.voucher-state.available,
+                     .review-state.visible, .review-state.resolved) {
+    background: #d8ece4;
+    color: #187b58;
+}
+
+.oe-list-standard .voucher-state.exhausted {
+    color: #ae3441;
+    background: #f8dde0;
+}
+
+.oe-list-standard .voucher-state.upcoming {
+    color: #255cc5;
+    background: #dbe8fc;
+}
+
+.oe-list-standard :is(.voucher-state.expired,
+                     .review-state.hidden, .review-state.rejected) {
+    color: #5f6974;
+    background: #e9edf0;
+}
+
+.oe-list-standard .review-state.pending {
+    background: #fff0d7;
+    color: #92590b;
+}
+
+/* Nút thao tác */
+
+.oe-list-standard :is(.action-btn, .review-icon-button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: auto;
+    min-width: 30px;
+    height: 30px;
+    padding: 0 8px;
+    font-size: 12px;
+    font-weight: 500;
+    border-radius: 5px;
+    background: white;
+    border: 1px solid var(--oe-blue);
+    color: var(--oe-blue);
+    white-space: nowrap;
+}
+
+.oe-list-standard :is(.action-btn, .review-icon-button):hover {
+    background: #edf3ff;
+    color: var(--oe-blue-dark);
+}
+
+.oe-list-standard :is(.delete-btn, .review-icon-button.danger) {
+    color: #c43543;
+    border-color: #e5a5ac;
+}
+
+.oe-list-standard :is(.delete-btn, .review-icon-button.danger):hover {
+    background: #fff0f1;
+    color: #a81f30;
+}
+
+.oe-list-standard .review-icon-button.success {
+    color: #187b58;
+    border-color: #95c6af;
+}
+
+.oe-list-standard .review-icon-button.success:hover {
+    background: #eaf7f0;
+    color: #11633e;
+}
+
+.oe-list-standard :is(.create-voucher-btn, .btn-save, .btn-primary) {
+    color: #fff;
+    background: var(--oe-blue);
+    border: 1px solid var(--oe-blue);
+    border-radius: 6px;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: 550;
+    box-shadow: none;
+}
+
+.oe-list-standard :is(.create-voucher-btn, .btn-save, .btn-primary):hover {
+    background: var(--oe-blue-dark);
+    color: #fff;
+    border-color: var(--oe-blue-dark);
+}
+
+.oe-list-standard :is(.btn-back, .back-btn,
+                     .view-history-btn, .btn-outline-primary) {
+    background: #fff;
+    border: 1px solid var(--oe-blue);
+    color: var(--oe-blue);
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    padding: 8px 13px;
+    text-decoration: none;
+}
+
+.oe-list-standard :is(.btn-back, .back-btn,
+                     .view-history-btn, .btn-outline-primary):hover {
+    color: var(--oe-blue-dark);
+    background: #edf3ff;
+    border-color: var(--oe-blue-dark);
+}
+
+.oe-list-standard .btn-delete {
+    border-radius: 6px;
+}
+
+.oe-list-standard :is(.voucher-detail-item, .review-detail-box) {
+    border-color: var(--oe-line);
+    background: #f7f8fa;
+    border-radius: 8px;
+}
+
+.oe-list-standard .modal-content {
+    border-radius: var(--oe-radius) !important;
+}
+
+.oe-list-standard :is(.modal-header, .modal-footer) {
+    border-color: var(--oe-line);
+}
+
+/* Review và Cart */
+
+.oe-list-standard :is(.review-card, .cart-panel) {
+    background: #fff;
+    border: 1px solid var(--oe-line);
+    border-radius: var(--oe-radius);
+    box-shadow: none;
+}
+
+.oe-list-standard .review-card-body {
+    padding: 22px;
+}
+
+.oe-list-standard .review-card-header {
+    padding: 18px 22px;
+    border-color: var(--oe-line);
+}
+
+.oe-list-standard.cart-page {
+    padding: 26px 0 38px;
+    background: var(--oe-page);
+}
+
+.oe-list-standard.cart-page > .container {
+    max-width: 1440px;
+    width: 100%;
+}
+
+.oe-list-standard .cart-summary {
+    padding: 20px;
+}
+
+.oe-list-standard .cart-price {
+    color: var(--oe-blue);
+}
+
+.oe-list-standard .cart-table {
+    min-width: 660px;
+}
+
+.oe-list-standard .cart-table tbody td {
+    padding: 14px 12px;
+}
+
+.oe-list-standard .cart-table thead th {
+    padding: 12px;
+}
+
+.oe-list-standard .cart-product-name {
+    color: var(--oe-ink);
+    font-weight: 600;
+}
+
+.oe-list-standard .quantity-form :is(.btn, input) {
+    border-radius: 5px;
+}
+
+/* Responsive */
+
+@media (max-width: 767px) {
+    .oe-list-standard :is(.page-heading h1, .page-title h1,
+                         h1.page-title, .oe-heading h1, .cart-title) {
+        font-size: 23px;
+    }
+
+    .oe-list-standard .oe-filter-field {
+        flex-basis: 100%;
+    }
+
+    .oe-list-standard .oe-filter-submit {
+        flex: 1;
+    }
+
+    .oe-list-standard :is(.stat-card, .review-stat) {
+        min-height: 100px;
+        padding: 16px;
+    }
+
+    .oe-list-standard .stat-icon {
+        top: 16px;
+        right: 16px;
+    }
+
+    .oe-list-standard :is(.review-card-body, .cart-summary) {
+        padding: 16px;
+    }
+
+    .oe-list-standard.cart-page {
+        padding: 20px 0 30px;
+    }
+}

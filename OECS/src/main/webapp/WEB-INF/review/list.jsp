@@ -1,7 +1,6 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
-
 <%@include file="/WEB-INF/include/header.jsp"%>
 
 <style>
@@ -91,10 +90,14 @@
     }
 </style>
 
-<div class="review-page">
+<link rel="stylesheet"
+      href="${pageContext.request.contextPath}/assets/css/oecs-list-standard.css?v=1">
+
+<div class="review-page oe-list-standard">
 
     <div class="mb-4">
         <h1 class="page-title">Đánh giá của tôi</h1>
+
         <div class="page-description">
             Xem lại, chỉnh sửa hoặc xóa đánh giá của bạn.
         </div>
@@ -121,6 +124,7 @@
                     <p class="page-description mb-3">
                         Bạn chưa có đánh giá nào.
                     </p>
+
                     <a href="${pageContext.request.contextPath}/my-orders"
                        class="btn-save">Xem đơn hàng</a>
                 </div>
@@ -146,7 +150,6 @@
                     </div>
 
                     <div class="review-card-body">
-
                         <div class="mb-3">
                             <c:forEach var="star" begin="1" end="5">
                                 <span class="${star <= review.rating
@@ -172,6 +175,7 @@
 
                         <c:if test="${not empty review.images}">
                             <div class="review-images mb-4">
+
                                 <c:forEach var="img"
                                            items="${review.images}">
 
@@ -181,7 +185,6 @@
 
                                         <img src="${pageContext.request.contextPath}${fn:escapeXml(img)}"
                                              alt="Ảnh đánh giá">
-
                                     </a>
                                 </c:forEach>
                             </div>
@@ -211,13 +214,11 @@
                                 Xóa đánh giá
                             </a>
                         </div>
-
                     </div>
                 </div>
             </c:forEach>
         </c:otherwise>
     </c:choose>
-
 </div>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>
