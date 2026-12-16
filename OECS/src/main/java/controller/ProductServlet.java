@@ -80,62 +80,30 @@ public class ProductServlet extends HttpServlet {
 
         Employee user = getLoggedInUser(request);
 
-        if (user == null
-                || !user.isActive()
-                || !user.isAdminOrStaff()) {
-
-            response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN
-            );
-
-            return;
-        }
-
-        if ("sku".equals(request.getParameter("section"))) {
+        if (user == null || !user.isActive() || !user.isAdminOrStaff()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+        } else if ("sku".equals(request.getParameter("section"))) {
             response.sendRedirect(request.getContextPath() + "/product-sku");
-            return;
-        }
-
-        String view = request.getParameter("view");
-
-        if (view == null || "list".equals(view)) {
-
-            showList(request, response);
-            return;
-        }
-
-        if ("detail".equals(view)) {
-            showDetail(request, response);
-            return;
-        }
-
-        if (!requireAdmin(request, response)) {
-            return;
-        }
-
-        switch (view) {
-
-            case "create":
-                showCreate(request, response);
-                break;
-
-            case "edit":
-                showEdit(request, response);
-                break;
-
-            case "archive":
-                showStatusConfirmation(request, response, StatusAction.DELETE);
-                break;
-            case "delete":
-            case "discontinue":
-            case "restore":
-            case "reactivate":
-                showStatusConfirmation(request, response, StatusAction.parse(view));
-                break;
-
-            default:
-                redirectToList(request, response);
-                break;
+        } else {
+            String view = request.getParameter("view");
+            if (view == null || "list".equals(view)) {
+                showList(request, response);
+            } else if ("detail".equals(view)) {
+                showDetail(request, response);
+            } else if (requireAdmin(request, response)) {
+                if ("create".equals(view)) {
+                    showCreate(request, response);
+                } else if ("edit".equals(view)) {
+                    showEdit(request, response);
+                } else if ("archive".equals(view)) {
+                    showStatusConfirmation(request, response, StatusAction.DELETE);
+                } else if ("delete".equals(view) || "discontinue".equals(view)
+                        || "restore".equals(view) || "reactivate".equals(view)) {
+                    showStatusConfirmation(request, response, StatusAction.parse(view));
+                } else {
+                    redirectToList(request, response);
+                }
+            }
         }
     }
 
@@ -162,40 +130,43 @@ public class ProductServlet extends HttpServlet {
         if (id == null) {
             setError(request, "Mã sản phẩm không hợp lệ.");
             redirectToList(request, response);
-            return;
+        } else {
+            boolean renderDetail = true;
+            try {
+                ProductDAO dao = new ProductDAO();
+                Product product = dao.getStaffDetail(id);
+                if (product == null) {
+                    setError(request, "Sản phẩm không còn tồn tại.");
+                    redirectToList(request, response);
+                    renderDetail = false;
+                } else {
+                    Map<Integer, List<ProductImage>> images = dao.getStaffImages(id);
+                    request.setAttribute("gallery", images.remove(null));
+                    request.setAttribute("variantImages", images);
+                    request.setAttribute("variants", new ShopDAO().getProductVariants(id));
+                    Map<Integer, List<ProductSku>> skus = new LinkedHashMap<>();
+                    for (ProductSku sku : new ProductSkuDAO().getByProductId(id)) {
+                        skus.computeIfAbsent(sku.getVariantId(), key -> new ArrayList<>()).add(sku);
+                    }
+                    request.setAttribute("variantSkus", skus);
+                    String description = product.getDescription();
+                    if (description != null) {
+                        // Seed descriptions include HTML. Render as escaped text in the internal view.
+                        request.setAttribute("descriptionText", description
+                                .replaceAll("(?i)</(?:p|h[1-6]|li)>|<br */?>", "\n")
+                                .replaceAll("(?i)</?(?:p|h[1-6]|li|ul|ol|strong|em|b|i|span|div)(?: [^>]*)?>", "")
+                                .trim());
+                    }
+                    request.setAttribute("product", product);
+                }
+            } catch (SQLException | RuntimeException ex) {
+                LOGGER.log(Level.SEVERE, "Cannot load product detail " + id, ex);
+                request.setAttribute("detailFailed", true);
+            }
+            if (renderDetail) {
+                request.getRequestDispatcher("/WEB-INF/product/detail.jsp").forward(request, response);
+            }
         }
-        try {
-            ProductDAO dao = new ProductDAO();
-            Product product = dao.getStaffDetail(id);
-            if (product == null) {
-                setError(request, "Sản phẩm không còn tồn tại.");
-                redirectToList(request, response);
-                return;
-            }
-
-            Map<Integer, List<ProductImage>> images = dao.getStaffImages(id);
-            request.setAttribute("gallery", images.remove(null));
-            request.setAttribute("variantImages", images);
-            request.setAttribute("variants", new ShopDAO().getProductVariants(id));
-            Map<Integer, List<ProductSku>> skus = new LinkedHashMap<>();
-            for (ProductSku sku : new ProductSkuDAO().getByProductId(id)) {
-                skus.computeIfAbsent(sku.getVariantId(), key -> new ArrayList<>()).add(sku);
-            }
-            request.setAttribute("variantSkus", skus);
-            String description = product.getDescription();
-            if (description != null) {
-                // Seed descriptions include HTML. Render as escaped text in the internal view.
-                request.setAttribute("descriptionText", description
-                        .replaceAll("(?i)</(?:p|h[1-6]|li)>|<br */?>", "\n")
-                        .replaceAll("(?i)</?(?:p|h[1-6]|li|ul|ol|strong|em|b|i|span|div)(?: [^>]*)?>", "")
-                        .trim());
-            }
-            request.setAttribute("product", product);
-        } catch (SQLException | RuntimeException ex) {
-            LOGGER.log(Level.SEVERE, "Cannot load product detail " + id, ex);
-            request.setAttribute("detailFailed", true);
-        }
-        request.getRequestDispatcher("/WEB-INF/product/detail.jsp").forward(request, response);
     }
 
     private void showCreate(
@@ -238,41 +209,42 @@ public class ProductServlet extends HttpServlet {
 
         if (productId == null) {
             redirectToList(request, response);
-            return;
-        }
-
-        ProductDAO productDAO = new ProductDAO();
-        Product product;
-        try {
-            product = productDAO.getStaffDetail(productId);
-            if (product == null) {
-                setError(request, "Sản phẩm không còn tồn tại.");
+        } else {
+            ProductDAO productDAO = new ProductDAO();
+            Product product;
+            try {
+                product = productDAO.getStaffDetail(productId);
+                if (product == null) {
+                    setError(request, "Sản phẩm không còn tồn tại.");
+                    redirectToList(request, response);
+                } else {
+                    product.setGalleryImages(productDAO.getStaffImages(productId)
+                            .getOrDefault(null, java.util.Collections.emptyList()));
+                }
+            } catch (SQLException | IllegalStateException ex) {
+                LOGGER.log(Level.SEVERE, "Cannot load product for editing " + productId, ex);
+                setError(request, "Không thể tải dữ liệu chỉnh sửa. Vui lòng thử lại.");
                 redirectToList(request, response);
-                return;
+                product = null;
             }
-            product.setGalleryImages(productDAO.getStaffImages(productId)
-                    .getOrDefault(null, java.util.Collections.emptyList()));
-        } catch (SQLException | IllegalStateException ex) {
-            LOGGER.log(Level.SEVERE, "Cannot load product for editing " + productId, ex);
-            setError(request, "Không thể tải dữ liệu chỉnh sửa. Vui lòng thử lại.");
-            redirectToList(request, response);
-            return;
+            if (product != null) {
+                request.setAttribute("product", product);
+                request.setAttribute("productSpecs", product.getSpecifications());
+                request.setAttribute("editVersion", ProductCatalogService.editVersion(
+                        productId, product.getUpdatedAt()));
+
+                loadFormCommonAttributes(request, false);
+
+                loadCategoryAttributes(
+                        request,
+                        product.getCategoryId()
+                );
+
+                request.getRequestDispatcher(
+                        "/WEB-INF/product/edit.jsp"
+                ).forward(request, response);
+            }
         }
-        request.setAttribute("product", product);
-        request.setAttribute("productSpecs", product.getSpecifications());
-        request.setAttribute("editVersion", ProductCatalogService.editVersion(
-                productId, product.getUpdatedAt()));
-
-        loadFormCommonAttributes(request, false);
-
-        loadCategoryAttributes(
-                request,
-                product.getCategoryId()
-        );
-
-        request.getRequestDispatcher(
-                "/WEB-INF/product/edit.jsp"
-        ).forward(request, response);
     }
 
     private void showStatusConfirmation(HttpServletRequest request,
@@ -280,30 +252,34 @@ public class ProductServlet extends HttpServlet {
             throws ServletException, IOException {
         Integer id = parseOptionalPositiveInt(request.getParameter("id"));
         Product product;
+        boolean loaded = false;
         try {
             product = id == null ? null : new ProductDAO().getStatusTarget(id);
+            loaded = true;
         } catch (SQLException ex) {
             LOGGER.log(Level.SEVERE, "Cannot load product " + id, ex);
             setError(request, "Không thể đọc sản phẩm. Vui lòng thử lại.");
             redirectToList(request, response);
-            return;
+            product = null;
         }
-        if (product == null || !operation.accepts(product.isActive(), product.isArchived())) {
-            setError(request, "Sản phẩm không tồn tại hoặc thao tác không còn phù hợp.");
-            redirectToList(request, response);
-            return;
+        if (loaded) {
+            if (product == null || !operation.accepts(product.isActive(), product.isArchived())) {
+                setError(request, "Sản phẩm không tồn tại hoặc thao tác không còn phù hợp.");
+                redirectToList(request, response);
+            } else {
+                String token = UUID.randomUUID().toString();
+                String version = product.getUpdatedAt() == null ? "" : product.getUpdatedAt().toString();
+                HttpSession session = request.getSession(false);
+                String key = "productStatus.v2." + operation.key + "." + id;
+                session.setAttribute(key, new String[]{token, version,
+                    Integer.toString(getLoggedInUser(request).getAccountId())});
+                response.setHeader("Cache-Control", "no-store");
+                request.setAttribute("productAction", operation.key);
+                request.setAttribute("productDeleteToken", token);
+                request.setAttribute("product", product);
+                request.getRequestDispatcher("/WEB-INF/product/delete.jsp").forward(request, response);
+            }
         }
-        String token = UUID.randomUUID().toString();
-        String version = product.getUpdatedAt() == null ? "" : product.getUpdatedAt().toString();
-        HttpSession session = request.getSession(false);
-        String key = "productStatus.v2." + operation.key + "." + id;
-        session.setAttribute(key, new String[]{token, version,
-            Integer.toString(getLoggedInUser(request).getAccountId())});
-        response.setHeader("Cache-Control", "no-store");
-        request.setAttribute("productAction", operation.key);
-        request.setAttribute("productDeleteToken", token);
-        request.setAttribute("product", product);
-        request.getRequestDispatcher("/WEB-INF/product/delete.jsp").forward(request, response);
     }
 
     @Override
@@ -314,71 +290,69 @@ public class ProductServlet extends HttpServlet {
 
         request.setCharacterEncoding("UTF-8");
 
-        if (!requireAdmin(request, response)) {
-            return;
-        }
+        if (requireAdmin(request, response)) {
+            String action = request.getParameter("action");
 
-        String action = request.getParameter("action");
+            try {
 
-        try {
+                if ("create".equals(action)) {
 
-            if ("create".equals(action)) {
+                    createProduct(request, response);
 
-                createProduct(request, response);
+                } else if ("edit".equals(action)) {
 
-            } else if ("edit".equals(action)) {
+                    updateProduct(request, response);
 
-                updateProduct(request, response);
+                } else if (StatusAction.parse(action) != null) {
 
-            } else if (StatusAction.parse(action) != null) {
+                    changeProductStatus(request, response, StatusAction.parse(action));
 
-                changeProductStatus(request, response, StatusAction.parse(action));
+                } else {
 
-            } else {
+                    setError(
+                            request,
+                            "Thao tác không hợp lệ."
+                    );
+
+                    redirectToList(request, response);
+                }
+
+            } catch (IllegalArgumentException ex) {
+
+                LOGGER.log(
+                        Level.WARNING,
+                        "Dữ liệu sản phẩm không hợp lệ",
+                        ex
+                );
+
+                setError(request, ex.getMessage());
+
+                redirectToForm(
+                        request,
+                        response,
+                        action
+                );
+
+            } catch (Exception ex) {
+
+                LOGGER.log(
+                        Level.SEVERE,
+                        "Lỗi ProductServlet",
+                        ex
+                );
 
                 setError(
                         request,
-                        "Thao tác không hợp lệ."
+                        "Không thể lưu sản phẩm. "
+                        + "Vui lòng kiểm tra lại dữ liệu."
                 );
 
-                redirectToList(request, response);
+                redirectToForm(
+                        request,
+                        response,
+                        action
+                );
             }
-
-        } catch (IllegalArgumentException ex) {
-
-            LOGGER.log(
-                    Level.WARNING,
-                    "Dữ liệu sản phẩm không hợp lệ",
-                    ex
-            );
-
-            setError(request, ex.getMessage());
-
-            redirectToForm(
-                    request,
-                    response,
-                    action
-            );
-
-        } catch (Exception ex) {
-
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Lỗi ProductServlet",
-                    ex
-            );
-
-            setError(
-                    request,
-                    "Không thể lưu sản phẩm. "
-                    + "Vui lòng kiểm tra lại dữ liệu."
-            );
-
-            redirectToForm(
-                    request,
-                    response,
-                    action
-            );
         }
     }
 
@@ -549,10 +523,9 @@ public class ProductServlet extends HttpServlet {
                 setError(request, "Sản phẩm đã thay đổi hoặc không còn tồn tại. "
                         + "Vui lòng mở lại sản phẩm trước khi chỉnh sửa.");
                 redirectToList(request, response);
-                return;
+            } else {
+                committed = true;
             }
-
-            committed = true;
 
         } finally {
 
@@ -561,12 +534,14 @@ public class ProductServlet extends HttpServlet {
             }
         }
 
-        setSuccess(
-                request,
-                "Cập nhật sản phẩm thành công."
-        );
+        if (committed) {
+            setSuccess(
+                    request,
+                    "Cập nhật sản phẩm thành công."
+            );
 
-        redirectToList(request, response);
+            redirectToList(request, response);
+        }
     }
 
     private void changeProductStatus(HttpServletRequest request,
@@ -576,66 +551,69 @@ public class ProductServlet extends HttpServlet {
         Employee admin = getLoggedInUser(request);
         if (session == null || admin == null || !admin.isActive() || !admin.isAdmin()) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
-            return;
-        }
-        String key = "productStatus.v2." + operation.key + "." + id;
-        String[] confirmation;
-        synchronized (session) {
-            confirmation = (String[]) session.getAttribute(key);
-            if (id == null || confirmation == null || confirmation.length != 3
-                    || !"yes".equals(request.getParameter("confirmDelete"))
-                    || !confirmation[0].equals(request.getParameter("productDeleteToken"))
-                    || !confirmation[2].equals(Integer.toString(admin.getAccountId()))) {
-                setError(request, "Xác nhận không hợp lệ hoặc đã hết hạn. Hãy chọn lại thao tác.");
-                redirectToList(request, response);
-                return;
+        } else {
+            String key = "productStatus.v2." + operation.key + "." + id;
+            String[] confirmation;
+            boolean confirmed;
+            synchronized (session) {
+                confirmation = (String[]) session.getAttribute(key);
+                if (id == null || confirmation == null || confirmation.length != 3
+                        || !"yes".equals(request.getParameter("confirmDelete"))
+                        || !confirmation[0].equals(request.getParameter("productDeleteToken"))
+                        || !confirmation[2].equals(Integer.toString(admin.getAccountId()))) {
+                    setError(request, "Xác nhận không hợp lệ hoặc đã hết hạn. Hãy chọn lại thao tác.");
+                    redirectToList(request, response);
+                    confirmed = false;
+                } else {
+                    session.removeAttribute(key);
+                    confirmed = true;
+                }
             }
-            session.removeAttribute(key);
-        }
-        try {
-            java.sql.Timestamp version = confirmation[1].isEmpty()
-                    ? null : java.sql.Timestamp.valueOf(confirmation[1]);
-            ProductDAO dao = new ProductDAO();
-            int actor = admin.getAccountId();
-            String ip = request.getRemoteAddr();
-            boolean changed;
-            String message;
-            switch (operation) {
-                case DELETE:
-                    changed = dao.deleteProduct(id, version, actor, ip);
-                    message = "Đã xóa sản phẩm khỏi cửa hàng. Admin có thể khôi phục từ danh sách quản lý.";
-                    break;
-                case DISCONTINUE:
-                    changed = dao.deactivateProduct(id, version, actor, ip);
-                    message = "Đã ngừng kinh doanh. Khách vẫn xem được sản phẩm.";
-                    break;
-                case RESTORE:
-                    changed = dao.restoreProduct(id, version, actor, ip);
-                    message = "Đã khôi phục về trạng thái ngừng kinh doanh. Chọn Kinh doanh trở lại khi sẵn sàng.";
-                    break;
-                case REACTIVATE:
-                    changed = dao.reactivateProduct(id, version, actor, ip);
-                    message = "Đã bật kinh doanh trở lại. Khách có thể mua các phiên bản đủ điều kiện.";
-                    break;
-                default:
-                    throw new IllegalArgumentException("Thao tác không hợp lệ.");
+            if (confirmed) {
+                boolean forbidden = false;
+                try {
+                    java.sql.Timestamp version = confirmation[1].isEmpty()
+                            ? null : java.sql.Timestamp.valueOf(confirmation[1]);
+                    ProductDAO dao = new ProductDAO();
+                    int actor = admin.getAccountId();
+                    String ip = request.getRemoteAddr();
+                    boolean changed;
+                    String message;
+                    if (operation == StatusAction.DELETE) {
+                        changed = dao.deleteProduct(id, version, actor, ip);
+                        message = "Đã xóa sản phẩm khỏi cửa hàng. Admin có thể khôi phục từ danh sách quản lý.";
+                    } else if (operation == StatusAction.DISCONTINUE) {
+                        changed = dao.deactivateProduct(id, version, actor, ip);
+                        message = "Đã ngừng kinh doanh. Khách vẫn xem được sản phẩm.";
+                    } else if (operation == StatusAction.RESTORE) {
+                        changed = dao.restoreProduct(id, version, actor, ip);
+                        message = "Đã khôi phục về trạng thái ngừng kinh doanh. Chọn Kinh doanh trở lại khi sẵn sàng.";
+                    } else if (operation == StatusAction.REACTIVATE) {
+                        changed = dao.reactivateProduct(id, version, actor, ip);
+                        message = "Đã bật kinh doanh trở lại. Khách có thể mua các phiên bản đủ điều kiện.";
+                    } else {
+                        throw new IllegalArgumentException("Thao tác không hợp lệ.");
+                    }
+                    if (changed) {
+                        setSuccess(request, message);
+                    } else {
+                        setError(request, "Sản phẩm đã thay đổi hoặc không còn tồn tại. Vui lòng kiểm tra lại.");
+                    }
+                } catch (SecurityException ex) {
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    forbidden = true;
+                } catch (SQLException ex) {
+                    LOGGER.log(Level.SEVERE, "Cannot change product status " + id, ex);
+                    setError(request, ex instanceof java.sql.SQLIntegrityConstraintViolationException
+                            || ex.getErrorCode() == 547
+                            ? "Có xung đột dữ liệu liên quan. Vui lòng kiểm tra lại SKU và đơn hàng."
+                            : "Không thể cập nhật trạng thái sản phẩm. Vui lòng tải lại danh sách.");
+                }
+                if (!forbidden) {
+                    redirectToList(request, response);
+                }
             }
-            if (changed) {
-                setSuccess(request, message);
-            } else {
-                setError(request, "Sản phẩm đã thay đổi hoặc không còn tồn tại. Vui lòng kiểm tra lại.");
-            }
-        } catch (SecurityException ex) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN);
-            return;
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE, "Cannot change product status " + id, ex);
-            setError(request, ex instanceof java.sql.SQLIntegrityConstraintViolationException
-                    || ex.getErrorCode() == 547
-                    ? "Có xung đột dữ liệu liên quan. Vui lòng kiểm tra lại SKU và đơn hàng."
-                    : "Không thể cập nhật trạng thái sản phẩm. Vui lòng tải lại danh sách.");
         }
-        redirectToList(request, response);
     }
 
     private Product readProductFromRequest(
@@ -743,43 +721,40 @@ public class ProductServlet extends HttpServlet {
                     ? ""
                     : specValues[i].trim();
 
-            if ((idText == null || idText.trim().isEmpty())
-                    && value.isEmpty()) {
+            if (!((idText == null || idText.trim().isEmpty())
+                    && value.isEmpty())) {
+                Integer attributeId
+                        = parseOptionalPositiveInt(idText);
 
-                continue;
-            }
+                if (attributeId == null) {
 
-            Integer attributeId
-                    = parseOptionalPositiveInt(idText);
+                    throw new IllegalArgumentException(
+                            "Attribute ID không hợp lệ."
+                    );
+                }
 
-            if (attributeId == null) {
+                if (!usedIds.add(attributeId)) {
 
-                throw new IllegalArgumentException(
-                        "Attribute ID không hợp lệ."
+                    throw new IllegalArgumentException(
+                            "Thông số kỹ thuật bị trùng."
+                    );
+                }
+
+                if (value.length() > 255) {
+
+                    throw new IllegalArgumentException(
+                            "Giá trị thông số vượt quá 255 ký tự."
+                    );
+                }
+
+                ProductSpec spec = new ProductSpec(
+                        attributeId,
+                        null,
+                        value
                 );
+
+                specifications.add(spec);
             }
-
-            if (!usedIds.add(attributeId)) {
-
-                throw new IllegalArgumentException(
-                        "Thông số kỹ thuật bị trùng."
-                );
-            }
-
-            if (value.length() > 255) {
-
-                throw new IllegalArgumentException(
-                        "Giá trị thông số vượt quá 255 ký tự."
-                );
-            }
-
-            ProductSpec spec = new ProductSpec(
-                    attributeId,
-                    null,
-                    value
-            );
-
-            specifications.add(spec);
         }
 
         return specifications;
@@ -1018,19 +993,14 @@ public class ProductServlet extends HttpServlet {
 
         int length = 0;
 
-        while (length < header.length) {
-
-            int read = input.read(
-                    header,
-                    length,
-                    header.length - length
-            );
-
+        boolean endOfStream = false;
+        while (length < header.length && !endOfStream) {
+            int read = input.read(header, length, header.length - length);
             if (read == -1) {
-                break;
+                endOfStream = true;
+            } else {
+                length += read;
             }
-
-            length += read;
         }
 
         input.reset();
@@ -1054,11 +1024,10 @@ public class ProductServlet extends HttpServlet {
 
             valid = true;
 
-            for (int i = 0; i < signature.length; i++) {
+            for (int i = 0; valid && i < signature.length; i++) {
 
                 if ((header[i] & 0xFF) != signature[i]) {
                     valid = false;
-                    break;
                 }
             }
 
@@ -1095,18 +1064,16 @@ public class ProductServlet extends HttpServlet {
 
         for (Part part : request.getParts()) {
 
-            if (!partName.equals(part.getName())) {
-                continue;
-            }
+            if (partName.equals(part.getName())) {
+                String url = saveUploadedPart(
+                        part,
+                        request,
+                        uploadedFiles
+                );
 
-            String url = saveUploadedPart(
-                    part,
-                    request,
-                    uploadedFiles
-            );
-
-            if (url != null) {
-                galleryUrls.add(url);
+                if (url != null) {
+                    galleryUrls.add(url);
+                }
             }
         }
 
@@ -1236,51 +1203,16 @@ public class ProductServlet extends HttpServlet {
             throws IOException {
 
         if ("create".equals(action)) {
-
-            response.sendRedirect(
-                    request.getContextPath()
-                    + "/product?view=create"
-            );
-
-            return;
-        }
-
-        if ("edit".equals(action)) {
-
-            Integer productId = parseOptionalPositiveInt(
-                    request.getParameter("id")
-            );
-
+            response.sendRedirect(request.getContextPath() + "/product?view=create");
+        } else if ("edit".equals(action) || StatusAction.parse(action) != null) {
+            Integer productId = parseOptionalPositiveInt(request.getParameter("id"));
             if (productId != null) {
-
-                response.sendRedirect(
-                        request.getContextPath()
-                        + "/product?view=edit&id="
-                        + productId
-                );
-
-                return;
+                response.sendRedirect(request.getContextPath() + "/product?view=" + action + "&id=" + productId);
+            } else {
+                redirectToList(request, response);
             }
+        } else {
+            redirectToList(request, response);
         }
-
-        if (StatusAction.parse(action) != null) {
-
-            Integer productId = parseOptionalPositiveInt(
-                    request.getParameter("id")
-            );
-
-            if (productId != null) {
-
-                response.sendRedirect(
-                        request.getContextPath()
-                        + "/product?view=" + action + "&id="
-                        + productId
-                );
-
-                return;
-            }
-        }
-
-        redirectToList(request, response);
     }
 }

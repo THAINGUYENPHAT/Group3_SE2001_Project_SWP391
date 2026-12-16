@@ -70,12 +70,10 @@ public class ShopDAO extends DBContext {
         String sql
                 = "SELECT "
                 + PRODUCT_COLUMNS
-                + " FROM dbo.PRODUCT p "
-                + "INNER JOIN dbo.CATEGORY c "
-                + "ON p.category_id = c.category_id "
-                + "INNER JOIN dbo.BRAND b "
-                + "ON p.brand_id = b.brand_id "
-                + "WHERE p.product_id = ? "
+                + "FROM dbo.PRODUCT p, dbo.CATEGORY c, dbo.BRAND b "
+                + "WHERE p.category_id = c.category_id "
+                + "AND p.brand_id = b.brand_id "
+                + "AND p.product_id = ? "
                 + "AND p.is_archived = 0 "
                 + "AND c.is_active = 1 "
                 + "AND b.is_active = 1";
@@ -251,12 +249,10 @@ public class ShopDAO extends DBContext {
                 + "v.text_value, "
                 + "v.numeric_value, "
                 + "v.boolean_value "
-                + "FROM VARIANT_ATTRIBUTE_VALUE v "
-                + "INNER JOIN dbo.PRODUCT_VARIANT pv "
-                + "ON v.variant_id = pv.variant_id "
-                + "INNER JOIN ATTRIBUTE a "
-                + "ON v.attribute_id = a.attribute_id "
-                + "WHERE pv.product_id = ? "
+                + "FROM VARIANT_ATTRIBUTE_VALUE v, dbo.PRODUCT_VARIANT pv, ATTRIBUTE a "
+                + "WHERE v.variant_id = pv.variant_id "
+                + "AND v.attribute_id = a.attribute_id "
+                + "AND pv.product_id = ? "
                 + "ORDER BY v.variant_id, v.attribute_id";
 
         try (PreparedStatement ps
@@ -274,46 +270,44 @@ public class ShopDAO extends DBContext {
                     ProductVariant variant
                             = variantMap.get(variantId);
 
-                    if (variant == null) {
-                        continue;
+                    if (variant != null) {
+                        SkuAttributeValue value
+                                = new SkuAttributeValue();
+
+                        value.setAttributeId(
+                                rs.getInt("attribute_id")
+                        );
+
+                        value.setAttributeName(
+                                rs.getString("attribute_name")
+                        );
+
+                        value.setDataType(
+                                rs.getString("data_type")
+                        );
+
+                        value.setUnit(
+                                rs.getString("unit")
+                        );
+
+                        value.setTextValue(
+                                rs.getString("text_value")
+                        );
+
+                        value.setNumericValue(
+                                rs.getBigDecimal("numeric_value")
+                        );
+
+                        boolean bit
+                                = rs.getBoolean("boolean_value");
+
+                        if (!rs.wasNull()) {
+
+                            value.setBooleanValue(bit);
+                        }
+
+                        variant.getAttributeValues().add(value);
                     }
-
-                    SkuAttributeValue value
-                            = new SkuAttributeValue();
-
-                    value.setAttributeId(
-                            rs.getInt("attribute_id")
-                    );
-
-                    value.setAttributeName(
-                            rs.getString("attribute_name")
-                    );
-
-                    value.setDataType(
-                            rs.getString("data_type")
-                    );
-
-                    value.setUnit(
-                            rs.getString("unit")
-                    );
-
-                    value.setTextValue(
-                            rs.getString("text_value")
-                    );
-
-                    value.setNumericValue(
-                            rs.getBigDecimal("numeric_value")
-                    );
-
-                    boolean bit
-                            = rs.getBoolean("boolean_value");
-
-                    if (!rs.wasNull()) {
-
-                        value.setBooleanValue(bit);
-                    }
-
-                    variant.getAttributeValues().add(value);
                 }
             }
         }
@@ -331,10 +325,9 @@ public class ShopDAO extends DBContext {
                 = "SELECT "
                 + "a.attribute_name, "
                 + "ps.value "
-                + "FROM PRODUCT_SPECIFICATION ps "
-                + "INNER JOIN ATTRIBUTE a "
-                + "ON ps.attribute_id = a.attribute_id "
-                + "WHERE ps.product_id = ? "
+                + "FROM PRODUCT_SPECIFICATION ps, ATTRIBUTE a "
+                + "WHERE ps.attribute_id = a.attribute_id "
+                + "AND ps.product_id = ? "
                 + "ORDER BY a.attribute_name";
 
         try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -435,11 +428,10 @@ public class ShopDAO extends DBContext {
                 + "pi.is_primary, "
                 + "pi.display_order, "
                 + "pi.alt_text "
-                + "FROM PRODUCT_IMAGES pi "
-                + "INNER JOIN dbo.PRODUCT_VARIANT v "
-                + "ON pi.variant_id = v.variant_id "
+                + "FROM PRODUCT_IMAGES pi, dbo.PRODUCT_VARIANT v "
+                + "WHERE pi.variant_id = v.variant_id "
                 + "AND pi.product_id = v.product_id "
-                + "WHERE pi.product_id = ? "
+                + "AND pi.product_id = ? "
                 + "ORDER BY pi.variant_id, "
                 + "pi.is_primary DESC, "
                 + "pi.display_order ASC, "
@@ -568,54 +560,38 @@ public class ShopDAO extends DBContext {
     private String getCategorySynonyms(
             String categoryName) {
 
-        switch (categoryName) {
-
-            case "smartphone":
-            case "dien thoai":
-                return "dien thoai smartphone "
-                        + "di dong phone dt";
-
-            case "dong ho thong minh":
-                return "dong ho thong minh "
-                        + "smartwatch watch";
-
-            case "tai nghe":
-                return "tai nghe headphone "
-                        + "earphone airpods buds";
-
-            case "sac dien thoai":
-                return "sac cu sac adapter "
-                        + "charger fast charger";
-
-            case "cap sac":
-                return "cap sac day sac "
-                        + "day cap cable";
-
-            case "laptop van phong":
-                return "laptop may tinh "
-                        + "xach tay van phong";
-
-            case "laptop gaming":
-                return "laptop may tinh "
-                        + "xach tay gaming";
-
-            case "balo laptop":
-                return "balo tui chong soc backpack";
-
-            case "chuot":
-                return "chuot mouse";
-
-            case "ban phim":
-                return "ban phim keyboard";
-
-            case "may anh":
-            case "may anh mirrorless":
-            case "may anh compact":
-                return categoryName
-                        + " may anh camera mirrorless compact";
-
-            default:
-                return categoryName;
+        if ("smartphone".equals(categoryName) || "dien thoai".equals(categoryName)) {
+            return "dien thoai smartphone "
+                    + "di dong phone dt";
+        } else if ("dong ho thong minh".equals(categoryName)) {
+            return "dong ho thong minh "
+                    + "smartwatch watch";
+        } else if ("tai nghe".equals(categoryName)) {
+            return "tai nghe headphone "
+                    + "earphone airpods buds";
+        } else if ("sac dien thoai".equals(categoryName)) {
+            return "sac cu sac adapter "
+                    + "charger fast charger";
+        } else if ("cap sac".equals(categoryName)) {
+            return "cap sac day sac "
+                    + "day cap cable";
+        } else if ("laptop van phong".equals(categoryName)) {
+            return "laptop may tinh "
+                    + "xach tay van phong";
+        } else if ("laptop gaming".equals(categoryName)) {
+            return "laptop may tinh "
+                    + "xach tay gaming";
+        } else if ("balo laptop".equals(categoryName)) {
+            return "balo tui chong soc backpack";
+        } else if ("chuot".equals(categoryName)) {
+            return "chuot mouse";
+        } else if ("ban phim".equals(categoryName)) {
+            return "ban phim keyboard";
+        } else if ("may anh".equals(categoryName) || "may anh mirrorless".equals(categoryName) || "may anh compact".equals(categoryName)) {
+            return categoryName
+                    + " may anh camera mirrorless compact";
+        } else {
+            return categoryName;
         }
     }
 
@@ -680,42 +656,30 @@ public class ShopDAO extends DBContext {
 
             boolean matched = false;
 
-            for (String token : searchableTokens) {
-
+            for (int i = 0; i < searchableTokens.length && !matched; i++) {
+                String token = searchableTokens[i];
                 if (token.equals(word)) {
-
                     score += 30;
                     matched = true;
-                    break;
-
                 } else if (token.startsWith(word)) {
-
                     score += 20;
                     matched = true;
-                    break;
-
-                } else if (word.length() >= 3
-                        && token.contains(word)) {
-
+                } else if (word.length() >= 3 && token.contains(word)) {
                     score += 10;
                     matched = true;
-                    break;
                 }
             }
-
             if (!matched) {
                 return 0;
             }
-
-            for (String token : nameTokens) {
-
-                if (token.startsWith(word)
-                        || (word.length() >= 3
-                        && token.contains(word))) {
-
-                    score += 25;
-                    break;
-                }
+            boolean nameMatched = false;
+            for (int i = 0; i < nameTokens.length && !nameMatched; i++) {
+                String token = nameTokens[i];
+                nameMatched = token.startsWith(word)
+                        || (word.length() >= 3 && token.contains(word));
+            }
+            if (nameMatched) {
+                score += 25;
             }
         }
 
@@ -786,35 +750,30 @@ public class ShopDAO extends DBContext {
                 + "ISNULL(mp.min_price, 0) AS min_price, "
                 + "ISNULL(rv.avg_rating, 0) AS avg_rating, "
                 + "ISNULL(rv.review_count, 0) AS review_count "
-                + "FROM dbo.PRODUCT p "
-                + "INNER JOIN dbo.CATEGORY c "
-                + "ON p.category_id = c.category_id "
-                + "INNER JOIN dbo.BRAND b "
-                + "ON p.brand_id = b.brand_id "
-                + "LEFT JOIN ( "
+                + "FROM dbo.CATEGORY c, dbo.BRAND b, dbo.PRODUCT p "
+                + "OUTER APPLY ( "
                 + "    SELECT product_id, "
                 + "           MIN(price) AS min_price "
                 + "    FROM dbo.PRODUCT_VARIANT "
-                + "    WHERE is_active = 1 "
+                + "    WHERE product_id = p.product_id AND is_active = 1 "
                 + "    GROUP BY product_id "
                 + ") mp "
-                + "ON p.product_id = mp.product_id "
-                + "LEFT JOIN ( "
+                + "OUTER APPLY ( "
                 + "    SELECT v.product_id, "
                 + "           AVG(CAST(r.rating AS FLOAT)) "
                 + "               AS avg_rating, "
                 + "           COUNT(r.review_id) "
                 + "               AS review_count "
-                + "    FROM dbo.PRODUCT_REVIEW r "
-                + "    INNER JOIN dbo.PRODUCT_SKU s "
-                + "    ON r.sku_id = s.sku_id "
-                + "    INNER JOIN dbo.PRODUCT_VARIANT v "
-                + "    ON s.variant_id = v.variant_id "
-                + "    WHERE r.is_hidden = 0 "
+                + "    FROM dbo.PRODUCT_REVIEW r, dbo.PRODUCT_SKU s, dbo.PRODUCT_VARIANT v "
+                + "    WHERE r.sku_id = s.sku_id "
+                + "    AND s.variant_id = v.variant_id "
+                + "    AND v.product_id = p.product_id "
+                + "    AND r.is_hidden = 0 "
                 + "    GROUP BY v.product_id "
                 + ") rv "
-                + "ON p.product_id = rv.product_id "
-                + "WHERE p.is_archived = 0 "
+                + "WHERE p.category_id = c.category_id "
+                + "AND p.brand_id = b.brand_id "
+                + "AND p.is_archived = 0 "
                 + "AND c.is_active = 1 "
                 + "AND b.is_active = 1 "
         );
@@ -1077,12 +1036,7 @@ public class ShopDAO extends DBContext {
                 + PRODUCT_COLUMNS
                 + ", "
                 + "s.min_price "
-                + "FROM dbo.PRODUCT p "
-                + "INNER JOIN dbo.CATEGORY c "
-                + "ON p.category_id = c.category_id "
-                + "INNER JOIN dbo.BRAND b "
-                + "ON p.brand_id = b.brand_id "
-                + "INNER JOIN ( "
+                + "FROM dbo.PRODUCT p, dbo.CATEGORY c, dbo.BRAND b, ( "
                 + "    SELECT "
                 + "        product_id, "
                 + "        COALESCE( "
@@ -1102,8 +1056,10 @@ public class ShopDAO extends DBContext {
                 + "    WHERE is_active = 1 "
                 + "    GROUP BY product_id "
                 + ") s "
-                + "ON p.product_id = s.product_id "
-                + "WHERE p.category_id = ? "
+                + "WHERE p.category_id = c.category_id "
+                + "AND p.brand_id = b.brand_id "
+                + "AND p.product_id = s.product_id "
+                + "AND p.category_id = ? "
                 + "AND p.product_id <> ? "
                 + "AND p.is_archived = 0 "
                 + "AND c.is_active = 1 "
@@ -1208,15 +1164,19 @@ public class ShopDAO extends DBContext {
                 + "N'Thông số khác') AS group_name, "
                 + "a.attribute_name, "
                 + "ps.value "
-                + "FROM dbo.PRODUCT_SPECIFICATION ps "
-                + "JOIN dbo.PRODUCT p "
-                + "ON p.product_id = ps.product_id "
-                + "JOIN dbo.ATTRIBUTE a "
-                + "ON a.attribute_id = ps.attribute_id "
-                + "LEFT JOIN dbo.CATEGORY_ATTRIBUTE ca "
-                + "ON ca.category_id = p.category_id "
-                + "AND ca.attribute_id = ps.attribute_id "
-                + "WHERE ps.product_id = ? "
+                + "FROM dbo.ATTRIBUTE a, ( "
+                + "    SELECT src.product_id, src.attribute_id, src.value, p.category_id "
+                + "    FROM dbo.PRODUCT_SPECIFICATION src, dbo.PRODUCT p "
+                + "    WHERE p.product_id = src.product_id "
+                + ") ps "
+                + "OUTER APPLY ( "
+                + "    SELECT cfg.group_name, cfg.display_order "
+                + "    FROM dbo.CATEGORY_ATTRIBUTE cfg "
+                + "    WHERE cfg.category_id = ps.category_id "
+                + "    AND cfg.attribute_id = ps.attribute_id "
+                + ") ca "
+                + "WHERE a.attribute_id = ps.attribute_id "
+                + "AND ps.product_id = ? "
                 + "ORDER BY "
                 + "COALESCE(ca.group_name, N'Thông số khác'), "
                 + "COALESCE(ca.display_order, 9999), "

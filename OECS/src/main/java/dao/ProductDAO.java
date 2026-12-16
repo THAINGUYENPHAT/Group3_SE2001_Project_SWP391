@@ -356,17 +356,16 @@ public class ProductDAO extends DBContext {
             if (active && archived) {
                 return false;
             }
-            switch (this) {
-                case DISCONTINUE:
-                    return active;
-                case DELETE:
-                    return !archived;
-                case RESTORE:
-                    return archived;
-                case REACTIVATE:
-                    return !active && !archived;
-                default:
-                    return false;
+            if (this == DISCONTINUE) {
+                return active;
+            } else if (this == DELETE) {
+                return !archived;
+            } else if (this == RESTORE) {
+                return archived;
+            } else if (this == REACTIVATE) {
+                return !active && !archived;
+            } else {
+                return false;
             }
         }
     }
@@ -501,7 +500,10 @@ public class ProductDAO extends DBContext {
         String sql = "SELECT COUNT_BIG(DISTINCT s.sku_id), COUNT_BIG(op.order_product_id) "
                 + "FROM dbo.PRODUCT_VARIANT v WITH (HOLDLOCK), "
                 + "dbo.PRODUCT_SKU s WITH (HOLDLOCK) "
-                + "LEFT JOIN dbo.ORDER_PRODUCT op WITH (HOLDLOCK) ON op.sku_id = s.sku_id "
+                + "OUTER APPLY ( "
+                + "    SELECT opRef.order_product_id FROM dbo.ORDER_PRODUCT opRef WITH (HOLDLOCK) "
+                + "    WHERE opRef.sku_id = s.sku_id "
+                + ") op "
                 + "WHERE s.variant_id = v.variant_id "
                 + "AND v.product_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -615,52 +617,48 @@ public class ProductDAO extends DBContext {
             int productId,
             List<String> imageUrls) {
 
-        if (imageUrls == null || imageUrls.isEmpty()) {
-            return;
-        }
+        if (imageUrls != null && !imageUrls.isEmpty()) {
+            String sql
+                    = "INSERT INTO PRODUCT_IMAGES "
+                    + "(product_id, variant_id, image_url, "
+                    + "is_primary, display_order) "
+                    + "SELECT ?, NULL, ?, 0, ? "
+                    + "WHERE NOT EXISTS ("
+                    + "SELECT 1 FROM PRODUCT_IMAGES "
+                    + "WHERE product_id = ? "
+                    + "AND variant_id IS NULL "
+                    + "AND image_url = ?"
+                    + ")";
 
-        String sql
-                = "INSERT INTO PRODUCT_IMAGES "
-                + "(product_id, variant_id, image_url, "
-                + "is_primary, display_order) "
-                + "SELECT ?, NULL, ?, 0, ? "
-                + "WHERE NOT EXISTS ("
-                + "SELECT 1 FROM PRODUCT_IMAGES "
-                + "WHERE product_id = ? "
-                + "AND variant_id IS NULL "
-                + "AND image_url = ?"
-                + ")";
+            try (Connection conn = this.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
-        try (Connection conn = this.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+                int order = 0;
 
-            int order = 0;
+                for (String url : imageUrls) {
 
-            for (String url : imageUrls) {
+                    if (url != null && !url.trim().isEmpty()) {
+                        String cleanUrl = url.trim();
 
-                if (url == null || url.trim().isEmpty()) {
-                    continue;
+                        ps.setInt(1, productId);
+                        ps.setString(2, cleanUrl);
+                        ps.setInt(3, order++);
+                        ps.setInt(4, productId);
+                        ps.setString(5, cleanUrl);
+
+                        ps.addBatch();
+                    }
                 }
 
-                String cleanUrl = url.trim();
+                ps.executeBatch();
 
-                ps.setInt(1, productId);
-                ps.setString(2, cleanUrl);
-                ps.setInt(3, order++);
-                ps.setInt(4, productId);
-                ps.setString(5, cleanUrl);
+            } catch (SQLException ex) {
 
-                ps.addBatch();
+                LOGGER.log(
+                        Level.SEVERE,
+                        "Lỗi lưu ảnh Gallery!",
+                        ex
+                );
             }
-
-            ps.executeBatch();
-
-        } catch (SQLException ex) {
-
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Lỗi lưu ảnh Gallery!",
-                    ex
-            );
         }
     }
 
@@ -792,29 +790,27 @@ public class ProductDAO extends DBContext {
                 String attributeId = attributeIds[i];
                 String value = specValues[i];
 
-                if (attributeId == null
-                        || attributeId.trim().isEmpty()
-                        || value == null
-                        || value.trim().isEmpty()) {
-                    continue;
-                }
+                if (attributeId != null
+                        && !attributeId.trim().isEmpty()
+                        && value != null
+                        && !value.trim().isEmpty()) {
+                    try {
+                        int id = Integer.parseInt(
+                                attributeId.trim()
+                        );
 
-                try {
-                    int id = Integer.parseInt(
-                            attributeId.trim()
-                    );
+                        if (id > 0) {
+                            uniqueSpecs.put(id, value.trim());
+                        }
 
-                    if (id > 0) {
-                        uniqueSpecs.put(id, value.trim());
+                    } catch (NumberFormatException ex) {
+                        LOGGER.log(
+                                Level.WARNING,
+                                "Attribute ID không hợp lệ: "
+                                + attributeId,
+                                ex
+                        );
                     }
-
-                } catch (NumberFormatException ex) {
-                    LOGGER.log(
-                            Level.WARNING,
-                            "Attribute ID không hợp lệ: "
-                            + attributeId,
-                            ex
-                    );
                 }
             }
         }
@@ -928,12 +924,17 @@ public class ProductDAO extends DBContext {
                 + "a.unit, "
                 + "ca.group_name, "
                 + "ca.display_order "
-                + "FROM ATTRIBUTE a, PRODUCT_SPECIFICATION ps "
-                + "INNER JOIN PRODUCT p "
-                + "ON p.product_id = ps.product_id "
-                + "LEFT JOIN CATEGORY_ATTRIBUTE ca "
-                + "ON ca.category_id = p.category_id "
-                + "AND ca.attribute_id = ps.attribute_id "
+                + "FROM ATTRIBUTE a, ( "
+                + "    SELECT src.product_id, src.attribute_id, src.value, src.numeric_value, src.boolean_value, p.category_id "
+                + "    FROM PRODUCT_SPECIFICATION src, dbo.PRODUCT p "
+                + "    WHERE p.product_id = src.product_id "
+                + ") ps "
+                + "OUTER APPLY ( "
+                + "    SELECT cfg.group_name, cfg.display_order "
+                + "    FROM CATEGORY_ATTRIBUTE cfg "
+                + "    WHERE cfg.category_id = ps.category_id "
+                + "    AND cfg.attribute_id = ps.attribute_id "
+                + ") ca "
                 + "WHERE a.attribute_id = ps.attribute_id "
                 + "AND ps.product_id = ? "
                 + "ORDER BY ca.display_order, "

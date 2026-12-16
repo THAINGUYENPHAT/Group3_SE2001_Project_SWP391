@@ -13,24 +13,6 @@ public class OrderDAO {
     private final CheckoutConnectionFactory connections;
     private static final int MAX_PAGE_SIZE = 50;
 
-    // BR-03: Only read orders owned by the signed-in account.
-    private static final String MY_ORDERS =
-            "FROM dbo.[ORDER] o "
-            + "JOIN dbo.CUSTOMER c ON c.customer_id = o.customer_id "
-            + "WHERE c.account_id = ? ";
-
-    private static final String SELECT_ORDER =
-            "SELECT o.*, c.account_id " + MY_ORDERS;
-
-    private static final String NEWEST_FIRST =
-            "ORDER BY o.created_at DESC, o.order_id DESC ";
-
-    private static final String ITEM_TABLES =
-            "FROM dbo.ORDER_PRODUCT i "
-            + "JOIN dbo.PRODUCT_SKU s ON s.sku_id = i.sku_id "
-            + "JOIN dbo.PRODUCT_VARIANT v ON v.variant_id = s.variant_id "
-            + "JOIN dbo.PRODUCT p ON p.product_id = v.product_id ";
-
     // A temporary SKU must not appear in search results or order details.
     private static final String VISIBLE_SKU =
             "CASE WHEN o.order_status IN ('PENDING','PENDING_PAYMENT','PENDING_CONFIRMATION') "
@@ -40,25 +22,15 @@ public class OrderDAO {
 
     private static final String SEARCH =
             "AND (? = N'' OR CONVERT(varchar(20), o.order_id) = ? "
-            + "OR EXISTS (SELECT 1 " + ITEM_TABLES
-            + "WHERE i.order_id = o.order_id "
+            + "OR EXISTS (SELECT 1 "
+            + "FROM dbo.ORDER_PRODUCT i, dbo.PRODUCT_SKU s, "
+            + "dbo.PRODUCT_VARIANT v, dbo.PRODUCT p "
+            + "WHERE i.sku_id = s.sku_id "
+            + "AND s.variant_id = v.variant_id "
+            + "AND v.product_id = p.product_id "
+            + "AND i.order_id = o.order_id "
             + "AND (COALESCE(i.product_name_snapshot, p.product_name) LIKE ? ESCAPE '\\' "
             + "OR " + VISIBLE_SKU + " LIKE ? ESCAPE '\\'))) ";
-
-    private static final String SELECT_ITEMS =
-            "SELECT i.order_product_id, i.order_id, i.sku_id, v.variant_id, v.product_id, "
-            + "i.price, i.quantity, o.order_status, "
-            + VISIBLE_SKU + " AS sku_code, "
-            + CartDAO.VARIANT_LABEL_SQL + ", "
-            + "COALESCE(i.product_name_snapshot, p.product_name) AS product_name, "
-            + "COALESCE((SELECT TOP (1) img.image_url FROM dbo.PRODUCT_IMAGES img "
-            + "WHERE img.variant_id = v.variant_id AND img.product_id = p.product_id "
-            + "ORDER BY img.is_primary DESC, img.display_order, img.image_id), "
-            + "p.image_url) AS image_url "
-            + ITEM_TABLES
-            + "JOIN dbo.[ORDER] o ON o.order_id = i.order_id "
-            + "JOIN dbo.CUSTOMER c ON c.customer_id = o.customer_id "
-            + "WHERE c.account_id = ? ";
 
     public OrderDAO() {
         this(() -> new DBContext().getConnection());
@@ -106,11 +78,16 @@ public class OrderDAO {
         return index;
     }
 
+    /** UC-8.2 / BR-03: Count matching orders for the signed-in customer only. */
     public Map<String, Long> countPurchasesByStatus(
             int accountId, String query) throws SQLException {
 
         String sql = "SELECT o.order_status, COUNT_BIG(*) AS total "
-                + MY_ORDERS + SEARCH + "GROUP BY o.order_status";
+                + "FROM dbo.[ORDER] o, dbo.CUSTOMER c "
+                + "WHERE o.customer_id = c.customer_id "
+                + "AND c.account_id = ? "
+                + SEARCH
+                + "GROUP BY o.order_status";
 
         Map<String, Long> counts = new LinkedHashMap<>();
 
@@ -150,14 +127,19 @@ public class OrderDAO {
         List<String> filter = statuses == null
                 ? Collections.emptyList() : statuses;
 
-        String sql = SELECT_ORDER + SEARCH;
+        String sql = "SELECT o.*, c.account_id "
+                + "FROM dbo.[ORDER] o, dbo.CUSTOMER c "
+                + "WHERE o.customer_id = c.customer_id "
+                + "AND c.account_id = ? "
+                + SEARCH;
 
         if (!filter.isEmpty()) {
             sql += "AND o.order_status IN ("
                     + placeholders(filter.size()) + ") ";
         }
 
-        sql += NEWEST_FIRST + "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
+        sql += "ORDER BY o.created_at DESC, o.order_id DESC "
+                + "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
 
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -195,7 +177,23 @@ public class OrderDAO {
             );
         }
 
-        String sql = SELECT_ITEMS
+        String sql = "SELECT i.order_product_id, i.order_id, i.sku_id, v.variant_id, v.product_id, "
+                + "i.price, i.quantity, o.order_status, "
+                + VISIBLE_SKU + " AS sku_code, "
+                + CartDAO.VARIANT_LABEL_SQL + ", "
+                + "COALESCE(i.product_name_snapshot, p.product_name) AS product_name, "
+                + "COALESCE((SELECT TOP (1) img.image_url FROM dbo.PRODUCT_IMAGES img "
+                + "WHERE img.variant_id = v.variant_id AND img.product_id = p.product_id "
+                + "ORDER BY img.is_primary DESC, img.display_order, img.image_id), "
+                + "p.image_url) AS image_url "
+                + "FROM dbo.ORDER_PRODUCT i, dbo.PRODUCT_SKU s, "
+                + "dbo.PRODUCT_VARIANT v, dbo.PRODUCT p, dbo.[ORDER] o, dbo.CUSTOMER c "
+                + "WHERE i.sku_id = s.sku_id "
+                + "AND s.variant_id = v.variant_id "
+                + "AND v.product_id = p.product_id "
+                + "AND i.order_id = o.order_id "
+                + "AND o.customer_id = c.customer_id "
+                + "AND c.account_id = ? "
                 + "AND o.order_id IN (" + placeholders(ids.size()) + ") "
                 + "ORDER BY i.order_id, i.order_product_id";
 
@@ -230,16 +228,15 @@ public class OrderDAO {
         return String.join(", ", Collections.nCopies(size, "?"));
     }
 
-    // UC-8.3 - View My Order Detail
-
-    /**
-     * Returns null if the order does not exist
-     * or belongs to another account.
-     */
+    /** UC-8.3 / BR-03: Return null if the order is missing or belongs to another account. */
     public Order findByIdAndUser(int orderId, int accountId)
             throws SQLException {
 
-        String sql = SELECT_ORDER + "AND o.order_id = ?";
+        String sql = "SELECT o.*, c.account_id "
+                + "FROM dbo.[ORDER] o, dbo.CUSTOMER c "
+                + "WHERE o.customer_id = c.customer_id "
+                + "AND c.account_id = ? "
+                + "AND o.order_id = ?";
 
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -268,10 +265,9 @@ public class OrderDAO {
 
         String sql = "SELECT h.status, h.old_status, h.reason, "
                 + "h.actor_type, h.updated_at "
-                + "FROM dbo.ORDER_STATUS_HISTORY h "
-                + "JOIN dbo.[ORDER] o ON o.order_id = h.order_id "
-                + "JOIN dbo.CUSTOMER c ON c.customer_id = o.customer_id "
-                + "WHERE c.account_id = ? AND o.order_id = ? "
+                + "FROM dbo.ORDER_STATUS_HISTORY h, dbo.[ORDER] o, dbo.CUSTOMER c "
+                + "WHERE h.order_id = o.order_id AND o.customer_id = c.customer_id "
+                + "AND c.account_id = ? AND o.order_id = ? "
                 + "ORDER BY h.updated_at, h.status_id";
 
         List<Map<String, Object>> history = new ArrayList<>();
@@ -304,13 +300,244 @@ public class OrderDAO {
 
     // UC-8.1 - Place Order
 
+    public static final class CartLine {
+        public final int cartItemId;
+        public final int skuId;
+        public final int quantity;
+        public final BigDecimal price;
+
+        CartLine(int cartItemId, int skuId, int quantity, BigDecimal price) {
+            this.cartItemId = cartItemId;
+            this.skuId = skuId;
+            this.quantity = quantity;
+            this.price = price;
+        }
+    }
+
+    public static final class VoucherResult {
+        public final int id;
+        public final String discountType;
+        public final BigDecimal discountValue;
+        public final BigDecimal maxDiscount;
+
+        VoucherResult(int id, String discountType, BigDecimal discountValue, BigDecimal maxDiscount) {
+            this.id = id;
+            this.discountType = discountType;
+            this.discountValue = discountValue;
+            this.maxDiscount = maxDiscount;
+        }
+    }
+
+    public int requireActiveCustomer(Connection conn, int userId) throws SQLException {
+        String sql = "SELECT c.customer_id FROM dbo.CUSTOMER c, dbo.ACCOUNT a "
+                + "WHERE c.account_id = a.account_id AND a.account_id = ? "
+                + "AND a.account_type = 'CUSTOMER' AND a.is_active = 1 AND a.deleted_at IS NULL "
+                + "AND (a.locked_until IS NULL OR a.locked_until <= SYSDATETIME())";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new IllegalArgumentException("Tài khoản khách hàng không hợp lệ.");
+                }
+                return rs.getInt("customer_id");
+            }
+        }
+    }
+
+    /** Read the customer's delivery address under the checkout transaction. */
+    public void loadShippingAddress(Connection conn, Order order) throws SQLException {
+        String sql = "SELECT recipient_name, phone_number, address_line FROM dbo.CUSTOMER_ADDRESS "
+                + "WITH (HOLDLOCK) WHERE address_id = ? AND customer_id = ? AND is_deleted = 0";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, order.getAddressId());
+            ps.setInt(2, order.getCustomerId());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new IllegalArgumentException("Địa chỉ không hợp lệ.");
+                }
+                order.setRecipientName(rs.getString("recipient_name"));
+                order.setRecipientPhone(rs.getString("phone_number"));
+                order.setShippingAddress(rs.getString("address_line"));
+            }
+        }
+    }
+
+    /** Lock cart lines and variants in a stable order and load current prices and available stock. */
+    public List<CartLine> lockCartItems(Connection conn, int customerId, List<Integer> selectedIds)
+            throws SQLException {
+        boolean selectedMode = selectedIds != null;
+        List<CartLine> lines = new ArrayList<>();
+        StringBuilder itemsSql = new StringBuilder("SELECT ci.CART_PRODUCT_id, ci.variant_id, "
+                + "ci.quantity, v.price, v.stock_quantity, v.reserved_quantity, v.defective_quantity, "
+                + "v.is_active AS variant_active, p.is_active AS product_active, p.is_archived, "
+                + "c.is_active AS category_active, b.is_active AS brand_active, k.sku_id "
+                + "FROM dbo.CART_PRODUCT ci WITH (UPDLOCK, HOLDLOCK), "
+                + "dbo.PRODUCT p, dbo.CATEGORY c, dbo.BRAND b, "
+                + "dbo.PRODUCT_VARIANT v WITH (UPDLOCK, HOLDLOCK) "
+                + "OUTER APPLY ( SELECT MIN(s.sku_id) AS sku_id "
+                + "FROM dbo.PRODUCT_SKU s WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE s.variant_id = v.variant_id AND s.is_active = 1 ) k "
+                + "WHERE ci.variant_id = v.variant_id AND v.product_id = p.product_id "
+                + "AND p.category_id = c.category_id AND p.brand_id = b.brand_id "
+                + "AND ci.customer_id = ? ");
+        if (selectedMode) {
+            itemsSql.append("AND ci.CART_PRODUCT_id IN (").append(placeholders(selectedIds.size())).append(") ");
+        }
+        itemsSql.append("ORDER BY v.variant_id, ci.CART_PRODUCT_id");
+        try (PreparedStatement ps = conn.prepareStatement(itemsSql.toString())) {
+            int index = 1;
+            ps.setInt(index++, customerId);
+            if (selectedMode) {
+                for (Integer id : selectedIds) {
+                    ps.setInt(index++, id);
+                }
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    int cartItemId = rs.getInt("CART_PRODUCT_id");
+                    int variantId = rs.getInt("variant_id");
+                    int quantity = rs.getInt("quantity");
+                    BigDecimal price = rs.getBigDecimal("price");
+                    int available = rs.getInt("stock_quantity")
+                            - rs.getInt("reserved_quantity") - rs.getInt("defective_quantity");
+                    if (!rs.getBoolean("variant_active") || !rs.getBoolean("product_active")
+                            || rs.getBoolean("is_archived") || !rs.getBoolean("category_active")
+                            || !rs.getBoolean("brand_active")) {
+                        throw new IllegalArgumentException("Variant #" + variantId
+                                + " đã ngừng kinh doanh.");
+                    }
+                    if (quantity <= 0 || quantity > available || price == null
+                            || price.signum() < 0) {
+                        throw new IllegalArgumentException("Variant #" + variantId
+                                + " không đủ hàng hoặc không hợp lệ.");
+                    }
+
+                    // Resolve the SKU reference for the order item.
+                    int skuId = rs.getInt("sku_id");
+                    if (rs.wasNull() || skuId <= 0) {
+                        throw new IllegalArgumentException("Biến thể #" + variantId
+                                + " chưa có SKU hoạt động để tạo dòng hàng.");
+                    }
+                    lines.add(new CartLine(cartItemId, skuId, quantity, price));
+                }
+            }
+        }
+        return lines;
+    }
+
+    /**
+     * Locks the voucher and checks its validity, minimum spend and usage limits.
+     * Cancelled and expired orders are excluded from usage counts.
+     */
+    public VoucherResult lockVoucher(Connection conn, int customerId, String voucherCode,
+            BigDecimal subtotal) throws SQLException {
+        String sql = "SELECT voucher_id, discount_type, discount_value, "
+                + "max_discount, usage_limit, per_user_limit FROM dbo.VOUCHER WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE UPPER(code) = UPPER(?) AND SYSDATETIME() BETWEEN valid_from AND valid_to "
+                + "AND min_order_value <= ?";
+        int voucherId;
+        String discountType;
+        BigDecimal discountValue;
+        BigDecimal maxDiscount;
+        Integer usageLimit;
+        Integer perUserLimit;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, voucherCode.trim());
+            ps.setBigDecimal(2, subtotal);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new IllegalArgumentException("Voucher hết hạn hoặc chưa đủ điều kiện.");
+                }
+                voucherId = rs.getInt("voucher_id");
+                discountType = rs.getString("discount_type");
+                discountValue = rs.getBigDecimal("discount_value");
+                maxDiscount = rs.getBigDecimal("max_discount");
+                int limit = rs.getInt("usage_limit");
+                usageLimit = rs.wasNull() ? null : limit;
+                int perUser = rs.getInt("per_user_limit");
+                perUserLimit = rs.wasNull() ? null : perUser;
+            }
+        }
+
+        if (discountValue == null || discountValue.signum() <= 0) {
+            throw new IllegalArgumentException("Giá trị giảm giá không hợp lệ.");
+        }
+
+        // Count global and per-customer voucher usage.
+        sql = "SELECT COUNT_BIG(*) AS total_used, COALESCE(SUM( CASE WHEN o.customer_id = ? "
+                + "THEN CAST(1 AS BIGINT) ELSE CAST(0 AS BIGINT) END ), 0) AS user_used "
+                + "FROM dbo.VOUCHER_USAGE vu, dbo.[ORDER] o "
+                + "WHERE vu.order_id = o.order_id AND vu.voucher_id = ? "
+                + "AND o.order_status NOT IN ('CANCELLED', 'EXPIRED')";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, customerId);
+            ps.setInt(2, voucherId);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                long totalUsed = rs.getLong("total_used");
+                long userUsed = rs.getLong("user_used");
+                if (usageLimit != null && totalUsed >= usageLimit) {
+                    throw new IllegalArgumentException("Voucher đã hết lượt sử dụng.");
+                }
+                if (perUserLimit != null && userUsed >= perUserLimit) {
+                    throw new IllegalArgumentException("Bạn đã sử dụng hết lượt Voucher này.");
+                }
+            }
+        }
+        return new VoucherResult(voucherId, discountType, discountValue, maxDiscount);
+    }
+
+    /**
+     * BR-51 and BR-52: Set the initial deadline once, relative to order creation.
+     * SQL Server stores created_at in local time and payment_expires_at in UTC.
+     */
+    public void setPaymentExpiration(Connection conn, int orderId, int minutes) throws SQLException {
+        String sql = "UPDATE dbo.[ORDER] SET payment_expires_at = DATEADD(MINUTE, "
+                + "? - DATEPART(TZOFFSET, SYSDATETIMEOFFSET()), created_at) WHERE order_id = ? "
+                + "AND order_status = 'PENDING_PAYMENT' AND payment_expires_at IS NULL";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, minutes);
+            ps.setInt(2, orderId);
+            if (ps.executeUpdate() != 1) {
+                throw new SQLException("Không thể thiết lập thời hạn thanh toán.");
+            }
+        }
+    }
+
+    public void recordVoucherUsage(Connection conn, int voucherId, int orderId) throws SQLException {
+        String sql = "INSERT INTO dbo.VOUCHER_USAGE (voucher_id, order_id) VALUES (?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, voucherId);
+            ps.setInt(2, orderId);
+            if (ps.executeUpdate() != 1) {
+                throw new SQLException("Không lưu được lượt sử dụng Voucher.");
+            }
+        }
+    }
+
+    public void removePurchasedItems(Connection conn, int customerId, List<CartLine> lines) throws SQLException {
+        String sql = "DELETE FROM dbo.CART_PRODUCT WHERE customer_id = ? AND CART_PRODUCT_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (CartLine line : lines) {
+                ps.setInt(1, customerId);
+                ps.setInt(2, line.cartItemId);
+                if (ps.executeUpdate() != 1) {
+                    throw new SQLException("Không thể xóa sản phẩm đã đặt khỏi giỏ hàng.");
+                }
+            }
+        }
+    }
+
     /** UC-8.1: Reuse a previous order for the same account and checkout token. */
     public Integer findIdByToken(
             Connection conn, int accountId, String checkoutToken)
             throws SQLException {
 
         String sql = "SELECT o.order_id "
-                + MY_ORDERS + "AND o.checkout_token = ?";
+                + "FROM dbo.[ORDER] o, dbo.CUSTOMER c "
+                + "WHERE o.customer_id = c.customer_id "
+                + "AND c.account_id = ? "
+                + "AND o.checkout_token = ?";
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
@@ -388,11 +615,9 @@ public class OrderDAO {
                 + "(order_id, sku_id, price, quantity, "
                 + "product_name_snapshot, sku_code_snapshot) "
                 + "SELECT ?, s.sku_id, ?, ?, p.product_name, NULL "
-                + "FROM dbo.PRODUCT_SKU s "
-                + "JOIN dbo.PRODUCT_VARIANT v "
-                + "ON v.variant_id = s.variant_id "
-                + "JOIN dbo.PRODUCT p ON p.product_id = v.product_id "
-                + "WHERE s.sku_id = ? "
+                + "FROM dbo.PRODUCT_SKU s, dbo.PRODUCT_VARIANT v, dbo.PRODUCT p "
+                + "WHERE s.variant_id = v.variant_id AND v.product_id = p.product_id "
+                + "AND s.sku_id = ? "
                 + "AND s.is_active = 1 "
                 + "AND v.is_active = 1 "
                 + "AND p.is_active = 1";

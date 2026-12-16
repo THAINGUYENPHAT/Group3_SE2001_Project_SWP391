@@ -21,9 +21,6 @@ public class BrandDAO extends DBContext {
     private static final Logger LOGGER
             = Logger.getLogger(BrandDAO.class.getName());
 
-    private static final String BRAND_COLUMNS
-            = "brand_id, brand_name, logo_url, is_active ";
-
     private Brand mapBrand(ResultSet rs)
             throws SQLException {
 
@@ -39,8 +36,7 @@ public class BrandDAO extends DBContext {
 
         List<Brand> list = new ArrayList<>();
 
-        String sql
-                = "SELECT " + BRAND_COLUMNS
+        String sql = "SELECT brand_id, brand_name, logo_url, is_active "
                 + "FROM BRAND "
                 + "ORDER BY brand_id";
 
@@ -65,8 +61,7 @@ public class BrandDAO extends DBContext {
 
         List<Brand> list = new ArrayList<>();
 
-        String sql
-                = "SELECT " + BRAND_COLUMNS
+        String sql = "SELECT brand_id, brand_name, logo_url, is_active "
                 + "FROM BRAND "
                 + "WHERE is_active = 1 "
                 + "ORDER BY brand_name, brand_id";
@@ -90,8 +85,7 @@ public class BrandDAO extends DBContext {
 
     public Brand getById(int id) {
 
-        String sql
-                = "SELECT " + BRAND_COLUMNS
+        String sql = "SELECT brand_id, brand_name, logo_url, is_active "
                 + "FROM BRAND "
                 + "WHERE brand_id = ?";
 
@@ -382,8 +376,7 @@ public class BrandDAO extends DBContext {
 
         List<Brand> list = new ArrayList<>();
 
-        String sql
-                = "SELECT " + BRAND_COLUMNS
+        String sql = "SELECT brand_id, brand_name, logo_url, is_active "
                 + "FROM BRAND "
                 + "WHERE LOWER(brand_name) LIKE LOWER(?) "
                 + "ORDER BY brand_id";
@@ -423,8 +416,7 @@ public class BrandDAO extends DBContext {
 
         validatePage(page, pageSize);
 
-        String sql
-                = "SELECT " + BRAND_COLUMNS
+        String sql = "SELECT brand_id, brand_name, logo_url, is_active "
                 + "FROM BRAND "
                 + "ORDER BY brand_id "
                 + "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
@@ -466,8 +458,7 @@ public class BrandDAO extends DBContext {
 
         validatePage(page, pageSize);
 
-        String sql
-                = "SELECT " + BRAND_COLUMNS
+        String sql = "SELECT brand_id, brand_name, logo_url, is_active "
                 + "FROM BRAND "
                 + "WHERE LOWER(brand_name) LIKE LOWER(?) "
                 + "ORDER BY brand_id "

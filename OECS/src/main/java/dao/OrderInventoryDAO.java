@@ -51,7 +51,7 @@ public final class OrderInventoryDAO {
         apply(connection, orderId, "IN", employeeId);
     }
 
-    // BR-57, BR-58, BR-60. Khóa đơn trước khi khóa từng phiên bản theo thứ tự ID.
+    /** Lock the order first, then apply each stock movement once in variant ID order. */
     private void apply(Connection c, int orderId, String type, Integer employeeId)
             throws SQLException {
         if (c == null || c.getAutoCommit() || orderId <= 0) {

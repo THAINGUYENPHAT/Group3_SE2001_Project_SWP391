@@ -4,7 +4,6 @@ import dao.OrderDAO;
 import dao.PaymentDAO;
 
 import model.Order;
-import model.Account;
 
 import payment.PaymentGateway;
 
@@ -46,242 +45,112 @@ public class PaymentServlet extends HttpServlet {
         }
     }
 
+    /** UC-10: Verify ownership and check for expiration before rendering. */
     @Override
-    protected void doGet(
-            HttpServletRequest request,
-            HttpServletResponse response
-    ) throws ServletException, IOException {
-        if (!PaymentDAO.isPaymentEnabled()) {
-
-            response.sendError(
-                    HttpServletResponse.SC_SERVICE_UNAVAILABLE,
-                    "Chức năng thanh toán đang được cập nhật."
-            );
-
-            return;
-        }
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
         response.setHeader("Cache-Control", "no-store");
-
-        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
-
-        if (!"/payment".equals(request.getServletPath())) {
+        if (!PaymentDAO.isPaymentEnabled()) {
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                    "Chức năng thanh toán đang được cập nhật.");
+        } else if (!"/payment".equals(request.getServletPath())) {
             response.setHeader("Allow", "POST");
-            response.sendError(
-                    HttpServletResponse.SC_METHOD_NOT_ALLOWED
-            );
-            return;
-        }
-
-        try {
-            int orderId = getOrderId(request);
-
-            Order order = orders.findByIdAndUser(
-                    orderId,
-                    user.getAccountId()
-            );
-
-            if (order == null) {
-                response.sendError(
-                        HttpServletResponse.SC_NOT_FOUND,
-                        "Không tìm thấy đơn hàng."
-                );
-                return;
-            }
-
-            payments.expireOrder(
-                    user.getAccountId(),
-                    orderId
-            );
-
-            order = orders.findByIdAndUser(
-                    orderId,
-                    user.getAccountId()
-            );
-
-            if (order == null) {
-                response.sendError(
-                        HttpServletResponse.SC_NOT_FOUND
-                );
-                return;
-            }
-
-            if (!"PENDING_PAYMENT".equals(
-                    order.getOrderStatus()
-            )) {
-                response.sendRedirect(
-                        request.getContextPath()
-                        + "/my-orders/detail?id="
-                        + orderId
-                );
-                return;
-            }
-
-            HttpSession session = request.getSession();
-
-            synchronized (session) {
-                if (session.getAttribute("paymentCsrf") == null) {
-                    session.setAttribute(
-                            "paymentCsrf",
-                            UUID.randomUUID().toString()
-                    );
-                }
-            }
-
-            request.setAttribute("order", order);
-            request.setAttribute("payableAmount", PaymentGateway.roundVnd(order.getTotalAmount()));
-            request.setAttribute("paymentAvailable", PaymentGateway.available(order.getPaymentMethod()));
-
-            request.getRequestDispatcher(
-                    "/WEB-INF/checkout/payment.jsp"
-            ).forward(request, response);
-
-        } catch (IllegalArgumentException e) {
-            response.sendError(
-                    HttpServletResponse.SC_NOT_FOUND,
-                    "Không tìm thấy đơn hàng."
-            );
-
-        } catch (Exception e) {
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Không tải được trang thanh toán.",
-                    e
-            );
-
-            response.sendError(
-                    HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Chưa tải được thanh toán. Vui lòng thử lại."
-            );
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        } else {
+            showPayment(request, response);
         }
     }
 
-    @Override
-    protected void doPost(
-            HttpServletRequest request,
-            HttpServletResponse response
-    ) throws IOException {
-        if (!PaymentDAO.isPaymentEnabled()) {
-
-            response.sendError(
-                    HttpServletResponse.SC_SERVICE_UNAVAILABLE,
-                    "Chức năng thanh toán đang được cập nhật."
-            );
-
-            return;
+    private void showPayment(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
+        int orderId = getOrderId(request);
+        int accountId = user.getAccountId();
+        try {
+            Order order = orders.findByIdAndUser(orderId, accountId);
+            if (order == null) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Không tìm thấy đơn hàng.");
+            } else {
+                payments.expireOrder(accountId, orderId);
+                Order current = orders.findByIdAndUser(orderId, accountId);
+                if (current == null) {
+                    response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                } else if (!"PENDING_PAYMENT".equals(current.getOrderStatus())) {
+                    response.sendRedirect(request.getContextPath() + "/my-orders/detail?id=" + orderId);
+                } else {
+                    renderPayment(request, response, current);
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND, "Không tìm thấy đơn hàng.");
+        } catch (Exception e) {
+            LOGGER.log(Level.SEVERE, "Không tải được trang thanh toán.", e);
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Chưa tải được thanh toán. Vui lòng thử lại.");
         }
+    }
+
+    private void renderPayment(HttpServletRequest request, HttpServletResponse response, Order order)
+            throws ServletException, IOException {
+        HttpSession session = request.getSession();
+        synchronized (session) {
+            if (session.getAttribute("paymentCsrf") == null) {
+                session.setAttribute("paymentCsrf", UUID.randomUUID().toString());
+            }
+        }
+        request.setAttribute("order", order);
+        request.setAttribute("payableAmount", PaymentGateway.roundVnd(order.getTotalAmount()));
+        request.setAttribute("paymentAvailable", PaymentGateway.available(order.getPaymentMethod()));
+        request.getRequestDispatcher("/WEB-INF/checkout/payment.jsp").forward(request, response);
+    }
+
+    /** UC-10: Validate the action before starting VNPay, switching to COD or cancelling. */
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
-
-        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
-
-        if (!"/payment/action".equals(
-                request.getServletPath()
-        )) {
+        if (!PaymentDAO.isPaymentEnabled()) {
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                    "Chức năng thanh toán đang được cập nhật.");
+        } else if (!"/payment/action".equals(request.getServletPath())) {
             response.setHeader("Allow", "GET");
-            response.sendError(
-                    HttpServletResponse.SC_METHOD_NOT_ALLOWED
-            );
-            return;
-        }
-
-        HttpSession session = request.getSession();
-
-        String token = request.getParameter("csrfToken");
-
-        if (token == null
-                || !token.equals(
-                        session.getAttribute("paymentCsrf")
-                )) {
-
-            response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN,
-                    "Yêu cầu không hợp lệ. Vui lòng tải lại trang."
-            );
-            return;
-        }
-
-        int orderId = getOrderId(request);
-
-        if (orderId <= 0) {
-            response.sendError(
-                    HttpServletResponse.SC_BAD_REQUEST,
-                    "Mã đơn hàng không hợp lệ."
-            );
-            return;
-        }
-
-        try {
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        } else {
+            HttpSession session = request.getSession();
+            String token = request.getParameter("csrfToken");
+            int orderId = getOrderId(request);
             String action = request.getParameter("action");
-
-            if ("pay".equals(action)) {
-
-                // BR-52: Retry the same order without extending its payment deadline.
-                String paymentUrl = payments.getOrCreatePaymentUrl(
-                        user.getAccountId(), orderId, request.getRemoteAddr());
-                response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-                response.setHeader("Location", paymentUrl);
-                return;
-
-            } else if ("cod".equals(action)
-                    || "cancel".equals(action)) {
-
-                payments.changeOrCancel(
-                        user.getAccountId(),
-                        orderId,
-                        "cod".equals(action)
-                );
-
-                response.setStatus(
-                        HttpServletResponse.SC_SEE_OTHER
-                );
-
-                response.setHeader(
-                        "Location",
-                        request.getContextPath()
-                        + "/my-orders/detail?id="
-                        + orderId
-                );
-
-                return;
-
+            if (token == null || !token.equals(session.getAttribute("paymentCsrf"))) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Yêu cầu không hợp lệ. Vui lòng tải lại trang.");
+            } else if (orderId <= 0) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Mã đơn hàng không hợp lệ.");
+            } else if (!"pay".equals(action) && !"cod".equals(action) && !"cancel".equals(action)) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Thao tác không hợp lệ.");
             } else {
-                response.sendError(
-                        HttpServletResponse.SC_BAD_REQUEST,
-                        "Thao tác không hợp lệ."
-                );
-                return;
+                processPaymentAction(request, response, orderId, action);
             }
-
-        } catch (IllegalArgumentException e) {
-            session.setAttribute(
-                    "paymentError",
-                    e.getMessage()
-            );
-
-        } catch (Exception e) {
-            LOGGER.log(
-                    Level.WARNING,
-                    "Không khởi tạo được thanh toán.",
-                    e
-            );
-
-            session.setAttribute(
-                    "paymentError",
-                    "Chưa mở được cổng thanh toán. "
-                    + "Đơn vẫn chờ thanh toán đến hạn; "
-                    + "thử lại sau 30 giây hoặc đổi COD."
-            );
         }
+    }
 
-        response.setStatus(
-                HttpServletResponse.SC_SEE_OTHER
-        );
-
-        response.setHeader(
-                "Location",
-                request.getContextPath()
-                + "/payment?id="
-                + orderId
-        );
+    /** BR-52: Retry the same order without extending its payment deadline. */
+    private void processPaymentAction(HttpServletRequest request, HttpServletResponse response,
+            int orderId, String action) {
+        Customer user = (Customer) request.getAttribute("authenticatedCustomer");
+        String destination = request.getContextPath() + "/payment?id=" + orderId;
+        try {
+            if ("pay".equals(action)) {
+                destination = payments.getOrCreatePaymentUrl(user.getAccountId(), orderId, request.getRemoteAddr());
+            } else {
+                payments.changeOrCancel(user.getAccountId(), orderId, "cod".equals(action));
+                destination = request.getContextPath() + "/my-orders/detail?id=" + orderId;
+            }
+        } catch (IllegalArgumentException e) {
+            request.getSession().setAttribute("paymentError", e.getMessage());
+        } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Không khởi tạo được thanh toán.", e);
+            request.getSession().setAttribute("paymentError", "Chưa mở được cổng thanh toán. "
+                    + "Đơn vẫn chờ thanh toán đến hạn; thử lại sau 30 giây hoặc đổi COD.");
+        }
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", destination);
     }
 }

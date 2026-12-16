@@ -114,9 +114,8 @@ public class PaymentDAO {
             throw new SQLException("Thiếu transaction thanh toán.");
         }
 
-        String sql = "SELECT cu.account_id FROM dbo.[ORDER] o "
-                + "JOIN dbo.CUSTOMER cu ON cu.customer_id = o.customer_id "
-                + "WHERE o.order_id = ?";
+        String sql = "SELECT cu.account_id FROM dbo.[ORDER] o, dbo.CUSTOMER cu "
+                + "WHERE o.customer_id = cu.customer_id AND o.order_id = ?";
         int owner;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, orderId);
@@ -139,9 +138,8 @@ public class PaymentDAO {
                 + "o.payment_expires_at) AS ms_left, "
                 + "CASE WHEN o.payment_expires_at <= SYSUTCDATETIME() "
                 + "THEN 1 ELSE 0 END AS expired "
-                + "FROM dbo.[ORDER] o WITH (UPDLOCK, HOLDLOCK) "
-                + "JOIN dbo.CUSTOMER cu ON cu.customer_id = o.customer_id "
-                + "WHERE o.order_id = ? AND cu.account_id = ?";
+                + "FROM dbo.[ORDER] o WITH (UPDLOCK, HOLDLOCK), dbo.CUSTOMER cu "
+                + "WHERE o.customer_id = cu.customer_id AND o.order_id = ? AND cu.account_id = ?";
 
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, orderId);
@@ -349,9 +347,9 @@ public class PaymentDAO {
             throw new IllegalArgumentException("Liên kết thanh toán không hợp lệ.");
         }
 
-        String sql = "UPDATE pt SET pay_url = ? FROM dbo.PAYMENT_TRANSACTION pt "
-                + "JOIN dbo.[ORDER] o ON o.order_id = pt.order_id "
-                + "WHERE pt.transaction_code = ? AND pt.pay_url IS NULL "
+        String sql = "UPDATE pt SET pay_url = ? "
+                + "FROM dbo.PAYMENT_TRANSACTION pt, dbo.[ORDER] o "
+                + "WHERE pt.order_id = o.order_id AND pt.transaction_code = ? AND pt.pay_url IS NULL "
                 + "AND pt.status = 'PENDING' AND o.order_status = 'PENDING_PAYMENT' "
                 + "AND o.payment_status <> 'PAID' AND o.payment_method = pt.payment_method "
                 + "AND o.payment_expires_at > SYSUTCDATETIME()";
@@ -587,8 +585,8 @@ public class PaymentDAO {
     private List<Attempt> pendingQueries(int orderId) throws SQLException {
         List<Attempt> list = new ArrayList<>();
         String sql = "SELECT pt.transaction_code, pt.amount, pt.pay_url "
-                + "FROM dbo.PAYMENT_TRANSACTION pt JOIN dbo.[ORDER] o "
-                + "ON o.order_id = pt.order_id WHERE pt.order_id = ? "
+                + "FROM dbo.PAYMENT_TRANSACTION pt, dbo.[ORDER] o "
+                + "WHERE pt.order_id = o.order_id AND pt.order_id = ? "
                 + "AND o.order_status = 'PENDING_PAYMENT' AND o.payment_status <> 'PAID' "
                 + "AND o.payment_expires_at <= SYSUTCDATETIME() "
                 + "AND pt.status = 'PENDING' AND pt.payment_method = 'VNPAY' "
@@ -615,9 +613,8 @@ public class PaymentDAO {
         }
 
         List<int[]> orders = new ArrayList<>();
-        String sql = "SELECT TOP 200 o.order_id, cu.account_id FROM dbo.[ORDER] o "
-                + "JOIN dbo.CUSTOMER cu ON cu.customer_id = o.customer_id "
-                + "WHERE o.order_status = 'PENDING_PAYMENT' AND o.payment_method = 'VNPAY' "
+        String sql = "SELECT TOP 200 o.order_id, cu.account_id FROM dbo.[ORDER] o, dbo.CUSTOMER cu "
+                + "WHERE o.customer_id = cu.customer_id AND o.order_status = 'PENDING_PAYMENT' AND o.payment_method = 'VNPAY' "
                 + "AND o.payment_status <> 'PAID' AND o.stock_restored_at IS NULL "
                 + "AND o.payment_expires_at <= SYSUTCDATETIME() "
                 + "ORDER BY CASE WHEN o.order_id > ? THEN 0 ELSE 1 END, o.order_id";
