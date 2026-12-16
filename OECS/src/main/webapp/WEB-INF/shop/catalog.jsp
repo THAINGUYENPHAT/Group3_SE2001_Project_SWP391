@@ -1084,6 +1084,7 @@
 
                                 <c:forEach items="${catalog}"
                                            var="item">
+                            <c:if test="${item.visibleInShop}">
 
                                     <div class="col-6 col-md-4">
 
@@ -1230,6 +1231,9 @@
 
                                                     <c:choose>
 
+                                                        <c:when test="${item.discontinued}">
+                                                            <span class="badge bg-secondary">Ngừng kinh doanh</span>
+                                                        </c:when>
                                                         <c:when test="${item.minPrice gt 0}">
 
                                                             <div class="oecs-product-price-label">
@@ -1286,7 +1290,8 @@
 
                                     </div>
 
-                                </c:forEach>
+                                </c:if>
+                            </c:forEach>
 
                             </c:when>
 

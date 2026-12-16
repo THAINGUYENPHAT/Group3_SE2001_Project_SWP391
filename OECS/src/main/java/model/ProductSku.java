@@ -17,6 +17,7 @@ public class ProductSku {
 
     private int stockQuantity;
     private int reservedQuantity;
+    private int defectiveQuantity;
 
     private Timestamp createdAt;
 
@@ -71,6 +72,18 @@ public class ProductSku {
         this.originalPrice = originalPrice;
         this.active = active;
         this.variantKey = variantKey;
+    }
+
+    public int getDefectiveQuantity() {
+        return defectiveQuantity;
+    }
+
+    public void setDefectiveQuantity(int defectiveQuantity) {
+        this.defectiveQuantity = defectiveQuantity;
+    }
+
+    public int getPhysicalQuantity() {
+        return stockQuantity;
     }
 
     public int getSkuId() {
@@ -138,9 +151,12 @@ public class ProductSku {
     }
 
     public int getAvailableQuantity() {
+
         return Math.max(
                 0,
-                stockQuantity - reservedQuantity
+                stockQuantity
+                - reservedQuantity
+                - defectiveQuantity
         );
     }
 

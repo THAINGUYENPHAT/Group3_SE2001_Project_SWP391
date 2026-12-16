@@ -125,11 +125,16 @@ CREATE TABLE dbo.PRODUCT (
     image_url VARCHAR(2048) NULL,
     model_code VARCHAR(100) NULL,
     is_active BIT NOT NULL CONSTRAINT DF_PRODUCT_IsActive DEFAULT (1),
+    is_archived BIT NOT NULL
+    CONSTRAINT DF_PRODUCT_IsArchived DEFAULT (0),
     updated_at DATETIME2 NULL,
     CONSTRAINT FK_PRODUCT_CATEGORY FOREIGN KEY (category_id)
         REFERENCES dbo.CATEGORY(category_id),
     CONSTRAINT FK_PRODUCT_BRAND FOREIGN KEY (brand_id)
-        REFERENCES dbo.BRAND(brand_id)
+        REFERENCES dbo.BRAND(brand_id),
+        CONSTRAINT CK_PRODUCT_ArchiveStatus CHECK (
+    is_archived = 0 OR is_active = 0
+)
 );
 
 CREATE TABLE dbo.ATTRIBUTE (
@@ -169,6 +174,8 @@ CREATE TABLE dbo.PRODUCT_VARIANT (
     original_price DECIMAL(18,2) NULL,
     stock_quantity INT NOT NULL CONSTRAINT DF_PRODUCT_VARIANT_Stock DEFAULT (0),
     reserved_quantity INT NOT NULL CONSTRAINT DF_PRODUCT_VARIANT_Reserved DEFAULT (0),
+    defective_quantity INT NOT NULL
+    CONSTRAINT DF_PRODUCT_VARIANT_Defective DEFAULT (0),
     created_at DATETIME2 NOT NULL CONSTRAINT DF_PRODUCT_VARIANT_CreatedAt DEFAULT (SYSDATETIME()),
     is_active BIT NOT NULL CONSTRAINT DF_PRODUCT_VARIANT_IsActive DEFAULT (1),
     CONSTRAINT FK_PRODUCT_VARIANT_PRODUCT FOREIGN KEY (product_id)
@@ -179,8 +186,14 @@ CREATE TABLE dbo.PRODUCT_VARIANT (
     CONSTRAINT CK_PRODUCT_VARIANT_OriginalPrice CHECK (original_price IS NULL OR original_price >= 0),
     CONSTRAINT CK_PRODUCT_VARIANT_Stock CHECK (stock_quantity >= 0),
     CONSTRAINT CK_PRODUCT_VARIANT_Reserved CHECK (
-        reserved_quantity >= 0 AND reserved_quantity <= stock_quantity
-    )
+    reserved_quantity >= 0
+),
+CONSTRAINT CK_PRODUCT_VARIANT_Defective CHECK (
+    defective_quantity >= 0
+),
+CONSTRAINT CK_PRODUCT_VARIANT_StockBalance CHECK (
+    reserved_quantity <= stock_quantity - defective_quantity
+)
 );
 
 CREATE TABLE dbo.PRODUCT_SKU (
@@ -734,10 +747,14 @@ CREATE TABLE dbo.VARIANT_ATTRIBUTE_VALUE (
 CREATE TABLE dbo.INVENTORY_MOVEMENT (
     movement_id BIGINT IDENTITY(1,1) CONSTRAINT PK_INVENTORY_MOVEMENT PRIMARY KEY,
     variant_id INT NOT NULL,
-    movement_type VARCHAR(12) NOT NULL,
+    movement_type VARCHAR(30) NOT NULL,
     quantity_delta INT NOT NULL,
     quantity_before INT NOT NULL,
     quantity_after INT NOT NULL,
+    reserved_before INT NULL,
+reserved_after INT NULL,
+defective_before INT NULL,
+defective_after INT NULL,
     note NVARCHAR(500) NULL,
     actor_employee_id INT NULL,
     created_at DATETIME2(3) NOT NULL CONSTRAINT DF_INVENTORY_MOVEMENT_CreatedAt DEFAULT (SYSDATETIME()),
@@ -746,8 +763,22 @@ CREATE TABLE dbo.INVENTORY_MOVEMENT (
     CONSTRAINT FK_INVENTORY_MOVEMENT_EMPLOYEE FOREIGN KEY (actor_employee_id)
         REFERENCES dbo.EMPLOYEE(employee_id),
     CONSTRAINT CK_INVENTORY_MOVEMENT_Type CHECK (
-        movement_type IN ('OPENING', 'IN', 'OUT', 'SET', 'SYSTEM')
-    ),
+    movement_type IN (
+        'OPENING',
+        'IN',
+        'OUT',
+        'SET',
+        'SYSTEM',
+        'RESERVE',
+        'RELEASE',
+        'SHIPPING',
+        'RETURN_GOOD',
+        'RETURN_DEFECTIVE',
+        'MARK_DEFECTIVE',
+        'RESTORE_DEFECTIVE',
+        'SUPPLIER_RETURN'
+    )
+),
     CONSTRAINT CK_INVENTORY_MOVEMENT_Balances CHECK (
         quantity_before >= 0 AND quantity_after >= 0
         AND quantity_delta = quantity_after - quantity_before
@@ -3196,7 +3227,13 @@ BEGIN TRY
     OUTER APPLY (SELECT SUM(op.quantity) AS units FROM dbo.ORDER_PRODUCT op
         JOIN dbo.PRODUCT_SKU s ON s.sku_id=op.sku_id
         JOIN dbo.[ORDER] o ON o.order_id=op.order_id
-        WHERE s.variant_id=v.variant_id AND o.order_status IN ('PENDING_PAYMENT','PENDING_CONFIRMATION')) q;
+        WHERE s.variant_id=v.variant_id
+AND o.order_status IN (
+    'PENDING_PAYMENT',
+    'PENDING_CONFIRMATION',
+    'CONFIRMED',
+    'PACKING'
+)) q;
     IF EXISTS (SELECT 1 FROM dbo.PRODUCT_VARIANT WHERE reserved_quantity>stock_quantity)
         THROW 58120, N'OECS bootstrap: pending reservations exceed stock.', 1;
     COMMIT;

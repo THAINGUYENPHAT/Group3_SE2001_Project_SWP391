@@ -85,7 +85,7 @@
     }
 
     .inventory-form select {
-        width: 110px;
+        width: 180px;
     }
 
     .inventory-form input[type=number] {
@@ -122,15 +122,6 @@
 
             <ol class="breadcrumb small">
 
-                <li class="breadcrumb-item">
-
-                    <a href="${pageContext.request.contextPath}/home">
-
-                        Trang chủ
-
-                    </a>
-
-                </li>
 
                 <li class="breadcrumb-item active">
 
@@ -159,7 +150,7 @@
 
                 <p class="text-muted mb-0">
 
-                    ${canAdjustStock ? 'Nhập kho, xuất kho, kiểm kê và xem lịch sử biến động tồn kho.' : 'Xem tồn kho và lịch sử biến động theo từng phiên bản.'}
+                    ${canAdjustStock ? 'Nhập, xuất, kiểm kê, xử lý hàng lỗi và xem lịch sử kho.' : 'Xem tồn kho và lịch sử biến động theo từng phiên bản.'}
 
                 </p>
 
@@ -269,6 +260,7 @@
 
                             </option>
 
+                            <option value="DEFECTIVE" ${status eq 'DEFECTIVE' ? 'selected' : ''}>Có hàng lỗi</option>
                         </select>
 
                     </div>
@@ -329,13 +321,14 @@
 
                             <th>Giữ chỗ</th>
 
+                            <th>Hàng lỗi</th>
                             <th>Khả dụng</th>
 
                             <th>Trạng thái</th>
 
                             <c:if test="${canAdjustStock}">
-                                <th>Nhập / Xuất / Kiểm kê</th>
-                            </c:if>
+                                <th>Điều chỉnh kho</th>
+                                </c:if>
 
                         </tr>
 
@@ -415,6 +408,12 @@
 
                                         </td>
 
+                                        <td>
+                                            <strong class="${item.defectiveQuantity gt 0 ? 'text-danger' : 'text-muted'}">
+                                                <fmt:formatNumber value="${item.defectiveQuantity}" pattern="#,##0"/>
+                                            </strong>
+                                        </td>
+
                                         <!-- AVAILABLE STOCK -->
 
                                         <td>
@@ -482,101 +481,104 @@
                                         </td>
 
                                         <c:if test="${canAdjustStock}">
-                                        <!-- STOCK UPDATE FORM -->
+                                            <!-- STOCK UPDATE FORM -->
 
-                                        <td>
+                                            <td>
 
-                                            <c:choose>
+                                                <c:choose>
 
-                                                <c:when test="${item.editable and sessionScope.loggedInUser.admin}">
+                                                    <c:when test="${item.editable and sessionScope.loggedInUser.admin}">
 
-                                                    <form method="POST"
-                                                          class="inventory-form"
-                                                          action="${fn:escapeXml(stockListUrl)}">
+                                                        <form method="POST"
+                                                              class="inventory-form"
+                                                              action="${fn:escapeXml(stockListUrl)}">
 
-                                                        <input type="hidden"
-                                                               name="csrfToken"
-                                                               value="${fn:escapeXml(csrfToken)}">
+                                                            <input type="hidden"
+                                                                   name="csrfToken"
+                                                                   value="${fn:escapeXml(csrfToken)}">
 
-                                                        <input type="hidden"
-                                                               name="variantId"
-                                                               value="${item.variantId}">
+                                                            <input type="hidden"
+                                                                   name="variantId"
+                                                                   value="${item.variantId}">
 
-                                                        <input type="hidden" name="stockVersion"
-                                                               value="${item.stockVersion}">
-                                                        <select name="action"
-                                                                class="form-select form-select-sm"
-                                                                aria-label="Thao tác tồn kho"
-                                                                required>
+                                                            <input type="hidden" name="stockVersion"
+                                                                   value="${item.stockVersion}">
+                                                            <select name="action"
+                                                                    class="form-select form-select-sm"
+                                                                    aria-label="Thao tác tồn kho"
+                                                                    required>
 
-                                                            <option value="IN">
+                                                                <option value="IN">
 
-                                                                Nhập thêm
+                                                                    Nhập thêm
 
-                                                            </option>
+                                                                </option>
 
-                                                            <option value="OUT">
+                                                                <option value="OUT">
 
-                                                                Xuất kho
+                                                                    Xuất kho
 
-                                                            </option>
+                                                                </option>
 
-                                                            <option value="SET">
+                                                                <option value="SET">
 
-                                                                Kiểm kê
+                                                                    Kiểm kê
 
-                                                            </option>
+                                                                </option>
 
-                                                        </select>
+                                                                <option value="MARK_DEFECTIVE">Chuyển sang hàng lỗi</option>
+                                                                <option value="RESTORE_DEFECTIVE">Khôi phục hàng lỗi</option>
+                                                                <option value="SUPPLIER_RETURN">Trả nhà cung cấp</option>
+                                                            </select>
 
-                                                        <input name="quantity"
-                                                               type="number"
-                                                               class="form-control form-control-sm"
-                                                               min="0"
-                                                               max="2147483647"
-                                                               step="1"
-                                                               value="1"
-                                                               aria-label="Số lượng"
-                                                               required>
+                                                            <input name="quantity"
+                                                                   type="number"
+                                                                   class="form-control form-control-sm"
+                                                                   min="0"
+                                                                   max="2147483647"
+                                                                   step="1"
+                                                                   value="1"
+                                                                   aria-label="Số lượng"
+                                                                   required>
 
-                                                        <input name="note"
-                                                               type="text"
-                                                               class="form-control form-control-sm"
-                                                               maxlength="500"
-                                                               placeholder="Nhập lý do"
-                                                               aria-label="Lý do"
-                                                               required>
+                                                            <input name="note"
+                                                                   type="text"
+                                                                   class="form-control form-control-sm"
+                                                                   maxlength="500"
+                                                                   placeholder="Nhập lý do"
+                                                                   aria-label="Lý do"
+                                                                   required>
 
-                                                        <button type="submit"
-                                                                class="btn btn-sm btn-primary">
+                                                            <button type="submit"
+                                                                    class="btn btn-sm btn-primary">
 
-                                                            Lưu
+                                                                Lưu
 
-                                                        </button>
+                                                            </button>
 
-                                                    </form>
+                                                        </form>
 
-                                                    <small class="text-muted">
+                                                        <small class="text-muted">
 
-                                                        Kiểm kê = đặt lại số tồn thực tế.
+                                                            Kiểm kê đặt lại tổng tồn thực tế. Chỉ hàng lỗi được trả nhà cung cấp.
 
-                                                    </small>
+                                                        </small>
 
-                                                </c:when>
+                                                    </c:when>
 
-                                                <c:otherwise>
+                                                    <c:otherwise>
 
-                                                    <small class="text-muted">
+                                                        <small class="text-muted">
 
-                                                        ${sessionScope.loggedInUser.admin ? 'Không thể chỉnh khi ngừng bán.' : 'Chỉ xem — liên hệ Admin để điều chỉnh.'}
+                                                            ${sessionScope.loggedInUser.admin ? 'Không thể chỉnh khi ngừng bán.' : 'Chỉ xem — liên hệ Admin để điều chỉnh.'}
 
-                                                    </small>
+                                                        </small>
 
-                                                </c:otherwise>
+                                                    </c:otherwise>
 
-                                            </c:choose>
+                                                </c:choose>
 
-                                        </td>
+                                            </td>
 
                                         </c:if>
                                     </tr>
@@ -589,7 +591,7 @@
 
                                 <tr>
 
-                                    <td colspan="${canAdjustStock ? 6 : 5}"
+                                    <td colspan="${canAdjustStock ? 7 : 6}"
                                         class="text-center text-muted py-5">
 
                                         Không tìm thấy phiên bản phù hợp.
@@ -672,182 +674,154 @@
                     <div class="alert alert-warning" role="alert">Phiên bản không tồn tại. Vui lòng chọn lại trong danh sách.</div>
                 </c:when>
                 <c:otherwise>
-            <div class="table-responsive">
+                    <div class="table-responsive">
 
-                <table class="table table-striped inventory-history mb-0">
+                        <table class="table table-striped inventory-history mb-0">
 
-                    <thead>
-
-                        <tr>
-
-                            <th>Thời gian</th>
-
-                            <th>Phiên bản</th>
-
-                            <th>Loại</th>
-
-                            <th>Thay đổi</th>
-
-                            <th>Trước → Sau</th>
-
-                            <th>Nhân viên</th>
-
-                            <th>Ghi chú</th>
-
-                        </tr>
-
-                    </thead>
-
-                    <tbody>
-
-                        <c:choose>
-
-                            <c:when test="${not empty movements}">
-
-                                <c:forEach items="${movements}" var="m">
-
-                                    <tr>
-
-                                        <td class="text-nowrap">
-
-                                            <fmt:formatDate
-                                                value="${m.createdAt}"
-                                                pattern="dd/MM/yyyy HH:mm:ss"/>
-
-                                        </td>
-
-                                        <td>
-
-                                            <strong>
-
-                                                Variant #${m.variantId}
-
-                                            </strong>
-
-                                            <div class="small text-muted">
-
-                                                <c:out value="${m.productName}"/>
-
-                                            </div>
-
-                                        </td>
-
-                                        <td>
-
-                                            <c:choose>
-
-                                                <c:when test="${m.movementType eq 'IN'}">
-
-                                                    Nhập kho
-
-                                                </c:when>
-
-                                                <c:when test="${m.movementType eq 'OUT'}">
-
-                                                    Xuất kho
-
-                                                </c:when>
-
-                                                <c:when test="${m.movementType eq 'SET'}">
-
-                                                    Kiểm kê
-
-                                                </c:when>
-
-                                                <c:when test="${m.movementType eq 'OPENING'}">
-
-                                                    Số dư đầu
-
-                                                </c:when>
-
-                                                <c:otherwise>
-
-                                                    Hệ thống
-
-                                                </c:otherwise>
-
-                                            </c:choose>
-
-                                        </td>
-
-                                        <td>
-
-                                            <span class="${m.quantityDelta ge 0
-                                                           ? 'inventory-positive'
-                                                           : 'inventory-negative'}">
-
-                                                <c:if test="${m.quantityDelta gt 0}">+</c:if>
-
-                                                <c:out value="${m.quantityDelta}"/>
-
-                                            </span>
-
-                                        </td>
-
-                                        <td>
-
-                                            ${m.quantityBefore}
-
-                                            →
-
-                                            ${m.quantityAfter}
-
-                                        </td>
-
-                                        <td>
-
-                                            <c:out value="${m.actorName}"
-                                                   default="Không ghi nhận"/>
-
-                                        </td>
-
-                                        <td style="max-width: 280px;
-                                            overflow-wrap: anywhere;">
-
-                                            <c:out value="${m.note}"/>
-
-                                        </td>
-
-                                    </tr>
-
-                                </c:forEach>
-
-                            </c:when>
-
-                            <c:otherwise>
+                            <thead>
 
                                 <tr>
 
-                                    <td colspan="7"
-                                        class="text-center text-muted py-4">
+                                    <th>Thời gian</th>
 
-                                        ${historyPage gt 1 ? 'Không còn biến động trên trang này.' : 'Chưa có lịch sử biến động tồn kho.'}
+                                    <th>Phiên bản</th>
 
-                                    </td>
+                                    <th>Loại</th>
+
+                                    <th>Thay đổi tồn thực tế</th>
+
+                                    <th>Số lượng trước → sau</th>
+
+                                    <th>Nhân viên</th>
+
+                                    <th>Ghi chú</th>
 
                                 </tr>
 
-                            </c:otherwise>
+                            </thead>
 
-                        </c:choose>
+                            <tbody>
 
-                    </tbody>
+                                <c:choose>
 
-                </table>
+                                    <c:when test="${not empty movements}">
 
-            </div>
+                                        <c:forEach items="${movements}" var="m">
 
-                <c:if test="${not empty historyVariantId and (historyPage gt 1 or moreHistory)}">
-                    <nav class="d-flex align-items-center justify-content-end gap-3 p-3" aria-label="Trang lịch sử kho">
-                        <c:if test="${historyPage gt 1}">
-                            <a href="${fn:escapeXml(stockListUrl)}&amp;historyVariantId=${historyVariantId}&amp;historyPage=${historyPage - 1}#stockHistory">Trang trước</a>
-                        </c:if>
-                        <span>Trang ${historyPage}</span>
-                        <c:if test="${moreHistory}">
-                            <a href="${fn:escapeXml(stockListUrl)}&amp;historyVariantId=${historyVariantId}&amp;historyPage=${historyPage + 1}#stockHistory">Trang sau</a>
-                        </c:if>
-                    </nav>
-                </c:if>
+                                            <tr>
+
+                                                <td class="text-nowrap">
+
+                                                    <fmt:formatDate
+                                                        value="${m.createdAt}"
+                                                        pattern="dd/MM/yyyy HH:mm:ss"/>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <strong>
+
+                                                        Variant #${m.variantId}
+
+                                                    </strong>
+
+                                                    <div class="small text-muted">
+
+                                                        <c:out value="${m.productName}"/>
+
+                                                    </div>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <c:out value="${m.movementTypeName}"/>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="${m.quantityDelta ge 0
+                                                                   ? 'inventory-positive'
+                                                                   : 'inventory-negative'}">
+
+                                                        <c:if test="${m.quantityDelta gt 0}">+</c:if>
+
+                                                        <c:out value="${m.quantityDelta}"/>
+
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <div class="text-nowrap">Thực tế ${m.quantityBefore} → ${m.quantityAfter}</div>
+                                                    <c:if test="${m.reservedBefore ne null and m.reservedAfter ne null}">
+                                                        <div class="small text-nowrap">Giữ chỗ ${m.reservedBefore} → ${m.reservedAfter}</div>
+                                                    </c:if>
+                                                    <c:if test="${m.defectiveBefore ne null and m.defectiveAfter ne null}">
+                                                        <div class="small text-nowrap">Hàng lỗi ${m.defectiveBefore} → ${m.defectiveAfter}</div>
+                                                    </c:if>
+                                                    <c:if test="${m.availableBefore ne null and m.availableAfter ne null}">
+                                                        <div class="small text-nowrap">Khả dụng ${m.availableBefore} → ${m.availableAfter}</div>
+                                                    </c:if>
+                                                </td>
+
+                                                <td>
+
+                                                    <c:out value="${m.actorName}"
+                                                           default="Không ghi nhận"/>
+
+                                                </td>
+
+                                                <td style="max-width: 280px;
+                                                    overflow-wrap: anywhere;">
+
+                                                    <c:out value="${m.note}"/>
+
+                                                </td>
+
+                                            </tr>
+
+                                        </c:forEach>
+
+                                    </c:when>
+
+                                    <c:otherwise>
+
+                                        <tr>
+
+                                            <td colspan="7"
+                                                class="text-center text-muted py-4">
+
+                                                ${historyPage gt 1 ? 'Không còn biến động trên trang này.' : 'Chưa có lịch sử biến động tồn kho.'}
+
+                                            </td>
+
+                                        </tr>
+
+                                    </c:otherwise>
+
+                                </c:choose>
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                    <c:if test="${not empty historyVariantId and (historyPage gt 1 or moreHistory)}">
+                        <nav class="d-flex align-items-center justify-content-end gap-3 p-3" aria-label="Trang lịch sử kho">
+                            <c:if test="${historyPage gt 1}">
+                                <a href="${fn:escapeXml(stockListUrl)}&amp;historyVariantId=${historyVariantId}&amp;historyPage=${historyPage - 1}#stockHistory">Trang trước</a>
+                            </c:if>
+                            <span>Trang ${historyPage}</span>
+                            <c:if test="${moreHistory}">
+                                <a href="${fn:escapeXml(stockListUrl)}&amp;historyVariantId=${historyVariantId}&amp;historyPage=${historyPage + 1}#stockHistory">Trang sau</a>
+                            </c:if>
+                        </nav>
+                    </c:if>
                 </c:otherwise>
             </c:choose>
         </section>

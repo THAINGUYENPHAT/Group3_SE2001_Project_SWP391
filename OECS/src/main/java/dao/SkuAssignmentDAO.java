@@ -22,7 +22,7 @@ public final class SkuAssignmentDAO {
         private final int productId;
         private final String name;
         private final BigDecimal price;
-        private final int stock, reserved;
+        private final int stock, reserved, defective;
         private int quantity;
         private String variantLabel;
         private final Map<Integer, Integer> lines = new LinkedHashMap<>();
@@ -35,6 +35,7 @@ public final class SkuAssignmentDAO {
             price = rs.getBigDecimal("price");
             stock = rs.getInt("stock_quantity");
             reserved = rs.getInt("reserved_quantity");
+            defective = rs.getInt("defective_quantity");
         }
         public int getVariantId() { return variantId; }
         public int getProductId() { return productId; }
@@ -50,11 +51,11 @@ public final class SkuAssignmentDAO {
         public int getAvailableCount() { return choices.size(); }
         public Map<Integer,String> getChoices() { return Collections.unmodifiableMap(choices); }
         public boolean isReady() {
-            return quantity > 0 && stock >= quantity && reserved >= quantity && choices.size() >= quantity;
+            return quantity > 0 && stock - defective >= quantity && reserved >= quantity && choices.size() >= quantity;
         }
         public String getBlockReason() {
             if (quantity <= 0) return "Số lượng đặt hàng không hợp lệ.";
-            if (stock < quantity) return "Tồn kho thực tế không đủ " + quantity + " chiếc cần giao.";
+            if (stock - defective < quantity) return "Tồn kho sau khi trừ hàng lỗi không đủ " + quantity + " chiếc cần giao.";
             if (reserved < quantity) return "Chưa giữ đủ " + quantity + " chiếc cho đơn hàng. Cần kiểm tra lại tồn kho giữ chỗ.";
             if (choices.size() < quantity) return "Chỉ còn " + choices.size() + " SKU vật lý khả dụng, cần " + quantity + ". Cần bổ sung hoặc kiểm tra lại SKU trong kho.";
             return "";
@@ -160,6 +161,17 @@ public final class SkuAssignmentDAO {
         }
     }
 
+    // Phân biệt SKU bán lại với SKU đang gắn vào một đơn khác.
+    // Đối chiếu đúng cặp đơn và SKU, chỉ công nhận lần nhập kho bán có chứng từ.
+    static String returnedGood(String line, String order) {
+        return "(" + order + ".order_status='COMPLETED' AND EXISTS ("
+                + "SELECT 1 FROM dbo.RETURN_REQUEST rr "
+                + "JOIN dbo.RETURN_REQUEST_PRODUCT rp ON rp.request_id=rr.request_id "
+                + "JOIN dbo.INVENTORY_MOVEMENT im ON im.movement_type='RETURN_GOOD' "
+                + "AND im.note=CONCAT(N'Dòng trả #',rp.request_product_id,N' | SKU #',rp.sku_id) "
+                + "WHERE rr.order_id=" + line + ".order_id AND rp.sku_id=" + line + ".sku_id))";
+    }
+
     public void validateAssigned(Connection c, int orderId) throws SQLException {
         String sql = "SELECT op.quantity, op.sku_code_snapshot, "
                 + "CASE WHEN EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT otherLine WITH (HOLDLOCK) "
@@ -167,7 +179,8 @@ public final class SkuAssignmentDAO {
                 + "WHERE otherLine.sku_id=op.sku_id AND otherLine.order_id<>op.order_id "
                 + "AND otherOrder.order_status NOT IN ('CANCELLED','EXPIRED') "
                 + "AND NOT (otherOrder.order_status IN ('PENDING_PAYMENT','PENDING_CONFIRMATION') "
-                + "AND otherLine.sku_code_snapshot IS NULL)) THEN 1 ELSE 0 END AS used_elsewhere "
+                + "AND otherLine.sku_code_snapshot IS NULL) "
+                + "AND NOT " + returnedGood("otherLine", "otherOrder") + ") THEN 1 ELSE 0 END AS used_elsewhere "
                 + "FROM dbo.ORDER_PRODUCT op WITH (UPDLOCK,HOLDLOCK) WHERE op.order_id=?";
         boolean found = false;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
@@ -206,7 +219,7 @@ public final class SkuAssignmentDAO {
             }
         }
         String sql = "SELECT op.order_product_id,op.sku_id,op.price,op.quantity,COALESCE(op.product_name_snapshot,p.product_name) AS product_name_snapshot,"
-                + "p.product_id,v.variant_id,v.stock_quantity,v.reserved_quantity FROM dbo.ORDER_PRODUCT op" + update
+                + "p.product_id,v.variant_id,v.stock_quantity,v.reserved_quantity,v.defective_quantity FROM dbo.ORDER_PRODUCT op" + update
                 + "JOIN dbo.PRODUCT_SKU currentSku" + hold + "ON currentSku.sku_id=op.sku_id "
                 + "JOIN dbo.PRODUCT_VARIANT v" + update + "ON v.variant_id=currentSku.variant_id "
                 + "JOIN dbo.PRODUCT p" + hold + "ON p.product_id=v.product_id "
@@ -237,15 +250,14 @@ public final class SkuAssignmentDAO {
         String options = "SELECT s.sku_id,s.sku_code FROM dbo.PRODUCT_SKU s" + update
                 + "JOIN dbo.PRODUCT_VARIANT v" + hold + "ON v.variant_id=s.variant_id "
                 + "JOIN dbo.PRODUCT p" + hold + "ON p.product_id=v.product_id "
-                + "WHERE s.variant_id=? AND s.is_active=1 AND v.is_active=1 AND p.is_active=1 "
+                + "WHERE s.variant_id=? AND s.is_active=1 AND v.is_active=1 "
                 + "AND NOT EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT otherLine" + hold
                 + "JOIN dbo.[ORDER] otherOrder" + hold + "ON otherOrder.order_id=otherLine.order_id "
                 + "WHERE otherLine.sku_id=s.sku_id AND otherLine.order_id<>? "
                 + "AND otherOrder.order_status NOT IN ('CANCELLED','EXPIRED') "
                 + "AND NOT (otherOrder.order_status IN ('PENDING_PAYMENT','PENDING_CONFIRMATION') "
-                + "AND otherLine.sku_code_snapshot IS NULL)) "
-                + "AND NOT EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW r" + hold + "WHERE r.sku_id=s.sku_id) "
-                + "AND NOT EXISTS (SELECT 1 FROM dbo.RETURN_REQUEST_PRODUCT t" + hold + "WHERE t.sku_id=s.sku_id) "
+                + "AND otherLine.sku_code_snapshot IS NULL) "
+                + "AND NOT " + returnedGood("otherLine", "otherOrder") + ") "
                 + "ORDER BY s.sku_id";
         try (PreparedStatement ps = c.prepareStatement(options)) {
             for (Group g : byVariant.values()) {
