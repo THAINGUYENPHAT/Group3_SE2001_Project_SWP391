@@ -27,61 +27,42 @@ public final class OrderStatusPolicy {
 
     /** BR-14: Accept only known workflow codes for a status transition. */
     public static String normalize(String status) {
-        if (status == null) {
-            return null;
+        String normalized = null;
+        if (status != null) {
+            String code = canonicalCode(status);
+            if (VALID_STATUSES.contains(code)) {
+                normalized = code;
+            }
         }
-        String code = canonicalCode(status);
-        return VALID_STATUSES.contains(code) ? code : null;
+        return normalized;
     }
 
-    /**
-     * BR-14: Return the next fulfillment status in the required sequence.
-     * Return null if staff cannot advance the order through this workflow.
-     */
+    /** BR-14: Determine the next mandatory fulfillment status. */
     public static String nextStatus(String currentStatus) {
         String current = normalize(currentStatus);
-
-        if (current == null) {
-            return null;
+        String next = null;
+        if ("PENDING_CONFIRMATION".equals(current)) {
+            next = "CONFIRMED";
+        } else if ("CONFIRMED".equals(current)) {
+            next = "PACKING";
+        } else if ("PACKING".equals(current)) {
+            next = "SHIPPING";
+        } else if ("SHIPPING".equals(current)) {
+            next = "COMPLETED";
         }
-
-        switch (current) {
-            case "PENDING_CONFIRMATION":
-                return "CONFIRMED";
-
-            case "CONFIRMED":
-                return "PACKING";
-
-            case "PACKING":
-                return "SHIPPING";
-
-            case "SHIPPING":
-                return "COMPLETED";
-
-            default:
-                return null;
-        }
+        return next;
     }
 
-    /**
-     * UC-16.3 / UC-16.4: Require explicit approval before fulfillment.
-     * Reject actions that do not match the current order status.
-     */
+    /** UC-16.3/16.4: The submitted action must match the next permitted step. */
     public static String requestedStatus(String currentStatus, String action) {
         String next = nextStatus(currentStatus);
-
-        if (next == null) {
-            return null;
+        String requested = null;
+        if (next != null) {
+            String expectedAction = "CONFIRMED".equals(next) ? "confirm" : "nextStep";
+            if (expectedAction.equals(action)) {
+                requested = next;
+            }
         }
-
-        String expectedAction = "CONFIRMED".equals(next)
-                ? "confirm"
-                : "nextStep";
-
-        if (!expectedAction.equals(action)) {
-            return null;
-        }
-
-        return next;
+        return requested;
     }
 }
