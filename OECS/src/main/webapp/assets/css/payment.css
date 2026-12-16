@@ -1,7 +1,7 @@
 /* UC-10: Retry Payment. The header and primary button use checkout.css. */
 .payment-page { width:min(490px,92%); margin:clamp(22px,6vh,72px) auto; }
 .retry-card { padding:28px 30px 14px; box-shadow:0 8px 26px #15305d08; }
-.retry-card .row { flex-wrap:wrap; }
+.retry-card .checkout-row { flex-wrap:wrap; }
 .retry-card h1 { font-size:1.16rem; letter-spacing:-.02em; }
 .retry-card h1 i { margin-right:10px; color:var(--blue); }
 .payment-status { font-size:.82rem; font-weight:600; background:#fff4d9; color:#874b00; padding:6px 12px; border-radius:20px; }

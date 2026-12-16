@@ -1,24 +1,14 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <fmt:setLocale value="vi_VN"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
-<!doctype html>
-<html lang="vi">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Xác nhận đơn hàng · OECS</title>
-        <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
-        <link rel="stylesheet" href="${ctx}/assets/css/checkout.css?v=2">
-        <script type="module" src="${ctx}/assets/js/navigation.js?v=3"></script>
-    </head>
-    <body>
-        <span hidden data-order-page="checkout" data-layout="checkout" data-account="${sessionScope.loggedInUser.accountId}"></span>
-        <%@ include file="checkout-header.jspf" %>
+<c:set var="checkoutPage" value="checkout"/>
+<c:set var="checkoutTitle" value="Xác nhận đơn hàng · OECS"/>
+<%@ include file="checkout-header.jspf" %>
         <main class="wrap">
-            <div class="row title">
+            <div class="checkout-row title">
                 <h1>Xác nhận đơn hàng</h1>
             </div>
             <c:if test="${not empty orderingRestriction}">
@@ -37,7 +27,7 @@
                 <div class="stack">
                     <%-- UC-8.1 / BR-09: Delivery Address --%>
                     <section>
-                        <div class="row">
+                        <div class="checkout-row">
                             <h2><i class="bi bi-geo-alt"></i>Địa chỉ giao hàng</h2>
                             <c:if test="${not empty addresses}">
                                 <button class="link" id="changeAddress">Thay đổi <i class="bi bi-chevron-right"></i></button>
@@ -133,17 +123,17 @@
                             <h2>Tóm tắt đơn hàng</h2>
                             <img width="148" height="94" src="${ctx}/assets/images/checkout-parcel.svg" alt="">
                         </div>
-                        <button class="row voucher" data-open="voucherDialog">
+                        <button class="checkout-row voucher" data-open="voucherDialog">
                             <i class="bi bi-ticket-perforated"></i>
                             <span id="code"><c:out value="${empty appliedVoucher ? 'Mã giảm giá' : appliedVoucher.code}"/></span>
                             <span id="changeCode">${empty appliedVoucher ? 'Chọn mã' : 'Đổi mã'}</span>
                             <i class="bi bi-chevron-right"></i>
                         </button>
                         <div class="costs">
-                            <div class="row"><span>Tạm tính</span>
+                            <div class="checkout-row"><span>Tạm tính</span>
                                 <strong><fmt:formatNumber value="${subtotal}" maxFractionDigits="0"/> ₫</strong>
                             </div>
-                            <div class="row">
+                            <div class="checkout-row">
                                 <span>Phí vận chuyển
                                     <button class="info" aria-label="Cách tính phí vận chuyển" data-open="shippingDialog">
                                         <i class="bi bi-info-circle"></i>
@@ -154,11 +144,11 @@
                                     <c:otherwise><strong><fmt:formatNumber value="${shippingFee}" maxFractionDigits="0"/> ₫</strong></c:otherwise>
                                 </c:choose>
                             </div>
-                            <div class="row"><span>Giảm giá</span>
+                            <div class="checkout-row"><span>Giảm giá</span>
                                 <strong class="${discount > 0 ? 'green' : ''}">${discount > 0 ? '−' : ''}<fmt:formatNumber value="${discount}" maxFractionDigits="0"/> ₫</strong>
                             </div>
                         </div>
-                        <div class="row total">Tổng thanh toán
+                        <div class="checkout-row total">Tổng thanh toán
                             <strong><fmt:formatNumber value="${totalAmount}" maxFractionDigits="0"/> ₫</strong>
                         </div>
 
@@ -186,7 +176,7 @@
 
         <%-- BR-10, BR-11, BR-44: Apply Voucher / Remove Voucher --%>
         <dialog id="voucherDialog" aria-labelledby="voucherTitle">
-            <div class="row">
+            <div class="checkout-row">
                 <h2 id="voucherTitle">Chọn mã giảm giá</h2>
                 <button aria-label="Đóng" data-close>×</button>
             </div>
@@ -220,7 +210,7 @@
             </form>
         </dialog>
         <dialog id="shippingDialog" aria-labelledby="shippingTitle">
-            <div class="row">
+            <div class="checkout-row">
                 <h2 id="shippingTitle">Phí vận chuyển</h2>
                 <button aria-label="Đóng" data-close>×</button>
             </div>
@@ -229,7 +219,7 @@
 
         <%-- Select Address / Edit Address / Delete Address via checkout.js --%>
         <dialog id="addressDialog" aria-labelledby="addressTitle">
-            <div class="row">
+            <div class="checkout-row">
                 <h2 id="addressTitle">Địa chỉ giao hàng</h2>
                 <button aria-label="Đóng" data-close>×</button>
             </div>
@@ -251,7 +241,7 @@
                                 <span class="address"><c:out value="${address.addressLine}"/></span>
                             </span>
                         </label>
-                        <div class="row">
+                        <div class="checkout-row">
                             <button class="link" type="button" data-edit>Sửa</button>
                             <button class="danger" type="button" data-delete
                                     ${address.addressId == selectedAddress.addressId ? 'hidden' : ''}>Xóa</button>
@@ -266,7 +256,7 @@
 
         <%-- Add Address and Edit Address share the same fields. --%>
         <dialog id="addressEditor" aria-labelledby="editTitle">
-            <div class="row">
+            <div class="checkout-row">
                 <h2 id="editTitle">Thêm địa chỉ</h2>
                 <button aria-label="Đóng" data-close>×</button>
             </div>

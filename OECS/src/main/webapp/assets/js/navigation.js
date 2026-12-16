@@ -1,4 +1,4 @@
-import { initStoreHeader } from './store-header.js';
+import { initStoreHeader } from './store-header.js?v=2';
 import { cart, customerDetail, staffOrders, staffDetail, refundDetail } from './order-views.js?v=2';
 import { checkout } from './checkout.js?v=2';
 import { home } from './home.js';
@@ -115,7 +115,7 @@ function mount(page, saved) {
     }
 }
 
-// Checkout uses a different header and CSS from the store. Stage its styles
+// Each checkout step can have its own stylesheet. Stage the new styles
 // before changing the visible layout. Never evaluate scripts from fetched HTML.
 async function prepareLayout(doc, signal) {
     const oldLinks = [...document.head.querySelectorAll('link[rel=stylesheet]')];
@@ -224,7 +224,7 @@ async function navigate(url, { back = false, body = null, refresh = false } = {}
             document.body.replaceChildren(...doc.body.childNodes);
             document.body.append(progress);
             layout = next.layout;
-            if (layout === 'store') initStoreHeader(context, shell.signal, navigate);
+            initStoreHeader(context, shell.signal);
         } else if (layout === 'checkout') {
             // Refresh the checkout summary and its dialogs together after a voucher change.
             document.querySelectorAll('body > dialog, body > #copyStatus').forEach(node => node.remove());
@@ -266,7 +266,7 @@ async function navigate(url, { back = false, body = null, refresh = false } = {}
     }
 }
 
-if (layout === 'store') initStoreHeader(context, shell.signal, navigate);
+initStoreHeader(context, shell.signal);
 if (initial.title) document.title = initial.title + ' · OECS';
 if (initial.account) {
     history.replaceState({ ...history.state, orderEntry: entry }, '', location.href);

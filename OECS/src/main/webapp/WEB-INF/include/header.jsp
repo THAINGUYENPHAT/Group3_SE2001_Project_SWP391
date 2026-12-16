@@ -16,26 +16,40 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>OECS - Brand & Enterprise Management</title>
+        <title><c:out value="${pageScope.checkoutTitle}" default="OECS - Brand & Enterprise Management"/></title>
 
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
         <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/bootstrap.css" data-turbo-track="dynamic">
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" data-turbo-track="dynamic">
 
         <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/store-layout.css" data-turbo-track="dynamic">
         <c:choose>
-            <c:when test="${oecsNavigationPilot}">
-                <meta name="turbo-root" content="${pageContext.request.contextPath}/">
-                <meta name="turbo-cache-control" content="no-cache">
-                <meta name="turbo-prefetch" content="false">
-                <script defer src="${pageContext.request.contextPath}/assets/js/bootstrap.bundle.js"></script>
+            <%-- Checkout keeps its own navigation and dialogs while sharing the store header. --%>
+            <c:when test="${not empty pageScope.checkoutPage}">
+                <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
+                <link rel="stylesheet" href="${ctx}/assets/css/checkout.css?v=3">
+                <c:if test="${checkoutPage ne 'checkout'}">
+                    <link rel="stylesheet" href="${ctx}/assets/css/${checkoutPage}.css?v=4">
+                </c:if>
+                <script defer src="${ctx}/assets/js/bootstrap.bundle.js"></script>
+                <script type="module" src="${ctx}/assets/js/navigation.js?v=4"></script>
             </c:when>
-            <c:otherwise><meta name="turbo-visit-control" content="reload"></c:otherwise>
+            <c:otherwise>
+                <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" data-turbo-track="dynamic">
+                <c:choose>
+                    <c:when test="${oecsNavigationPilot}">
+                        <meta name="turbo-root" content="${pageContext.request.contextPath}/">
+                        <meta name="turbo-cache-control" content="no-cache">
+                        <meta name="turbo-prefetch" content="false">
+                        <script defer src="${pageContext.request.contextPath}/assets/js/bootstrap.bundle.js"></script>
+                    </c:when>
+                    <c:otherwise><meta name="turbo-visit-control" content="reload"></c:otherwise>
+                </c:choose>
+                <script type="module" src="${pageContext.request.contextPath}/assets/js/oecs-navigation.js?v=8" data-turbo-track="reload"></script>
+            </c:otherwise>
         </c:choose>
-        <script type="module" src="${pageContext.request.contextPath}/assets/js/oecs-navigation.js?v=8" data-turbo-track="reload"></script>
     </head>
     <body data-turbo="false" data-oecs-context-path="${pageContext.request.contextPath}" data-oecs-store-pilot="${oecsNavigationPilot}">
 
@@ -366,7 +380,7 @@
                     <div class="header-search-wrapper d-none d-md-block flex-grow-1 px-3">
                         <form action="${pageContext.request.contextPath}/shop" method="GET" class="position-relative mb-0">
                             <i class="bi bi-search position-absolute text-secondary" style="left: 14px; top: 50%; transform: translateY(-50%);"></i>
-                            <input type="text" name="keyword" id="headerSearchInput" class="form-control header-search-input"
+                            <input type="text" name="keyword" id="headerSearchInput" aria-label="Tìm kiếm sản phẩm" class="form-control header-search-input"
                                    placeholder="Tìm kiếm tên, danh mục..." autocomplete="off"
                                    value="<c:out value='${param.keyword}' />">
                             <span class="search-shortcut-badge">Enter ↵</span>
@@ -437,7 +451,7 @@
                             </c:when>
                             <c:otherwise>
                                 <div class="dropdown">
-                                    <a href="#" class="d-flex align-items-center gap-2.5 text-decoration-none text-white p-1 rounded-3" data-bs-toggle="dropdown">
+                                    <a href="#" class="d-flex align-items-center gap-2.5 text-decoration-none text-white p-1 rounded-3" data-bs-toggle="dropdown" aria-label="Menu tài khoản" aria-expanded="false">
                                         <div class="position-relative">
                                             <div class="bg-primary text-white fw-bold rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 38px; height: 38px; font-size: 0.95rem;">
                                                 ${sessionScope.loggedInUser.username.substring(0, 1).toUpperCase()}
@@ -477,5 +491,5 @@
                 </div>
             </div>
         </header>
-        <main class="page-main">
+        <c:if test="${empty pageScope.checkoutPage}"><main class="page-main"></c:if>
 <% } %>
