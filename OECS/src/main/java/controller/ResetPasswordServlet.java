@@ -18,80 +18,51 @@ import service.PasswordResetService;
 @WebServlet(name = "ResetPasswordServlet", urlPatterns = {"/reset-password"})
 public class ResetPasswordServlet extends HttpServlet {
 
-    private static final Logger LOGGER
-            = Logger.getLogger(ResetPasswordServlet.class.getName());
-
-    private final PasswordResetService passwordResetService
-            = new PasswordResetService();
-
-    private final AuditLogService auditLogService
-            = new AuditLogService();
+    private static final Logger LOGGER = Logger.getLogger(ResetPasswordServlet.class.getName());
+    private final PasswordResetService passwordResetService = new PasswordResetService();
+    private final AuditLogService auditLogService = new AuditLogService();
 
     @Override
-    protected void doGet(HttpServletRequest request,
-            HttpServletResponse response)
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
         String token = request.getParameter("token");
-
-        if (token == null || token.trim().isEmpty()) {
-
-            request.setAttribute(
-                    "errorMessage",
-                    "Liên kết đặt lại mật khẩu không hợp lệ!"
-            );
-
-            request.getRequestDispatcher("/WEB-INF/reset-password.jsp")
-                    .forward(request, response);
-
-            return;
-        }
+        String errorMessage = null;
 
         try {
 
-            PasswordResetToken resetToken
-                    = passwordResetService.validateToken(token);
+            if (token == null || token.trim().isEmpty()) {
 
-            if (resetToken == null) {
+                errorMessage = "Liên kết đặt lại mật khẩu không hợp lệ!";
 
-                request.setAttribute(
-                        "errorMessage",
-                        "Liên kết đặt lại mật khẩu không hợp lệ "
-                        + "hoặc đã hết hạn!"
-                );
+            } else {
 
-                request.getRequestDispatcher("/WEB-INF/reset-password.jsp")
-                        .forward(request, response);
+                PasswordResetToken resetToken = passwordResetService.validateToken(token);
 
-                return;
+                if (resetToken == null) {
+
+                    errorMessage = "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn!";
+
+                } else {
+
+                    request.setAttribute("token", token);
+                }
             }
 
-            request.setAttribute("token", token);
-
-            request.getRequestDispatcher("/WEB-INF/reset-password.jsp")
-                    .forward(request, response);
-
         } catch (Exception ex) {
-
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Lỗi kiểm tra reset token!",
-                    ex
-            );
-
-            request.setAttribute(
-                    "errorMessage",
-                    "Đã xảy ra lỗi. Vui lòng thử lại sau!"
-            );
-
-            request.getRequestDispatcher("/WEB-INF/reset-password.jsp")
-                    .forward(request, response);
+            LOGGER.log(Level.SEVERE, "Lỗi kiểm tra reset token!", ex);
+            errorMessage = "Đã xảy ra lỗi. Vui lòng thử lại sau!";
         }
+
+        if (errorMessage != null) {
+            request.setAttribute("errorMessage", errorMessage);
+        }
+
+        request.getRequestDispatcher("/WEB-INF/reset-password.jsp").forward(request, response);
     }
 
     @Override
-    protected void doPost(HttpServletRequest request,
-            HttpServletResponse response)
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
         request.setCharacterEncoding("UTF-8");
@@ -100,154 +71,96 @@ public class ResetPasswordServlet extends HttpServlet {
         String newPassword = request.getParameter("newPassword");
         String confirmPassword = request.getParameter("confirmPassword");
 
-        if (token == null || token.trim().isEmpty()) {
-
-            request.setAttribute(
-                    "errorMessage",
-                    "Liên kết đặt lại mật khẩu không hợp lệ!"
-            );
-
-            request.getRequestDispatcher("/WEB-INF/reset-password.jsp")
-                    .forward(request, response);
-
-            return;
-        }
-
-        if (newPassword == null
-                || newPassword.trim().isEmpty()
-                || confirmPassword == null
-                || confirmPassword.trim().isEmpty()) {
-
-            request.setAttribute(
-                    "errorMessage",
-                    "Vui lòng nhập đầy đủ mật khẩu mới!"
-            );
-
-            request.setAttribute("token", token);
-
-            request.getRequestDispatcher("/WEB-INF/reset-password.jsp")
-                    .forward(request, response);
-
-            return;
-        }
-
-        if (newPassword.length() < 6) {
-
-            request.setAttribute(
-                    "errorMessage",
-                    "Mật khẩu phải có ít nhất 6 ký tự!"
-            );
-
-            request.setAttribute("token", token);
-
-            request.getRequestDispatcher("/WEB-INF/reset-password.jsp")
-                    .forward(request, response);
-
-            return;
-        }
-
-        if (!newPassword.equals(confirmPassword)) {
-
-            request.setAttribute(
-                    "errorMessage",
-                    "Mật khẩu xác nhận không khớp!"
-            );
-
-            request.setAttribute("token", token);
-
-            request.getRequestDispatcher("/WEB-INF/reset-password.jsp")
-                    .forward(request, response);
-
-            return;
-        }
+        String errorMessage = null;
 
         try {
 
-            PasswordResetToken resetToken
-                    = passwordResetService.validateToken(token);
+            if (token == null || token.trim().isEmpty()) {
 
-            if (resetToken == null) {
+                errorMessage = "Liên kết đặt lại mật khẩu không hợp lệ!";
 
-                request.setAttribute(
-                        "errorMessage",
-                        "Liên kết đặt lại mật khẩu không hợp lệ "
-                        + "hoặc đã hết hạn!"
-                );
+            } else if (newPassword == null
+                    || newPassword.trim().isEmpty()
+                    || confirmPassword == null
+                    || confirmPassword.trim().isEmpty()) {
 
-                request.getRequestDispatcher(
-                        "/WEB-INF/reset-password.jsp"
-                ).forward(request, response);
+                errorMessage = "Vui lòng nhập đầy đủ mật khẩu mới!";
+                request.setAttribute("token", token);
 
-                return;
+            } else if (newPassword.length() < 6 || newPassword.length() > 128) {
+
+                errorMessage = "Mật khẩu phải có từ 6 đến 128 ký tự!";
+                request.setAttribute("token", token);
+
+            } else if (!newPassword.equals(confirmPassword)) {
+
+                errorMessage = "Mật khẩu xác nhận không khớp!";
+                request.setAttribute("token", token);
+
+            } else {
+
+                PasswordResetToken resetToken = passwordResetService.validateToken(token);
+
+                if (resetToken == null) {
+
+                    errorMessage = "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn!";
+
+                } else {
+
+                    boolean success = passwordResetService.resetPassword(token, newPassword);
+
+                    if (!success) {
+
+                        errorMessage = "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn!";
+
+                    } else {
+
+                        try {
+                            AccountDAO userDAO = new AccountDAO();
+                            Account user = userDAO.getAccountById(resetToken.getAccountId());
+
+                            if (user != null) {
+
+                                if (!auditLogService.log(
+                                        user,
+                                        "RESET_PASSWORD",
+                                        "ACCOUNT",
+                                        (long) user.getAccountId(),
+                                        "Reset account password successfully",
+                                        request)) {
+
+                                    LOGGER.warning("Không ghi được Audit Log đặt lại mật khẩu.");
+                                }
+                            }
+
+                        } catch (RuntimeException auditEx) {
+                            LOGGER.log(Level.WARNING, "Lỗi ghi Audit Log đặt lại mật khẩu!", auditEx);
+                        }
+                    }
+                }
             }
-
-            boolean success
-                    = passwordResetService.resetPassword(
-                            token,
-                            newPassword
-                    );
-
-            if (!success) {
-
-                request.setAttribute(
-                        "errorMessage",
-                        "Liên kết đặt lại mật khẩu không hợp lệ "
-                        + "hoặc đã hết hạn!"
-                );
-
-                request.getRequestDispatcher("/WEB-INF/reset-password.jsp")
-                        .forward(request, response);
-
-                return;
-            }
-
-            HttpSession session = request.getSession();
-
-            session.setAttribute(
-                    "resetPasswordMessage",
-                    "Đặt lại mật khẩu thành công. "
-                    + "Bạn có thể đăng nhập bằng mật khẩu mới."
-            );
-
-            AccountDAO userDAO = new AccountDAO();
-
-            Account user = userDAO.getAccountById(
-                    resetToken.getAccountId()
-            );
-
-            if (user != null) {
-
-                auditLogService.log(
-                        user,
-                        "RESET_PASSWORD",
-                        "ACCOUNT",
-                        (long) user.getAccountId(),
-                        "Reset account password successfully",
-                        request
-                );
-            }
-
-            response.sendRedirect(
-                    request.getContextPath() + "/login"
-            );
 
         } catch (Exception ex) {
 
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Lỗi đặt lại mật khẩu!",
-                    ex
-            );
-
-            request.setAttribute(
-                    "errorMessage",
-                    "Đã xảy ra lỗi. Vui lòng thử lại sau!"
-            );
-
+            LOGGER.log(Level.SEVERE, "Lỗi đặt lại mật khẩu!", ex);
+            errorMessage = "Đã xảy ra lỗi. Vui lòng thử lại sau!";
             request.setAttribute("token", token);
+        }
 
-            request.getRequestDispatcher("/WEB-INF/reset-password.jsp")
-                    .forward(request, response);
+        if (errorMessage != null) {
+
+            request.setAttribute("errorMessage", errorMessage);
+
+            request.getRequestDispatcher("/WEB-INF/reset-password.jsp").forward(request, response);
+
+        } else {
+
+            HttpSession session = request.getSession();
+
+            session.setAttribute("resetPasswordMessage",
+                    "Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.");
+
+            response.sendRedirect(request.getContextPath() + "/login");
         }
     }
 }

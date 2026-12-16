@@ -12,12 +12,10 @@ import java.util.Base64;
 import model.CategoryAttribute;
 
 public class CategoryRoleConfigDAO extends DBContext {
-
     public static final String SPECIFICATION = "SPECIFICATION";
     public static final String VARIANT = "VARIANT";
 
     public static final class ConfigInput {
-
         public int categoryId;
         public int attributeId;
         public String role;
@@ -32,7 +30,6 @@ public class CategoryRoleConfigDAO extends DBContext {
     }
 
     private static final class Mapping {
-
         String type;
         String group;
         boolean required;
@@ -41,7 +38,6 @@ public class CategoryRoleConfigDAO extends DBContext {
     }
 
     private interface Transaction<T> {
-
         T work(Connection connection) throws SQLException;
     }
 
@@ -172,12 +168,11 @@ public class CategoryRoleConfigDAO extends DBContext {
                 checkSignature(previous, input.expectedSignature);
             }
             if (previous == null) {
-
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "INSERT INTO CATEGORY_ATTRIBUTE "
+                String insertCategoryAttributeSql = "INSERT INTO CATEGORY_ATTRIBUTE "
                         + "(category_id, attribute_id, group_name, attribute_type, "
                         + "is_required, is_filterable, display_order) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?)")) {
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+                try (PreparedStatement ps = conn.prepareStatement(insertCategoryAttributeSql)) {
                     ps.setInt(1, input.categoryId);
                     ps.setInt(2, attributeId);
                     ps.setNString(3, input.groupName.trim());
@@ -188,10 +183,9 @@ public class CategoryRoleConfigDAO extends DBContext {
                     ps.executeUpdate();
                 }
             } else if (!includesRole(previous.type, input.role)) {
-
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE CATEGORY_ATTRIBUTE SET attribute_type = 'BOTH' "
-                        + "WHERE category_id = ? AND attribute_id = ?")) {
+                String updateMappingRoleSql = "UPDATE CATEGORY_ATTRIBUTE SET attribute_type = 'BOTH' "
+                        + "WHERE category_id = ? AND attribute_id = ?";
+                try (PreparedStatement ps = conn.prepareStatement(updateMappingRoleSql)) {
                     ps.setInt(1, input.categoryId);
                     ps.setInt(2, attributeId);
                     ps.executeUpdate();
@@ -201,11 +195,10 @@ public class CategoryRoleConfigDAO extends DBContext {
                         "Thuộc tính đang dùng chung SKU và thông số. "
                         + "Không thể sửa nhóm/thứ tự/bắt buộc vì đây là cấu hình chung của DB6.");
             } else {
-
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE CATEGORY_ATTRIBUTE SET group_name=?, is_required=?, "
+                String updateMappingMetadataSql = "UPDATE CATEGORY_ATTRIBUTE SET group_name=?, is_required=?, "
                         + "is_filterable=?, display_order=? "
-                        + "WHERE category_id=? AND attribute_id=?")) {
+                        + "WHERE category_id=? AND attribute_id=?";
+                try (PreparedStatement ps = conn.prepareStatement(updateMappingMetadataSql)) {
                     ps.setNString(1, input.groupName.trim());
                     ps.setBoolean(2, input.required);
                     ps.setBoolean(3, input.filterable);
@@ -238,17 +231,17 @@ public class CategoryRoleConfigDAO extends DBContext {
             }
             if ("BOTH".equals(old.type)) {
                 String remaining = SPECIFICATION.equals(role) ? VARIANT : SPECIFICATION;
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE CATEGORY_ATTRIBUTE SET attribute_type = ? "
-                        + "WHERE category_id=? AND attribute_id=?")) {
+                String updateMappingRoleSql = "UPDATE CATEGORY_ATTRIBUTE SET attribute_type = ? "
+                        + "WHERE category_id=? AND attribute_id=?";
+                try (PreparedStatement ps = conn.prepareStatement(updateMappingRoleSql)) {
                     ps.setString(1, remaining);
                     ps.setInt(2, categoryId);
                     ps.setInt(3, attributeId);
                     ps.executeUpdate();
                 }
             } else {
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "DELETE FROM CATEGORY_ATTRIBUTE WHERE category_id=? AND attribute_id=?")) {
+                String deleteCategoryAttributeSql = "DELETE FROM CATEGORY_ATTRIBUTE WHERE category_id=? AND attribute_id=?";
+                try (PreparedStatement ps = conn.prepareStatement(deleteCategoryAttributeSql)) {
                     ps.setInt(1, categoryId);
                     ps.setInt(2, attributeId);
                     ps.executeUpdate();
@@ -272,9 +265,9 @@ public class CategoryRoleConfigDAO extends DBContext {
                 throw new IllegalArgumentException("Thuộc tính chưa thuộc danh mục/vai trò này.");
             }
             String opposite = SPECIFICATION.equals(role) ? VARIANT : SPECIFICATION;
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT TOP 1 1 FROM CATEGORY_ATTRIBUTE WITH (HOLDLOCK) "
-                    + "WHERE attribute_id=? AND attribute_type IN ('BOTH', ?)")) {
+            String selectCategoryAttributeSql = "SELECT TOP 1 1 FROM CATEGORY_ATTRIBUTE WITH (HOLDLOCK) "
+                    + "WHERE attribute_id=? AND attribute_type IN ('BOTH', ?)";
+            try (PreparedStatement ps = conn.prepareStatement(selectCategoryAttributeSql)) {
                 ps.setInt(1, attributeId);
                 ps.setString(2, opposite);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -292,9 +285,9 @@ public class CategoryRoleConfigDAO extends DBContext {
                         "Thuộc tính còn dữ liệu ở phía khác, không thể sửa định nghĩa chung.");
             }
             String oldType;
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT data_type FROM ATTRIBUTE WITH (UPDLOCK, HOLDLOCK) "
-                    + "WHERE attribute_id=? AND is_active=1")) {
+            String selectAttributeSql = "SELECT data_type FROM ATTRIBUTE WITH (UPDLOCK, HOLDLOCK) "
+                    + "WHERE attribute_id=? AND is_active=1";
+            try (PreparedStatement ps = conn.prepareStatement(selectAttributeSql)) {
                 ps.setInt(1, attributeId);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (!rs.next()) {
@@ -309,8 +302,8 @@ public class CategoryRoleConfigDAO extends DBContext {
                         + "vẫn có thể đổi tên hoặc đơn vị nếu không dùng chung vai trò.");
             }
             checkUniqueName(conn, name.trim(), attributeId);
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE ATTRIBUTE SET attribute_name=?, data_type=?, unit=? WHERE attribute_id=?")) {
+            String updateAttributeSql = "UPDATE ATTRIBUTE SET attribute_name=?, data_type=?, unit=? WHERE attribute_id=?";
+            try (PreparedStatement ps = conn.prepareStatement(updateAttributeSql)) {
                 ps.setNString(1, name.trim());
                 ps.setString(2, dataType);
                 ps.setNString(3, normalizeUnit(unit));
@@ -329,9 +322,9 @@ public class CategoryRoleConfigDAO extends DBContext {
         }
         return inTransaction(conn -> {
             String actualName;
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT attribute_name FROM ATTRIBUTE WITH (UPDLOCK, HOLDLOCK) "
-                    + "WHERE attribute_id=?")) {
+            String selectAttributeSql = "SELECT attribute_name FROM ATTRIBUTE WITH (UPDLOCK, HOLDLOCK) "
+                    + "WHERE attribute_id=?";
+            try (PreparedStatement ps = conn.prepareStatement(selectAttributeSql)) {
                 ps.setInt(1, attributeId);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (!rs.next()) {
@@ -363,13 +356,13 @@ public class CategoryRoleConfigDAO extends DBContext {
             }
 
             int linksRemoved;
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "DELETE FROM CATEGORY_ATTRIBUTE WHERE attribute_id=?")) {
+            String deleteCategoryAttributeSql = "DELETE FROM CATEGORY_ATTRIBUTE WHERE attribute_id=?";
+            try (PreparedStatement ps = conn.prepareStatement(deleteCategoryAttributeSql)) {
                 ps.setInt(1, attributeId);
                 linksRemoved = ps.executeUpdate();
             }
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "DELETE FROM ATTRIBUTE WHERE attribute_id=?")) {
+            String deleteAttributeSql = "DELETE FROM ATTRIBUTE WHERE attribute_id=?";
+            try (PreparedStatement ps = conn.prepareStatement(deleteAttributeSql)) {
                 ps.setInt(1, attributeId);
                 if (ps.executeUpdate() != 1) {
                     throw new SQLException("Không xóa được bản ghi ATTRIBUTE.");
@@ -401,8 +394,8 @@ public class CategoryRoleConfigDAO extends DBContext {
     }
 
     private void checkChildCategory(Connection conn, int id) throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT parent_id FROM CATEGORY WITH (UPDLOCK, HOLDLOCK) WHERE category_id=?")) {
+        String selectCategorySql = "SELECT parent_id FROM CATEGORY WITH (UPDLOCK, HOLDLOCK) WHERE category_id=?";
+        try (PreparedStatement ps = conn.prepareStatement(selectCategorySql)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next() || rs.getObject(1) == null) {
@@ -413,8 +406,8 @@ public class CategoryRoleConfigDAO extends DBContext {
     }
 
     private void assertActiveAttribute(Connection conn, int id) throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT 1 FROM ATTRIBUTE WITH (HOLDLOCK) WHERE attribute_id=? AND is_active=1")) {
+        String selectAttributeSql = "SELECT 1 FROM ATTRIBUTE WITH (HOLDLOCK) WHERE attribute_id=? AND is_active=1";
+        try (PreparedStatement ps = conn.prepareStatement(selectAttributeSql)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
@@ -424,35 +417,36 @@ public class CategoryRoleConfigDAO extends DBContext {
         }
     }
 
-    private Mapping readMapping(Connection conn, int categoryId, int attributeId)
-            throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT attribute_type, group_name, is_required, is_filterable, "
+    private Mapping readMapping(Connection conn, int categoryId, int attributeId) throws SQLException {
+        Mapping mapping = null;
+        String sql = "SELECT attribute_type, group_name, is_required, is_filterable, "
                 + "display_order FROM CATEGORY_ATTRIBUTE WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE category_id=? AND attribute_id=?")) {
+                + "WHERE category_id=? AND attribute_id=?";
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, categoryId);
             ps.setInt(2, attributeId);
+
             try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
-                    return null;
+                if (rs.next()) {
+                    mapping = new Mapping();
+                    mapping.type = rs.getString(1);
+                    mapping.group = rs.getString(2);
+                    mapping.required = rs.getBoolean(3);
+                    mapping.filterable = rs.getBoolean(4);
+                    mapping.order = rs.getInt(5);
                 }
-                Mapping mapping = new Mapping();
-                mapping.type = rs.getString(1);
-                mapping.group = rs.getString(2);
-                mapping.required = rs.getBoolean(3);
-                mapping.filterable = rs.getBoolean(4);
-                mapping.order = rs.getInt(5);
-                return mapping;
             }
         }
+
+        return mapping;
     }
 
-    private void checkUniqueName(Connection conn, String name, int excludedId)
-            throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT TOP 1 attribute_id FROM ATTRIBUTE WITH (UPDLOCK, HOLDLOCK) "
+    private void checkUniqueName(Connection conn, String name, int excludedId) throws SQLException {
+        String selectAttributeSql = "SELECT TOP 1 attribute_id FROM ATTRIBUTE WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE LOWER(LTRIM(RTRIM(attribute_name))) = "
-                + "LOWER(LTRIM(RTRIM(?))) AND attribute_id<>?")) {
+                + "LOWER(LTRIM(RTRIM(?))) AND attribute_id<>?";
+        try (PreparedStatement ps = conn.prepareStatement(selectAttributeSql)) {
             ps.setNString(1, name);
             ps.setInt(2, excludedId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -470,39 +464,36 @@ public class CategoryRoleConfigDAO extends DBContext {
             int attrId,
             String role)
             throws SQLException {
-
         String sql;
 
         if (VARIANT.equals(role)) {
-
-            sql = "SELECT TOP 1 1 FROM PRODUCT p "
-                    + "JOIN PRODUCT_VARIANT v "
-                    + "ON v.product_id = p.product_id "
-                    + "JOIN VARIANT_ATTRIBUTE_VALUE sav "
-                    + "WITH (HOLDLOCK) "
-                    + "ON sav.variant_id = v.variant_id "
-                    + "WHERE p.category_id = ? "
+            sql = "SELECT TOP 1 1 FROM PRODUCT p, "
+                    + "PRODUCT_VARIANT v, VARIANT_ATTRIBUTE_VALUE sav WITH (HOLDLOCK) "
+                    + "WHERE v.product_id = p.product_id "
+                    + "AND sav.variant_id = v.variant_id "
+                    + "AND p.category_id = ? "
                     + "AND sav.attribute_id = ?";
-
         } else {
-
-            sql = "SELECT TOP 1 1 FROM PRODUCT p "
-                    + "JOIN PRODUCT_SPECIFICATION ps "
-                    + "WITH (HOLDLOCK) "
-                    + "ON ps.product_id = p.product_id "
-                    + "WHERE p.category_id = ? "
+            sql = "SELECT TOP 1 1 FROM PRODUCT p, "
+                    + "PRODUCT_SPECIFICATION ps WITH (HOLDLOCK) "
+                    + "WHERE ps.product_id = p.product_id "
+                    + "AND p.category_id = ? "
                     + "AND ps.attribute_id = ?";
         }
 
         return exists(conn, sql, categoryId, attrId);
     }
 
-    private boolean hasAnyOtherRoleValue(Connection conn, int attrId, String currentRole)
-            throws SQLException {
-        String table = SPECIFICATION.equals(currentRole)
-                ? "VARIANT_ATTRIBUTE_VALUE" : "PRODUCT_SPECIFICATION";
-        return hasAny(conn, "SELECT TOP 1 1 FROM " + table
-                + " WITH (HOLDLOCK) WHERE attribute_id=?", attrId);
+    private boolean hasAnyOtherRoleValue(Connection conn, int attrId, String currentRole) throws SQLException {
+        String sql;
+
+        if (SPECIFICATION.equals(currentRole)) {
+            sql = "SELECT TOP 1 1 FROM VARIANT_ATTRIBUTE_VALUE WITH (HOLDLOCK) WHERE attribute_id=?";
+        } else {
+            sql = "SELECT TOP 1 1 FROM PRODUCT_SPECIFICATION WITH (HOLDLOCK) WHERE attribute_id=?";
+        }
+
+        return hasAny(conn, sql, attrId);
     }
 
     private boolean hasAnyValue(Connection conn, int attrId) throws SQLException {
@@ -521,8 +512,7 @@ public class CategoryRoleConfigDAO extends DBContext {
         }
     }
 
-    private boolean exists(Connection conn, String sql, int categoryId, int attributeId)
-            throws SQLException {
+    private boolean exists(Connection conn, String sql, int categoryId, int attributeId) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, categoryId);
             ps.setInt(2, attributeId);

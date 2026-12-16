@@ -16,23 +16,6 @@ import java.util.Map;
 public class RefundDAO extends DBContext {
 
     public static final int PAGE_SIZE = 20;
-    private static final String BASE = " FROM dbo.[ORDER] o "
-            + "OUTER APPLY (SELECT COALESCE(SUM(t.amount), 0) AS collected, COUNT_BIG(*) AS payment_count "
-            + "FROM dbo.PAYMENT_TRANSACTION t WHERE t.order_id = o.order_id "
-            + "AND t.status = 'SUCCESS' AND t.amount > 0) payment "
-            + "OUTER APPLY (SELECT COUNT_BIG(*) AS approved_count FROM dbo.RETURN_REQUEST r "
-            + "WHERE r.order_id = o.order_id AND r.request_status = 'APPROVED') returned ";
-    private static final String CLOSED = "(payment.collected > 0 AND o.order_status IN ('CANCELLED', 'EXPIRED'))";
-    private static final String RETURNED = "(returned.approved_count > 0)";
-    private static final String COD = "(payment.collected > 0 AND o.payment_method = 'COD')";
-    private static final String EXCESS = "(payment.collected > o.total_amount)";
-    private static final String CANDIDATE = "(" + CLOSED + " OR " + RETURNED + " OR " + COD + " OR " + EXCESS + ")";
-    private static final String SELECT = "SELECT o.order_id, o.recipient_name, o.recipient_phone, "
-            + "o.total_amount, o.payment_method, o.payment_status, o.order_status, o.created_at, "
-            + "payment.collected, payment.payment_count, returned.approved_count, "
-            + "CASE WHEN " + CLOSED + " THEN 1 ELSE 0 END AS closed_case, "
-            + "CASE WHEN " + COD + " THEN 1 ELSE 0 END AS cod_case, "
-            + "CASE WHEN " + EXCESS + " THEN 1 ELSE 0 END AS excess_case ";
 
     public static String normalizeReason(String reason) {
         return "CLOSED".equals(reason) || "RETURN".equals(reason)
@@ -42,25 +25,37 @@ public class RefundDAO extends DBContext {
     private static String condition(String reason) {
         switch (normalizeReason(reason)) {
             case "CLOSED":
-                return CLOSED;
+                return "(payment.collected > 0 AND o.order_status IN ('CANCELLED', 'EXPIRED'))";
             case "RETURN":
-                return RETURNED;
+                return "(returned.approved_count > 0)";
             case "COD":
-                return COD;
+                return "(payment.collected > 0 AND o.payment_method = 'COD')";
             case "EXCESS":
-                return EXCESS;
+                return "(payment.collected > o.total_amount)";
             default:
-                return CANDIDATE;
+                return "((payment.collected > 0 AND o.order_status IN ('CANCELLED', 'EXPIRED')) "
+                        + "OR (returned.approved_count > 0) "
+                        + "OR (payment.collected > 0 AND o.payment_method = 'COD') "
+                        + "OR (payment.collected > o.total_amount))";
         }
     }
 
     public Map<String, Object> getSummary() {
         String sql = "SELECT COUNT_BIG(*) AS total, "
-                + "COUNT_BIG(CASE WHEN " + CLOSED + " THEN 1 END) AS closed_count, "
-                + "COUNT_BIG(CASE WHEN " + RETURNED + " THEN 1 END) AS return_count, "
-                + "COUNT_BIG(CASE WHEN " + COD + " THEN 1 END) AS cod_count, "
-                + "COUNT_BIG(CASE WHEN " + EXCESS + " THEN 1 END) AS excess_count "
-                + BASE + " WHERE " + CANDIDATE;
+                + "COUNT_BIG(CASE WHEN (payment.collected > 0 AND o.order_status IN ('CANCELLED', 'EXPIRED')) THEN 1 END) AS closed_count, "
+                + "COUNT_BIG(CASE WHEN (returned.approved_count > 0) THEN 1 END) AS return_count, "
+                + "COUNT_BIG(CASE WHEN (payment.collected > 0 AND o.payment_method = 'COD') THEN 1 END) AS cod_count, "
+                + "COUNT_BIG(CASE WHEN (payment.collected > o.total_amount) THEN 1 END) AS excess_count "
+                + " FROM dbo.[ORDER] o "
+                + "OUTER APPLY (SELECT COALESCE(SUM(t.amount), 0) AS collected, COUNT_BIG(*) AS payment_count "
+                + "FROM dbo.PAYMENT_TRANSACTION t WHERE t.order_id = o.order_id "
+                + "AND t.status = 'SUCCESS' AND t.amount > 0) payment "
+                + "OUTER APPLY (SELECT COUNT_BIG(*) AS approved_count FROM dbo.RETURN_REQUEST r "
+                + "WHERE r.order_id = o.order_id AND r.request_status = 'APPROVED') returned "
+                + "WHERE ((payment.collected > 0 AND o.order_status IN ('CANCELLED', 'EXPIRED')) "
+                + "OR (returned.approved_count > 0) "
+                + "OR (payment.collected > 0 AND o.payment_method = 'COD') "
+                + "OR (payment.collected > o.total_amount))";
         try (Connection connection = open(); PreparedStatement ps = prepare(connection, sql); ResultSet rs = ps.executeQuery()) {
             if (!rs.next()) {
                 throw new SQLException("Không đọc được thống kê đối soát.");
@@ -82,12 +77,18 @@ public class RefundDAO extends DBContext {
         if (search.length() > 100) {
             search = search.substring(0, 100);
         }
+        String base = " FROM dbo.[ORDER] o "
+                + "OUTER APPLY (SELECT COALESCE(SUM(t.amount), 0) AS collected, COUNT_BIG(*) AS payment_count "
+                + "FROM dbo.PAYMENT_TRANSACTION t WHERE t.order_id = o.order_id "
+                + "AND t.status = 'SUCCESS' AND t.amount > 0) payment "
+                + "OUTER APPLY (SELECT COUNT_BIG(*) AS approved_count FROM dbo.RETURN_REQUEST r "
+                + "WHERE r.order_id = o.order_id AND r.request_status = 'APPROVED') returned ";
         String where = " WHERE " + condition(reason)
                 + " AND (CONVERT(NVARCHAR(20), o.order_id) LIKE ? OR COALESCE(o.recipient_name, N'') LIKE ?) ";
         String pattern = "%" + search + "%";
         try (Connection connection = open()) {
             long total;
-            try (PreparedStatement ps = prepare(connection, "SELECT COUNT_BIG(*) " + BASE + where, pattern, pattern); ResultSet rs = ps.executeQuery()) {
+            try (PreparedStatement ps = prepare(connection, "SELECT COUNT_BIG(*) " + base + where, pattern, pattern); ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
                     throw new SQLException("Không đếm được hồ sơ đối soát.");
                 }
@@ -96,7 +97,13 @@ public class RefundDAO extends DBContext {
             long pages = Math.max(1L, (total + PAGE_SIZE - 1) / PAGE_SIZE);
             int page = (int) Math.min(pages, Math.max(1, Math.min(100000, requestedPage)));
             List<Map<String, Object>> cases = new ArrayList<>();
-            String sql = SELECT + BASE + where + " ORDER BY o.created_at DESC, o.order_id DESC "
+            String sql = "SELECT o.order_id, o.recipient_name, o.recipient_phone, "
+                    + "o.total_amount, o.payment_method, o.payment_status, o.order_status, o.created_at, "
+                    + "payment.collected, payment.payment_count, returned.approved_count, "
+                    + "CASE WHEN (payment.collected > 0 AND o.order_status IN ('CANCELLED', 'EXPIRED')) THEN 1 ELSE 0 END AS closed_case, "
+                    + "CASE WHEN (payment.collected > 0 AND o.payment_method = 'COD') THEN 1 ELSE 0 END AS cod_case, "
+                    + "CASE WHEN (payment.collected > o.total_amount) THEN 1 ELSE 0 END AS excess_case "
+                    + base + where + " ORDER BY o.created_at DESC, o.order_id DESC "
                     + "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
             try (PreparedStatement ps = prepare(connection, sql, pattern, pattern, (page - 1) * PAGE_SIZE, PAGE_SIZE); ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -115,7 +122,24 @@ public class RefundDAO extends DBContext {
     }
 
     public Map<String, Object> getCase(int orderId) {
-        try (Connection connection = open(); PreparedStatement ps = prepare(connection, SELECT + BASE + " WHERE " + CANDIDATE + " AND o.order_id = ?", orderId); ResultSet rs = ps.executeQuery()) {
+        String sql = "SELECT o.order_id, o.recipient_name, o.recipient_phone, "
+                + "o.total_amount, o.payment_method, o.payment_status, o.order_status, o.created_at, "
+                + "payment.collected, payment.payment_count, returned.approved_count, "
+                + "CASE WHEN (payment.collected > 0 AND o.order_status IN ('CANCELLED', 'EXPIRED')) THEN 1 ELSE 0 END AS closed_case, "
+                + "CASE WHEN (payment.collected > 0 AND o.payment_method = 'COD') THEN 1 ELSE 0 END AS cod_case, "
+                + "CASE WHEN (payment.collected > o.total_amount) THEN 1 ELSE 0 END AS excess_case "
+                + " FROM dbo.[ORDER] o "
+                + "OUTER APPLY (SELECT COALESCE(SUM(t.amount), 0) AS collected, COUNT_BIG(*) AS payment_count "
+                + "FROM dbo.PAYMENT_TRANSACTION t WHERE t.order_id = o.order_id "
+                + "AND t.status = 'SUCCESS' AND t.amount > 0) payment "
+                + "OUTER APPLY (SELECT COUNT_BIG(*) AS approved_count FROM dbo.RETURN_REQUEST r "
+                + "WHERE r.order_id = o.order_id AND r.request_status = 'APPROVED') returned "
+                + "WHERE ((payment.collected > 0 AND o.order_status IN ('CANCELLED', 'EXPIRED')) "
+                + "OR (returned.approved_count > 0) "
+                + "OR (payment.collected > 0 AND o.payment_method = 'COD') "
+                + "OR (payment.collected > o.total_amount))"
+                + " AND o.order_id = ?";
+        try (Connection connection = open(); PreparedStatement ps = prepare(connection, sql, orderId); ResultSet rs = ps.executeQuery()) {
             return rs.next() ? mapCase(rs) : null;
         } catch (SQLException ex) {
             throw new IllegalStateException("Không tải được hồ sơ đối soát.", ex);
@@ -222,21 +246,6 @@ public class RefundDAO extends DBContext {
         return refund;
     }
 
-    private static final String RETURN_PRODUCT_JOINS
-            = " LEFT JOIN dbo.RETURN_REQUEST_PRODUCT rp ON f.refund_reason = 'RETURN' "
-            + "AND rp.request_product_id = f.request_product_id "
-            + "LEFT JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id AND r.order_id = f.order_id "
-            + "LEFT JOIN dbo.ORDER_PRODUCT op ON op.order_id = r.order_id AND op.sku_id = rp.sku_id "
-            + "LEFT JOIN dbo.PRODUCT_SKU s ON s.sku_id = op.sku_id "
-            + "LEFT JOIN dbo.PRODUCT_VARIANT v ON v.variant_id = s.variant_id "
-            + "LEFT JOIN dbo.PRODUCT p ON p.product_id = v.product_id ";
-
-    private static final String RETURN_PRODUCT_COLUMNS
-            = "r.request_id AS return_request_id, rp.sku_id AS return_sku_id, "
-            + "rp.quantity AS return_quantity, op.order_product_id, op.price AS purchase_price, "
-            + "COALESCE(op.sku_code_snapshot, s.sku_code) AS return_sku_code, "
-            + "COALESCE(op.product_name_snapshot, p.product_name) AS return_product_name ";
-
     private Map<String, Object> mapReturnProduct(ResultSet rs) throws SQLException {
 
         Integer requestId = rs.getObject("return_request_id", Integer.class);
@@ -269,12 +278,17 @@ public class RefundDAO extends DBContext {
         String pattern = "%" + search + "%";
 
         // Base query: search by refund, order, customer, product, SKU and transaction.
-        String base = " FROM dbo.REFUND f "
-                + "JOIN dbo.[ORDER] o ON f.order_id = o.order_id "
+        String base = " FROM dbo.[ORDER] o, dbo.REFUND f "
                 + "LEFT JOIN dbo.PAYMENT_TRANSACTION pt "
                 + "ON pt.transaction_id = f.transaction_id "
-                + RETURN_PRODUCT_JOINS
-                + "WHERE ("
+                + " LEFT JOIN dbo.RETURN_REQUEST_PRODUCT rp ON f.refund_reason = 'RETURN' "
+                + "AND rp.request_product_id = f.request_product_id "
+                + "LEFT JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id AND r.order_id = f.order_id "
+                + "LEFT JOIN dbo.ORDER_PRODUCT op ON op.order_id = r.order_id AND op.sku_id = rp.sku_id "
+                + "LEFT JOIN dbo.PRODUCT_SKU s ON s.sku_id = op.sku_id "
+                + "LEFT JOIN dbo.PRODUCT_VARIANT v ON v.variant_id = s.variant_id "
+                + "LEFT JOIN dbo.PRODUCT p ON p.product_id = v.product_id "
+                + "WHERE f.order_id = o.order_id AND ("
                 + "CONVERT(VARCHAR(20), f.refund_id) LIKE ? "
                 + "OR CONVERT(VARCHAR(20), f.order_id) LIKE ? "
                 + "OR o.recipient_name LIKE ? "
@@ -290,7 +304,6 @@ public class RefundDAO extends DBContext {
 
             long total;
 
-            // 1. Count matching refund records.
             try (PreparedStatement ps = prepare(conn,
                     "SELECT COUNT_BIG(*) " + base,
                     pattern, pattern, pattern, pattern,
@@ -305,8 +318,7 @@ public class RefundDAO extends DBContext {
 
                 total = rs.getLong(1);
             }
-
-            // 2. Calculate pagination.
+      
             long totalPages = Math.max(
                     1, (total + PAGE_SIZE - 1) / PAGE_SIZE
             );
@@ -315,9 +327,11 @@ public class RefundDAO extends DBContext {
                     totalPages, Math.max(1, requestedPage)
             );
 
-            // 3. Query refund records with pagination.
             String sql = "SELECT f.*, "
-                    + RETURN_PRODUCT_COLUMNS
+                    + "r.request_id AS return_request_id, rp.sku_id AS return_sku_id, "
+                    + "rp.quantity AS return_quantity, op.order_product_id, op.price AS purchase_price, "
+                    + "COALESCE(op.sku_code_snapshot, s.sku_code) AS return_sku_code, "
+                    + "COALESCE(op.product_name_snapshot, p.product_name) AS return_product_name "
                     + base
                     + "ORDER BY f.created_at DESC, f.refund_id DESC "
                     + "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
@@ -350,7 +364,6 @@ public class RefundDAO extends DBContext {
                 }
             }
 
-            // 4. Return result to Servlet.
             Map<String, Object> result = new LinkedHashMap<>();
 
             result.put("refundCases", refunds);
@@ -387,28 +400,37 @@ public class RefundDAO extends DBContext {
     }
 
     public Map<String, Object> getRefundProduct(long refundId) {
-        // Match ReturnExchangeDAO's last-eligible-SKU shipping rule. The amount
-        // itself is always the stored REFUND.refund_amount, not a recalculation.
-        String sql = "SELECT f.request_product_id, f.refund_amount, " + RETURN_PRODUCT_COLUMNS
+        String sql = "SELECT f.request_product_id, f.refund_amount, "
+                + "r.request_id AS return_request_id, rp.sku_id AS return_sku_id, "
+                + "rp.quantity AS return_quantity, op.order_product_id, op.price AS purchase_price, "
+                + "COALESCE(op.sku_code_snapshot, s.sku_code) AS return_sku_code, "
+                + "COALESCE(op.product_name_snapshot, p.product_name) AS return_product_name "
                 + ", CASE WHEN allocation.last_refund_id = f.refund_id "
                 + "AND allocation.first_request_id = r.request_id "
                 + "AND allocation.last_request_id = r.request_id "
                 + "AND allocation.units = original_order.total_units "
                 + "AND allocation.amount = o.total_amount AND o.shipping_fee > 0 "
                 + "THEN o.shipping_fee ELSE 0 END AS shipping_refund "
-                + "FROM dbo.REFUND f JOIN dbo.[ORDER] o ON o.order_id = f.order_id "
-                + RETURN_PRODUCT_JOINS
+                + "FROM dbo.[ORDER] o, dbo.REFUND f "
+                + " LEFT JOIN dbo.RETURN_REQUEST_PRODUCT rp ON f.refund_reason = 'RETURN' "
+                + "AND rp.request_product_id = f.request_product_id "
+                + "LEFT JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id AND r.order_id = f.order_id "
+                + "LEFT JOIN dbo.ORDER_PRODUCT op ON op.order_id = r.order_id AND op.sku_id = rp.sku_id "
+                + "LEFT JOIN dbo.PRODUCT_SKU s ON s.sku_id = op.sku_id "
+                + "LEFT JOIN dbo.PRODUCT_VARIANT v ON v.variant_id = s.variant_id "
+                + "LEFT JOIN dbo.PRODUCT p ON p.product_id = v.product_id "
                 + "OUTER APPLY (SELECT COALESCE(SUM(CONVERT(bigint, p0.quantity)), 0) AS total_units "
                 + "FROM dbo.ORDER_PRODUCT p0 WHERE p0.order_id = f.order_id) original_order "
                 + "OUTER APPLY (SELECT MAX(f0.refund_id) AS last_refund_id, "
                 + "MIN(r0.request_id) AS first_request_id, MAX(r0.request_id) AS last_request_id, "
                 + "COALESCE(SUM(CONVERT(bigint, rp0.quantity)), 0) AS units, "
                 + "COALESCE(SUM(f0.refund_amount), 0) AS amount "
-                + "FROM dbo.REFUND f0 "
-                + "JOIN dbo.RETURN_REQUEST_PRODUCT rp0 ON rp0.request_product_id = f0.request_product_id "
-                + "JOIN dbo.RETURN_REQUEST r0 ON r0.request_id = rp0.request_id AND r0.order_id = f0.order_id "
-                + "WHERE f0.order_id = f.order_id AND f0.refund_reason = 'RETURN') allocation "
-                + "WHERE f.refund_id = ? AND f.refund_reason = 'RETURN'";
+                + "FROM dbo.REFUND f0, dbo.RETURN_REQUEST_PRODUCT rp0, dbo.RETURN_REQUEST r0 "
+                + "WHERE rp0.request_product_id = f0.request_product_id "
+                + "AND r0.request_id = rp0.request_id AND r0.order_id = f0.order_id "
+                + "AND f0.order_id = f.order_id AND f0.refund_reason = 'RETURN') allocation "
+                + "WHERE o.order_id = f.order_id "
+                + "AND f.refund_id = ? AND f.refund_reason = 'RETURN'";
 
         try (Connection conn = open(); PreparedStatement ps = prepare(conn, sql, refundId); ResultSet rs = ps.executeQuery()) {
             if (!rs.next()) {
@@ -421,8 +443,6 @@ public class RefundDAO extends DBContext {
             BigDecimal shipping = rs.getBigDecimal("shipping_refund");
             BigDecimal merchandise = ((BigDecimal) product.get("refundAmount")).subtract(shipping);
             BigDecimal allocatedDiscount = ((BigDecimal) product.get("returnGross")).subtract(merchandise);
-            // Legacy/inconsistent amounts must be reconciled, not silently displayed
-            // as a negative discount or a negative merchandise refund.
             boolean consistent = merchandise.signum() >= 0 && allocatedDiscount.signum() >= 0;
             product.put("shippingRefund", consistent ? shipping : null);
             product.put("merchandiseRefund", consistent ? merchandise : null);
@@ -490,7 +510,6 @@ public class RefundDAO extends DBContext {
                 String orderStatus;
                 String paymentMethod;
 
-                // Khóa Order trước, tương thích với ReturnExchangeDAO.
                 String orderSql = "SELECT customer_id, total_amount, payment_status, order_status, payment_method "
                         + "FROM dbo.[ORDER] WITH (UPDLOCK, HOLDLOCK) WHERE order_id = ?";
                 try (PreparedStatement ps = prepare(conn, orderSql, orderId); ResultSet rs = ps.executeQuery()) {
@@ -530,10 +549,11 @@ public class RefundDAO extends DBContext {
                 }
 
                 if (refund.getRequestProductId() != null) {
-                    String itemSql = "SELECT TOP 1 h.status FROM dbo.RETURN_REQUEST_PRODUCT rp "
-                            + "JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id "
-                            + "JOIN dbo.RETURN_REQUEST_HISTORY h ON h.request_product_id = rp.request_product_id "
-                            + "WHERE rp.request_product_id = ? AND r.order_id = ? AND r.request_status = 'APPROVED' "
+                    String itemSql = "SELECT TOP 1 h.status FROM dbo.RETURN_REQUEST_PRODUCT rp, "
+                            + "dbo.RETURN_REQUEST r, dbo.RETURN_REQUEST_HISTORY h "
+                            + "WHERE r.request_id = rp.request_id "
+                            + "AND h.request_product_id = rp.request_product_id "
+                            + "AND rp.request_product_id = ? AND r.order_id = ? AND r.request_status = 'APPROVED' "
                             + "ORDER BY h.updated_at DESC, h.history_id DESC";
                     try (PreparedStatement ps = prepare(conn, itemSql, refund.getRequestProductId(), orderId); ResultSet rs = ps.executeQuery()) {
                         String expectedStatus = "FAILED".equals(oldStatus) ? "REFUND_FAILED" : "REFUND_PENDING";
@@ -586,7 +606,8 @@ public class RefundDAO extends DBContext {
                         + "entity_id, description, ip_address) "
                         + "SELECT a.account_id, COALESCE(NULLIF(a.email, ''), a.username), "
                         + "'UPDATE_REFUND_STATUS', 'REFUND', ?, ?, ? "
-                        + "FROM dbo.EMPLOYEE e JOIN dbo.ACCOUNT a ON a.account_id = e.account_id WHERE e.employee_id = ?";
+                        + "FROM dbo.EMPLOYEE e, dbo.ACCOUNT a "
+                        + "WHERE a.account_id = e.account_id AND e.employee_id = ?";
                 try (PreparedStatement ps = prepare(conn, auditSql, refundId,
                         "Refund status changed: " + oldStatus + " -> " + newStatus, ipAddress, employeeId)) {
                     if (ps.executeUpdate() != 1) {
