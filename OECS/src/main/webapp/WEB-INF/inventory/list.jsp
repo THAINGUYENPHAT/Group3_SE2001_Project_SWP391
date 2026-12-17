@@ -348,12 +348,12 @@
                                         <a class="btn btn-sm btn-light text-primary border rounded-2"
                                            href="${pageContext.request.contextPath}/product-sku?productId=${item.productId}"
                                            title="Xem quản lý SKU">
-                                            <i class="bi bi-upc me-1" aria-hidden="true"></i>SKU
+                                            <i class="bi bi-upc me-1" aria-hidden="true"></i>
                                         </a>
                                         <a class="btn btn-sm btn-light text-secondary border rounded-2"
                                            href="${fn:escapeXml(stockListUrl)}&amp;historyVariantId=${item.variantId}#stockHistory"
                                            title="Xem lịch sử kho">
-                                            <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Lịch sử
+                                            <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
                                         </a>
                                     </div>
                                 </td>

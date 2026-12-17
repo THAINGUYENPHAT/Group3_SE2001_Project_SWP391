@@ -228,7 +228,7 @@
                                             </c:if>
                                         </c:url>
                                         <a class="btn btn-sm btn-outline-primary" href="${fn:escapeXml(productDetailUrl)}">
-                                            <i class="bi bi-eye me-1" aria-hidden="true"></i>Xem chi tiết
+                                            <i class="bi bi-eye me-1" aria-hidden="true"></i>
                                         </a>
                                         <a href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}" class="btn btn-sm btn-light text-success border rounded-2" title="Xem mã SKU vật lý">
                                             <i class="bi bi-tags"></i>
@@ -244,13 +244,13 @@
                                                 <c:otherwise>
                                                     <c:choose>
                                                         <c:when test="${product.active}">
-                                                            <a class="btn btn-sm btn-outline-secondary" href="${productPath}?view=discontinue&amp;id=${product.productId}"><i class="bi bi-pause-circle"></i> Ngừng kinh doanh</a>
+                                                            <a class="btn btn-sm btn-outline-secondary" href="${productPath}?view=discontinue&amp;id=${product.productId}"><i class="bi bi-pause-circle"></i></a>
                                                         </c:when>
                                                         <c:otherwise>
                                                             <a class="btn btn-sm btn-outline-success" href="${productPath}?view=reactivate&amp;id=${product.productId}"><i class="bi bi-play-circle"></i> Kinh doanh trở lại</a>
                                                         </c:otherwise>
                                                     </c:choose>
-                                                    <a class="btn btn-sm btn-outline-danger" href="${productPath}?view=delete&amp;id=${product.productId}"><i class="bi bi-trash"></i> Xóa sản phẩm</a>
+                                                    <a class="btn btn-sm btn-outline-danger" href="${productPath}?view=delete&amp;id=${product.productId}"><i class="bi bi-trash"></i></a>
                                                 </c:otherwise>
                                             </c:choose>
                                         </c:if>
