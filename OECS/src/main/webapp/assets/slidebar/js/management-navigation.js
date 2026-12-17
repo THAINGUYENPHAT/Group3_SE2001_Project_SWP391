@@ -1056,7 +1056,5 @@
             // Keep native links usable. Do not enable unaudited async mutation.
             teamInitialReady = false;
         });
-    } else if (main()?.querySelector('[data-order-page="home"]')) {
-        import(ctx + '/assets/js/home.js').then(module => module.home(new AbortController().signal)).catch(console.error);
     }
 })();
