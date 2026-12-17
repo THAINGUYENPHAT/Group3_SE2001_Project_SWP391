@@ -1,4 +1,4 @@
-/** UC-10, BR-51, BR-52: Show the server deadline and stop the timer when leaving this order. */
+/** UC-10, BR-17: Show the server deadline and stop the timer when leaving this order. */
 export function payment(signal) {
     const form = document.getElementById('payment-form');
     if (form) {
@@ -13,7 +13,7 @@ export function payment(signal) {
         });
     }
 
-    // BR-51: Always use the time left on the order, including on retries.
+    // BR-17: Always use the time left on the order, including on retries.
     const expiry = document.getElementById('payment-expiry');
     if (!expiry) return;
     const remainingValue = expiry.dataset.remainingMs;
@@ -33,6 +33,9 @@ export function payment(signal) {
         if (seconds === 0) {
             document.getElementById('payment-pay-button').disabled = true;
             document.getElementById('payment-cod-button').disabled = true;
+            // BR-18: Only the server can confirm nonpayment and release the reservation.
+            document.getElementById('payment-status').textContent = 'Chờ xác minh';
+            document.getElementById('payment-hint').hidden = true;
             document.getElementById('payment-expired-message').hidden = false;
             return false;
         }

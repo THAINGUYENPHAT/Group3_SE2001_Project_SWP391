@@ -50,6 +50,47 @@ public class PaymentDAO {
         return c;
     }
 
+    /**
+     * UC-10 (BR-03, BR-16) matches the account, payment reference and amount to the saved result.
+     * Late charges under BR-19 require review.
+     */
+    public String findPaymentResult(int accountId, String ref, String providerId, BigDecimal amount)
+            throws SQLException {
+        String sql = "SELECT pt.status, pt.provider_transaction_id, o.payment_method, "
+                + "o.payment_status, o.order_status, "
+                + "CASE WHEN EXISTS (SELECT 1 FROM dbo.REFUND f "
+                + "WHERE f.transaction_id = pt.transaction_id AND f.refund_reason = 'PAYMENT_EXCEPTION') "
+                + "THEN 1 ELSE 0 END AS exception_refund "
+                + "FROM dbo.PAYMENT_TRANSACTION pt, dbo.[ORDER] o, dbo.CUSTOMER c "
+                + "WHERE pt.order_id = o.order_id AND o.customer_id = c.customer_id "
+                + "AND c.account_id = ? AND pt.payment_method = 'VNPAY' "
+                + "AND pt.transaction_code = ? AND pt.amount = ? AND pt.amount = o.total_amount";
+        try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, accountId);
+            ps.setString(2, ref);
+            ps.setBigDecimal(3, amount);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return "UNKNOWN";
+                }
+                String status = rs.getString("status");
+                if (!"SUCCESS".equals(status)) {
+                    return status;
+                }
+                if (providerId == null || !providerId.equals(rs.getString("provider_transaction_id"))) {
+                    return "UNKNOWN";
+                }
+                if (rs.getBoolean("exception_refund") || !"VNPAY".equals(rs.getString("payment_method"))
+                        || !"PAID".equals(rs.getString("payment_status"))
+                        || "CANCELLED".equals(rs.getString("order_status"))
+                        || "EXPIRED".equals(rs.getString("order_status"))) {
+                    return "REVIEW";
+                }
+                return "SUCCESS";
+            }
+        }
+    }
+
     public static final class Attempt {
 
         public final String ref;
@@ -105,8 +146,8 @@ public class PaymentDAO {
     }
 
     /**
-     * Locks the customer before the order, following the checkout lock order.
-     * Only the internal settlement path may omit the expected account ID.
+     * UC-10 (BR-03) locks the customer before the order and computes the remaining time from the
+     * saved deadline. Only internal settlement may omit the expected account.
      */
     private LockedOrder lock(Connection c, int orderId, Integer userId)
             throws SQLException {
@@ -163,6 +204,10 @@ public class PaymentDAO {
         }
     }
 
+    /**
+     * UC-10 records a payment-related order transition and notifies the customer in the same
+     * transaction.
+     */
     private void history(Connection c, LockedOrder o, String next,
             boolean customer, String reason) throws SQLException {
         update(c, "INSERT INTO dbo.ORDER_STATUS_HISTORY "
@@ -176,6 +221,9 @@ public class PaymentDAO {
         }
     }
 
+    /**
+     * UC-10 closes only outstanding payment attempts and preserves previously recorded results.
+     */
     private void closePending(Connection c, int orderId, String status)
             throws SQLException {
         update(c, "UPDATE dbo.PAYMENT_TRANSACTION SET status = ?, "
@@ -184,7 +232,7 @@ public class PaymentDAO {
     }
 
     /**
-     * BR-53: Block automatic expiry while a payment might have succeeded. A
+     * BR-18: Block automatic expiry while a payment might have succeeded. A
      * pending attempt without a saved URL was never sent to the browser.
      */
     private boolean canExpire(Connection c, LockedOrder o) throws SQLException {
@@ -206,8 +254,8 @@ public class PaymentDAO {
     }
 
     /**
-     * Closes a waiting order and releases its reservation in one transaction.
-     * Only an explicit customer cancellation affects the cancellation policy.
+     * UC-10 (BR-18, BR-22, BR-26) releases the reservation when closing an unpaid order. Expiry
+     * does not count as a customer cancellation.
      */
     private void cancel(Connection c, LockedOrder o, boolean customer)
             throws SQLException {
@@ -260,7 +308,7 @@ public class PaymentDAO {
     }
 
     /**
-     * BR-51 and BR-52: Reuse an active payment URL or start a new attempt using
+     * BR-17: Reuse an active payment URL or start a new attempt using
      * only the time remaining on the original order.
      */
     public Attempt begin(int userId, int orderId) throws SQLException {
@@ -301,6 +349,10 @@ public class PaymentDAO {
         }
     }
 
+    /**
+     * UC-10 (BR-17) reuses the stored payment URL or waits for a concurrent request to finish
+     * creating it. Only abandoned attempts without a URL can be replaced.
+     */
     private Attempt findPending(Connection c, LockedOrder o, BigDecimal amount)
             throws SQLException {
         String sql = "SELECT transaction_code, payment_method, amount, pay_url, status, "
@@ -340,6 +392,10 @@ public class PaymentDAO {
         return active;
     }
 
+    /**
+     * UC-10 (BR-17) saves the URL once while both the order and attempt are still pending and the
+     * original deadline has not passed.
+     */
     public void saveUrl(String ref, String url) throws SQLException {
         requirePaymentEnabled();
         if (ref == null || ref.isBlank() || url == null || url.isBlank()
@@ -362,8 +418,8 @@ public class PaymentDAO {
     }
 
     /**
-     * Switches a waiting order to COD or processes a customer cancellation. A
-     * COD switch preserves the existing inventory reservation.
+     * UC-10 AF07 and AF08 close outstanding attempts. A switch to COD keeps the reservation,
+     * while a successful cancellation releases it.
      */
     public void changeOrCancel(int userId, int orderId, boolean toCod)
             throws SQLException {
@@ -406,9 +462,8 @@ public class PaymentDAO {
     }
 
     /**
-     * Accepts a signed IPN from the existing callback servlet. Its boolean flag
-     * cannot distinguish failure from an uncertain status, so a non-success
-     * callback is checked with QueryDR before marking FAILED.
+     * UC-10 (BR-16) processes a signed IPN. A non-success notification requires a QueryDR check
+     * before an attempt can be marked as failed.
      */
     public String settle(String method, String ref, BigDecimal amount,
             String providerId, String code, boolean success) throws SQLException {
@@ -447,6 +502,10 @@ public class PaymentDAO {
         return inquire(new Attempt(ref, method, url, amount, 0));
     }
 
+    /**
+     * UC-10 (BR-18) applies a verified QueryDR result and leaves an uncertain attempt pending for
+     * a later check.
+     */
     private String inquire(Attempt a) throws SQLException {
         Map<String, String> result;
         try {
@@ -467,8 +526,8 @@ public class PaymentDAO {
     }
 
     /**
-     * Applies a verified IPN or QueryDR result under the order lock. BR-54:
-     * Record late receipts for staff review without reopening an order.
+     * UC-10 (BR-16, BR-19) checks amounts and settles a transaction once under lock. A
+     * late charge opens a refund for review without reopening the order.
      */
     private String applyResult(String ref, BigDecimal amount, String providerId,
             String code, boolean paid) throws SQLException {
@@ -563,6 +622,10 @@ public class PaymentDAO {
         }
     }
 
+    /**
+     * UC-10 (BR-18) rechecks an overdue order under lock. Unresolved attempts with a payment URL
+     * keep the order and reservation pending.
+     */
     public void expireOrder(int userId, int orderId) throws SQLException {
         if (!PAYMENT_ENABLED) {
             return;
@@ -582,6 +645,10 @@ public class PaymentDAO {
         }
     }
 
+    /**
+     * UC-10 (BR-18) selects unresolved VNPay attempts with saved URLs for an overdue order before
+     * the expiry decision.
+     */
     private List<Attempt> pendingQueries(int orderId) throws SQLException {
         List<Attempt> list = new ArrayList<>();
         String sql = "SELECT pt.transaction_code, pt.amount, pt.pay_url "
@@ -604,7 +671,7 @@ public class PaymentDAO {
     }
 
     /**
-     * BR-53: Query outstanding attempts outside SQL transactions, then lock and
+     * BR-18: Query outstanding attempts outside SQL transactions, then lock and
      * recheck each order before releasing any inventory.
      */
     public void expireBatch() throws SQLException {

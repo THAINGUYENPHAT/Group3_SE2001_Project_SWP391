@@ -21,7 +21,7 @@ public class BrandDAO extends DBContext {
     private static final Logger LOGGER
             = Logger.getLogger(BrandDAO.class.getName());
 
-    private Brand mapBrand(ResultSet rs)
+    private static Brand mapBrand(ResultSet rs)
             throws SQLException {
 
         return new Brand(
@@ -83,72 +83,52 @@ public class BrandDAO extends DBContext {
         return list;
     }
 
-    public Brand getById(int id) {
-
-        String sql = "SELECT brand_id, brand_name, logo_url, is_active "
-                + "FROM BRAND "
-                + "WHERE brand_id = ?";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, id);
-
-            try (ResultSet rs = ps.executeQuery()) {
-
-                if (rs.next()) {
-                    return mapBrand(rs);
-                }
-            }
-
-        } catch (SQLException ex) {
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Cannot find brand by ID",
-                    ex
-            );
+    /**
+     * UC-17.3 and UC-17.4 return null for a missing brand and propagate SQL errors so the
+     * controller can report a technical failure.
+     */
+    public Brand getById(int id) throws SQLException {
+        try (Connection conn = getConnection()) {
+            return findBrand(conn, id, false);
         }
-
-        return null;
     }
 
-    public boolean isNameExists(
-            String name,
-            int excludeId) {
-
-        if (name == null || name.trim().isEmpty()) {
-            return false;
+    /**
+     * UC-17.4 AF03 optionally locks the current brand while the service compares it with the
+     * confirmed name and logo.
+     */
+    public static Brand findBrand(Connection conn, int id, boolean lock) throws SQLException {
+        String sql = "SELECT brand_id, brand_name, logo_url, is_active FROM dbo.BRAND "
+                + (lock ? "WITH (UPDLOCK, HOLDLOCK) " : "")
+                + "WHERE brand_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? mapBrand(rs) : null;
+            }
         }
+    }
 
-        String sql
-                = "SELECT 1 "
-                + "FROM BRAND "
-                + "WHERE LOWER(LTRIM(RTRIM(brand_name))) "
-                + "= LOWER(LTRIM(RTRIM(?))) "
-                + "AND brand_id <> ?";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
+    /**
+     * UC-17.2 and UC-17.3 lock the name check until commit and exclude the brand being edited to
+     * prevent duplicate names during concurrent saves.
+     */
+    public static boolean isNameExists(Connection conn, String name, int excludeId) throws SQLException {
+        String sql = "SELECT 1 FROM dbo.BRAND WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE LOWER(LTRIM(RTRIM(brand_name))) = LOWER(?) AND brand_id <> ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setNString(1, name.trim());
             ps.setInt(2, excludeId);
-
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next();
             }
-
-        } catch (SQLException ex) {
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Cannot check duplicate brand name",
-                    ex
-            );
-
-            throw new RuntimeException(
-                    "Cannot check brand name",
-                    ex
-            );
         }
     }
 
+    /**
+     * UC-17.4 AF04 counts all product references for the confirmation page. Deactivation checks
+     * them again inside the write transaction.
+     */
     public int countProductsByBrandId(int brandId) {
 
         String sql
@@ -178,6 +158,10 @@ public class BrandDAO extends DBContext {
         }
     }
 
+    /**
+     * UC-17.1 loads product counts for the current page in one query and shows zero for brands
+     * without products.
+     */
     public Map<Integer, Integer> getProductCounts(
             List<Brand> brandList) {
 
@@ -239,136 +223,49 @@ public class BrandDAO extends DBContext {
         return productCounts;
     }
 
-    public int insert(Brand brand) {
-
-        if (!isValidBrand(brand)) {
-            return 0;
-        }
-
-        String sql
-                = "INSERT INTO BRAND "
-                + "(brand_name, logo_url, is_active) "
-                + "VALUES (?, ?, ?)";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setNString(
-                    1,
-                    brand.getBrandName().trim()
-            );
-
-            ps.setString(
-                    2,
-                    brand.getLogoUrl()
-            );
-
-            ps.setBoolean(
-                    3,
-                    brand.isActive()
-            );
-
-            return ps.executeUpdate();
-
-        } catch (SQLException ex) {
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Cannot insert brand",
-                    ex
-            );
-
-            throw new RuntimeException(
-                    "Cannot insert brand",
-                    ex
-            );
+    /**
+     * UC-17.2 creates an active brand and returns its generated ID for the audit event in the
+     * same transaction.
+     */
+    public static int insert(Connection conn, Brand brand) throws SQLException {
+        String sql = "INSERT INTO dbo.BRAND (brand_name, logo_url, is_active) "
+                + "OUTPUT INSERTED.brand_id VALUES (?, ?, 1)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setNString(1, brand.getBrandName());
+            ps.setString(2, brand.getLogoUrl());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new SQLException("Không tạo được thương hiệu.");
+                }
+                return rs.getInt(1);
+            }
         }
     }
 
-    public int edit(Brand brand) {
-
-        if (!isValidBrand(brand)
-                || brand.getBrandId() <= 0) {
-            return 0;
-        }
-
-        String sql
-                = "UPDATE BRAND "
-                + "SET brand_name = ?, "
-                + "logo_url = ? "
-                + "WHERE brand_id = ?";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setNString(
-                    1,
-                    brand.getBrandName().trim()
-            );
-
-            ps.setString(
-                    2,
-                    brand.getLogoUrl()
-            );
-
-            ps.setInt(
-                    3,
-                    brand.getBrandId()
-            );
-
-            return ps.executeUpdate();
-
-        } catch (SQLException ex) {
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Cannot update brand",
-                    ex
-            );
-
-            throw new RuntimeException(
-                    "Cannot update brand",
-                    ex
-            );
+    /**
+     * UC-17.3 updates the name and optional logo while preserving the brand's activation state.
+     */
+    public static boolean edit(Connection conn, Brand brand) throws SQLException {
+        String sql = "UPDATE dbo.BRAND SET brand_name = ?, logo_url = ? WHERE brand_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setNString(1, brand.getBrandName());
+            ps.setString(2, brand.getLogoUrl());
+            ps.setInt(3, brand.getBrandId());
+            return ps.executeUpdate() == 1;
         }
     }
 
-    public int delete(Brand brand) {
-
-        if (brand == null || brand.getBrandId() <= 0) {
-            return 0;
-        }
-
-        return setBrandActive(
-                brand.getBrandId(),
-                false
-        );
-    }
-
-    public int setBrandActive(
-            int brandId,
-            boolean active) {
-
-        if (brandId <= 0) {
-            return 0;
-        }
-
-        String sql
-                = "UPDATE BRAND "
-                + "SET is_active = ? "
-                + "WHERE brand_id = ?";
-
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setBoolean(1, active);
-            ps.setInt(2, brandId);
-
-            return ps.executeUpdate();
-
-        } catch (SQLException ex) {
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Cannot change brand status",
-                    ex
-            );
-
-            return 0;
+    /**
+     * UC-17.4 (BR-39) deactivates an active brand only if no product references it. Hold the
+     * reference check until the audit event and change commit together.
+     */
+    public static boolean delete(Connection conn, int id) throws SQLException {
+        String sql = "UPDATE dbo.BRAND SET is_active = 0 WHERE brand_id = ? AND is_active = 1 "
+                + "AND NOT EXISTS (SELECT 1 FROM dbo.PRODUCT WITH (UPDLOCK, HOLDLOCK) WHERE brand_id = ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            ps.setInt(2, id);
+            return ps.executeUpdate() == 1;
         }
     }
 
@@ -378,7 +275,7 @@ public class BrandDAO extends DBContext {
 
         String sql = "SELECT brand_id, brand_name, logo_url, is_active "
                 + "FROM BRAND "
-                + "WHERE LOWER(brand_name) LIKE LOWER(?) "
+                + "WHERE LOWER(brand_name) LIKE LOWER(?) ESCAPE '\\' "
                 + "ORDER BY brand_id";
 
         try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -408,6 +305,7 @@ public class BrandDAO extends DBContext {
         return list;
     }
 
+    /** UC-17.1 lists brands in ID order, including inactive records retained for history. */
     public List<Brand> getListByPage(
             int page,
             int pageSize) {
@@ -449,6 +347,10 @@ public class BrandDAO extends DBContext {
         return list;
     }
 
+    /**
+     * UC-17.1 AF03 applies the name filter before pagination so each page contains only matching
+     * brands.
+     */
     public List<Brand> searchByNameAndPage(
             String keyword,
             int page,
@@ -460,7 +362,7 @@ public class BrandDAO extends DBContext {
 
         String sql = "SELECT brand_id, brand_name, logo_url, is_active "
                 + "FROM BRAND "
-                + "WHERE LOWER(brand_name) LIKE LOWER(?) "
+                + "WHERE LOWER(brand_name) LIKE LOWER(?) ESCAPE '\\' "
                 + "ORDER BY brand_id "
                 + "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
 
@@ -498,7 +400,7 @@ public class BrandDAO extends DBContext {
         String sql
                 = "SELECT COUNT(*) "
                 + "FROM BRAND "
-                + "WHERE LOWER(brand_name) LIKE LOWER(?)";
+                + "WHERE LOWER(brand_name) LIKE LOWER(?) ESCAPE '\\'";
 
         try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
@@ -522,6 +424,23 @@ public class BrandDAO extends DBContext {
                     "Cannot count searched brands",
                     ex
             );
+        }
+    }
+
+    /**
+     * UC-17.2 and UC-17.3: Locate a saved brand in the list ordered by ID.
+     * Counting earlier rows also works when identity values have gaps.
+     */
+    public int countBrandsBefore(int brandId) {
+        String sql = "SELECT COUNT(*) FROM dbo.BRAND WHERE brand_id < ?";
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, brandId);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Cannot locate the saved brand", ex);
         }
     }
 
@@ -550,23 +469,6 @@ public class BrandDAO extends DBContext {
         }
     }
 
-    private boolean isValidBrand(Brand brand) {
-
-        if (brand == null
-                || brand.getBrandName() == null) {
-            return false;
-        }
-
-        String name = brand.getBrandName().trim();
-
-        if (name.isEmpty() || name.length() > 100) {
-            return false;
-        }
-
-        return brand.getLogoUrl() == null
-                || brand.getLogoUrl().length() <= 2048;
-    }
-
     private void appendPlaceholders(
             StringBuilder sql,
             int count) {
@@ -581,14 +483,13 @@ public class BrandDAO extends DBContext {
         }
     }
 
+    /** UC-17.1 AF03: Treat SQL Server LIKE wildcards as literal characters in a brand name. */
     private String searchPattern(String keyword) {
-
-        String value
-                = keyword == null
-                        ? ""
-                        : keyword.trim();
-
-        return "%" + value + "%";
+        String value = keyword == null ? "" : keyword.trim();
+        return "%" + value.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+                .replace("[", "\\[") + "%";
     }
 
     private void validatePage(

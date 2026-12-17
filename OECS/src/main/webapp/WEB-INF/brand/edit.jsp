@@ -86,7 +86,7 @@
                                     <span class="input-group-text bg-light border-end-0"><i class="bi bi-link-45deg"></i></span>
                                     <input type="url"
                                            name="logoUrl"
-                                           value="${brand.logoUrl}"
+                                           value="<c:out value='${brand.logoUrl}'/>"
                                            id="brand-logo"
                                            class="form-control form-control-lg fs-6 border-start-0 ps-0" />
                                 </div>
