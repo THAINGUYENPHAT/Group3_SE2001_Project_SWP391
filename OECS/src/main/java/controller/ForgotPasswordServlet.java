@@ -23,6 +23,13 @@ public class ForgotPasswordServlet extends HttpServlet {
     private final EmailService emailService = new EmailService();
 
     @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+
+        request.getRequestDispatcher("/WEB-INF/forgot-password.jsp").forward(request, response);
+    }
+
+    @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
@@ -107,7 +114,7 @@ public class ForgotPasswordServlet extends HttpServlet {
         }
 
         url.append(request.getContextPath()).append("/reset-password?token=")
-                .append(URLEncoder.encode(token,StandardCharsets.UTF_8));
+                .append(URLEncoder.encode(token, StandardCharsets.UTF_8));
 
         return url.toString();
     }
