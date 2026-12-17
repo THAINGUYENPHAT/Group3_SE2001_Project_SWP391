@@ -5,12 +5,31 @@
 <%@include file="/WEB-INF/include/header.jsp"%>
 
 <c:url var="productPath" value="/product"/>
+<c:url var="backToProductList" value="/product">
+    <c:param name="view" value="list"/>
+    <c:if test="${not empty param.categoryId}">
+        <c:param name="categoryId" value="${param.categoryId}"/>
+    </c:if>
+    <c:if test="${not empty param.search}">
+        <c:param name="search" value="${param.search}"/>
+    </c:if>
+</c:url>
 <div class="container py-4">
-    <a href="${productPath}?view=list" class="text-decoration-none"><i class="bi bi-arrow-left"></i> Danh sách sản phẩm</a>
+    <a href="${fn:escapeXml(backToProductList)}" class="text-decoration-none"><i class="bi bi-arrow-left"></i> Danh sách sản phẩm</a>
     <c:choose>
         <c:when test="${detailFailed}">
             <div class="alert alert-danger mt-3" role="alert">Không thể tải chi tiết sản phẩm.
-                <a class="alert-link" href="${productPath}?view=detail&amp;id=${fn:escapeXml(param.id)}">Thử lại</a>
+                <c:url var="retryProductDetail" value="/product">
+                    <c:param name="view" value="detail"/>
+                    <c:param name="id" value="${param.id}"/>
+                    <c:if test="${not empty param.categoryId}">
+                        <c:param name="categoryId" value="${param.categoryId}"/>
+                    </c:if>
+                    <c:if test="${not empty param.search}">
+                        <c:param name="search" value="${param.search}"/>
+                    </c:if>
+                </c:url>
+                <a class="alert-link" href="${fn:escapeXml(retryProductDetail)}">Thử lại</a>
             </div>
         </c:when>
         <c:otherwise>

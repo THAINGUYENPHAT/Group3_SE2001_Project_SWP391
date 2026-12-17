@@ -17,7 +17,7 @@
         <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/store-layout.css">
         <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/slidebar/css/management-shell.css">
         <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-shell.js" defer></script>
-        <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-navigation.js?v=13" defer></script>
+        <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-navigation.js?v=20261217-4" defer></script>
     </head>
     <body class="oecs-management" data-oecs-context-path="${pageContext.request.contextPath}" data-oecs-management-account="${managementUser.accountId}">
         <header class="management-topbar">
@@ -38,7 +38,6 @@
                     </a>
                     <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end">
                         <li><a class="dropdown-item" href="${pageContext.request.contextPath}/profile">${managementUser.staff ? 'Hồ sơ nhân viên' : 'Hồ sơ cá nhân'}</a></li>
-                        <li><a class="dropdown-item" href="${pageContext.request.contextPath}/home">Xem cửa hàng</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item" href="${pageContext.request.contextPath}/logout">Đăng xuất</a></li>
                     </ul>

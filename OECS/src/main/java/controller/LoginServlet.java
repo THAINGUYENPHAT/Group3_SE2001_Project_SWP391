@@ -4,6 +4,7 @@ import dao.AccountDAO;
 import model.Account;
 import model.Employee;
 import service.AuditLogService;
+import service.SessionRegistry;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -26,19 +27,14 @@ public class LoginServlet extends HttpServlet {
             = new AuditLogService();
 
     @Override
-    protected void doGet(
-            HttpServletRequest request,
-            HttpServletResponse response)
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
-        request.getRequestDispatcher("/WEB-INF/login.jsp")
-                .forward(request, response);
+        request.getRequestDispatcher("/WEB-INF/login.jsp").forward(request, response);
     }
 
     @Override
-    protected void doPost(
-            HttpServletRequest request,
-            HttpServletResponse response)
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
         request.setCharacterEncoding("UTF-8");
@@ -103,6 +99,8 @@ public class LoginServlet extends HttpServlet {
 
                         session.setAttribute("loggedInUser", account);
 
+                        SessionRegistry.register(account.getAccountId(), session);
+
                         if (!auditLogService.log(
                                 account,
                                 "LOGIN_SUCCESS",
@@ -114,8 +112,7 @@ public class LoginServlet extends HttpServlet {
                             LOGGER.warning("Không ghi được Audit Log đăng nhập.");
                         }
 
-                        response.sendRedirect(
-                                request.getContextPath() + redirectPath);
+                        response.sendRedirect(request.getContextPath() + redirectPath);
                     }
                 }
             }
@@ -131,8 +128,7 @@ public class LoginServlet extends HttpServlet {
 
             request.setAttribute("errorMessage", errorMessage);
 
-            request.getRequestDispatcher("/WEB-INF/login.jsp")
-                    .forward(request, response);
+            request.getRequestDispatcher("/WEB-INF/login.jsp").forward(request, response);
         }
     }
 }

@@ -659,14 +659,6 @@
 
             </div>
 
-            <a href="${pageContext.request.contextPath}/shop"
-               class="section-link">
-
-                Xem tất cả sản phẩm
-                <i class="bi bi-arrow-right"></i>
-
-            </a>
-
         </div>
 
         <section class="home-section">

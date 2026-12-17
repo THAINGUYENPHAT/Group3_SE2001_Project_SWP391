@@ -2,6 +2,8 @@ package dao;
 
 import db.DBContext;
 import model.Category;
+import model.Product;
+import model.Brand;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -387,6 +389,39 @@ public class CategoryDAO extends DBContext {
     }
 
 
+    // Reuse the same tree for the category count and the linked product list.
+    static String categoryTreeCte(int rootCount) {
+        if (rootCount < 1) {
+            throw new IllegalArgumentException("Cần ít nhất một danh mục.");
+        }
+        StringBuilder sql = new StringBuilder(
+                "WITH CategoryTree AS ( "
+                + "SELECT c.category_id AS root_id, "
+                + "c.category_id AS descendant_id, "
+                + "CAST('/' + CAST(c.category_id AS VARCHAR(20)) "
+                + "+ '/' AS VARCHAR(MAX)) AS category_path "
+                + "FROM CATEGORY c "
+                + "WHERE c.category_id IN ("
+        );
+
+        appendPlaceholders(sql, rootCount);
+
+        sql.append(
+                ") "
+                + "UNION ALL "
+                + "SELECT ct.root_id, child.category_id, "
+                + "CAST(ct.category_path "
+                + "+ CAST(child.category_id AS VARCHAR(20)) "
+                + "+ '/' AS VARCHAR(MAX)) "
+                + "FROM CATEGORY child, CategoryTree ct "
+                + "WHERE child.parent_id = ct.descendant_id "
+                + "AND CHARINDEX( "
+                + "'/' + CAST(child.category_id AS VARCHAR(20)) "
+                + "+ '/', ct.category_path) = 0 "
+                + ") ");
+        return sql.toString();
+    }
+
     public Map<Integer, Integer> getProductCounts(
             List<Category> categories) {
         Map<Integer, Integer> counts = new HashMap<>();
@@ -396,32 +431,8 @@ public class CategoryDAO extends DBContext {
                 counts.put(category.getCategoryId(), 0);
             }
 
-            StringBuilder sql = new StringBuilder(
-                    "WITH CategoryTree AS ( "
-                    + "SELECT c.category_id AS root_id, "
-                    + "c.category_id AS descendant_id, "
-                    + "CAST('/' + CAST(c.category_id AS VARCHAR(20)) "
-                    + "+ '/' AS VARCHAR(MAX)) AS category_path "
-                    + "FROM CATEGORY c "
-                    + "WHERE c.category_id IN ("
-            );
-
-            appendPlaceholders(sql, categories.size());
-
-            sql.append(
-                    ") "
-                    + "UNION ALL "
-                    + "SELECT ct.root_id, child.category_id, "
-                    + "CAST(ct.category_path "
-                    + "+ CAST(child.category_id AS VARCHAR(20)) "
-                    + "+ '/' AS VARCHAR(MAX)) "
-                    + "FROM CATEGORY child, CategoryTree ct "
-                    + "WHERE child.parent_id = ct.descendant_id "
-                    + "AND CHARINDEX( "
-                    + "'/' + CAST(child.category_id AS VARCHAR(20)) "
-                    + "+ '/', ct.category_path) = 0 "
-                    + ") "
-                    + "SELECT ct.root_id, "
+            StringBuilder sql = new StringBuilder(categoryTreeCte(categories.size()));
+            sql.append("SELECT ct.root_id, "
                     + "COUNT(p.product_id) AS total "
                     + "FROM CategoryTree ct "
                     + "LEFT JOIN PRODUCT p "
@@ -448,6 +459,53 @@ public class CategoryDAO extends DBContext {
         }
 
         return counts;
+    }
+
+    /**
+     * One row per product. Leaf categories use direct equality. For a parent,
+     * use the exact subtree and status rules used by getProductCounts.
+     */
+    public List<Product> getCategoryProducts(int categoryId, boolean includeChildren) {
+        if (categoryId <= 0) {
+            throw new IllegalArgumentException("Mã danh mục không hợp lệ.");
+        }
+        String sql = (includeChildren ? categoryTreeCte(1) : "")
+                + "SELECT p.product_id, p.product_name, p.model_code, p.image_url, "
+                + "p.category_id, p.brand_id, b.brand_name, p.is_active, p.is_archived "
+                + "FROM PRODUCT p JOIN BRAND b ON b.brand_id = p.brand_id "
+                + (includeChildren
+                    ? "WHERE p.category_id IN (SELECT descendant_id FROM CategoryTree) "
+                    : "WHERE p.category_id = ? ")
+                + "ORDER BY p.category_id, p.product_name, p.product_id "
+                + (includeChildren ? "OPTION (MAXRECURSION 32767)" : "");
+
+        List<Product> products = new ArrayList<>();
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, categoryId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Product product = new Product();
+                    product.setProductId(rs.getInt("product_id"));
+                    product.setProductName(rs.getString("product_name"));
+                    product.setModelCode(rs.getString("model_code"));
+                    product.setImageUrl(rs.getString("image_url"));
+                    product.setCategoryId(rs.getInt("category_id"));
+                    product.setActive(rs.getBoolean("is_active"));
+                    product.setArchived(rs.getBoolean("is_archived"));
+
+                    Brand brand = new Brand();
+                    brand.setBrandId(rs.getInt("brand_id"));
+                    brand.setBrandName(rs.getString("brand_name"));
+                    product.setBrandId(brand.getBrandId());
+                    product.setBrand(brand);
+                    products.add(product);
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Không thể tải sản phẩm của danh mục.", ex);
+        }
+        return products;
     }
 
     public Map<Integer, Integer> getChildCounts(
@@ -555,7 +613,7 @@ public class CategoryDAO extends DBContext {
         return result;
     }
 
-    private void appendPlaceholders(
+    private static void appendPlaceholders(
             StringBuilder sql,
             int count) {
         for (int i = 0; i < count; i++) {

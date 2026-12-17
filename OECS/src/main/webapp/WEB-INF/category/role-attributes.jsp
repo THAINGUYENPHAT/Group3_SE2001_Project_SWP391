@@ -33,7 +33,66 @@
         </a>
     </div>
 </div>
+<%-- Thống kê thuộc tính --%>
+<c:set var="assignedAttributeCount" value="${0}" />
 
+<c:forEach items="${roleAttributeList}" var="statAttr">
+    <c:set var="statMapping" value="${roleMappingById[statAttr.attributeId]}" />
+
+    <c:if test="${not empty statMapping
+                  and (statMapping.attributeType == managedRole
+                  or statMapping.attributeType == 'BOTH')}">
+
+          <c:set var="assignedAttributeCount" value="${assignedAttributeCount + 1}" />
+    </c:if>
+</c:forEach>
+
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-4">
+        <div class="stat-card h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted fs-7 fw-medium">Tổng thuộc tính</span>
+                <span class="badge bg-primary-subtle text-primary rounded-pill">
+                    <i class="bi bi-sliders"></i>
+                </span>
+            </div>
+            <div class="mt-2">
+                <span class="fs-3 fw-bold text-dark">${not empty roleAttributeList ? fn:length(roleAttributeList) : 0}</span>
+                <span class="text-muted fs-7 ms-2">trong danh sách</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-4">
+        <div class="stat-card h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted fs-7 fw-medium">Đã gán</span>
+                <span class="badge bg-success-subtle text-success rounded-pill">
+                    <i class="bi bi-check-circle"></i>
+                </span>
+            </div>
+            <div class="mt-2">
+                <span class="fs-3 fw-bold text-dark">${assignedAttributeCount}</span>
+                <span class="text-success fs-7 ms-2">${variantMode ? 'thuộc tính biến thể' : 'thông số kỹ thuật'}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-4">
+        <div class="stat-card h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted fs-7 fw-medium">Quản lý</span>
+                <span class="badge bg-info-subtle text-info rounded-pill">
+                    <i class="bi bi-shield-lock"></i>
+                </span>
+            </div>
+            <div class="mt-2">
+                <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
+                <span class="text-muted fs-7 ms-2">${sessionScope.loggedInUser.admin ? 'Quản lý thuộc tính' : 'Chỉ xem thông tin'}</span>
+            </div>
+        </div>
+    </div>
+</div>
 <c:if test="${param.roleSaved == '1'}">
     <div class="alert alert-success">
         <c:choose>
