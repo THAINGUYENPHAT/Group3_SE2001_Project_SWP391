@@ -434,7 +434,7 @@
                             <th scope="col" class="text-nowrap">LOẠI</th>
                             <th scope="col" class="text-end text-nowrap">THAY ĐỔI TỒN THỰC TẾ</th>
                             <th scope="col" class="text-end text-nowrap">SỐ LƯỢNG TRƯỚC → SAU</th>
-                            <th scope="col">NHÂN VIÊN</th>
+                            <th scope="col">THỰC HIỆN BỞI</th>
                             <th scope="col">GHI CHÚ</th>
                         </tr>
                     </thead>

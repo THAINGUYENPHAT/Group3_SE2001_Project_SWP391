@@ -501,11 +501,19 @@
     }
 
     @keyframes oeBuyNowSlide {
-        from { transform: translate(-50%, 35px); opacity: .7; }
-        to   { transform: translate(-50%, 0); opacity: 1; }
+        from {
+            transform: translate(-50%, 35px);
+            opacity: .7;
+        }
+        to   {
+            transform: translate(-50%, 0);
+            opacity: 1;
+        }
     }
 
-    body.oe-buy-now-open { overflow: hidden; }
+    body.oe-buy-now-open {
+        overflow: hidden;
+    }
 
     .oe-buy-now-sheet > form {
         display: flex;
@@ -559,17 +567,50 @@
         color: #94a3b8;
     }
 
-    .oe-buy-now-image img { width: 100%; height: 100%; object-fit: contain; }
+    .oe-buy-now-image img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
     .oe-buy-now-image img[hidden],
-    .oe-buy-now-image i[hidden] { display: none !important; }
+    .oe-buy-now-image i[hidden] {
+        display: none !important;
+    }
 
-    .oe-buy-now-product { font-size: 13px; color: #475569; line-height: 1.5; }
-    .oe-buy-now-price { color: #ee4d2d; font-size: 27px; font-weight: 750; }
-    .oe-buy-now-original { color: #94a3b8; font-size: 13px; text-decoration: line-through; }
-    .oe-buy-now-stock { color: #64748b; font-size: 13px; margin-top: 6px; }
-    .oe-buy-now-section { padding: 20px 0; border-top: 1px solid #edf2f7; }
-    .oe-buy-now-label { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
-    .oe-buy-now-variants { display: flex; flex-wrap: wrap; gap: 9px; }
+    .oe-buy-now-product {
+        font-size: 13px;
+        color: #475569;
+        line-height: 1.5;
+    }
+    .oe-buy-now-price {
+        color: #ee4d2d;
+        font-size: 27px;
+        font-weight: 750;
+    }
+    .oe-buy-now-original {
+        color: #94a3b8;
+        font-size: 13px;
+        text-decoration: line-through;
+    }
+    .oe-buy-now-stock {
+        color: #64748b;
+        font-size: 13px;
+        margin-top: 6px;
+    }
+    .oe-buy-now-section {
+        padding: 20px 0;
+        border-top: 1px solid #edf2f7;
+    }
+    .oe-buy-now-label {
+        margin: 0 0 12px;
+        font-size: 15px;
+        font-weight: 700;
+    }
+    .oe-buy-now-variants {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 9px;
+    }
     .oe-buy-now-variant {
         min-height: 42px;
         border-radius: 8px;
@@ -587,9 +628,20 @@
         border-color: #ee4d2d;
         box-shadow: inset 0 0 0 1px #ee4d2d;
     }
-    .oe-buy-now-variant:disabled { opacity: .45; cursor: not-allowed; }
-    .oe-buy-now-quantity-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .oe-buy-now-quantity { display: flex; align-items: center; }
+    .oe-buy-now-variant:disabled {
+        opacity: .45;
+        cursor: not-allowed;
+    }
+    .oe-buy-now-quantity-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+    }
+    .oe-buy-now-quantity {
+        display: flex;
+        align-items: center;
+    }
     .oe-buy-now-quantity button,
     .oe-buy-now-quantity input {
         height: 40px;
@@ -598,9 +650,15 @@
         background: #fff;
         text-align: center;
     }
-    .oe-buy-now-quantity button { font-size: 21px; }
-    .oe-buy-now-quantity button:first-child { border-radius: 7px 0 0 7px; }
-    .oe-buy-now-quantity button:last-child { border-radius: 0 7px 7px 0; }
+    .oe-buy-now-quantity button {
+        font-size: 21px;
+    }
+    .oe-buy-now-quantity button:first-child {
+        border-radius: 7px 0 0 7px;
+    }
+    .oe-buy-now-quantity button:last-child {
+        border-radius: 0 7px 7px 0;
+    }
     .oe-buy-now-quantity input {
         width: 60px;
         border-left: 0;
@@ -609,7 +667,10 @@
         -moz-appearance: textfield;
     }
     .oe-buy-now-quantity input::-webkit-inner-spin-button,
-    .oe-buy-now-quantity input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    .oe-buy-now-quantity input::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
     .oe-buy-now-footer {
         flex: 0 0 auto;
         background: #fff;
@@ -626,16 +687,41 @@
         font-weight: 700;
         background: #ee4d2d;
     }
-    .oe-buy-now-submit:disabled { opacity: .45; cursor: not-allowed; }
-    .oe-buy-now-total { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 11px; font-size: 13px; }
-    .oe-buy-now-total strong { font-size: 19px; color: #ee4d2d; }
+    .oe-buy-now-submit:disabled {
+        opacity: .45;
+        cursor: not-allowed;
+    }
+    .oe-buy-now-total {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 11px;
+        font-size: 13px;
+    }
+    .oe-buy-now-total strong {
+        font-size: 19px;
+        color: #ee4d2d;
+    }
 
     @media (max-width: 575.98px) {
-        .oe-buy-now-scroll { padding: 17px 17px 12px; }
-        .oe-buy-now-head { gap: 12px; }
-        .oe-buy-now-image { flex-basis: 104px; width: 104px; height: 104px; }
-        .oe-buy-now-footer { padding-left: 14px; padding-right: 14px; }
-        .oe-buy-now-price { font-size: 23px; }
+        .oe-buy-now-scroll {
+            padding: 17px 17px 12px;
+        }
+        .oe-buy-now-head {
+            gap: 12px;
+        }
+        .oe-buy-now-image {
+            flex-basis: 104px;
+            width: 104px;
+            height: 104px;
+        }
+        .oe-buy-now-footer {
+            padding-left: 14px;
+            padding-right: 14px;
+        }
+        .oe-buy-now-price {
+            font-size: 23px;
+        }
     }
 
 </style>
@@ -1026,9 +1112,7 @@
 
                                            data-active="${product.sellable and variant.active}"
 
-                                           ${variant.variantId eq selectedVariantId ? 'checked' : ''}
-
-                                           ${not product.sellable ? 'disabled' : ''}>
+                                           ${variant.variantId eq selectedVariantId ? 'checked' : ''}>
 
                                     <label class="variant-label"
                                            for="variant_${variant.variantId}">
@@ -1069,7 +1153,7 @@
 
                                             <c:choose>
 
-                                                <c:when test="${not variant.active}">
+                                                <c:when test="${product.discontinued or not variant.active}">
 
                                                     Ngừng kinh doanh
 
@@ -1093,7 +1177,7 @@
 
                                             <c:choose>
 
-                                                <c:when test="${not variant.active}">
+                                                <c:when test="${product.discontinued or not variant.active}">
 
                                                     Ngừng kinh doanh
 
@@ -2021,7 +2105,8 @@
         const signal = lifecycle.signal;
         document.addEventListener("turbo:before-render", function () {
             const dialog = document.getElementById("productLightbox");
-            if (dialog?.open) dialog.close();
+            if (dialog?.open)
+                dialog.close();
             lifecycle.abort();
         }, {once: true, signal});
 
@@ -2601,7 +2686,7 @@
 
                         moveGalleryImage(1);
                     }
-                }, { signal }
+                }, {signal}
         );
 
         // =========================================
@@ -3114,8 +3199,7 @@
                     button.dataset.attributeValue =
                             value;
 
-                    button.disabled = discontinued;
-
+                    button.disabled = !matching.length;
                     button.setAttribute(
                             "aria-pressed",
                             "false"
@@ -3190,7 +3274,7 @@
                             "click",
                             function () {
 
-                                if (discontinued || !matching.length) {
+                                if (!matching.length) {
                                     return;
                                 }
 
@@ -3382,8 +3466,8 @@
 
             window.addEventListener(
                     "resize",
-                    updateDescription, { signal }
-                    );
+                    updateDescription, {signal}
+            );
 
             content.querySelectorAll("img")
                     .forEach(function (img) {
@@ -3441,8 +3525,10 @@
             }
 
             function unavailableReason() {
-                if (!currentOption) return "Vui lòng chọn phiên bản.";
-                if (currentOption.dataset.active !== "true") return "Phiên bản này đã ngừng kinh doanh.";
+                if (!currentOption)
+                    return "Vui lòng chọn phiên bản.";
+                if (currentOption.dataset.active !== "true")
+                    return "Phiên bản này đã ngừng kinh doanh.";
                 return getStock() > 0 ? "" : "Phiên bản này đã hết hàng.";
             }
 
@@ -3517,7 +3603,7 @@
                 quantityInput.value = String(
                         Number.isSafeInteger(currentQty) && currentQty > 0
                         ? Math.min(currentQty, Math.max(1, stock)) : 1
-                );
+                        );
                 updateImage(variantInput.value);
                 updateQuantity();
             }
@@ -3551,7 +3637,7 @@
                 if (event.key === "Escape" && !overlay.hidden) {
                     closePopup();
                 }
-            }, { signal });
+            }, {signal});
 
             options.forEach(function (option) {
                 option.addEventListener("click", function () {
