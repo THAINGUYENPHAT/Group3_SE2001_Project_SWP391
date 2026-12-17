@@ -5,6 +5,26 @@
 <%@include file="/WEB-INF/include/header.jsp"%>
 
 <c:url var="productPath" value="/product"/>
+<c:url var="productListUrl" value="/product">
+    <c:param name="view" value="list"/>
+    <c:if test="${not empty filterCategoryId}">
+        <c:param name="categoryId" value="${filterCategoryId}"/>
+    </c:if>
+</c:url>
+<c:if test="${not empty filterCategoryId or not empty categoryFilterError}">
+    <div class="d-flex flex-wrap gap-3 mb-3">
+        <c:if test="${sessionScope.loggedInUser.admin}">
+            <a href="${pageContext.request.contextPath}/category?view=list" class="link-primary">
+                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Quay lại danh mục
+            </a>
+        </c:if>
+        <a href="${productPath}?view=list" class="link-primary">Tất cả sản phẩm</a>
+    </div>
+</c:if>
+<c:if test="${not empty categoryFilterError}">
+    <div class="alert alert-warning" role="alert"><c:out value="${categoryFilterError}"/></div>
+</c:if>
+<c:if test="${empty categoryFilterError}">
 <c:if test="${not empty sessionScope.successMsg}">
     <div class="alert alert-success" role="status"><c:out value="${sessionScope.successMsg}"/></div>
     <c:remove var="successMsg" scope="session"/>
@@ -15,8 +35,18 @@
 </c:if>
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
     <div>
-        <h3 class="fw-bold text-dark mb-1">Quản lý sản phẩm</h3>
-        <p class="text-muted fs-7 mb-0">Hiển thị và quản lý toàn bộ sản phẩm trong hệ thống.</p>
+        <c:choose>
+            <c:when test="${not empty filterCategory}">
+                <h3 class="fw-bold text-dark text-break mb-1">
+                    Sản phẩm thuộc danh mục <c:out value="${filterCategory.categoryName}"/>
+                </h3>
+                <p class="text-muted fs-7 mb-0">Danh sách bao gồm sản phẩm của các danh mục con, nếu có.</p>
+            </c:when>
+            <c:otherwise>
+                <h3 class="fw-bold text-dark mb-1">Quản lý sản phẩm</h3>
+                <p class="text-muted fs-7 mb-0">Hiển thị và quản lý toàn bộ sản phẩm trong hệ thống.</p>
+            </c:otherwise>
+        </c:choose>
     </div>
 
     <a href="${pageContext.request.contextPath}/inventory" class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3">
@@ -80,15 +110,19 @@
 <div class="card-custom overflow-hidden">
 
     <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
-        <form action="${pageContext.request.contextPath}/product" method="GET" class="search-box mb-0 d-flex gap-2" style="min-width: 350px;">
+        <form action="${productPath}" method="get" class="search-box mb-0 d-flex gap-2 flex-grow-1"
+              style="min-width: 0; max-width: 540px;">
             <input type="hidden" name="view" value="list">
-            <div class="position-relative flex-grow-1">
+            <c:if test="${not empty filterCategoryId}">
+                <input type="hidden" name="categoryId" value="${filterCategoryId}">
+            </c:if>
+            <div class="position-relative flex-grow-1" style="min-width: 0;">
                 <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
-                <input type="text" name="search" value="<c:out value='${param.search}' />" class="form-control ps-5" placeholder="Tìm tên sản phẩm, danh mục, hãng...">
+                <input type="search" aria-label="Tìm sản phẩm" name="search" value="<c:out value='${param.search}' />" class="form-control ps-5" placeholder="Tìm tên sản phẩm, danh mục, hãng...">
             </div>
-            <button type="submit" class="btn btn-primary">Tìm kiếm</button>
+            <button type="submit" class="btn btn-primary text-nowrap">Tìm kiếm</button>
             <c:if test="${not empty param.search}">
-                <a href="${pageContext.request.contextPath}/product?view=list" class="btn btn-light border" title="Xóa tìm kiếm">
+                <a href="${fn:escapeXml(productListUrl)}" class="btn btn-light border" title="Xóa tìm kiếm" aria-label="Xóa tìm kiếm">
                     <i class="bi bi-x-lg"></i>
                 </a>
             </c:if>
@@ -117,6 +151,9 @@
                                     Không thể tải danh sách sản phẩm.
                                     <c:url var="retryProductList" value="/product">
                                         <c:param name="view" value="list"/>
+                                        <c:if test="${not empty filterCategoryId}">
+                                            <c:param name="categoryId" value="${filterCategoryId}"/>
+                                        </c:if>
                                         <c:if test="${not empty param.search}">
                                             <c:param name="search" value="${param.search}"/>
                                         </c:if>
@@ -180,8 +217,17 @@
 
                                 <td class="text-end">
                                     <div class="d-inline-flex flex-wrap justify-content-end gap-1">
-                                        <a class="btn btn-sm btn-outline-primary"
-                                           href="${productPath}?view=detail&amp;id=${product.productId}">
+                                        <c:url var="productDetailUrl" value="/product">
+                                            <c:param name="view" value="detail"/>
+                                            <c:param name="id" value="${product.productId}"/>
+                                            <c:if test="${not empty filterCategoryId}">
+                                                <c:param name="categoryId" value="${filterCategoryId}"/>
+                                            </c:if>
+                                            <c:if test="${not empty param.search}">
+                                                <c:param name="search" value="${param.search}"/>
+                                            </c:if>
+                                        </c:url>
+                                        <a class="btn btn-sm btn-outline-primary" href="${fn:escapeXml(productDetailUrl)}">
                                             <i class="bi bi-eye me-1" aria-hidden="true"></i>Xem chi tiết
                                         </a>
                                         <a href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}" class="btn btn-sm btn-light text-success border rounded-2" title="Xem mã SKU vật lý">
@@ -221,7 +267,10 @@
                                 <c:choose>
                                     <c:when test="${not empty fn:trim(param.search)}">
                                         <p class="fw-medium mt-2 mb-1">Không tìm thấy sản phẩm phù hợp.</p>
-                                        <a href="${productPath}?view=list">Xóa bộ lọc tìm kiếm</a>
+                                        <a href="${fn:escapeXml(productListUrl)}">Xóa bộ lọc tìm kiếm</a>
+                                    </c:when>
+                                    <c:when test="${not empty filterCategory}">
+                                        <p class="fw-medium mt-2 mb-1">Danh mục này chưa có sản phẩm.</p>
                                     </c:when>
                                     <c:otherwise>
                                         <p class="fw-medium mt-2 mb-1">Chưa có sản phẩm nào.</p>
@@ -248,4 +297,5 @@
 
 </div>
 
+</c:if>
 <%@include file="/WEB-INF/include/footer.jsp"%>

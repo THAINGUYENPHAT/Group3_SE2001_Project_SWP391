@@ -8,10 +8,11 @@
 
     const rules = new Map([
         ['/staff/dashboard', ['status']],
+        ['/staff/customers', ['view', 'keyword', 'status', 'sort']],
         ['/admin/dashboard', ['startDate', 'endDate', 'groupBy']],
         ['/admin/report', ['startDate', 'endDate']],
         ['/brand', ['view', 'keyword', 'page']],
-        ['/product', ['view', 'search', 'page']],
+        ['/product', ['view', 'search', 'page', 'categoryId']],
         ['/category', ['view', 'keyword', 'page', 'categoryId']],
         ['/inventory', ['keyword', 'status', 'page']],
         ['/product-sku', ['filterProductId', 'scope', 'q', 'page']],
@@ -23,14 +24,15 @@
         ['/staff/voucher', ['view', 'status']],
         ['/staff/reviews', ['reviewStatus', 'reportStatus']]
     ]);
-    const listViews = new Set(['/brand', '/product', '/user', '/staff/return-exchange']);
+    const listViews = new Set(['/brand', '/product', '/user', '/staff/customers', '/staff/return-exchange']);
     const attributeViews = new Set(['variantAttributes', 'specificationAttributes']);
-    // GET endpoints verified against doGet in Brand/Category/Product/UserServlet.
+    // GET endpoints verified against doGet in Brand/Category/Product/User/StaffCustomerServlet.
     // 'delete' here opens confirmation only. The destructive action stays POST.
     const actionViews = new Map([
         ['/brand', new Map([['create', false], ['edit', true], ['delete', true]])],
         ['/category', new Map([['create', false], ['edit', true], ['delete', true]])],
         ['/product', new Map([['detail', true], ['delete', true], ['edit', true]])],
+        ['/staff/customers', new Map([['detail', true]])],
         ['/user', new Map([['create', false]])]
     ]);
     function allowedAction(path, params) {
@@ -53,6 +55,8 @@
             '/staff/return-exchange': ['error', 'message']
         }[url.pathname.slice(ctx.length)] || [];
         const clean = new URL(url.href);
+        // Older category links included an anchor. It is safe to leave this page by Fetch.
+        if (isCategoryList(clean) && /^#category-[1-9]\d*$/.test(clean.hash)) clean.hash = '';
         for (const key of flash) {
             if (clean.searchParams.getAll(key).length > 1) return false;
             clean.searchParams.delete(key);
@@ -79,6 +83,10 @@
         if (path === '/product' && params.get('view') === 'create') {
             return only('view', 'categoryId') && (!params.has('categoryId') || id('categoryId'));
         }
+        if (path === '/product' && params.has('categoryId') && !id('categoryId')) return false;
+        if (path === '/product' && params.get('view') === 'detail') {
+            return only('view', 'id', 'categoryId', 'search') && id('id');
+        }
         if (path === '/product-sku' && params.has('view')) {
             if (params.get('view') === 'create') {
                 return only('view', 'productId') && (!params.get('productId') || id('productId'));
@@ -104,6 +112,10 @@
         if (!keys || [...url.searchParams.keys()].some(key => !keys.includes(key))) return false;
         if ([...url.searchParams.keys()].some(key => url.searchParams.getAll(key).length !== 1)) return false;
         if (listViews.has(path) && url.searchParams.has('view') && url.searchParams.get('view') !== 'list') return false;
+        if (path === '/staff/customers') {
+            return ['', 'active', 'locked'].includes(params.get('status') ?? '') &&
+                ['', 'newest', 'oldest', 'username_asc', 'username_desc'].includes(params.get('sort') ?? '');
+        }
         if (path === '/category' && url.searchParams.has('view') &&
             url.searchParams.get('view') !== 'list' && !attributeViews.has(url.searchParams.get('view'))) return false;
         if (path === '/staff/voucher' && url.searchParams.has('view') &&
@@ -113,6 +125,8 @@
         return true;
     }
 
+    // The sidebar and the customer filter reset can both point to the current URL.
+    const isCustomerPage = url => url.pathname === ctx + '/staff/customers';
     const main = () => document.querySelector('main.management-main');
     // Only these exact source scripts are recognized. Never evaluate fetched JS.
     // Any changed/unrecognized script falls back to a normal document visit.
@@ -571,6 +585,74 @@
         }, Math.max(180, 240 - (performance.now() - loadingStarted)));
     }
 
+    // The category list already contains the product rows. A button simply toggles
+    // the matching row. Delegation also works after a management Fetch navigation.
+    function isCategoryList(url) {
+        return url.origin === location.origin && url.pathname === ctx + '/category' &&
+            (!url.searchParams.has('view') || url.searchParams.get('view') === 'list');
+    }
+
+    function setCategoryOpen(panel, open) {
+        const row = panel.previousElementSibling;
+        if (!row || row.dataset.categoryId !== panel.dataset.categoryPanel) return;
+        panel.hidden = !open;
+        row.classList.toggle('table-primary', open);
+        for (const button of row.querySelectorAll('button[data-category-toggle]')) {
+            button.setAttribute('aria-expanded', String(open));
+            button.title = open ? 'Thu gọn danh sách' : 'Xem sản phẩm';
+        }
+        const icon = row.querySelector('.bi-chevron-up, .bi-chevron-down');
+        if (icon) icon.className = open ? 'bi bi-chevron-up text-primary small' : 'bi bi-chevron-down text-muted small';
+    }
+
+    function toggleCategory(button) {
+        const list = button.closest('tbody[data-category-list]');
+        const panel = document.getElementById(button.getAttribute('aria-controls'));
+        if (!list || panel?.parentElement !== list || !panel.hasAttribute('data-category-panel')) return;
+        if (posting || postUncertain) return;
+        cancelPending();
+
+        const row = panel.previousElementSibling;
+        const top = row.getBoundingClientRect().top;
+        const opening = panel.hidden;
+        const previous = list.querySelector('tr[data-category-panel]:not([hidden])');
+        if (previous && previous !== panel) setCategoryOpen(previous, false);
+        setCategoryOpen(panel, opening);
+        if (button.hasAttribute('data-category-close')) {
+            row.querySelector('button[data-category-toggle]')?.focus({preventScroll: true});
+        }
+        main().querySelector('[data-category-error]')?.remove();
+
+        // Keep the selected row in place when the previous panel above it closes.
+        const delta = row.getBoundingClientRect().top - top;
+        if (delta) {
+            const container = main();
+            if (container.scrollHeight > container.clientHeight && /auto|scroll/.test(getComputedStyle(container).overflowY)) {
+                container.scrollTop += delta;
+            } else {
+                window.scrollBy({top: delta, behavior: 'instant'});
+            }
+        }
+
+        // Keep an existing deep link consistent, without navigating or creating history.
+        const url = new URL(location.href);
+        if (isCategoryList(url) && (url.searchParams.has('categoryId') || url.hash)) {
+            url.hash = '';
+            if (opening) url.searchParams.set('categoryId', panel.dataset.categoryPanel);
+            else url.searchParams.delete('categoryId');
+            history.replaceState(history.state, '', url.href);
+            renderedUrl = url;
+        }
+    }
+
+    function alreadyOnCategoryList(link, url) {
+        if (!isCategoryList(url) || !link.closest('#management-sidebar') ||
+            !isCategoryList(renderedUrl) || !main()?.querySelector('tbody[data-category-list]')) return false;
+        // A filtered list still needs the unfiltered data when returning via the menu.
+        return !renderedUrl.searchParams.get('keyword') && !url.searchParams.has('keyword') &&
+            !url.searchParams.has('categoryId') && !url.hash && allowed(url);
+    }
+
     function cancelPending() {
         if (posting) return; // Never abort a mutation because of another navigation.
         if (pending) pending.abort();
@@ -624,7 +706,16 @@
         cancelPending();
         const controller = new AbortController();
         pending = controller;
-        if (!refresh) { main()?.setAttribute('aria-busy', 'true'); showLoading(); }
+        // A fast category navigation should not flash the page-wide progress bar.
+        let progressTimer;
+        if (!refresh) {
+            main()?.setAttribute('aria-busy', 'true');
+            if (isCategoryList(url)) {
+                progressTimer = setTimeout(() => {
+                    if (pending === controller && !controller.signal.aborted) showLoading();
+                }, 350);
+            } else showLoading();
+        }
         try {
             const response = await fetch(url.href, {
                 method: 'GET', credentials: 'same-origin', cache: 'no-store',
@@ -666,7 +757,9 @@
             window.OECSManagementDetails?.dispose();
             currentMain.replaceChildren(...replacement.childNodes);
             initializers.forEach(kind => initializePage(kind, saved));
-            if (!restore) history.pushState({ oecsManagement: true }, '', url.href);
+            if (!restore && (!isCustomerPage(url) || url.href !== location.href)) {
+                history.pushState({ oecsManagement: true }, '', url.href);
+            }
             document.title = next.title;
             syncSidebar(next);
             renderedUrl = new URL(url.href);
@@ -676,10 +769,11 @@
         } catch (error) {
             if (!controller.signal.aborted && !refresh) native(url, restore);
         } finally {
+            clearTimeout(progressTimer);
             if (pending === controller) {
                 pending = null;
                 main()?.removeAttribute('aria-busy');
-                if (!refresh) finishLoading();
+                if (!refresh && !loadingBar.hidden) finishLoading();
             }
         }
     }
@@ -895,12 +989,26 @@
 
     document.addEventListener('click', event => {
         if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        const button = event.target.closest?.('button[data-category-toggle], button[data-category-close]');
+        if (button && button.closest('main.management-main')) {
+            event.preventDefault();
+            toggleCategory(button);
+            return;
+        }
         const link = event.target.closest?.('a[href]');
         if (!link || link.hasAttribute('target') || link.hasAttribute('download') ||
             link.hasAttribute('onclick') || link.hasAttribute('data-bs-toggle') ||
             link.hasAttribute('data-turbo-method') || link.closest('[data-management-navigation="false"], [contenteditable="true"]')) return;
         const url = new URL(link.href, location.href);
-        if (!ready() || !allowed(url) || url.href === location.href) {
+        if (alreadyOnCategoryList(link, url)) {
+            event.preventDefault();
+            cancelPending();
+            if (document.getElementById('management-menu-toggle')?.getAttribute('aria-expanded') === 'true') {
+                document.getElementById('management-menu-overlay')?.click();
+            }
+            return;
+        }
+        if (!ready() || !allowed(url) || (url.href === location.href && !isCustomerPage(url))) {
             if (url.origin === location.origin && !url.hash) cancelPending();
             return;
         }

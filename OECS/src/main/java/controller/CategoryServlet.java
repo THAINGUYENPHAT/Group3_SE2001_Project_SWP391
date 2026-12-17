@@ -1,10 +1,12 @@
 package controller;
 
 import dao.CategoryDAO;
+import dao.ProductDAO;
 import dao.AttributeDAO;
 import dao.CategoryAttributeDAO;
 import dao.CategoryRoleConfigDAO;
 import model.Category;
+import model.Product;
 import model.Attribute;
 import model.CategoryAttribute;
 import model.Account;
@@ -128,7 +130,18 @@ public class CategoryServlet extends HttpServlet {
 
         int totalCategories = categoryList.size();
 
-        Map<Integer, Integer> productCounts = dao.getProductCounts(categoryList);
+        // Read the catalog once for this list. No query is issued when a row is expanded.
+        Map<Integer, Integer> productCounts = new HashMap<>();
+        try {
+            Map<Integer, List<Product>> productsByCategory =
+                    groupProducts(categoryList, categoriesById);
+            productsByCategory.forEach((id, items) -> productCounts.put(id, items.size()));
+            request.setAttribute("productsByCategory", productsByCategory);
+        } catch (IllegalStateException ex) {
+            LOGGER.log(Level.SEVERE, "Cannot load products for category list", ex);
+            productCounts.putAll(dao.getProductCounts(categoryList));
+            request.setAttribute("categoryProductsFailed", true);
+        }
 
         Map<Integer, Integer> childCounts = dao.getChildCounts(categoryList);
 
@@ -140,7 +153,60 @@ public class CategoryServlet extends HttpServlet {
         request.setAttribute("categoryNames", categoryNames);
         request.setAttribute("totalCategories", totalCategories);
 
+        String[] selection = request.getParameterValues("categoryId");
+        if (selection != null) {
+            Integer selectedId = selectedCategoryId(selection);
+            if (selectedId == null || !productCounts.containsKey(selectedId)) {
+                request.setAttribute("categoryProductsError",
+                        "Danh mục không hợp lệ hoặc không có trong kết quả tìm kiếm.");
+            } else {
+                request.setAttribute("expandedCategoryId", selectedId);
+            }
+        }
+
         request.getRequestDispatcher("/WEB-INF/category/list.jsp").forward(request, response);
+    }
+
+    // Parents include all descendants, even if a search hides some of the child rows.
+    // Keep one reference per product per ancestor, even for malformed cyclic data.
+    private static Map<Integer, List<Product>> groupProducts(List<Category> visible,
+            Map<Integer, Category> allCategories) {
+        Map<Integer, List<Product>> groups = new HashMap<>();
+        for (Category category : visible) {
+            groups.put(category.getCategoryId(), new ArrayList<>());
+        }
+        if (groups.isEmpty()) {
+            return groups;
+        }
+
+        List<Product> products = new ProductDAO().getList();
+        products.sort(Comparator.comparingInt(Product::getCategoryId)
+                .thenComparing(Product::getProductName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                .thenComparingInt(Product::getProductId));
+        for (Product product : products) {
+            Integer id = product.getCategoryId();
+            Set<Integer> visited = new HashSet<>();
+            while (id != null && visited.add(id)) {
+                List<Product> items = groups.get(id);
+                if (items != null) {
+                    items.add(product);
+                }
+                Category category = allCategories.get(id);
+                id = category == null ? null : category.getParentId();
+            }
+        }
+        return groups;
+    }
+
+    private static Integer selectedCategoryId(String[] values) {
+        if (values.length != 1 || values[0] == null || !values[0].matches("[1-9][0-9]{0,9}")) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(values[0]);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private void showCategoryEdit(HttpServletRequest request, HttpServletResponse response,
