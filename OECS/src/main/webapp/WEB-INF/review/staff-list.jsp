@@ -440,7 +440,6 @@
                                         <i class="bi bi-eye"
                                            aria-hidden="true"></i>
 
-                                        Chi tiết
                                     </button>
 
                                     <!-- ADMIN ẨN HOẶC HIỆN ĐÁNH GIÁ -->

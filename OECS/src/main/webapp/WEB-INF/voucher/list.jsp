@@ -812,7 +812,6 @@
 
                                                 <i class="bi bi-eye"
                                                    aria-hidden="true"></i>
-                                                Chi tiết
                                             </button>
 
                                             <c:if test="${sessionScope.loggedInUser.admin}">
