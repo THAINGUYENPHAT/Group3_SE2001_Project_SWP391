@@ -46,6 +46,12 @@
                                     <c:when test="${param.error == 'logo'}">
                                         URL logo không hợp lệ hoặc vượt quá giới hạn cho phép.
                                     </c:when>
+                                    <c:when test="${param.error == 'status'}">
+                                        Vui lòng chọn trạng thái kinh doanh hợp lệ.
+                                    </c:when>
+                                    <c:when test="${param.error == 'hasProducts'}">
+                                        Không thể ngừng kinh doanh vì thương hiệu vẫn còn sản phẩm liên kết.
+                                    </c:when>
                                     <c:when test="${param.error == 'notFound'}">
                                         Không tìm thấy thương hiệu cần chỉnh sửa.
                                     </c:when>
@@ -90,6 +96,20 @@
                                            id="brand-logo"
                                            class="form-control form-control-lg fs-6 border-start-0 ps-0" />
                                 </div>
+                            </div>
+
+                            <div class="mb-4">
+                                <label for="brand-active" class="form-label fw-semibold text-dark">Trạng thái kinh doanh</label>
+                                <c:set var="hasProducts" value="${brand.active and productCount > 0}" />
+                                <select id="brand-active" name="active" class="form-select form-select-lg fs-6" required>
+                                    <option value="true" ${brand.active ? 'selected' : ''}>Đang kinh doanh</option>
+                                    <option value="false" ${not brand.active ? 'selected' : ''} ${hasProducts ? 'disabled' : ''}>Ngừng kinh doanh</option>
+                                </select>
+                                <c:if test="${hasProducts}">
+                                    <div class="form-text">
+                                        Hãy chuyển ${productCount} sản phẩm liên kết sang thương hiệu khác trước khi ngừng kinh doanh.
+                                    </div>
+                                </c:if>
                             </div>
 
                             <div class="d-flex gap-2 pt-3 mt-4 border-top">

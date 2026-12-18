@@ -38,7 +38,7 @@ public class ProductCatalogService extends DBContext {
 
     /**
      * UC-17.2, UC-17.3 and UC-17.4 (BR-02, BR-39) require an active Admin. Commit the brand
-     * change and its audit record together, rejecting stale or referenced deletions.
+     * change and its audit record together, blocking deactivation of referenced brands.
      */
     public String saveBrand(Brand brand, boolean delete, Employee actor, String ip) throws SQLException {
         if (actor == null || !actor.isActive() || !actor.isAdmin()) {
@@ -73,16 +73,21 @@ public class ProductCatalogService extends DBContext {
                     action = "CREATE_BRAND";
                 } else {
                     if (!BrandDAO.edit(conn, brand)) {
+                        boolean blocked = !brand.isActive() && BrandDAO.findBrand(conn, id, true) != null;
                         conn.rollback();
-                        return "notFound";
+                        return blocked ? "hasProducts" : "notFound";
                     }
                     action = "UPDATE_BRAND";
                 }
 
                 String identifier = actor.getEmail() == null || actor.getEmail().isBlank()
                         ? actor.getUsername() : actor.getEmail();
+                String details = action + " - " + brand.getBrandName();
+                if ("UPDATE_BRAND".equals(action)) {
+                    details += " (is_active=" + brand.isActive() + ")";
+                }
                 AuditLog event = new AuditLog(actor.getAccountId(), identifier, action, "BRAND",
-                        (long) id, action + " - " + brand.getBrandName(), ip);
+                        (long) id, details, ip);
                 if (!AuditLogDAO.insert(conn, event)) {
                     throw new SQLException("Không thể ghi nhật ký thương hiệu.");
                 }
