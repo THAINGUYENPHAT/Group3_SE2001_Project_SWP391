@@ -84,13 +84,11 @@ public class LoginServlet extends HttpServlet {
 
                     } else if (employee.isStaff()) {
                         response.sendRedirect(request.getContextPath() + "/staff/dashboard");
-
-                    } else {
-
-                        response.sendRedirect(request.getContextPath() + "/home");
                     }
-                }
+                } else {
 
+                    response.sendRedirect(request.getContextPath() + "/home");
+                }
             }
 
         } catch (RuntimeException ex) {
