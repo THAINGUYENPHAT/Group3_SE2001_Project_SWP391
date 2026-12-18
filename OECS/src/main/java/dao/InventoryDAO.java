@@ -30,7 +30,7 @@ public class InventoryDAO extends DBContext {
 
     private static final String EMPLOYEE_AUTH
             = "SELECT 1 "
-            + "FROM dbo.ACCOUNT a, dbo.EMPLOYEE e, dbo.[ROLE] r "
+            + "FROM dbo.IDENTITY_DIRECTORY a, dbo.EMPLOYEE e, dbo.[ROLE] r "
             + "WHERE a.account_id = e.account_id "
             + "AND e.role_id = r.role_id "
             + "AND a.account_type = 'EMPLOYEE' "

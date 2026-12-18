@@ -30,7 +30,7 @@ public class StaffReviewDAO extends DBContext {
                 + "COALESCE(op.sku_code_snapshot, s.sku_code) AS sku_code, "
                 + "COALESCE(op.product_name_snapshot, p.product_name) AS product_name, "
                 + "pr.rating, pr.comment, pr.created_at, pr.is_hidden "
-                + "FROM dbo.PRODUCT_REVIEW pr, dbo.CUSTOMER c, dbo.ACCOUNT a, "
+                + "FROM dbo.PRODUCT_REVIEW pr, dbo.CUSTOMER c, dbo.IDENTITY_DIRECTORY a, "
                 + "dbo.ORDER_PRODUCT op, dbo.PRODUCT_SKU s, "
                 + "dbo.PRODUCT_VARIANT v, dbo.PRODUCT p "
                 + "WHERE c.customer_id = pr.customer_id "

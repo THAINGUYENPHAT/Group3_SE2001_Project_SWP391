@@ -94,7 +94,7 @@ public final class OrderWorkflowDAO {
     /** Recheck the current Staff/Admin role for all order reads and writes. */
     public int requireOrderEmployeeId(Connection connection, int accountId) throws SQLException {
         String sql = "SELECT e.employee_id "
-                + "FROM dbo.EMPLOYEE e, dbo.ACCOUNT a, dbo.[ROLE] r "
+                + "FROM dbo.EMPLOYEE e, dbo.IDENTITY_DIRECTORY a, dbo.[ROLE] r "
                 + "WHERE a.account_id = e.account_id AND r.role_id = e.role_id "
                 + "AND a.account_id = ? "
                 + "AND a.account_type = 'EMPLOYEE' "

@@ -1855,7 +1855,7 @@ public class ProductSkuDAO extends DBContext {
     }
 
     static void requireActiveAdmin(Connection conn, int actorId) throws SQLException {
-        String sql = "SELECT 1 FROM dbo.ACCOUNT a WITH (HOLDLOCK) "
+        String sql = "SELECT 1 FROM dbo.IDENTITY_DIRECTORY a WITH (HOLDLOCK) "
                 + "JOIN dbo.EMPLOYEE e WITH (HOLDLOCK) ON e.account_id=a.account_id "
                 + "JOIN dbo.[ROLE] r WITH (HOLDLOCK) ON r.role_id=e.role_id "
                 + "WHERE a.account_id=? AND r.role_name='ADMIN' AND a.is_active=1 "

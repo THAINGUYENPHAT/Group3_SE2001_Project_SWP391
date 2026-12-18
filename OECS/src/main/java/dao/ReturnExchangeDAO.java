@@ -72,7 +72,7 @@ public class ReturnExchangeDAO {
             throws SQLException {
 
         String sql = "SELECT o.customer_id "
-                + "FROM dbo.[ORDER] o, dbo.CUSTOMER c, dbo.ACCOUNT a "
+                + "FROM dbo.[ORDER] o, dbo.CUSTOMER c, dbo.IDENTITY_DIRECTORY a "
                 + "WHERE o.customer_id = c.customer_id AND c.account_id = a.account_id "
                 + "AND o.order_id = ? AND c.account_id = ? "
                 + ELIGIBLE_ORDER_CONDITIONS
@@ -113,7 +113,7 @@ public class ReturnExchangeDAO {
                 + "(SELECT COALESCE(SUM(CONVERT(bigint, x.quantity)), 0) "
                 + "FROM dbo.ORDER_PRODUCT x WHERE x.order_id = o.order_id) "
                 + "AS total_order_skus "
-                + "FROM dbo.ORDER_PRODUCT op, dbo.[ORDER] o, dbo.CUSTOMER c, dbo.ACCOUNT a, "
+                + "FROM dbo.ORDER_PRODUCT op, dbo.[ORDER] o, dbo.CUSTOMER c, dbo.IDENTITY_DIRECTORY a, "
                 + "dbo.PRODUCT_SKU s, dbo.PRODUCT_VARIANT v, dbo.PRODUCT p "
                 + "WHERE o.order_id = op.order_id "
                 + "AND c.customer_id = o.customer_id "
@@ -571,7 +571,7 @@ public class ReturnExchangeDAO {
                 + "c.phone) AS phone, "
                 + "o.recipient_name, o.shipping_address, "
                 + "e.full_name AS reviewer_name "
-                + "FROM dbo.CUSTOMER c, dbo.ACCOUNT a, dbo.[ORDER] o, dbo.RETURN_REQUEST r "
+                + "FROM dbo.CUSTOMER c, dbo.IDENTITY_DIRECTORY a, dbo.[ORDER] o, dbo.RETURN_REQUEST r "
                 + "LEFT JOIN dbo.EMPLOYEE e ON r.reviewed_by_employee_id = e.employee_id "
                 + "WHERE c.customer_id = r.customer_id "
                 + "AND a.account_id = c.account_id "
@@ -1193,7 +1193,7 @@ public class ReturnExchangeDAO {
 
     private int requireReturnOperator(Connection conn, int accountId) throws SQLException {
         String sql = "SELECT e.employee_id "
-                + "FROM dbo.ACCOUNT a, dbo.EMPLOYEE e, dbo.[ROLE] r "
+                + "FROM dbo.IDENTITY_DIRECTORY a, dbo.EMPLOYEE e, dbo.[ROLE] r "
                 + "WHERE e.account_id = a.account_id "
                 + "AND r.role_id = e.role_id "
                 + "AND a.account_id = ? "

@@ -22,8 +22,8 @@ GO
 
 /* =========================================================
    1. IDENTITY & ACCESS
-   ACCOUNT stores authentication data.
-   CUSTOMER and EMPLOYEE store role-specific profiles.
+   CUSTOMER and EMPLOYEE store inherited authentication data.
+   IDENTITY_DIRECTORY is a read-only union of the two profiles.
    ROLE is assigned to EMPLOYEE only.
    ========================================================= */
 
@@ -33,48 +33,51 @@ CREATE TABLE dbo.[ROLE] (
     description NVARCHAR(MAX) NULL
 );
 
-CREATE TABLE dbo.ACCOUNT (
-    account_id INT IDENTITY(1,1) CONSTRAINT PK_ACCOUNT PRIMARY KEY,
-    username VARCHAR(50) NOT NULL CONSTRAINT UQ_ACCOUNT_Username UNIQUE,
-    email VARCHAR(100) NOT NULL CONSTRAINT UQ_ACCOUNT_Email UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
-    account_type VARCHAR(20) NOT NULL,
-    created_at DATETIME2 NOT NULL CONSTRAINT DF_ACCOUNT_CreatedAt DEFAULT (SYSDATETIME()),
-    is_active BIT NOT NULL CONSTRAINT DF_ACCOUNT_IsActive DEFAULT (1),
-    failed_login_attempts INT NOT NULL CONSTRAINT DF_ACCOUNT_FailedLogin DEFAULT (0),
-    locked_until DATETIME2 NULL,
-    deleted_at DATETIME2 NULL,
-    CONSTRAINT UQ_ACCOUNT_Id_Type UNIQUE (account_id, account_type),
-    CONSTRAINT CK_ACCOUNT_Type CHECK (account_type IN ('CUSTOMER', 'EMPLOYEE')),
-    CONSTRAINT CK_ACCOUNT_FailedLogin CHECK (failed_login_attempts >= 0),
-    CONSTRAINT CK_ACCOUNT_Email CHECK (email LIKE '%_@_%._%')
-);
+CREATE SEQUENCE dbo.ACCOUNT_ID_SEQUENCE AS INT START WITH 5 INCREMENT BY 1;
+GO
 
 CREATE TABLE dbo.CUSTOMER (
     customer_id INT IDENTITY(1,1) CONSTRAINT PK_CUSTOMER PRIMARY KEY,
-    account_id INT NOT NULL CONSTRAINT UQ_CUSTOMER_Account UNIQUE,
+    account_id INT NOT NULL CONSTRAINT DF_CUSTOMER_AccountId DEFAULT (NEXT VALUE FOR dbo.ACCOUNT_ID_SEQUENCE)
+        CONSTRAINT UQ_CUSTOMER_Account UNIQUE,
+    username VARCHAR(50) NOT NULL CONSTRAINT UQ_CUSTOMER_Username UNIQUE,
+    email VARCHAR(100) NOT NULL CONSTRAINT UQ_CUSTOMER_Email UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_CUSTOMER_CreatedAt DEFAULT (SYSDATETIME()),
+    is_active BIT NOT NULL CONSTRAINT DF_CUSTOMER_IsActive DEFAULT (1),
+    failed_login_attempts INT NOT NULL CONSTRAINT DF_CUSTOMER_FailedLogin DEFAULT (0),
+    locked_until DATETIME2 NULL,
+    deleted_at DATETIME2 NULL,
     account_type VARCHAR(20) NOT NULL CONSTRAINT DF_CUSTOMER_AccountType DEFAULT ('CUSTOMER'),
     full_name NVARCHAR(100) NOT NULL,
     phone VARCHAR(20) NULL,
     CONSTRAINT CK_CUSTOMER_AccountType CHECK (account_type = 'CUSTOMER'),
-    CONSTRAINT FK_CUSTOMER_ACCOUNT FOREIGN KEY (account_id, account_type)
-        REFERENCES dbo.ACCOUNT(account_id, account_type)
+    CONSTRAINT CK_CUSTOMER_Login CHECK (failed_login_attempts >= 0 AND email LIKE '%_@_%._%')
 );
 
 CREATE TABLE dbo.EMPLOYEE (
     employee_id INT IDENTITY(1,1) CONSTRAINT PK_EMPLOYEE PRIMARY KEY,
-    account_id INT NOT NULL CONSTRAINT UQ_EMPLOYEE_Account UNIQUE,
+    account_id INT NOT NULL CONSTRAINT DF_EMPLOYEE_AccountId DEFAULT (NEXT VALUE FOR dbo.ACCOUNT_ID_SEQUENCE)
+        CONSTRAINT UQ_EMPLOYEE_Account UNIQUE,
+    username VARCHAR(50) NOT NULL CONSTRAINT UQ_EMPLOYEE_Username UNIQUE,
+    email VARCHAR(100) NOT NULL CONSTRAINT UQ_EMPLOYEE_Email UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_EMPLOYEE_CreatedAt DEFAULT (SYSDATETIME()),
+    is_active BIT NOT NULL CONSTRAINT DF_EMPLOYEE_IsActive DEFAULT (1),
+    failed_login_attempts INT NOT NULL CONSTRAINT DF_EMPLOYEE_FailedLogin DEFAULT (0),
+    locked_until DATETIME2 NULL,
+    deleted_at DATETIME2 NULL,
     account_type VARCHAR(20) NOT NULL CONSTRAINT DF_EMPLOYEE_AccountType DEFAULT ('EMPLOYEE'),
     role_id INT NOT NULL,
     full_name NVARCHAR(100) NOT NULL,
     phone VARCHAR(20) NULL,
     identity_number VARCHAR(12) NULL,
     CONSTRAINT CK_EMPLOYEE_AccountType CHECK (account_type = 'EMPLOYEE'),
+    CONSTRAINT CK_EMPLOYEE_Login CHECK (failed_login_attempts >= 0 AND email LIKE '%_@_%._%'),
     CONSTRAINT CK_EMPLOYEE_IdentityNumber
     CHECK (identity_number IS NULL 
     OR (LEN(identity_number) = 12 AND identity_number NOT LIKE '%[^0-9]%')),
-    CONSTRAINT FK_EMPLOYEE_ACCOUNT FOREIGN KEY (account_id, account_type)
-        REFERENCES dbo.ACCOUNT(account_id, account_type),
+
     CONSTRAINT FK_EMPLOYEE_ROLE FOREIGN KEY (role_id)
         REFERENCES dbo.[ROLE](role_id)
 );
@@ -368,8 +371,6 @@ CREATE TABLE dbo.ORDER_STATUS_HISTORY (
     reason NVARCHAR(500) NULL,
     CONSTRAINT FK_ORDER_STATUS_HISTORY_ORDER FOREIGN KEY (order_id)
         REFERENCES dbo.[ORDER](order_id),
-    CONSTRAINT FK_ORDER_STATUS_HISTORY_ACCOUNT FOREIGN KEY (changed_by_account_id)
-        REFERENCES dbo.ACCOUNT(account_id),
     CONSTRAINT CK_ORDER_STATUS_HISTORY_Actor CHECK (
         actor_type IS NULL OR actor_type IN ('CUSTOMER', 'STAFF', 'SYSTEM')
     ),
@@ -472,9 +473,7 @@ CREATE TABLE dbo.PASSWORD_RESET_TOKEN (
     token_hash VARCHAR(64) NOT NULL CONSTRAINT UQ_PASSWORD_RESET_TOKEN_Hash UNIQUE,
     expires_at DATETIME2 NOT NULL,
     used_at DATETIME2 NULL,
-    created_at DATETIME2 NOT NULL CONSTRAINT DF_PASSWORD_RESET_TOKEN_CreatedAt DEFAULT (SYSDATETIME()),
-    CONSTRAINT FK_PASSWORD_RESET_TOKEN_ACCOUNT FOREIGN KEY (account_id)
-        REFERENCES dbo.ACCOUNT(account_id) ON DELETE CASCADE
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_PASSWORD_RESET_TOKEN_CreatedAt DEFAULT (SYSDATETIME())
 );
 
 CREATE TABLE dbo.AUDIT_LOG (
@@ -486,9 +485,7 @@ CREATE TABLE dbo.AUDIT_LOG (
     entity_id BIGINT NULL,
     description NVARCHAR(500) NULL,
     ip_address VARCHAR(45) NULL,
-    created_at DATETIME2 NOT NULL CONSTRAINT DF_AUDIT_LOG_CreatedAt DEFAULT (SYSDATETIME()),
-    CONSTRAINT FK_AUDIT_LOG_ACCOUNT FOREIGN KEY (actor_account_id)
-        REFERENCES dbo.ACCOUNT(account_id) ON DELETE SET NULL
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_AUDIT_LOG_CreatedAt DEFAULT (SYSDATETIME())
 );
 
 /* =========================================================
@@ -873,6 +870,73 @@ CREATE INDEX IX_PRODUCT_VARIANT_Product_Active
     ON dbo.PRODUCT_VARIANT(product_id, is_active);
 GO
 
+GO
+CREATE VIEW dbo.IDENTITY_DIRECTORY AS
+    SELECT account_id, username, email, password_hash, account_type, created_at,
+           is_active, failed_login_attempts, locked_until, deleted_at FROM dbo.CUSTOMER
+    UNION ALL
+    SELECT account_id, username, email, password_hash, account_type, created_at,
+           is_active, failed_login_attempts, locked_until, deleted_at FROM dbo.EMPLOYEE
+GO
+CREATE TRIGGER dbo.TR_CUSTOMER_Identity ON dbo.CUSTOMER
+AFTER INSERT, UPDATE, DELETE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted i JOIN dbo.EMPLOYEE o WITH (UPDLOCK, HOLDLOCK)
+               ON i.account_id=o.account_id OR i.username=o.username OR i.email=o.email)
+        THROW 51001, 'Account ID, username or email already exists.', 1;
+    IF EXISTS (SELECT 1 FROM deleted d WHERE NOT EXISTS
+               (SELECT 1 FROM dbo.IDENTITY_DIRECTORY a WHERE a.account_id=d.account_id)
+               AND (EXISTS (SELECT 1 FROM dbo.ORDER_STATUS_HISTORY h WHERE h.changed_by_account_id=d.account_id)
+                 OR EXISTS (SELECT 1 FROM dbo.PASSWORD_RESET_TOKEN t WHERE t.account_id=d.account_id)
+                 OR EXISTS (SELECT 1 FROM dbo.AUDIT_LOG l WHERE l.actor_account_id=d.account_id)))
+        THROW 51002, 'Account is referenced by history, reset tokens or audit logs.', 1;
+END
+GO
+CREATE TRIGGER dbo.TR_EMPLOYEE_Identity ON dbo.EMPLOYEE
+AFTER INSERT, UPDATE, DELETE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted i JOIN dbo.CUSTOMER o WITH (UPDLOCK, HOLDLOCK)
+               ON i.account_id=o.account_id OR i.username=o.username OR i.email=o.email)
+        THROW 51001, 'Account ID, username or email already exists.', 1;
+    IF EXISTS (SELECT 1 FROM deleted d WHERE NOT EXISTS
+               (SELECT 1 FROM dbo.IDENTITY_DIRECTORY a WHERE a.account_id=d.account_id)
+               AND (EXISTS (SELECT 1 FROM dbo.ORDER_STATUS_HISTORY h WHERE h.changed_by_account_id=d.account_id)
+                 OR EXISTS (SELECT 1 FROM dbo.PASSWORD_RESET_TOKEN t WHERE t.account_id=d.account_id)
+                 OR EXISTS (SELECT 1 FROM dbo.AUDIT_LOG l WHERE l.actor_account_id=d.account_id)))
+        THROW 51002, 'Account is referenced by history, reset tokens or audit logs.', 1;
+END
+GO
+CREATE TRIGGER dbo.TR_ORDER_STATUS_HISTORY_Identity ON dbo.ORDER_STATUS_HISTORY
+AFTER INSERT, UPDATE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted i WHERE i.changed_by_account_id IS NOT NULL AND NOT EXISTS
+               (SELECT 1 FROM dbo.IDENTITY_DIRECTORY a WITH (HOLDLOCK) WHERE a.account_id=i.changed_by_account_id))
+        THROW 51003, 'Unknown account ID.', 1;
+END
+GO
+CREATE TRIGGER dbo.TR_PASSWORD_RESET_TOKEN_Identity ON dbo.PASSWORD_RESET_TOKEN
+AFTER INSERT, UPDATE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted i WHERE i.account_id IS NOT NULL AND NOT EXISTS
+               (SELECT 1 FROM dbo.IDENTITY_DIRECTORY a WITH (HOLDLOCK) WHERE a.account_id=i.account_id))
+        THROW 51003, 'Unknown account ID.', 1;
+END
+GO
+CREATE TRIGGER dbo.TR_AUDIT_LOG_Identity ON dbo.AUDIT_LOG
+AFTER INSERT, UPDATE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted i WHERE i.actor_account_id IS NOT NULL AND NOT EXISTS
+               (SELECT 1 FROM dbo.IDENTITY_DIRECTORY a WITH (HOLDLOCK) WHERE a.account_id=i.actor_account_id))
+        THROW 51003, 'Unknown account ID.', 1;
+END
+GO
+
+
 USE OECS;
 GO
 
@@ -882,7 +946,6 @@ SET CONTEXT_INFO 0x00;
 GO
 
 IF EXISTS (SELECT 1 FROM dbo.[ROLE])
- OR EXISTS (SELECT 1 FROM dbo.ACCOUNT)
  OR EXISTS (SELECT 1 FROM dbo.CUSTOMER)
  OR EXISTS (SELECT 1 FROM dbo.EMPLOYEE)
  OR EXISTS (SELECT 1 FROM dbo.CUSTOMER_ADDRESS)
@@ -927,26 +990,16 @@ VALUES
 (N'ADMIN', N'Quản trị viên hệ thống - Toàn quyền'),
 (N'STAFF', N'Nhân viên vận hành và xử lý đơn hàng');
 
-INSERT INTO dbo.ACCOUNT (
-    username, email, password_hash, account_type
-)
-VALUES
-('admin', 'admin@oecs.com', 'e10adc3949ba59abbe56e057f20f883e', 'EMPLOYEE'),
-('staff', 'khang.staff@oecs.com', 'e10adc3949ba59abbe56e057f20f883e', 'EMPLOYEE'),
-('user', 'phat.user@gmail.com', 'e10adc3949ba59abbe56e057f20f883e', 'CUSTOMER'),
-('customer', 'lan.nguyen@gmail.com', 'e10adc3949ba59abbe56e057f20f883e', 'CUSTOMER');
-
 INSERT INTO dbo.EMPLOYEE
-    (account_id, role_id, full_name, phone, identity_number)
+    (account_id, username, email, password_hash, role_id, full_name, phone, identity_number)
 VALUES
-    (1, 1, N'Admin OECS', '0901111111', '000000000001'),
+    (1, 'admin', 'admin@oecs.com', 'e10adc3949ba59abbe56e057f20f883e', 1, N'Admin OECS', '0901111111', '000000000001'),
+    (2, 'staff', 'khang.staff@oecs.com', 'e10adc3949ba59abbe56e057f20f883e', 2, N'Nguyen Van Khang', '0902222222', '000000000002');
 
-    (2, 2, N'Nguyen Van Khang', '0902222222', '000000000002');
-
-INSERT INTO dbo.CUSTOMER (account_id, full_name, phone)
+INSERT INTO dbo.CUSTOMER (account_id, username, email, password_hash, full_name, phone)
 VALUES
-(3, N'Trần Phát', '0903333333'),
-(4, N'Nguyễn Thị Lan', '0904444444');
+    (3, 'user', 'phat.user@gmail.com', 'e10adc3949ba59abbe56e057f20f883e', N'Trần Phát', '0903333333'),
+    (4, 'customer', 'lan.nguyen@gmail.com', 'e10adc3949ba59abbe56e057f20f883e', N'Nguyễn Thị Lan', '0904444444');
 
 INSERT INTO dbo.CUSTOMER_ADDRESS
     (customer_id, recipient_name, phone_number, address_line, is_default)
@@ -1350,7 +1403,7 @@ FROM (VALUES
 ) v(order_id,status,old_status)
 JOIN dbo.[ORDER] o ON o.order_id=v.order_id
 JOIN dbo.CUSTOMER customer ON customer.customer_id=o.customer_id
-CROSS JOIN (SELECT account_id FROM dbo.ACCOUNT WHERE username='staff') staff;
+CROSS JOIN (SELECT account_id FROM dbo.IDENTITY_DIRECTORY WHERE username='staff') staff;
 
 INSERT INTO dbo.VOUCHER_USAGE (voucher_id, order_id)
 VALUES (1, 1);
@@ -1512,7 +1565,7 @@ FROM (VALUES
 ) v(order_id,status,updated_at,seq)
 JOIN dbo.[ORDER] o ON o.order_id=v.order_id
 JOIN dbo.CUSTOMER customer ON customer.customer_id=o.customer_id
-CROSS JOIN (SELECT account_id FROM dbo.ACCOUNT WHERE username='staff') staff;
+CROSS JOIN (SELECT account_id FROM dbo.IDENTITY_DIRECTORY WHERE username='staff') staff;
 
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
@@ -3496,7 +3549,6 @@ GO
    FINAL ROW COUNTS
    ========================================================= */
 SELECT N'ROLE' AS table_name, COUNT_BIG(*) AS row_count FROM dbo.[ROLE]
-UNION ALL SELECT N'ACCOUNT', COUNT_BIG(*) FROM dbo.ACCOUNT
 UNION ALL SELECT N'CUSTOMER', COUNT_BIG(*) FROM dbo.CUSTOMER
 UNION ALL SELECT N'EMPLOYEE', COUNT_BIG(*) FROM dbo.EMPLOYEE
 UNION ALL SELECT N'CUSTOMER_ADDRESS', COUNT_BIG(*) FROM dbo.CUSTOMER_ADDRESS

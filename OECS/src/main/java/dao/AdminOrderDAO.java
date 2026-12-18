@@ -250,7 +250,7 @@ public class AdminOrderDAO extends DBContext {
 
         String sql = "SELECT h.status, h.old_status, h.reason, "
                 + "h.actor_type, h.changed_by_account_id, "
-                + "h.updated_at, (SELECT a.username FROM dbo.ACCOUNT a "
+                + "h.updated_at, (SELECT a.username FROM dbo.IDENTITY_DIRECTORY a "
                 + "WHERE a.account_id = h.changed_by_account_id) AS username "
                 + "FROM dbo.ORDER_STATUS_HISTORY h "
                 + "WHERE h.order_id = ? "

@@ -342,7 +342,7 @@ public class OrderDAO {
      * nor currently locked.
      */
     public int requireActiveCustomer(Connection conn, int userId) throws SQLException {
-        String sql = "SELECT c.customer_id FROM dbo.CUSTOMER c, dbo.ACCOUNT a "
+        String sql = "SELECT c.customer_id FROM dbo.CUSTOMER c, dbo.IDENTITY_DIRECTORY a "
                 + "WHERE c.account_id = a.account_id AND a.account_id = ? "
                 + "AND a.account_type = 'CUSTOMER' AND a.is_active = 1 AND a.deleted_at IS NULL "
                 + "AND (a.locked_until IS NULL OR a.locked_until <= SYSDATETIME())";
