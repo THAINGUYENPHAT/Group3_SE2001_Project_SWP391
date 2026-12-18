@@ -2,6 +2,7 @@
 <%@taglib prefix="c" uri="jakarta.tags.core" %>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<div class="management-screen management-form-page">
 
 <style>
     .form-page {
@@ -101,14 +102,14 @@
 
 <div class="form-page">
 
-    <div class="mb-4">
+    <div class="management-page-heading"><div>
         <h1 class="page-title">
             Tạo Voucher
         </h1>
         <div class="page-description">
             Tạo mã giảm giá mới cho hệ thống.
         </div>
-    </div>
+    </div></div>
 
     <c:if test="${not empty sessionScope.errorMessage}">
         <div class="alert alert-danger alert-dismissible fade show">
@@ -127,7 +128,7 @@
         </div>
 
         <form action="${pageContext.request.contextPath}/staff/voucher" method="post">
-            
+
             <input type="hidden"
            name="csrfToken"
            value="${sessionScope.voucherCsrfToken}">
@@ -255,14 +256,11 @@
 
             </div>
 
-            <div class="d-flex gap-2 mt-4">
+            <div class="d-flex gap-2 mt-4 management-form-actions">
                 <button type="submit" class="btn-save">
                     <i class="bi bi-plus-lg"></i> Tạo Voucher
                 </button>
 
-                <a href="${pageContext.request.contextPath}/staff/voucher" class="btn-back">
-                    <i class="bi bi-arrow-left"></i> Quay lại
-                </a>
             </div>
 
         </form>
@@ -292,4 +290,5 @@
     updateDiscountForm();
 </script>
 
+</div>
 <%@include file="/WEB-INF/include/footer.jsp" %>

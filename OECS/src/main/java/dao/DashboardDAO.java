@@ -301,10 +301,21 @@ public class DashboardDAO extends DBContext {
 
         List<Object[]> products = new ArrayList<>();
 
-        String sql = "SELECT v.variant_id, "
-                + "p.product_name, p.image_url, "
+        String sql = "SELECT p.product_name, "
+                + "COALESCE((SELECT STRING_AGG(CAST(CONCAT( "
+                + "a.attribute_name, N': ', CASE "
+                + "WHEN av.text_value IS NOT NULL THEN av.text_value "
+                + "WHEN av.numeric_value IS NOT NULL THEN RTRIM(CONCAT( "
+                + "FORMAT(av.numeric_value, N'0.####', N'en-US'), N' ', a.unit)) "
+                + "WHEN av.boolean_value = 1 THEN N'Có' ELSE N'Không' END "
+                + ") AS NVARCHAR(MAX)), N' · ') "
+                + "WITHIN GROUP (ORDER BY av.attribute_id) "
+                + "FROM dbo.VARIANT_ATTRIBUTE_VALUE av, dbo.ATTRIBUTE a "
+                + "WHERE av.attribute_id = a.attribute_id "
+                + "AND av.variant_id = v.variant_id), "
+                + "N'Chưa có cấu hình biến thể') AS variant_label, "
                 + "v.stock_quantity - v.reserved_quantity - v.defective_quantity "
-                + "AS available, v.price "
+                + "AS available "
                 + "FROM dbo.PRODUCT_VARIANT v "
                 + "JOIN dbo.PRODUCT p "
                 + "ON p.product_id = v.product_id "
@@ -318,11 +329,9 @@ public class DashboardDAO extends DBContext {
             while (rs.next()) {
 
                 products.add(new Object[]{
-                    "VAR-" + rs.getInt("variant_id"),
+                    rs.getString("variant_label"),
                     rs.getString("product_name"),
-                    rs.getString("image_url"),
-                    rs.getInt("available"),
-                    rs.getBigDecimal("price")
+                    rs.getInt("available")
                 });
             }
 

@@ -20,9 +20,12 @@ public class VoucherDAO extends DBContext {
 
         String sql = "SELECT v.*, DATEADD(HOUR, 7, SYSUTCDATETIME()) AS db_now, "
                 + "(SELECT COUNT(*) "
-                + "FROM dbo.VOUCHER_USAGE vu "
-                + "WHERE vu.voucher_id = v.voucher_id "
-                + ") AS used_count "
+                + "FROM dbo.VOUCHER_USAGE vu, dbo.[ORDER] o "
+                + "WHERE vu.order_id = o.order_id "
+                + "AND vu.voucher_id = v.voucher_id "
+                + "AND o.order_status NOT IN ('CANCELLED', 'EXPIRED')) AS used_count, "
+                + "CASE WHEN EXISTS (SELECT 1 FROM dbo.VOUCHER_USAGE h "
+                + "WHERE h.voucher_id = v.voucher_id) THEN 1 ELSE 0 END AS has_usage_history "
                 + "FROM VOUCHER v "
                 + "ORDER BY v.voucher_id DESC";
 
@@ -37,6 +40,8 @@ public class VoucherDAO extends DBContext {
                 Timestamp now = rs.getTimestamp("db_now");
 
                 voucher.setUsedCount(usedCount);
+                voucher.setUsageHistoryExists(
+                        rs.getBoolean("has_usage_history"));
 
                 if (voucher.getUsageLimit() != null
                         && usedCount >= voucher.getUsageLimit()) {

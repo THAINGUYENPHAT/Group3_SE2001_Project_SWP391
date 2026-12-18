@@ -3,6 +3,7 @@
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen">
 
 <style>
     :root {
@@ -288,14 +289,7 @@
         font-size: 14px;
     }
 
-    #searchEmpty {
-        display: none;
-        padding: 40px 20px;
-        text-align: center;
-        color: #64748b;
-    }
-
-    #searchEmpty i {
+#searchEmpty i {
         display: block;
         margin-bottom: 8px;
         font-size: 35px;
@@ -328,7 +322,7 @@
 
 <div class="usage-page oe-list-standard">
 
-    <div class="page-header">
+    <div class="page-header management-page-heading">
         <div class="page-title">
             <h1>Lịch sử Voucher</h1>
 
@@ -337,11 +331,6 @@
             </p>
         </div>
 
-        <a href="${pageContext.request.contextPath}/staff/voucher"
-           class="back-btn">
-            <i class="bi bi-arrow-left"></i>
-            Quay lại Voucher
-        </a>
     </div>
 
     <!-- THỐNG KÊ -->
@@ -415,14 +404,10 @@
                 </p>
             </div>
 
-            <div class="search-box">
-                <i class="bi bi-search"></i>
-
-                <input type="text"
-                       id="usageSearch"
+            <div class="management-filters" role="search"><label class="management-filter-field management-filter-search"><span>Từ khóa</span><span class="management-filter-input"><i class="bi bi-search" aria-hidden="true"></i><input type="search"
+                       id="usageSearch" data-local-search="usage"
                        aria-label="Tìm trong lịch sử voucher"
-                       placeholder="Tìm Voucher, User, Order...">
-            </div>
+                       placeholder="Tìm Voucher, User, Order..." class="form-control"></span></label><div class="management-filter-actions"><button type="button" class="btn btn-primary management-filter-apply" data-filter-apply><i class="bi bi-funnel" aria-hidden="true"></i>Lọc</button><button type="button" class="btn btn-outline-secondary management-filter-reset" data-filter-reset><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Đặt lại</button></div></div>
         </div>
 
         <c:choose>
@@ -446,7 +431,7 @@
                                        items="${voucherUsages}"
                                        varStatus="status">
 
-                                <tr class="usage-row">
+                                <tr class="usage-row" data-filter-row="usage">
 
                                     <td>
                                         <span class="usage-number">
@@ -495,11 +480,6 @@
                         </tbody>
 
                     </table>
-
-                    <div id="searchEmpty">
-                        <i class="bi bi-search"></i>
-                        Không tìm thấy lịch sử phù hợp.
-                    </div>
                 </div>
 
             </c:when>
@@ -517,11 +497,6 @@
                         Chưa có khách hàng nào sử dụng Voucher.
                     </p>
 
-                    <a href="${pageContext.request.contextPath}/staff/voucher"
-                       class="btn btn-primary">
-                        <i class="bi bi-arrow-left me-1"></i>
-                        Quay lại Voucher
-                    </a>
                 </div>
 
             </c:otherwise>
@@ -529,38 +504,8 @@
     </div>
 </div>
 
-<script>
-    document.addEventListener("DOMContentLoaded", function () {
-        const searchInput = document.getElementById("usageSearch");
-        const rows = document.querySelectorAll(".usage-row");
-        const searchEmpty = document.getElementById("searchEmpty");
 
-        if (!searchInput) {
-            return;
-        }
 
-        searchInput.addEventListener("input", function () {
-            const keyword = this.value.trim().toLowerCase();
 
-            let visibleCount = 0;
-
-            rows.forEach(function (row) {
-                const text = row.textContent.toLowerCase();
-                const matched = text.includes(keyword);
-
-                row.style.display = matched ? "" : "none";
-
-                if (matched) {
-                    visibleCount++;
-                }
-            });
-
-            if (searchEmpty) {
-                searchEmpty.style.display =
-                        visibleCount === 0 ? "block" : "none";
-            }
-        });
-    });
-</script>
-
+</div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

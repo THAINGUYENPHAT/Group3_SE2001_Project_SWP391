@@ -49,7 +49,7 @@ public final class OrderWorkflowService {
                         connection, orderId, null
                 );
 
-                // BR-71: Block progress during cancellation review.
+                // BR-23: Block progress during cancellation review.
                 if ("PENDING".equals(order.getCancelRequestStatus())) {
                     throw new IllegalArgumentException(
                             "Đơn đang chờ duyệt hủy."
@@ -62,7 +62,7 @@ public final class OrderWorkflowService {
                     );
                 }
 
-                // BR-14: Reject stale requests and invalid transitions.
+                // BR-24: Reject stale requests and invalid transitions.
                 String current = OrderStatusPolicy.normalize(
                         order.getOrderStatus()
                 );
@@ -103,7 +103,7 @@ public final class OrderWorkflowService {
                     }
                 }
 
-                // BR-64: Record the transition and notify the customer.
+                // BR-24: Record the transition and notify the customer.
                 workflow.advance(connection, order, next);
 
                 workflow.addHistory(
@@ -151,6 +151,10 @@ public final class OrderWorkflowService {
         }
     }
 
+    /**
+     * BR-20 limits pre-dispatch cancellation to orders that have not yet reached shipping or a
+     * terminal state.
+     */
     public static boolean canCancel(String status) {
         return Arrays.asList(
                 "PENDING_PAYMENT",
@@ -168,6 +172,10 @@ public final class OrderWorkflowService {
                 order.getTotalAmount());
     }
 
+    /**
+     * UC-8.4 (BR-20) allows a customer to request cancellation of a positive paid VNPay order
+     * only at PENDING_CONFIRMATION or CONFIRMED.
+     */
     public static boolean canCustomerCancel(String status, String method,
             String paymentStatus, BigDecimal amount) {
         String current = OrderStatusPolicy.statusKey(status);
@@ -182,6 +190,10 @@ public final class OrderWorkflowService {
         return true;
     }
 
+    /**
+     * UC-8.4 (BR-20) requires approval for eligible paid online orders and for other eligible
+     * orders at CONFIRMED or PACKING.
+     */
     public static boolean requiresCancellationReview(String status, String method,
             String paymentStatus, BigDecimal amount) {
         if (!canCustomerCancel(status, method, paymentStatus, amount)) {
@@ -192,13 +204,17 @@ public final class OrderWorkflowService {
                 || "CONFIRMED".equals(current) || "PACKING".equals(current);
     }
 
+    /**
+     * UC-8.4 AF06 passes the status shown on the confirmation form to the transaction for
+     * comparison with the locked order.
+     */
     public String customerCancel(int userId, int orderId,
-            String reason) throws SQLException {
+            String reason, String expectedStatus) throws SQLException {
 
         return cancelOrReview(
                 userId, orderId,
                 CancellationAction.CUSTOMER_CANCEL,
-                reason, null
+                reason, expectedStatus, null
         );
     }
 
@@ -208,10 +224,14 @@ public final class OrderWorkflowService {
         return cancelOrReview(
                 staffId, orderId,
                 CancellationAction.STAFF_CANCEL,
-                reason, null
+                reason, null, null
         );
     }
 
+    /**
+     * UC-8.4 (BR-21) submits the employee's decision with the version of the cancellation request
+     * they reviewed.
+     */
     public String review(int staffId, int orderId, boolean approve,
             String note, String expectedRequestVersion) throws SQLException {
 
@@ -221,7 +241,7 @@ public final class OrderWorkflowService {
 
         return cancelOrReview(
                 staffId, orderId, action,
-                note, expectedRequestVersion
+                note, null, expectedRequestVersion
         );
     }
 
@@ -230,7 +250,7 @@ public final class OrderWorkflowService {
      * cancellation and review requests in a single transaction.
      */
     private String cancelOrReview(int actorId, int orderId,
-            CancellationAction action, String input,
+            CancellationAction action, String input, String expectedStatus,
             String expectedRequestVersion) throws SQLException {
 
         validateInput(actorId, orderId);
@@ -254,6 +274,10 @@ public final class OrderWorkflowService {
                 if ("CANCELLED".equals(order.getOrderStatus())) {
 
                     result = "UNCHANGED";
+
+                } else if (customer && !order.getOrderStatus().equals(expectedStatus)) {
+                    throw new IllegalArgumentException(
+                            "Trạng thái đơn đã thay đổi. Vui lòng kiểm tra lại trước khi hủy.");
 
                 } else if (!canCancel(order.getOrderStatus())
                         || order.isStockRestored()) {
@@ -304,9 +328,8 @@ public final class OrderWorkflowService {
     }
 
     /**
-     * BR-13: Cancel eligible pending orders directly.
-     * Paid VNPay orders before packing require a reason and staff approval.
-     * Unpaid confirmed/packing orders retain their existing review workflow.
+     * UC-8.4 (BR-20) reuses a pending request, records a reason for staff review or
+     * cancels directly when permitted.
      */
     private String cancelAsCustomer(Connection connection,
             OrderWorkflowState order, int userId,
@@ -350,7 +373,7 @@ public final class OrderWorkflowService {
     }
 
     /**
-     * BR-71: Review only the pending request shown to the staff member.
+     * BR-21: Review only the pending request shown to the staff member.
      * Rejection keeps the order status and reservation unchanged.
      */
     private String reviewRequest(Connection connection,
@@ -401,8 +424,8 @@ public final class OrderWorkflowService {
     }
 
     /**
-     * Restore deducted stock, or release an unconsumed reservation,
-     * only when cancellation is accepted.
+     * UC-8.4 (BR-22, BR-26, BR-32) reverses stock once, opens any required refund and records the
+     * outcome. Only customer-initiated cancellations count toward the limit.
      */
     private String cancelOrder(Connection connection,
             OrderWorkflowState order, int actorId,
@@ -440,6 +463,7 @@ public final class OrderWorkflowService {
             );
         }
 
+        // BR-22 counts an approved customer request even when an employee performs the cancellation.
         boolean customerSource =
                 "CUSTOMER".equals(actorType) || approveRequest;
 
@@ -455,7 +479,7 @@ public final class OrderWorkflowService {
             inventory.releaseReservation(connection, orderId);
         }
 
-        // BR-66: Create the refund obligation atomically with cancellation.
+        // BR-32: Create the refund obligation atomically with cancellation.
         // The existing Refund screen processes repayment outside the website.
         if (paidOnline) {
             int employeeId = workflow.requireOrderEmployeeId(connection, actorId);
@@ -478,6 +502,10 @@ public final class OrderWorkflowService {
         return "CANCELLED";
     }
 
+    /**
+     * BR-20 treats only a positive paid online balance as a collected payment. A zero-total order
+     * does not require a payment refund.
+     */
     public static boolean isPaidOnline(String method,
             String status, BigDecimal totalAmount) {
 
@@ -491,6 +519,10 @@ public final class OrderWorkflowService {
                 && order.getTotalAmount().signum() == 0;
     }
 
+    /**
+     * UC-8.4 AF02 requires a nonblank cancellation request reason of at most 500 characters after
+     * trimming.
+     */
     private static String validateReason(String value) {
 
         if (value == null || value.trim().isEmpty()
@@ -532,6 +564,10 @@ public final class OrderWorkflowService {
         return connection;
     }
 
+    /**
+     * BR-24 requires the customer notification to succeed in the same transaction as the order
+     * status change.
+     */
     private void notifyCustomer(Connection connection,
             int orderId, String status) throws SQLException {
 

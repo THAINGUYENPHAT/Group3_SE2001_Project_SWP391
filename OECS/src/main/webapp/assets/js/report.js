@@ -15,6 +15,7 @@
     const buttons = document.querySelectorAll('[data-report-group]');
     const money = new Intl.NumberFormat('vi-VN', {style: 'currency', currency: 'VND', maximumFractionDigits: 2});
     const compact = new Intl.NumberFormat('vi-VN', {notation: 'compact'});
+    const blue = getComputedStyle(document.body).getPropertyValue('--management-blue').trim() || '#2563eb';
 
     function series(group) {
         const monthly = group === 'month';
@@ -47,11 +48,6 @@
         return {labels, gross: amounts('gross'), refund: amounts('refund'), net: amounts('net')};
     }
 
-    function dateLabel(value) {
-        const parts = value.split('-');
-        return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : `${parts[1]}/${parts[0]}`;
-    }
-
     try {
         const initial = series('day');
         shell.hidden = false;
@@ -60,8 +56,8 @@
             data: {
                 labels: initial.labels,
                 datasets: [
-                    {label: 'Sau hoàn', data: initial.net, borderColor: '#16876f', backgroundColor: 'rgba(22, 135, 111, .06)', fill: true, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 4, tension: .15, order: 1},
-                    {label: 'Trước hoàn', data: initial.gross, borderColor: '#3978ed', backgroundColor: '#3978ed', borderDash: [4, 4], borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: .15, order: 2},
+                    {label: 'Sau hoàn', data: initial.net, borderColor: blue, backgroundColor: 'rgba(37, 99, 235, .06)', fill: true, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 4, tension: .15, order: 1},
+                    {label: 'Trước hoàn', data: initial.gross, borderColor: '#16876f', backgroundColor: '#16876f', borderDash: [4, 4], borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: .15, order: 2},
                     {type: 'bar', label: 'Tiền hoàn', data: initial.refund, backgroundColor: '#e4ad65', borderRadius: 3, maxBarThickness: 16, order: 3}
                 ]
             },
@@ -71,15 +67,11 @@
                 plugins: {
                     legend: {position: 'bottom', labels: {usePointStyle: true, boxWidth: 7, boxHeight: 7, padding: 20, color: '#718096', font: {size: 11}}},
                     tooltip: {backgroundColor: '#15253e', padding: 12, callbacks: {
-                        title: items => dateLabel(items[0].label),
                         label: context => `${context.dataset.label}: ${money.format(context.parsed.y)}`
                     }}
                 },
                 scales: {
-                    x: {grid: {display: false}, border: {display: false}, ticks: {maxTicksLimit: 7, maxRotation: 0, color: '#8492a6', font: {size: 10}, callback: function(value) {
-                        const label = this.getLabelForValue(value);
-                        return label.length === 10 ? label.slice(8) + '/' + label.slice(5, 7) : dateLabel(label);
-                    }}},
+                    x: {grid: {display: false}, border: {display: false}, ticks: {maxTicksLimit: 7, maxRotation: 0, color: '#8492a6', font: {size: 10}}},
                     y: {beginAtZero: true, border: {display: false}, grid: {color: '#f0f3f7'}, ticks: {maxTicksLimit: 6, color: '#8492a6', padding: 8, font: {size: 10}, callback: value => compact.format(value)}}
                 }
             }

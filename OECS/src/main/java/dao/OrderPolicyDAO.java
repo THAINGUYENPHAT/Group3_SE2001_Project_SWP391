@@ -42,6 +42,10 @@ public class OrderPolicyDAO {
         );
     }
 
+    /**
+     * BR-22 serializes order placement and cancellation for the same customer before checking or
+     * changing the ordering restriction.
+     */
     public void lockCustomer(
             Connection connection,
             int accountId)
@@ -50,6 +54,7 @@ public class OrderPolicyDAO {
         resolveCustomerId(connection, accountId, true);
     }
 
+    /** UC-8.1 AF02 (BR-22) rejects new orders during an active or permanent ordering block. */
     public void requireAllowed(
             Connection connection,
             int accountId)
@@ -66,6 +71,10 @@ public class OrderPolicyDAO {
         }
     }
 
+    /**
+     * BR-22 returns the temporary block end in Vietnam time, a permanent restriction message or
+     * null when ordering is allowed.
+     */
     public String restriction(
             Connection connection,
             int accountId)
@@ -123,7 +132,10 @@ public class OrderPolicyDAO {
         }
     }
 
-    /** Count recent customer cancellations under the existing order transaction. */
+    /**
+     * UC-8.4 (BR-22) counts units cancelled by the customer in the last seven days since the last
+     * block ended. More than five units trigger a three-day, seven-day or permanent block.
+     */
     public void recordCancellation(
             Connection connection,
             int accountId,
@@ -143,7 +155,7 @@ public class OrderPolicyDAO {
                 true
         );
 
-        // Chỉ ghi nhận một lần cho mỗi đơn hàng.
+        // Record each completed customer cancellation once, including approved requests.
 
         String markSql
                 = "UPDATE dbo.[ORDER] "
@@ -166,7 +178,6 @@ public class OrderPolicyDAO {
             }
         }
 
-        // Tạo chính sách nếu Customer chưa có.
 
         String createPolicySql
                 = "IF NOT EXISTS ( "
@@ -184,7 +195,7 @@ public class OrderPolicyDAO {
             ps.executeUpdate();
         }
 
-        // Tính tổng số sản phẩm đã hủy trong 7 ngày.
+        // Ignore units from a previous block and do not add violations while a block is active.
 
         String updatePolicySql
                 = "UPDATE p "

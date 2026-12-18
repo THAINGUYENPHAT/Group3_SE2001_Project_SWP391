@@ -12,6 +12,13 @@
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 
 <c:set var="status" value="${order.orderStatus}"/>
+<jsp:useBean id="paymentClock" class="java.util.Date" scope="page"/>
+<%-- UC-10 (BR-17, BR-18): Only show payment while the original deadline is open. --%>
+<c:set var="awaitingPayment" value="${order.orderStatus eq 'PENDING_PAYMENT'
+        and order.paymentMethod eq 'VNPAY' and order.totalAmount gt 0 and order.paymentStatus ne 'PAID'}"/>
+<c:set var="verifyingPayment" value="${awaitingPayment and (order.paymentStatus eq 'PENDING'
+        or empty order.paymentExpiresAt or order.paymentExpiresAt.time le paymentClock.time)}"/>
+<c:set var="canPay" value="${awaitingPayment and not verifyingPayment}"/>
 
 <style>
     #order-detail {
@@ -292,7 +299,7 @@
 
 </style>
 
-<section id="order-detail" data-order-state="${order.orderId}|<c:out value='${status}'/>|<c:out value='${order.paymentStatus}'/>|<c:out value='${order.cancelRequestStatus}'/>|${canCancelOrder}" aria-labelledby="order-title">
+<section id="order-detail" data-order-state="${order.orderId}|<c:out value='${status}'/>|<c:out value='${order.paymentStatus}'/>|<c:out value='${order.cancelRequestStatus}'/>|${canCancelOrder}|${verifyingPayment}" aria-labelledby="order-title">
 
     <%-- 1. UC-8.3: Order overview --%>
 
@@ -324,7 +331,7 @@
 
             <strong class="state <c:out value='${status}'/>">
 
-                <c:out value="${statusLabels[status]}"
+                <c:out value="${verifyingPayment ? 'Chờ xác minh' : statusLabels[status]}"
                        default="Đang cập nhật"/>
 
             </strong>
@@ -501,9 +508,7 @@
 
                             <%-- Product review --%>
 
-                            <c:if test="${(status eq 'COMPLETED'
-                                          or status eq 'DELIVERED')
-                                          and not empty item.orderItemId}">
+                            <c:if test="${item.canReview}">
 
                                   <div>
 
@@ -649,6 +654,10 @@
                                 Đã hoàn tiền
                             </c:when>
 
+                            <c:when test="${verifyingPayment}">
+                                Đang xác minh với VNPay
+                            </c:when>
+
                             <c:when test="${order.paymentStatus eq 'UNPAID'}">
                                 Chưa thanh toán
                             </c:when>
@@ -681,7 +690,7 @@
 
                 <%-- Resume pending payment --%>
 
-                <c:if test="${status eq 'PENDING_PAYMENT'}">
+                <c:if test="${canPay}">
 
                     <a class="btn btn-primary w-100 mt-3"
                        href="${ctx}/payment?id=${order.orderId}">
@@ -692,7 +701,7 @@
 
                 </c:if>
 
-                <%-- 7. BR-13, BR-71: Cancellation options --%>
+                <%-- 7. BR-20: Cancellation options --%>
 
                 <c:choose>
 
@@ -886,7 +895,7 @@
                 <input type="hidden"
                        name="id"
                        value="${order.orderId}">
-
+                <input type="hidden" name="expectedStatus" value="${order.orderStatus}">
                 <input type="hidden"
                        name="csrfToken"
                        value="<c:out value='${sessionScope.customerOrderToken}'/>">
@@ -913,7 +922,7 @@
                     </p>
                 </c:if>
 
-                <%-- BR-45: Restore voucher usage only after successful cancellation. --%>
+                <%-- BR-15: Restore voucher usage only after successful cancellation. --%>
 
                 <c:if test="${order.discountAmount gt 0}">
 
@@ -926,7 +935,7 @@
 
                 </c:if>
 
-                <%-- BR-13: Require a reason whenever staff review is needed. --%>
+                <%-- BR-20: Require a reason whenever staff review is needed. --%>
 
                 <c:if test="${needsReview}">
 

@@ -4,23 +4,17 @@
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
 
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen">
+<div class="management-list-page">
 <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/management-sku.css">
 
+<c:choose><c:when test="${param.screen eq 'createVariant' and canManageSku and not skuLoadError}"><%@include file="/WEB-INF/sku/variant-form.jspf"%></c:when><c:when test="${param.screen eq 'images' and canManageSku and not skuLoadError}"><%@include file="/WEB-INF/sku/images.jspf"%></c:when><c:otherwise>
 <div class="sku-management">
-
-    <!-- QUAY LẠI -->
-    <div class="mb-3">
-        <a href="${pageContext.request.contextPath}/product-sku"
-           class="text-decoration-none text-muted">
-            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
-            Tất cả mã SKU
-        </a>
-    </div>
 
     <c:if test="${skuLoadError}">
         <div role="alert" class="alert alert-danger">
             Không thể tải danh sách SKU.
-            <a class="alert-link" href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}&amp;scope=${availableOnly ? 'available' : 'all'}">Thử lại</a>
+            <a class="alert-link" href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}&amp;scope=${skuStatusFilter}">Thử lại</a>
         </div>
     </c:if>
     <c:if test="${not skuLoadError}">
@@ -45,12 +39,12 @@
             <c:remove var="successMsg" scope="session"/>
         </c:if>
 
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 management-page-heading">
             <div><h1 class="mb-1">Quản lý SKU</h1><p class="text-muted mb-0"><c:out value="${product.productName}"/> · Danh sách mã vật lý theo biến thể.</p></div>
-            <c:if test="${canManageSku}"><a class="btn btn-primary" href="${pageContext.request.contextPath}/product-sku?view=create&amp;productId=${product.productId}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm SKU</a></c:if>
+            <c:if test="${canManageSku}"><a class="btn btn-primary management-create" href="${pageContext.request.contextPath}/product-sku?view=create&amp;productId=${product.productId}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm SKU</a></c:if>
         </div>
 
-    <div class="row g-3 mb-4" aria-label="Tổng quan SKU">
+    <div class="row g-3 mb-4 management-summary" aria-label="Tổng quan SKU">
         <div class="col-4">
             <div class="stat-card h-100">
                 <div class="d-flex justify-content-between align-items-center">
@@ -75,160 +69,11 @@
                 </div>
             </div>
         </div>
-        <div class="col-4">
-            <div class="stat-card h-100">
-                <div class="d-flex justify-content-between align-items-center">
-                    <span class="text-muted fs-7 fw-medium">Quản lý</span>
-                    <span class="badge bg-info-subtle text-info rounded-pill"><i class="bi bi-shield-lock" aria-hidden="true"></i></span>
-                </div>
-                <div class="mt-2 d-flex align-items-baseline flex-wrap gap-2">
-                    <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
-                    <span class="text-muted fs-7">${canManageSku ? 'Thêm, sửa, xóa SKU' : 'Chỉ xem thông tin'}</span>
-                </div>
-            </div>
-        </div>
+
     </div>
 
         <c:if test="${canManageSku}">
-            <details class="mb-4">
-                <summary class="mb-2">Tạo biến thể mới kèm mã vật lý đầu tiên</summary>
-                <c:if test="${not empty variantAttributes}"><a class="btn btn-sm btn-outline-primary mb-3" href="${pageContext.request.contextPath}/sku-bulk?productId=${product.productId}">Tạo biến thể hàng loạt</a></c:if>
-                <div class="card-custom mb-4">
-                    <div class="card-body p-4">
-
-                        <h5 class="fw-bold mb-4">
-                            <i class="bi bi-plus-circle me-2 text-primary"></i>
-                            Tạo biến thể mới
-                        </h5>
-
-                        <form action="${pageContext.request.contextPath}/product-sku"
-                              method="POST"
-                              class="sku-form">
-
-                            <input type="hidden" name="action" value="createVariant">
-                            <input type="hidden" name="productId"
-                                   value="${product.productId}">
-
-                            <div class="row g-3 mb-4">
-
-                                <div class="col-6">
-                                    <label class="form-label fw-semibold">
-                                        Mã vật lý đầu tiên <span class="text-danger">*</span>
-                                    </label>
-                                    <input type="text" name="skuCode"
-                                           class="form-control" maxlength="100"
-                                           placeholder="VD: IP15P-001"
-                                           required>
-                                </div>
-
-                                <div class="col-6">
-                                    <label class="form-label fw-semibold">
-                                        Trạng thái
-                                    </label>
-                                    <select name="isActive" class="form-select">
-                                        <option value="true">Đang kinh doanh</option>
-                                        <option value="false">Ngừng kinh doanh</option>
-                                    </select>
-                                </div>
-
-                                <div class="col-4">
-                                    <label class="form-label fw-semibold">
-                                        Giá bán (VNĐ)
-                                        <span class="text-danger">*</span>
-                                    </label>
-                                    <input type="text" name="priceStr"
-                                           class="form-control money-input"
-                                           inputmode="numeric"
-                                           placeholder="27.990.000" required>
-                                </div>
-
-                                <div class="col-4">
-                                    <label class="form-label fw-semibold">
-                                        Giá niêm yết (VNĐ)
-                                    </label>
-                                    <input type="text" name="originalPriceStr"
-                                           class="form-control money-input"
-                                           inputmode="numeric"
-                                           placeholder="29.990.000">
-                                </div>
-
-                                <div class="col-4">Đăng ký cấu hình và mã vật lý đầu tiên cho biến thể.</div>
-                            </div>
-
-                            <!-- FORM THUỘC TÍNH ĐỘNG -->
-                            <c:if test="${not empty variantAttributes}">
-
-                                <div class="border rounded-3 p-3 mb-4">
-                                    <h6 class="fw-bold mb-3">
-                                        Giá Trị Biến Thể
-                                    </h6>
-
-                                    <div class="row g-3">
-                                        <c:forEach items="${variantAttributes}"
-                                                   var="config">
-
-                                            <div class="col-6">
-                                                <label class="form-label fw-semibold">
-                                                    <c:out value="${config.attributeName}"/>
-                                                    <c:if test="${config.required}">
-                                                        <span class="text-danger">*</span>
-                                                    </c:if>
-                                                </label>
-
-                                                <input type="hidden" name="attributeIds"
-                                                       value="${config.attributeId}">
-
-                                                <c:choose>
-                                                    <c:when test="${config.dataType eq 'BOOLEAN'}">
-                                                        <select name="attributeValues"
-                                                                class="form-select"
-                                                                ${config.required ? 'required' : ''}>
-                                                            <option value="">-- Chọn --</option>
-                                                            <option value="true">Có</option>
-                                                            <option value="false">Không</option>
-                                                        </select>
-                                                    </c:when>
-
-                                                    <c:when test="${config.dataType eq 'NUMBER'}">
-                                                        <input type="number"
-                                                               name="attributeValues"
-                                                               class="form-control"
-                                                               step="0.0001"
-                                                               ${config.required ? 'required' : ''}>
-                                                    </c:when>
-
-                                                    <c:otherwise>
-                                                        <input type="text"
-                                                               name="attributeValues"
-                                                               class="form-control"
-                                                               maxlength="255"
-                                                               ${config.required ? 'required' : ''}>
-                                                    </c:otherwise>
-                                                </c:choose>
-
-                                                <c:if test="${not empty config.unit}">
-                                                    <div class="form-text">
-                                                        Đơn vị:
-                                                        <c:out value="${config.unit}"/>
-                                                    </div>
-                                                </c:if>
-                                            </div>
-
-                                        </c:forEach>
-                                    </div>
-                                </div>
-                            </c:if>
-
-                            <div class="text-end">
-                                <button type="submit" class="btn btn-primary px-4">
-                                    <i class="bi bi-plus-lg me-1"></i>
-                                    Tạo biến thể và mã vật lý đầu tiên
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </details>
+            <a class="btn btn-outline-primary mb-4" href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}&amp;screen=createVariant"><i class="bi bi-plus-lg" aria-hidden="true"></i> Tạo biến thể mới</a>
         </c:if>
 
         <!-- =================================== -->
@@ -247,21 +92,12 @@
                     </span>
                 </div>
 
-                <form method="get" action="${pageContext.request.contextPath}/product-sku" class="row g-3 p-4 border-bottom align-items-end" id="sku-filter-form">
-                    <input type="hidden" name="productId" value="${product.productId}">
-                    <label class="col-4">Tìm mã vật lý
-                        <input type="search" name="q" class="form-control" maxlength="100" placeholder="Ví dụ: GARMIN-165-001" value="<c:out value='${skuSearch}'/>">
-                    </label>
-                    <label class="col-3">Biến thể
-                        <select name="variantId" class="form-select"><option value="">Tất cả biến thể</option>
+                <form method="get" action="${pageContext.request.contextPath}/product-sku" class="management-filters" id="sku-filter-form">
+<input type="hidden" name="productId" value="${product.productId}">
+<label class="management-filter-field management-filter-search"><span>Từ khóa</span><span class="management-filter-input"><i class="bi bi-search" aria-hidden="true"></i><input type="search" name="q" class="form-control" maxlength="100" placeholder="Ví dụ: GARMIN-165-001" value="<c:out value='${skuSearch}'/>"></span></label><label class="management-filter-field"><span>Biến thể</span><select name="variantId" class="form-select"><option value="">Tất cả biến thể</option>
                             <c:forEach items="${variants}" var="v"><option value="${v.variantId}" ${selectedVariantId eq v.variantId ? 'selected' : ''}>#${v.variantId}<c:forEach items="${v.attributeValues}" var="a"> · <c:out value="${a.displayValue}"/></c:forEach></option></c:forEach>
-                        </select>
-                    </label>
-                    <label class="col-3">Trạng thái
-                        <select name="scope" class="form-select"><option value="all" ${not availableOnly ? 'selected' : ''}>Tất cả mã</option><option value="available" ${availableOnly ? 'selected' : ''}>Chỉ mã có thể gán</option></select>
-                    </label>
-                    <div class="col-2"><button type="submit" class="btn btn-primary w-100">Lọc danh sách</button></div>
-                </form>
+                        </select></label><label class="management-filter-field"><span>Trạng thái</span><select name="scope" class="form-select"><option value="all" ${skuStatusFilter eq 'all' ? 'selected' : ''}>Tất cả trạng thái</option><option value="active" ${skuStatusFilter eq 'active' ? 'selected' : ''}>Đang hoạt động</option><option value="inactive" ${skuStatusFilter eq 'inactive' ? 'selected' : ''}>Ngừng hoạt động</option></select></label><div class="management-filter-actions"><button type="submit" class="btn btn-primary management-filter-apply"><i class="bi bi-funnel" aria-hidden="true"></i>Lọc</button><a class="btn btn-outline-secondary management-filter-reset" href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Đặt lại</a></div>
+</form>
                 <div class="table-responsive">
                     <table class="table table-custom align-middle mb-0">
 
@@ -324,19 +160,7 @@
                                                 </c:choose>
                                             </td>
 
-                                            <td>
-
-                                                <c:out value="${sku.active ? 'Hoạt động' : 'Tạm ngừng'}"/>
-                                                <div class="small">
-                                                    <c:choose>
-                                                        <c:when test="${skuStates[sku.skuId] eq 'ALLOCATED'}">Đã gán cho đơn</c:when>
-                                                        <c:when test="${skuStates[sku.skuId] eq 'HISTORY'}">Có lịch sử bán hoặc trả hàng</c:when>
-                                                        <c:when test="${skuStates[sku.skuId] eq 'AVAILABLE'}"><span class="text-success">Có thể gán</span></c:when>
-                                                        <c:when test="${skuStates[sku.skuId] eq 'NO_STOCK'}">Chưa thể cấp hàng</c:when>
-                                                        <c:otherwise>Không thể gán</c:otherwise>
-                                                    </c:choose>
-                                                </div>
-                                            </td>
+                                            <td><span class="badge ${sku.active ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}">${sku.active ? 'Đang hoạt động' : 'Ngừng hoạt động'}</span></td>
 
                                             <c:if test="${canManageSku}">
                                                 <td class="text-end pe-4">
@@ -344,15 +168,10 @@
                                                          justify-content-end gap-1">
 
                                                         <c:if test="${skuStates[sku.skuId] ne 'ALLOCATED' and skuStates[sku.skuId] ne 'HISTORY'}">
-                                                            <a class="sku-action-button" href="${pageContext.request.contextPath}/product-sku?view=edit&amp;skuId=${sku.skuId}" title="Chỉnh sửa SKU" aria-label="Chỉnh sửa SKU <c:out value='${sku.skuCode}'/>"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
+                                                            <a class="sku-action-button management-action" href="${pageContext.request.contextPath}/product-sku?view=edit&amp;skuId=${sku.skuId}" title="Chỉnh sửa SKU" aria-label="Chỉnh sửa SKU <c:out value='${sku.skuCode}'/>"><i class="bi bi-pencil-square" aria-hidden="true"></i><span class="visually-hidden">Chỉnh sửa SKU</span></a>
                                                         </c:if>
 
-                                                        <button type="button"
-                                                                class="btn btn-sm btn-outline-secondary"
-                                                                data-bs-toggle="modal"
-                                                                data-bs-target="#imagesModal${sku.skuId}">
-                                                            <i class="bi bi-images"></i> Ảnh
-                                                        </button>
+                                                        <c:url var="skuImagesUrl" value="/product-sku"><c:param name="productId" value="${product.productId}"/><c:param name="variantId" value="${selectedVariantId}"/><c:param name="scope" value="${skuStatusFilter}"/><c:param name="q" value="${skuSearch}"/><c:param name="page" value="${skuPage}"/><c:param name="screen" value="images"/><c:param name="itemId" value="${sku.skuId}"/></c:url><a class="management-action" href="${fn:escapeXml(skuImagesUrl)}" title="Ảnh SKU" aria-label="Ảnh SKU" ><i class="bi bi-images" aria-hidden="true"></i><span class="visually-hidden">Ảnh SKU</span></a>
 
                                                         <c:choose>
                                                             <c:when test="${skuStates[sku.skuId] eq 'ALLOCATED' or skuStates[sku.skuId] eq 'HISTORY'}">
@@ -360,12 +179,12 @@
                                                             </c:when>
                                                             <c:otherwise>
                                                                 <c:if test="${sku.active}">
-                                                                    <a class="btn btn-sm btn-outline-danger"
-                                                                       href="${pageContext.request.contextPath}/product-sku?confirm=delete&amp;productId=${product.productId}&amp;skuId=${sku.skuId}">Ngừng sử dụng mã</a>
+                                                                    <a class="btn btn-sm btn-outline-danger management-action management-action-danger"
+                                                                       href="${pageContext.request.contextPath}/product-sku?confirm=delete&amp;productId=${product.productId}&amp;skuId=${sku.skuId}" title="Ngừng sử dụng mã" aria-label="Ngừng sử dụng mã"><i class="bi bi-pause-circle" aria-hidden="true"></i><span class="visually-hidden">Ngừng sử dụng mã</span></a>
                                                                 </c:if>
                                                                 <c:choose>
                                                                     <c:when test="${not skuReferenced[sku.skuId]}">
-                                                                        <a class="btn btn-sm btn-danger" href="${pageContext.request.contextPath}/product-sku?confirm=hardDelete&amp;productId=${product.productId}&amp;skuId=${sku.skuId}">Xóa vĩnh viễn</a>
+                                                                        <a class="btn btn-sm btn-danger management-action management-action-danger" href="${pageContext.request.contextPath}/product-sku?confirm=hardDelete&amp;productId=${product.productId}&amp;skuId=${sku.skuId}" title="Xóa vĩnh viễn" aria-label="Xóa vĩnh viễn"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">Xóa vĩnh viễn</span></a>
                                                                     </c:when>
                                                                     <c:otherwise><span class="small text-muted">Mã đang có tham chiếu, không thể xóa.</span></c:otherwise>
                                                                 </c:choose>
@@ -398,8 +217,8 @@
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-4 border-top" id="sku-pagination">
                     <span class="small text-muted">Trang ${skuPage}/${skuPageCount} · ${skuResultCount} mã · 20 mã mỗi trang</span>
                     <div class="d-flex gap-2">
-                        <c:if test="${skuPage gt 1}"><c:url var="skuPrev" value="/product-sku"><c:param name="productId" value="${product.productId}"/><c:param name="variantId" value="${selectedVariantId}"/><c:param name="scope" value="${availableOnly ? 'available' : 'all'}"/><c:param name="q" value="${skuSearch}"/><c:param name="page" value="${skuPage - 1}"/></c:url><a class="btn btn-sm btn-outline-secondary" href="${skuPrev}">Trang trước</a></c:if>
-                        <c:if test="${skuPage lt skuPageCount}"><c:url var="skuNext" value="/product-sku"><c:param name="productId" value="${product.productId}"/><c:param name="variantId" value="${selectedVariantId}"/><c:param name="scope" value="${availableOnly ? 'available' : 'all'}"/><c:param name="q" value="${skuSearch}"/><c:param name="page" value="${skuPage + 1}"/></c:url><a class="btn btn-sm btn-outline-secondary" href="${skuNext}">Trang sau</a></c:if>
+                        <c:if test="${skuPage gt 1}"><c:url var="skuPrev" value="/product-sku"><c:param name="productId" value="${product.productId}"/><c:param name="variantId" value="${selectedVariantId}"/><c:param name="scope" value="${skuStatusFilter}"/><c:param name="q" value="${skuSearch}"/><c:param name="page" value="${skuPage - 1}"/></c:url><a class="btn btn-sm btn-outline-secondary" href="${skuPrev}">Trang trước</a></c:if>
+                        <c:if test="${skuPage lt skuPageCount}"><c:url var="skuNext" value="/product-sku"><c:param name="productId" value="${product.productId}"/><c:param name="variantId" value="${selectedVariantId}"/><c:param name="scope" value="${skuStatusFilter}"/><c:param name="q" value="${skuSearch}"/><c:param name="page" value="${skuPage + 1}"/></c:url><a class="btn btn-sm btn-outline-secondary" href="${skuNext}">Trang sau</a></c:if>
                     </div>
                 </div>
             </div>
@@ -410,245 +229,17 @@
         <!-- =================================== -->
 
         <c:if test="${canManageSku}">
-            <c:forEach items="${skuList}" var="sku">
-                <!-- =================================== -->
-                <!-- MODAL QUẢN LÝ ẢNH SKU             -->
-                <!-- =================================== -->
 
-                <c:set var="skuImages"
-                       value="${skuImagesBySkuId[sku.skuId]}"/>
-
-                <div class="modal fade"
-                     id="imagesModal${sku.skuId}"
-                     tabindex="-1"
-                     aria-hidden="true">
-
-                    <div class="modal-dialog modal-xl modal-dialog-scrollable">
-                        <div class="modal-content">
-
-                            <div class="modal-header">
-                                <div>
-                                    <h5 class="modal-title fw-bold">
-                                        Ảnh dùng chung của biến thể
-                                    </h5>
-                                    <small class="text-muted">Biến thể #${sku.variantId} · Thay đổi ảnh áp dụng cho tất cả mã cùng biến thể.</small>
-                                </div>
-                                <button type="button" class="btn-close"
-                                        data-bs-dismiss="modal"
-                                        aria-label="Đóng"></button>
-                            </div>
-
-                            <div class="modal-body">
-
-                                <!-- UPLOAD -->
-                                <form action="${pageContext.request.contextPath}/sku-images"
-                                      method="POST"
-                                      enctype="multipart/form-data"
-                                      class="sku-image-upload-form border rounded-3 p-3 mb-4">
-
-                                    <input type="hidden" name="action" value="upload">
-                                    <input type="hidden" name="productId"
-                                           value="${product.productId}">
-                                    <input type="hidden" name="skuId"
-                                           value="${sku.skuId}">
-
-                                    <h6 class="fw-bold mb-3">
-                                        Upload Ảnh Mới
-                                    </h6>
-
-                                    <div class="row g-3 align-items-end">
-                                        <div class="col-9">
-                                            <input type="file" name="skuImages"
-                                                   class="form-control sku-image-input"
-                                                   accept="image/jpeg,image/png,image/webp"
-                                                   multiple required>
-                                            <div class="form-text">
-                                                Tối đa 10 ảnh/lần, mỗi ảnh tối đa 10MB.
-                                            </div>
-                                        </div>
-
-                                        <div class="col-3">
-                                            <button type="submit"
-                                                    class="btn btn-primary w-100">
-                                                Upload
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div class="sku-upload-preview
-                                         d-flex flex-wrap gap-2 mt-3"></div>
-                                </form>
-
-                                <h6 class="fw-bold mb-3">
-                                    Ảnh Hiện Có (${fn:length(skuImages)})
-                                </h6>
-
-                                <c:choose>
-                                    <c:when test="${not empty skuImages}">
-
-                                        <div class="alert alert-info small">
-                                            Sử dụng nút lên/xuống để thay đổi thứ tự.
-                                            Sau đó nhấn <strong>Lưu thứ tự</strong>.
-                                        </div>
-
-                                        <div class="sku-image-order-list"
-                                             data-sku-id="${sku.skuId}">
-
-                                            <c:forEach items="${skuImages}"
-                                                       var="img"
-                                                       varStatus="st">
-
-                                                <div class="sku-image-item
-                                                     border rounded-3 p-3 mb-2"
-                                                     data-image-id="${img.imageId}">
-
-                                                    <div class="d-flex flex-wrap
-                                                         align-items-center gap-3">
-
-                                                        <span class="badge bg-light
-                                                              text-dark border
-                                                              sku-image-position">
-                                                            ${st.count}
-                                                        </span>
-
-                                                        <img src="${pageContext.request.contextPath}/${img.imageUrl}"
-                                                             alt="Ảnh biến thể"
-                                                             class="img-thumbnail"
-                                                             style="width:100px;height:100px;object-fit:cover;">
-
-                                                        <div class="flex-grow-1">
-                                                            <div class="fw-semibold">
-                                                                Image #${img.imageId}
-                                                            </div>
-
-                                                            <c:if test="${img.primary}">
-                                                                <span class="badge bg-success-subtle
-                                                                      text-success border">
-                                                                    <i class="bi bi-star-fill me-1"></i>
-                                                                    Ảnh chính
-                                                                </span>
-                                                            </c:if>
-
-                                                            <div class="small text-muted
-                                                                 text-break mt-1">
-                                                                <c:out value="${img.imageUrl}"/>
-                                                            </div>
-                                                        </div>
-
-                                                        <div class="btn-group">
-                                                            <button type="button"
-                                                                    class="btn btn-outline-secondary move-image-up"
-                                                                    title="Lên">
-                                                                <i class="bi bi-arrow-up"></i>
-                                                            </button>
-                                                            <button type="button"
-                                                                    class="btn btn-outline-secondary move-image-down"
-                                                                    title="Xuống">
-                                                                <i class="bi bi-arrow-down"></i>
-                                                            </button>
-                                                        </div>
-
-                                                        <div class="d-flex flex-wrap gap-2">
-
-                                                            <c:if test="${not img.primary}">
-                                                                <form action="${pageContext.request.contextPath}/sku-images"
-                                                                      method="POST">
-                                                                    <input type="hidden" name="action"
-                                                                           value="setPrimary">
-                                                                    <input type="hidden" name="productId"
-                                                                           value="${product.productId}">
-                                                                    <input type="hidden" name="skuId"
-                                                                           value="${sku.skuId}">
-                                                                    <input type="hidden" name="imageId"
-                                                                           value="${img.imageId}">
-                                                                    <button type="submit"
-                                                                            class="btn btn-sm btn-outline-primary">
-                                                                        Đặt ảnh chính
-                                                                    </button>
-                                                                </form>
-                                                            </c:if>
-
-                                                            <form action="${pageContext.request.contextPath}/sku-images"
-                                                                  method="POST">
-                                                                <input type="hidden" name="action"
-                                                                       value="delete">
-                                                                <input type="hidden" name="productId"
-                                                                       value="${product.productId}">
-                                                                <input type="hidden" name="skuId"
-                                                                       value="${sku.skuId}">
-                                                                <input type="hidden" name="imageId"
-                                                                       value="${img.imageId}">
-                                                                <button type="submit"
-                                                                        class="btn btn-sm btn-outline-danger"
-                                                                        onclick="return confirm('Gỡ ảnh này?');">
-                                                                    Gỡ ảnh
-                                                                </button>
-                                                            </form>
-
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                            </c:forEach>
-                                        </div>
-
-                                        <!-- LƯU THỨ TỰ -->
-                                        <form action="${pageContext.request.contextPath}/sku-images"
-                                              method="POST"
-                                              class="sku-reorder-form mt-3"
-                                              data-sku-id="${sku.skuId}">
-
-                                            <input type="hidden" name="action"
-                                                   value="reorder">
-                                            <input type="hidden" name="productId"
-                                                   value="${product.productId}">
-                                            <input type="hidden" name="skuId"
-                                                   value="${sku.skuId}">
-
-                                            <div class="reorder-hidden-inputs"></div>
-
-                                            <div class="text-end">
-                                                <button type="submit"
-                                                        class="btn btn-outline-primary">
-                                                    <i class="bi bi-save me-1"></i>
-                                                    Lưu thứ tự
-                                                </button>
-                                            </div>
-                                        </form>
-
-                                    </c:when>
-
-                                    <c:otherwise>
-                                        <div class="text-center text-muted
-                                             bg-light rounded-3 py-5">
-                                            <i class="bi bi-image fs-2"></i>
-                                            <p class="mb-0 mt-2">
-                                                Biến thể chưa có ảnh.
-                                            </p>
-                                        </div>
-                                    </c:otherwise>
-                                </c:choose>
-
-                            </div>
-
-                            <div class="modal-footer">
-                                <button type="button"
-                                        class="btn btn-secondary"
-                                        data-bs-dismiss="modal">
-                                    Đóng
-                                </button>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-
-            </c:forEach>
         </c:if>
 
     </c:if>
 </div>
 
+
+</c:otherwise></c:choose>
 <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-forms.js?v=1" data-oecs-form="skuList" defer></script>
 
+</div>
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

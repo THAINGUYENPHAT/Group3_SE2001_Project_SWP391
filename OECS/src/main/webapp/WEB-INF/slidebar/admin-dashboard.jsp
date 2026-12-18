@@ -3,7 +3,6 @@
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 <%@include file="/WEB-INF/include/header.jsp"%>
 <fmt:setLocale value="vi_VN"/>
-<c:url var="dashboardReportUrl" value="/admin/report"><c:param name="startDate" value="${startDate}"/><c:param name="endDate" value="${endDate}"/></c:url>
 <div class="dashboard-heading">
     <div><h1>Admin Dashboard</h1><p class="dashboard-subtitle">Tổng quan kinh doanh và quản trị</p></div>
     <form class="dashboard-filter" method="get" action="${pageContext.request.contextPath}/admin/dashboard">
@@ -15,7 +14,6 @@
     </form>
 </div>
 <c:if test="${not empty dateError}"><div class="alert alert-warning"><c:out value="${dateError}"/> Đang hiển thị 30 ngày gần nhất.</div></c:if>
-<a class="refund-summary" href="${pageContext.request.contextPath}/staff/refunds"><span><i class="bi bi-cash-coin me-2" aria-hidden="true"></i><strong><fmt:formatNumber value="${refundCaseCount}"/></strong> đơn cần đối soát hoàn tiền</span><span>Xem danh sách <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></span></a>
 <div class="dashboard-kpis">
     <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-cash-stack" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Tổng doanh thu</div><div class="dashboard-kpi-value money"><fmt:formatNumber value="${totalRevenue}" pattern="#,##0"/> đ</div><div class="dashboard-kpi-small">Giao thành công trong kỳ, trừ tiền hoàn thành công trong kỳ</div></div></div>
     <a class="dashboard-kpi" href="${pageContext.request.contextPath}/admin/orders" aria-label="Quản lý đơn hàng: xem danh sách"><span class="dashboard-kpi-icon"><i class="bi bi-cart3" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Tổng đơn hàng</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${totalOrders}"/></div><div class="dashboard-kpi-small">Đơn được tạo trong kỳ</div></div></a>
@@ -29,7 +27,7 @@
     <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-box-seam" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Hàng khả dụng</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${sellableStock}"/></div><div class="dashboard-kpi-small">Tồn thực tế trừ giữ chỗ và hàng lỗi</div></div></div>
 </div>
 <section class="dashboard-panel" aria-labelledby="revenue-heading">
-    <div class="dashboard-panel-heading"><div><h2 id="revenue-heading">Doanh thu theo ${groupBy eq 'month' ? 'tháng' : 'ngày'}</h2><div class="small text-muted mt-1">Theo ngày giao thành công và ngày hoàn tiền · VNĐ</div></div><a class="btn btn-outline-primary btn-sm" href="<c:out value='${dashboardReportUrl}'/>">Báo cáo</a></div>
+    <div class="dashboard-panel-heading"><div><h2 id="revenue-heading">Doanh thu theo ${groupBy eq 'month' ? 'tháng' : 'ngày'}</h2><div class="small text-muted mt-1">Theo ngày giao thành công và ngày hoàn tiền · VNĐ</div></div></div>
     <c:choose>
         <c:when test="${empty revenueByDate}"><p class="text-muted text-center py-5 mb-0">Không có doanh thu hoặc hoàn tiền trong kỳ.</p></c:when>
         <c:otherwise>
@@ -56,11 +54,11 @@
         </div>
     </section>
     <section class="dashboard-panel" aria-labelledby="low-stock-heading">
-        <div class="dashboard-panel-heading"><h2 id="low-stock-heading">Biến thể tồn kho thấp</h2></div>
+        <div class="dashboard-panel-heading"><h2 id="low-stock-heading">Cảnh báo tồn kho</h2></div>
         <div class="dashboard-panel-body dashboard-scroll table-responsive">
             <table class="dashboard-table"><thead><tr><th>Sản phẩm / Biến thể</th><th class="text-end">Khả dụng</th><th>Trạng thái</th></tr></thead><tbody>
-            <c:forEach var="variant" items="${lowStockProducts}" end="9"><tr><td><c:out value="${variant[1]}"/><div class="small text-muted"><c:out value="${variant[0]}"/></div></td><td class="text-end"><fmt:formatNumber value="${variant[3]}"/></td><td><span class="dashboard-pill ${variant[3] le 0 ? 'warning' : 'low'}">${variant[3] le 0 ? 'Hết hàng' : 'Sắp hết'}</span></td></tr></c:forEach>
-            <c:if test="${empty lowStockProducts}"><tr><td colspan="3" class="dashboard-empty">Không có biến thể tồn kho thấp.</td></tr></c:if>
+            <c:forEach var="variant" items="${lowStockProducts}" end="9"><tr><td><c:out value="${variant[1]}"/><div class="small text-muted"><c:out value="${variant[0]}"/></div></td><td class="text-end"><fmt:formatNumber value="${variant[2]}"/></td><td><span class="dashboard-pill ${variant[2] le 0 ? 'warning' : 'low'}">${variant[2] le 0 ? 'Hết hàng' : 'Sắp hết'}</span></td></tr></c:forEach>
+            <c:if test="${empty lowStockProducts}"><tr><td colspan="3" class="dashboard-empty">Không có mặt hàng tồn kho thấp.</td></tr></c:if>
             </tbody></table>
             <p class="small text-muted mt-3 mb-0">Tồn khả dụng hiện tại, không áp dụng bộ lọc ngày. Hiển thị tối đa 10 biến thể.</p>
         </div>

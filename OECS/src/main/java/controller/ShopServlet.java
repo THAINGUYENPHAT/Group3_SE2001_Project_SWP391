@@ -257,7 +257,7 @@ public class ShopServlet extends HttpServlet {
                     variants = Collections.emptyList();
                 }
 
-              
+
                 ProductVariant selectedVariant
                         = chooseDefaultVariant(variants);
 

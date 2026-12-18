@@ -53,7 +53,8 @@ public class OrderDAO {
     // UC-8.2 - View Order History
 
     /**
-     * Binds the same search criteria for the tab counts and the order list.
+     * UC-8.2 AF01 matches an exact order ID or literal keywords in product names and assigned SKU
+     * codes for the same account.
      */
     private int bindSearch(PreparedStatement ps, int accountId, String query)
             throws SQLException {
@@ -111,8 +112,8 @@ public class OrderDAO {
     }
 
     /**
-     * Returns one page of matching orders.
-     * An empty status list includes all statuses.
+     * UC-8.2 (BR-03) returns the customer's matching orders by creation time and ID, newest
+     * first. An empty status list includes all statuses.
      */
     public List<Order> findPurchasePage(
             int accountId, String query, List<String> statuses,
@@ -158,8 +159,8 @@ public class OrderDAO {
     }
 
     /**
-     * Loads all items on the page in one query
-     * and keeps each order line separate.
+     * UC-8.2 and UC-8.3 (BR-03, BR-27) load saved quantities and prices for owned orders. Only
+     * unreviewed lines within seven days of completed delivery can be reviewed.
      */
     public Map<Integer, List<Map<String, Object>>> findItemsForOrders(
             int accountId, List<Integer> ids) throws SQLException {
@@ -179,6 +180,11 @@ public class OrderDAO {
 
         String sql = "SELECT i.order_product_id, i.order_id, i.sku_id, v.variant_id, v.product_id, "
                 + "i.price, i.quantity, o.order_status, "
+                // BR-27: Check each purchased unit without a query per item.
+                + "CASE WHEN o.order_status = 'COMPLETED' "
+                + "AND o.delivered_at BETWEEN DATEADD(DAY, -7, SYSDATETIME()) AND SYSDATETIME() "
+                + "AND NOT EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW pr "
+                + "WHERE pr.order_product_id = i.order_product_id) THEN 1 ELSE 0 END AS can_review, "
                 + VISIBLE_SKU + " AS sku_code, "
                 + CartDAO.VARIANT_LABEL_SQL + ", "
                 + "COALESCE(i.product_name_snapshot, p.product_name) AS product_name, "
@@ -258,7 +264,8 @@ public class OrderDAO {
     }
 
     /**
-     * Reads events in chronological order for the tracking timeline.
+     * UC-8.3 (BR-03) reads the owned order's events in chronological order to build the tracking
+     * timeline.
      */
     public List<Map<String, Object>> findHistory(
             int orderId, int accountId) throws SQLException {
@@ -302,12 +309,14 @@ public class OrderDAO {
 
     public static final class CartLine {
         public final int cartItemId;
+        public final int variantId;
         public final int skuId;
         public final int quantity;
         public final BigDecimal price;
 
-        CartLine(int cartItemId, int skuId, int quantity, BigDecimal price) {
+        CartLine(int cartItemId, int variantId, int skuId, int quantity, BigDecimal price) {
             this.cartItemId = cartItemId;
+            this.variantId = variantId;
             this.skuId = skuId;
             this.quantity = quantity;
             this.price = price;
@@ -328,6 +337,10 @@ public class OrderDAO {
         }
     }
 
+    /**
+     * UC-8.1 (BR-02) resolves the customer ID only for an active account that is neither deleted
+     * nor currently locked.
+     */
     public int requireActiveCustomer(Connection conn, int userId) throws SQLException {
         String sql = "SELECT c.customer_id FROM dbo.CUSTOMER c, dbo.ACCOUNT a "
                 + "WHERE c.account_id = a.account_id AND a.account_id = ? "
@@ -344,7 +357,10 @@ public class OrderDAO {
         }
     }
 
-    /** Read the customer's delivery address under the checkout transaction. */
+    /**
+     * UC-8.1 (BR-03) reads an owned delivery address under lock and copies its recipient details
+     * into the order.
+     */
     public void loadShippingAddress(Connection conn, Order order) throws SQLException {
         String sql = "SELECT recipient_name, phone_number, address_line FROM dbo.CUSTOMER_ADDRESS "
                 + "WITH (HOLDLOCK) WHERE address_id = ? AND customer_id = ? AND is_deleted = 0";
@@ -362,7 +378,10 @@ public class OrderDAO {
         }
     }
 
-    /** Lock cart lines and variants in a stable order and load current prices and available stock. */
+    /**
+     * UC-8.1 (BR-09, BR-08, BR-41) locks selected cart lines and variants, reads current prices
+     * and checks stock after reservations and defects.
+     */
     public List<CartLine> lockCartItems(Connection conn, int customerId, List<Integer> selectedIds)
             throws SQLException {
         boolean selectedMode = selectedIds != null;
@@ -412,13 +431,13 @@ public class OrderDAO {
                                 + " không đủ hàng hoặc không hợp lệ.");
                     }
 
-                    // Resolve the SKU reference for the order item.
+                    // BR-23 defers assignment of individual physical units until confirmation.
                     int skuId = rs.getInt("sku_id");
                     if (rs.wasNull() || skuId <= 0) {
                         throw new IllegalArgumentException("Biến thể #" + variantId
                                 + " chưa có SKU hoạt động để tạo dòng hàng.");
                     }
-                    lines.add(new CartLine(cartItemId, skuId, quantity, price));
+                    lines.add(new CartLine(cartItemId, variantId, skuId, quantity, price));
                 }
             }
         }
@@ -426,14 +445,15 @@ public class OrderDAO {
     }
 
     /**
-     * Locks the voucher and checks its validity, minimum spend and usage limits.
-     * Cancelled and expired orders are excluded from usage counts.
+     * UC-8.1 (BR-13, BR-15) locks the voucher and checks validity, minimum spend and usage
+     * limits. Cancelled and expired orders no longer consume a use.
      */
     public VoucherResult lockVoucher(Connection conn, int customerId, String voucherCode,
             BigDecimal subtotal) throws SQLException {
         String sql = "SELECT voucher_id, discount_type, discount_value, "
                 + "max_discount, usage_limit, per_user_limit FROM dbo.VOUCHER WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE UPPER(code) = UPPER(?) AND SYSDATETIME() BETWEEN valid_from AND valid_to "
+                + "WHERE UPPER(code) = UPPER(?) "
+                + "AND DATEADD(HOUR, 7, SYSUTCDATETIME()) BETWEEN valid_from AND valid_to "
                 + "AND min_order_value <= ?";
         int voucherId;
         String discountType;
@@ -488,7 +508,7 @@ public class OrderDAO {
     }
 
     /**
-     * BR-51 and BR-52: Set the initial deadline once, relative to order creation.
+     * BR-17: Set the initial deadline once, relative to order creation.
      * SQL Server stores created_at in local time and payment_expires_at in UTC.
      */
     public void setPaymentExpiration(Connection conn, int orderId, int minutes) throws SQLException {
@@ -504,8 +524,13 @@ public class OrderDAO {
         }
     }
 
+    /**
+     * UC-8.1 (BR-13) records the selected voucher once inside the order transaction after the
+     * reservation succeeds.
+     */
     public void recordVoucherUsage(Connection conn, int voucherId, int orderId) throws SQLException {
-        String sql = "INSERT INTO dbo.VOUCHER_USAGE (voucher_id, order_id) VALUES (?, ?)";
+        String sql = "INSERT INTO dbo.VOUCHER_USAGE (voucher_id, order_id, used_at) "
+                + "VALUES (?, ?, DATEADD(HOUR, 7, SYSUTCDATETIME()))";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, voucherId);
             ps.setInt(2, orderId);
@@ -515,6 +540,10 @@ public class OrderDAO {
         }
     }
 
+    /**
+     * UC-8.1 removes only the purchased lines owned by this customer. A missing line aborts the
+     * transaction.
+     */
     public void removePurchasedItems(Connection conn, int customerId, List<CartLine> lines) throws SQLException {
         String sql = "DELETE FROM dbo.CART_PRODUCT WHERE customer_id = ? AND CART_PRODUCT_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -528,12 +557,15 @@ public class OrderDAO {
         }
     }
 
-    /** UC-8.1: Reuse a previous order for the same account and checkout token. */
-    public Integer findIdByToken(
+    /**
+     * UC-8.1 AF03 (BR-03) finds the saved order for the same account and checkout token,
+     * including its current payment state.
+     */
+    public Order findByToken(
             Connection conn, int accountId, String checkoutToken)
             throws SQLException {
 
-        String sql = "SELECT o.order_id "
+        String sql = "SELECT o.*, c.account_id "
                 + "FROM dbo.[ORDER] o, dbo.CUSTOMER c "
                 + "WHERE o.customer_id = c.customer_id "
                 + "AND c.account_id = ? "
@@ -545,14 +577,14 @@ public class OrderDAO {
             ps.setString(2, checkoutToken);
 
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? rs.getInt("order_id") : null;
+                return rs.next() ? mapOrder(rs) : null;
             }
         }
     }
 
     /**
-     * Inserts the order using the checkout transaction
-     * and returns its generated ID.
+     * UC-8.1 saves the delivery details, totals, initial statuses and checkout token in the
+     * caller's transaction and returns the generated order ID.
      */
     public int insert(Connection conn, Order order, String checkoutToken)
             throws SQLException {
@@ -604,8 +636,8 @@ public class OrderDAO {
     }
 
     /**
-     * Saves the product name and price.
-     * Staff assign physical SKUs at confirmation.
+     * UC-8.1 saves the original name, price and quantity with a provisional SKU. Physical units
+     * are assigned at confirmation under BR-23.
      */
     public void insertItem(
             Connection conn, int orderId, int skuId,
@@ -637,6 +669,10 @@ public class OrderDAO {
         }
     }
 
+    /**
+     * UC-8.1 records the initial status and customer account in the same transaction as the
+     * order.
+     */
     public void addHistory(Connection conn, int orderId, String status, int accountId)
             throws SQLException {
         String sql = "INSERT INTO dbo.ORDER_STATUS_HISTORY "
@@ -728,6 +764,7 @@ public class OrderDAO {
 
         Map<String, Object> item = new LinkedHashMap<>();
 
+        item.put("canReview", rs.getBoolean("can_review"));
         item.put("orderItemId", rs.getInt("order_product_id"));
         item.put("orderProductId", rs.getInt("order_product_id"));
         item.put("skuId", rs.getInt("sku_id"));

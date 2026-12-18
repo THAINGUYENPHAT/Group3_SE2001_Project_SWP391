@@ -1,6 +1,11 @@
 package service;
 
 import db.DBContext;
+import dao.BrandDAO;
+import dao.AuditLogDAO;
+import model.AuditLog;
+import model.Brand;
+import model.Employee;
 import model.Product;
 import model.ProductSpec;
 
@@ -30,6 +35,73 @@ public class ProductCatalogService extends DBContext {
             = Logger.getLogger(
                     ProductCatalogService.class.getName()
             );
+
+    /**
+     * UC-17.2, UC-17.3 and UC-17.4 (BR-02, BR-39) require an active Admin. Commit the brand
+     * change and its audit record together, blocking deactivation of referenced brands.
+     */
+    public String saveBrand(Brand brand, boolean delete, Employee actor, String ip) throws SQLException {
+        if (actor == null || !actor.isActive() || !actor.isAdmin()) {
+            throw new IllegalArgumentException("Chỉ Admin được thay đổi thương hiệu.");
+        }
+        try (Connection conn = getConnection()) {
+            if (conn == null) {
+                throw new SQLException("Không kết nối được database.");
+            }
+            conn.setAutoCommit(false);
+            try {
+                int id = brand.getBrandId();
+                String action;
+                if (delete) {
+                    Brand current = BrandDAO.findBrand(conn, id, true);
+                    if (current == null || !current.isActive()
+                            || !current.getBrandName().equals(brand.getBrandName())
+                            || !java.util.Objects.toString(current.getLogoUrl(), "").equals(brand.getLogoUrl())) {
+                        conn.rollback();
+                        return "changed";
+                    }
+                    if (!BrandDAO.delete(conn, id)) {
+                        conn.rollback();
+                        return "hasProducts";
+                    }
+                    action = "DELETE_BRAND";
+                } else if (BrandDAO.isNameExists(conn, brand.getBrandName(), id)) {
+                    conn.rollback();
+                    return "duplicate";
+                } else if (id == 0) {
+                    id = BrandDAO.insert(conn, brand);
+                    action = "CREATE_BRAND";
+                } else {
+                    if (!BrandDAO.edit(conn, brand)) {
+                        boolean blocked = !brand.isActive() && BrandDAO.findBrand(conn, id, true) != null;
+                        conn.rollback();
+                        return blocked ? "hasProducts" : "notFound";
+                    }
+                    action = "UPDATE_BRAND";
+                }
+
+                String identifier = actor.getEmail() == null || actor.getEmail().isBlank()
+                        ? actor.getUsername() : actor.getEmail();
+                String details = action + " - " + brand.getBrandName();
+                if ("UPDATE_BRAND".equals(action)) {
+                    details += " (is_active=" + brand.isActive() + ")";
+                }
+                AuditLog event = new AuditLog(actor.getAccountId(), identifier, action, "BRAND",
+                        (long) id, details, ip);
+                if (!AuditLogDAO.insert(conn, event)) {
+                    throw new SQLException("Không thể ghi nhật ký thương hiệu.");
+                }
+                conn.commit();
+                if (brand.getBrandId() == 0) {
+                    brand.setBrandId(id);
+                }
+                return "success";
+            } catch (SQLException | RuntimeException ex) {
+                rollback(conn, ex);
+                throw ex;
+            }
+        }
+    }
 
     public int createProduct(
             Product product,
@@ -479,6 +551,10 @@ public class ProductCatalogService extends DBContext {
         }
     }
 
+    /**
+     * BR-39 holds the selected brand through the product write so deactivation cannot race with a
+     * new product reference. Existing products may retain their current inactive brand.
+     */
     private void validateReferences(
             Connection conn,
             Product product,
@@ -489,7 +565,7 @@ public class ProductCatalogService extends DBContext {
                 = "SELECT "
                 + "(SELECT is_active FROM CATEGORY "
                 + "WHERE category_id = ?) AS category_active, "
-                + "(SELECT is_active FROM BRAND "
+                + "(SELECT is_active FROM BRAND WITH (HOLDLOCK) "
                 + "WHERE brand_id = ?) AS brand_active";
 
         Boolean categoryActive;
