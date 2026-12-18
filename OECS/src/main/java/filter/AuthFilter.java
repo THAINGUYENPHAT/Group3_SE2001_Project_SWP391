@@ -67,7 +67,6 @@ public class AuthFilter implements Filter {
             "/cart",
             "/return-exchange",
             "/review",
-            "/review/report",
             "/notification"
     );
 
@@ -286,7 +285,7 @@ public class AuthFilter implements Filter {
                                             allowed = isGet || isPost;
                                             break;
                                         case "/staff/return-exchange":
-                                            allowed = isGet || (isStaff && isPost);
+                                            allowed = isGet || ((isAdmin || isStaff) && isPost);
                                             break;
 
                                         case "/admin/orders":

@@ -131,7 +131,7 @@ public class StaffReturnExchangeServlet extends HttpServlet {
 
         if (staff != null) {
             // BR-19 / BR-22: Admin chỉ được xem Return.
-            if (!staff.isStaff()) {
+            if (!staff.isAdminOrStaff()) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN,
                         "Chỉ Staff được phép xử lý yêu cầu trả hàng.");
             } else {

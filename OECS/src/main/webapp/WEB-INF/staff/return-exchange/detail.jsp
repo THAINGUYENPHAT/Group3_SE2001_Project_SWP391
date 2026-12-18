@@ -633,7 +633,7 @@
                     <c:choose>
 
                         <c:when test="${selectedRequest.requestStatus eq 'PENDING'
-                                        and sessionScope.loggedInUser.staff}">
+                                        and sessionScope.loggedInUser.adminOrStaff}">
 
                                 <span class="status-badge status-pending">
 
@@ -1210,7 +1210,7 @@
                                              ================================= --%>
 
                                         <c:if test="${selectedRequest.requestStatus eq 'APPROVED'
-                                                      and sessionScope.loggedInUser.staff
+                                                      and sessionScope.loggedInUser.adminOrStaff
                                                       and (item.itemStatus eq 'APPROVED'
                                                       or item.itemStatus eq 'WAITING_CUSTOMER_SHIP')}">
 
@@ -1253,7 +1253,7 @@
                                              ================================= --%>
 
                                         <c:if test="${selectedRequest.requestStatus eq 'APPROVED'
-                                                      and sessionScope.loggedInUser.staff
+                                                      and sessionScope.loggedInUser.adminOrStaff
                                                       and item.itemStatus eq 'RECEIVED_PENDING_QC'}">
 
                                               <form method="post"
@@ -1397,7 +1397,7 @@
                                                         <c:when test="${not empty item.refundCalculationError}">
                                                             <div class="text-danger small"><c:out value="${item.refundCalculationError}"/></div>
                                                         </c:when>
-                                                        <c:when test="${sessionScope.loggedInUser.staff}">
+                                                        <c:when test="${sessionScope.loggedInUser.adminOrStaff}">
                                                             <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange"
                                                                   onsubmit="return confirm('Xác nhận tạo bổ sung hồ sơ hoàn tiền?');">
                                                                 <input type="hidden" name="action" value="createRefund">
@@ -1569,7 +1569,7 @@
 
                 <c:choose>
 
-                    <c:when test="${selectedRequest.requestStatus eq 'PENDING' and sessionScope.loggedInUser.staff}">
+                    <c:when test="${selectedRequest.requestStatus eq 'PENDING' and sessionScope.loggedInUser.adminOrStaff}">
                         <form method="post"
                               action="${pageContext.request.contextPath}/staff/return-exchange"
                               id="reviewForm">

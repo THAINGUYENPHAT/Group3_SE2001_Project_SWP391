@@ -76,6 +76,11 @@
                         <a class="${fn:startsWith(managementPath, '/admin/report') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/report"><i class="bi bi-bar-chart" aria-hidden="true"></i>Báo cáo</a>
                         <a class="${managementPath eq '/admin/audit-log' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/audit-log"><i class="bi bi-journal-text" aria-hidden="true"></i>Audit Log</a>
                         <a class="${fn:startsWith(managementPath, '/admin/orders') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/orders"><i class="bi bi-receipt" aria-hidden="true"></i>Quản lý đơn hàng</a>
+                        <a class="${managementPath eq '/staff/return-exchange' ? 'is-active' : ''}"
+                           href="${pageContext.request.contextPath}/staff/return-exchange">
+                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                            Quản lý yêu cầu trả hàng
+                        </a>
                         <a class="${managementPath eq '/staff/refunds' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/refunds"><i class="bi bi-cash-coin" aria-hidden="true"></i>Quản lý hoàn tiền</a>
                     </c:when>
                 </c:choose>

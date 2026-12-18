@@ -18,7 +18,7 @@
         <a class="btn btn-outline-secondary btn-sm"
            data-order-back href="${pageContext.request.contextPath}/staff/refunds">Về danh sách</a>
 
-        <c:if test="${sessionScope.loggedInUser.staff}">
+        <c:if test="${sessionScope.loggedInUser.adminOrStaff}">
             <a class="btn btn-outline-primary btn-sm"
                href="${pageContext.request.contextPath}/admin/orders/detail?id=${refundCase.orderId}">Xem đơn hàng</a>
         </c:if>
@@ -350,7 +350,7 @@
 </section>
 
 <!-- Cập nhật trạng thái hoàn tiền -->
-<c:if test="${sessionScope.loggedInUser.staff}">
+<c:if test="${sessionScope.loggedInUser.adminOrStaff}">
     <section class="dashboard-panel">
         <div class="dashboard-panel-heading">
             <h2>Cập nhật trạng thái hoàn tiền</h2>
