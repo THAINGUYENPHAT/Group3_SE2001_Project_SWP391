@@ -1,7 +1,9 @@
 package controller;
 
 import dao.ProductDAO;
+import dao.ProductSkuDAO;
 import model.Product;
+import model.ProductSku;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -26,6 +28,26 @@ public class HomeServlet extends HttpServlet {
 
         List<Product> productList
                 = productDao.getActiveProducts();
+
+        ProductSkuDAO productSkuDao = new ProductSkuDAO();
+        for (int i = 0; i < productList.size() && i < 8; i++) {
+            Product product = productList.get(i);
+            if (product.isVisibleInShop()) {
+                try {
+                    ProductSku featuredSku
+                            = productSkuDao.getFeaturedSkuByProductId(
+                                    product.getProductId());
+                    if (featuredSku != null) {
+                        product.setSkus(java.util.Collections.singletonList(
+                                featuredSku));
+                    }
+                } catch (IllegalStateException ex) {
+                    getServletContext().log(
+                            "Không tải được SKU nổi bật cho sản phẩm "
+                                    + product.getProductId(), ex);
+                }
+            }
+        }
 
         request.setAttribute("productList", productList);
 

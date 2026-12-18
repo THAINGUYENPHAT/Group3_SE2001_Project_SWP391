@@ -140,6 +140,14 @@
         line-height: 1.3;
     }
 
+    .product-variant-title {
+        display: block;
+        margin-top: 3px;
+        font-size: .78em;
+        font-weight: 600;
+        color: #475569;
+    }
+
     .product-subtitle {
         color: #667085;
         font-size: 14px;
@@ -760,7 +768,7 @@
 
                 </li>
 
-                <li class="breadcrumb-item active"
+                <li id="productBreadcrumbName" class="breadcrumb-item active"
                     aria-current="page">
 
                     <c:out value="${product.productName}"/>
@@ -868,10 +876,9 @@
 
                 </div>
 
-                <h1 class="product-title mb-3">
-
-                    <c:out value="${product.productName}"/>
-
+                <h1 id="productTitle" class="product-title mb-3">
+                    <span id="productTitleBase"><c:out value="${product.productName}"/></span>
+                    <span id="productVariantTitle" class="product-variant-title" hidden></span>
                 </h1>
 
                 <div class="d-flex flex-wrap align-items-center
@@ -2873,6 +2880,75 @@
             updateVariantInfo(radio);
 
             updateVariantGallery(currentVariantId);
+
+            updateVariantPageIdentity(currentVariantId);
+        }
+
+        function updateVariantPageIdentity(variantId) {
+
+            const title = document.getElementById("productTitle");
+            const baseTitle = document.getElementById("productTitleBase");
+            const variantTitle = document.getElementById("productVariantTitle");
+            const breadcrumb = document.getElementById(
+                    "productBreadcrumbName");
+            const record = Array.from(document.querySelectorAll(
+                    "#variantData .variant-record"))
+                    .find(function (item) {
+                        return item.dataset.variantId === String(variantId);
+                    });
+
+            if (!title) {
+                return;
+            }
+
+            const baseName = baseTitle
+                    ? baseTitle.textContent.trim()
+                    : "";
+            const attributes = record
+                    ? Array.from(record.querySelectorAll(
+                            ".variant-attribute-record"))
+                    : [];
+            const normalizeName = function (name) {
+                return String(name || "")
+                        .normalize("NFD")
+                        .replace(/[\u0300-\u036f]/g, "")
+                        .replace(/đ/gi, "d")
+                        .toLowerCase();
+            };
+            const isColor = function (attribute) {
+                const name = normalizeName(attribute.dataset.name);
+                return name.includes("mau") || name.includes("color");
+            };
+            const capacities = attributes
+                    .filter(function (attribute) {
+                        return !isColor(attribute) && attribute.dataset.value;
+                    })
+                    .map(function (attribute) {
+                        return attribute.dataset.value.trim();
+                    })
+                    .slice(0, 3);
+            const colors = attributes
+                    .filter(function (attribute) {
+                        return isColor(attribute) && attribute.dataset.value;
+                    })
+                    .map(function (attribute) {
+                        return attribute.dataset.value.trim();
+                    });
+            const variantName = capacities.join("/")
+                    + (colors.length ? " " + colors.join(" ") : "");
+
+            if (variantTitle) {
+                variantTitle.textContent = variantName;
+                variantTitle.hidden = !variantName;
+            }
+            if (breadcrumb) {
+                breadcrumb.textContent = baseName
+                        + (variantName ? " · " + variantName : "");
+            }
+
+            const url = new URL(window.location.href);
+            url.searchParams.set("variantId", String(variantId));
+            window.history.replaceState({}, "", url);
         }
 
         variantRadios.forEach(function (radio) {
