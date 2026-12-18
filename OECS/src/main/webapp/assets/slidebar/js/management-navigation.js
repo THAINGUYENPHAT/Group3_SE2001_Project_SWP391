@@ -14,15 +14,15 @@
         ['/brand', ['view', 'keyword', 'page']],
         ['/product', ['view', 'search', 'page', 'categoryId']],
         ['/category', ['view', 'keyword', 'page', 'categoryId']],
-        ['/inventory', ['keyword', 'status', 'page']],
-        ['/product-sku', ['filterProductId', 'scope', 'q', 'page']],
+        ['/inventory', ['keyword', 'status', 'page', 'historyVariantId', 'historyPage']],
+        ['/product-sku', ['scope', 'q', 'page']],
         ['/staff/refunds', ['keyword', 'reason', 'status', 'page']],
         ['/user', ['view', 'keyword', 'sort', 'status', 'page']],
         ['/admin/audit-log', ['keyword', 'action', 'entityType']],
         ['/admin/orders', []],
         ['/staff/return-exchange', ['view']],
-        ['/staff/voucher', ['view', 'status']],
-        ['/staff/reviews', ['reviewStatus', 'reportStatus']]
+        ['/staff/voucher', ['view', 'status', 'q']],
+        ['/staff/reviews', ['reviewStatus', 'reportStatus', 'q']]
     ]);
     const listViews = new Set(['/brand', '/product', '/user', '/staff/customers', '/staff/return-exchange']);
     const attributeViews = new Set(['variantAttributes', 'specificationAttributes']);
@@ -67,6 +67,26 @@
         if (url.origin !== location.origin || url.hash || !url.pathname.startsWith(ctx + '/')) return false;
         const path = url.pathname.slice(ctx.length);
         const params = url.searchParams;
+        if (params.has('screen')) {
+            const screens = {
+                '/staff/voucher': ['detail'],
+                '/staff/reviews': ['detail', 'report'],
+                '/category': ['create', 'edit'],
+                '/product-sku': ['createVariant', 'images'],
+                '/inventory': ['adjust', 'history']
+            };
+            const screen = params.get('screen');
+            if (!screens[path]?.includes(screen) || params.getAll('screen').length !== 1) return false;
+            const needsId = !['create', 'createVariant', 'history'].includes(screen);
+            if (needsId && (params.getAll('itemId').length !== 1 || !/^[1-9]\d*$/.test(params.get('itemId')))) return false;
+            if (!needsId && params.has('itemId')) return false;
+            if (path === '/category' && !attributeViews.has(params.get('view'))) return false;
+            if (path === '/product-sku' && !/^[1-9]\d*$/.test(params.get('productId') || '')) return false;
+            const listUrl = new URL(url);
+            listUrl.searchParams.delete('screen');
+            listUrl.searchParams.delete('itemId');
+            return allowedGet(listUrl);
+        }
         const unique = [...params.keys()].every(key => params.getAll(key).length === 1);
         const only = (...keys) => [...params.keys()].every(key => keys.includes(key));
         const id = key => /^[1-9]\d*$/.test(params.get(key) || '') && Number(params.get(key)) <= 2147483647;
@@ -102,12 +122,13 @@
         if (path === '/product-sku' && params.has('productId')) {
             return only('productId', 'variantId', 'scope', 'q', 'page') && id('productId') &&
                 (!params.has('variantId') || ['', '0'].includes(params.get('variantId')) || id('variantId')) &&
-                (!params.has('scope') || ['all', 'available'].includes(params.get('scope'))) &&
+                (!params.has('scope') || ['all', 'active', 'inactive'].includes(params.get('scope'))) &&
                 (!params.has('page') || id('page'));
         }
         if (path === '/sku-bulk') return only('productId') && id('productId');
         const actionAllowed = allowedAction(path, url.searchParams);
         if (actionAllowed !== null) return actionAllowed;
+        if (path === '/product-sku' && params.has('scope') && !['all', 'active', 'inactive'].includes(params.get('scope'))) return false;
         const keys = rules.get(path);
         if (!keys || [...url.searchParams.keys()].some(key => !keys.includes(key))) return false;
         if ([...url.searchParams.keys()].some(key => url.searchParams.getAll(key).length !== 1)) return false;
@@ -133,20 +154,18 @@
     const normalize = text => text.replace(/\r\n/g, '\n').split('\n').map(line => line.trim()).join('\n').trim();
     const audited = {
         categoryEdit: normalize("(function () {\n                    const form = document.getElementById('categorySpecsForm');\n                    if (!form)\n                        return;\n                    form.querySelectorAll('.oecs-spec-row').forEach(function (row) {\n                        const checkbox = row.querySelector('.oecs-spec-selected');\n                        const fields = row.querySelectorAll('.oecs-spec-field');\n                        function update() {\n                            const locked = row.dataset.locked === 'true';\n                            fields.forEach(function (field) {\n                                field.disabled = locked || !checkbox.checked;\n                            });\n                        }\n                        checkbox.addEventListener('change', update);\n                        update();\n                    });\n                }());"),
-        returns: normalize("document.addEventListener(\"DOMContentLoaded\", function () {\n\n    const searchInput =\n            document.getElementById(\"searchRequest\");\n\n    const statusFilter =\n            document.getElementById(\"filterStatus\");\n\n    const fromDateFilter =\n            document.getElementById(\"filterFromDate\");\n\n    const toDateFilter =\n            document.getElementById(\"filterToDate\");\n\n    const resetButton =\n            document.getElementById(\"resetFilters\");\n\n    const resultLabel =\n            document.getElementById(\"filterResult\");\n\n    const noResultRow =\n            document.getElementById(\"noFilterResult\");\n\n    const rows =\n            document.querySelectorAll(\".request-row\");\n\n\n    function filterRequests() {\n\n        const keyword =\n                searchInput.value.trim().toLowerCase();\n\n        const selectedStatus =\n                statusFilter.value;\n\n        const fromDate =\n                fromDateFilter.value;\n\n        const toDate =\n                toDateFilter.value;\n\n        let visibleCount = 0;\n\n        rows.forEach(function (row) {\n\n\n            const customerName =\n                    row.cells[2].innerText\n                    .trim()\n                    .toLowerCase();\n\n            const rowStatus =\n                    row.dataset.status;\n\n            const dateElement =\n                    row.querySelector(\".filter-date\");\n\n            const rowDate =\n                    dateElement\n                    ? dateElement.textContent.trim()\n                    : \"\";\n\n            const matchesKeyword =\n                    customerName.includes(keyword);\n\n            const matchesStatus =\n                    selectedStatus === \"\"\n                    || rowStatus === selectedStatus;\n\n            const matchesFromDate =\n                    fromDate === \"\"\n                    || rowDate >= fromDate;\n\n            const matchesToDate =\n                    toDate === \"\"\n                    || rowDate <= toDate;\n\n            const isMatched =\n                    matchesKeyword\n                    && matchesStatus\n                    && matchesFromDate\n                    && matchesToDate;\n\n            row.style.display =\n                    isMatched ? \"\" : \"none\";\n\n            if (isMatched) {\n                visibleCount++;\n            }\n        });\n\n        if (noResultRow) {\n\n            noResultRow.style.display =\n                    rows.length > 0 && visibleCount === 0\n                    ? \"\"\n                    : \"none\";\n        }\n\n        if (resultLabel) {\n\n            resultLabel.textContent =\n                    \"Hiển thị \"\n                    + visibleCount\n                    + \" / \"\n                    + rows.length\n                    + \" yêu cầu\";\n        }\n    }\n\n\n    searchInput.addEventListener(\n            \"input\",\n            filterRequests\n    );\n\n    statusFilter.addEventListener(\n            \"change\",\n            filterRequests\n    );\n\n    fromDateFilter.addEventListener(\n            \"change\",\n            filterRequests\n    );\n\n    toDateFilter.addEventListener(\n            \"change\",\n            filterRequests\n    );\n\n\n    resetButton.addEventListener(\n            \"click\",\n            function () {\n\n                searchInput.value = \"\";\n                statusFilter.value = \"\";\n                fromDateFilter.value = \"\";\n                toDateFilter.value = \"\";\n\n                filterRequests();\n            }\n    );\n\n    filterRequests();\n\n});"),
         attributes: normalize("function confirmAttributeHardDelete(form) {\n        var name = form.getAttribute('data-attribute-name');\n        var answer = window.prompt(\n                'XÓA VĨNH VIỄN thuộc tính \"' + name + '\" khỏi toàn hệ thống?\\n'\n                + 'Mọi liên kết của nó với danh mục sẽ bị gỡ.\\n'\n                + 'Nếu đã có giá trị Product/SKU, hệ thống sẽ không cho xóa.\\n\\n'\n                + 'Để xác nhận, nhập chính xác tên thuộc tính:');\n        if (answer === null || answer !== name) {\n            if (answer !== null)\n                window.alert('Tên xác nhận không khớp. Đã hủy thao tác.');\n            return false;\n        }\n        form.elements['confirmedAttributeName'].value = answer;\n        return true;\n    }"),
     };
     function expectedScript(url) {
         const path = url.pathname.slice(ctx.length);
-        if (path === '/staff/return-exchange') return 'returns';
         if (path === '/category' && attributeViews.has(url.searchParams.get('view'))) return 'attributes';
         if (path === '/category' && url.searchParams.get('view') === 'edit') return 'categoryEdit';
         return null;
     }
     const chartLibrary = ctx + '/assets/vendor/chartjs/chart.umd.js';
     const chartPages = {
-        dashboard: { script: ctx + '/assets/slidebar/js/admin-dashboard.js', canvas: 'dashboard-revenue-chart' },
-        report: { script: ctx + '/assets/js/report.js', canvas: 'report-revenue-chart' }
+        dashboard: { script: ctx + '/assets/slidebar/js/admin-dashboard.js', canvas: 'dashboard-revenue-chart', version: 2 },
+        report: { script: ctx + '/assets/js/report.js', canvas: 'report-revenue-chart', version: 3 }
     };
     const scriptLoads = new Map();
 
@@ -168,7 +187,7 @@
                 (script.type && !['text/javascript', 'application/javascript'].includes(script.type))) return null;
             const source = new URL(script.getAttribute('src'), location.origin + ctx + '/');
             if (source.origin !== location.origin || source.pathname !== expected[i] || source.hash ||
-                (source.search && !(expected[i] === page.script && source.search === '?v=2'))) return null;
+                (source.search && !(expected[i] === page.script && source.search === '?v=' + page.version))) return null;
         }
         return hasCanvas ? [kind] : [];
     }
@@ -191,7 +210,7 @@
             if (typeof window.Chart !== 'function') await loadKnownScript(chartLibrary);
             if (typeof window.Chart?.getChart !== 'function') throw new Error('Chart.js unavailable');
             if (typeof window.OECSManagementCharts?.[kind] !== 'function') {
-                await loadKnownScript(chartPages[kind].script + '?v=2');
+                await loadKnownScript(chartPages[kind].script + '?v=' + chartPages[kind].version);
             }
             if (typeof window.OECSManagementCharts?.[kind] !== 'function') throw new Error('Chart initializer unavailable');
         }
@@ -291,7 +310,7 @@
     }
     async function prepareTeamViews(initializers) {
         if (initializers.some(kind => Object.values(teamOrderPages).includes(kind))) {
-            teamViews ||= await import(ctx + '/assets/js/order-views.js?v=2');
+            teamViews ||= await import(ctx + '/assets/js/order-views.js?v=5');
         }
     }
     function inspect(node, url, requireScript = false) {
@@ -333,151 +352,6 @@
             window.OECSManagementForms.initialize(kind);
         } else if (kind === 'dashboard' || kind === 'report') {
             window.OECSManagementCharts[kind]();
-        } else if (kind === 'returns') {
-                const searchInput =
-                        document.getElementById("searchRequest");
-
-                const statusFilter =
-                        document.getElementById("filterStatus");
-
-                const fromDateFilter =
-                        document.getElementById("filterFromDate");
-
-                const toDateFilter =
-                        document.getElementById("filterToDate");
-
-                const resetButton =
-                        document.getElementById("resetFilters");
-
-                const resultLabel =
-                        document.getElementById("filterResult");
-
-                const noResultRow =
-                        document.getElementById("noFilterResult");
-
-                const rows =
-                        document.querySelectorAll(".request-row");
-
-
-                function filterRequests() {
-
-                    const keyword =
-                            searchInput.value.trim().toLowerCase();
-
-                    const selectedStatus =
-                            statusFilter.value;
-
-                    const fromDate =
-                            fromDateFilter.value;
-
-                    const toDate =
-                            toDateFilter.value;
-
-                    let visibleCount = 0;
-
-                    rows.forEach(function (row) {
-
-
-                        const customerName =
-                                row.cells[2].innerText
-                                .trim()
-                                .toLowerCase();
-
-                        const rowStatus =
-                                row.dataset.status;
-
-                        const dateElement =
-                                row.querySelector(".filter-date");
-
-                        const rowDate =
-                                dateElement
-                                ? dateElement.textContent.trim()
-                                : "";
-
-                        const matchesKeyword =
-                                customerName.includes(keyword);
-
-                        const matchesStatus =
-                                selectedStatus === ""
-                                || rowStatus === selectedStatus;
-
-                        const matchesFromDate =
-                                fromDate === ""
-                                || rowDate >= fromDate;
-
-                        const matchesToDate =
-                                toDate === ""
-                                || rowDate <= toDate;
-
-                        const isMatched =
-                                matchesKeyword
-                                && matchesStatus
-                                && matchesFromDate
-                                && matchesToDate;
-
-                        row.style.display =
-                                isMatched ? "" : "none";
-
-                        if (isMatched) {
-                            visibleCount++;
-                        }
-                    });
-
-                    if (noResultRow) {
-
-                        noResultRow.style.display =
-                                rows.length > 0 && visibleCount === 0
-                                ? ""
-                                : "none";
-                    }
-
-                    if (resultLabel) {
-
-                        resultLabel.textContent =
-                                "Hiển thị "
-                                + visibleCount
-                                + " / "
-                                + rows.length
-                                + " yêu cầu";
-                    }
-                }
-
-
-                searchInput.addEventListener(
-                        "input",
-                        filterRequests
-                );
-
-                statusFilter.addEventListener(
-                        "change",
-                        filterRequests
-                );
-
-                fromDateFilter.addEventListener(
-                        "change",
-                        filterRequests
-                );
-
-                toDateFilter.addEventListener(
-                        "change",
-                        filterRequests
-                );
-
-
-                resetButton.addEventListener(
-                        "click",
-                        function () {
-
-                            searchInput.value = "";
-                            statusFilter.value = "";
-                            fromDateFilter.value = "";
-                            toDateFilter.value = "";
-
-                            filterRequests();
-                        }
-                );
-
-                filterRequests();
         } else if (kind === 'categoryEdit') {
             (function () {
                                 const form = document.getElementById('categorySpecsForm');
@@ -757,6 +631,7 @@
             window.OECSManagementDetails?.dispose();
             currentMain.replaceChildren(...replacement.childNodes);
             initializers.forEach(kind => initializePage(kind, saved));
+            window.OECSManagementFilters?.();
             if (!restore && (!isCustomerPage(url) || url.href !== location.href)) {
                 history.pushState({ oecsManagement: true }, '', url.href);
             }
@@ -926,6 +801,7 @@
             currentMain.replaceChildren(...replacement.childNodes);
             currentMain.inert = false;
             initializers.forEach(kind => initializePage(kind));
+            window.OECSManagementFilters?.();
             // History always records a GET URL, never a POST body.
             if (resultUrl.href !== location.href) history.pushState({ oecsManagement: true }, '', resultUrl.href);
             document.title = next.title;
@@ -977,6 +853,32 @@
     window.addEventListener('beforeunload', event => {
         if (posting) { event.preventDefault(); event.returnValue = ''; }
     });
+
+    window.OECSManagementFilterBusy = () => posting || postUncertain;
+    window.OECSManagementPrepareFilter = async (next, url) => {
+        if (posting || postUncertain || !allowed(url) || !sameShell(next)) throw new Error('Filter view unavailable');
+        const initializers = inspect(next.querySelector('main.management-main'), url, true);
+        if (initializers === null) throw new Error('Filter view unsupported');
+        cancelPending();
+        await prepareCharts(initializers);
+        await prepareForms(initializers);
+        await prepareDetails(initializers);
+        await prepareTeamViews(initializers);
+        return {
+            beforeRender() {
+                destroyPageCharts(main());
+                destroyPageForms(main());
+                window.OECSManagementDetails?.dispose();
+            },
+            afterRender() {
+                initializers.forEach(kind => initializePage(kind));
+                window.OECSManagementFilters?.(true);
+                renderedUrl = new URL(url.href);
+                syncSidebar(next);
+                restartTeamWatch();
+            }
+        };
+    };
 
     window.OECSManagementCancelPending = cancelPending;
     window.OECSManagementNavigate = href => {

@@ -3,19 +3,9 @@
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen">
 
-<c:url var="productPath" value="/product"/>
-<c:url var="backToProductList" value="/product">
-    <c:param name="view" value="list"/>
-    <c:if test="${not empty param.categoryId}">
-        <c:param name="categoryId" value="${param.categoryId}"/>
-    </c:if>
-    <c:if test="${not empty param.search}">
-        <c:param name="search" value="${param.search}"/>
-    </c:if>
-</c:url>
 <div class="container py-4">
-    <a href="${fn:escapeXml(backToProductList)}" class="text-decoration-none"><i class="bi bi-arrow-left"></i> Danh sách sản phẩm</a>
     <c:choose>
         <c:when test="${detailFailed}">
             <div class="alert alert-danger mt-3" role="alert">Không thể tải chi tiết sản phẩm.
@@ -33,30 +23,8 @@
             </div>
         </c:when>
         <c:otherwise>
-            <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center my-3">
+            <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center my-3 management-page-heading">
                 <h1 class="h3 mb-0"><c:out value="${product.productName}"/></h1>
-                <div class="d-flex flex-wrap gap-2">
-                    <a class="btn btn-outline-primary" href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}">Xem SKU</a>
-                    <c:if test="${sessionScope.loggedInUser.admin}">
-                        <a class="btn btn-primary" href="${productPath}?view=edit&amp;id=${product.productId}">Chỉnh sửa</a>
-                        <c:choose>
-                            <c:when test="${product.archived}">
-                                <a class="btn btn-outline-primary" href="${productPath}?view=restore&amp;id=${product.productId}"><i class="bi bi-arrow-counterclockwise"></i> Khôi phục</a>
-                            </c:when>
-                            <c:otherwise>
-                                <c:choose>
-                                    <c:when test="${product.active}">
-                                        <a class="btn btn-outline-secondary" href="${productPath}?view=discontinue&amp;id=${product.productId}"><i class="bi bi-pause-circle"></i> Ngừng kinh doanh</a>
-                                    </c:when>
-                                    <c:otherwise>
-                                        <a class="btn btn-outline-success" href="${productPath}?view=reactivate&amp;id=${product.productId}"><i class="bi bi-play-circle"></i> Kinh doanh trở lại</a>
-                                    </c:otherwise>
-                                </c:choose>
-                                <a class="btn btn-outline-danger" href="${productPath}?view=delete&amp;id=${product.productId}"><i class="bi bi-trash"></i> Xóa sản phẩm</a>
-                            </c:otherwise>
-                        </c:choose>
-                    </c:if>
-                </div>
             </div>
             <section class="card border-0 shadow-sm p-4 mb-4">
                 <div class="row g-4">
@@ -135,5 +103,7 @@
             </section>
         </c:otherwise>
     </c:choose>
+</div>
+
 </div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

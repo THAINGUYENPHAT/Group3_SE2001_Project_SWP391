@@ -96,6 +96,7 @@ public class BrandServlet extends HttpServlet {
             request.setAttribute("productCounts", productCounts);
             request.setAttribute("totalPages", totalPages);
             request.setAttribute("totalBrands", totalBrands);
+            request.setAttribute("tradingBrandCount", dao.countTradingBrands(keyword));
             request.setAttribute("startItem", startItem);
             request.setAttribute("endItem", endItem);
         } catch (RuntimeException e) {

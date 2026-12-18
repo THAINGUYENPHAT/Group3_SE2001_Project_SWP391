@@ -1,6 +1,7 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen">
 <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/management-sku.css">
 <c:url var="skuPath" value="/product-sku"/>
 <c:url var="cancelSkuUrl" value="/product-sku"><c:if test="${not returnToSkuIndex}"><c:param name="productId" value="${sku.productId}"/></c:if></c:url>
@@ -31,5 +32,7 @@
             </button>
         </form>
     </section>
+</div>
+
 </div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

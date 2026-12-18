@@ -435,6 +435,21 @@ public class BrandDAO extends DBContext {
         }
     }
 
+    public int countTradingBrands(String keyword) {
+        String sql = "SELECT COUNT(*) FROM BRAND b "
+                + "WHERE b.is_active = 1 "
+                + "AND LOWER(b.brand_name) LIKE LOWER(?) ESCAPE '\\' "
+                + "AND EXISTS (SELECT 1 FROM PRODUCT p WHERE p.brand_id = b.brand_id)";
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setNString(1, searchPattern(keyword));
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Không thể đếm thương hiệu đang kinh doanh.", ex);
+        }
+    }
+
     /**
      * UC-17.2 and UC-17.3: Locate a saved brand in the list ordered by ID.
      * Counting earlier rows also works when identity values have gaps.

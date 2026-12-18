@@ -5,18 +5,17 @@
 <c:set var="orderPage" value="refund-detail"/>
 <c:set var="orderTitle" value="Chi tiết hoàn tiền #RF${refundCase.refundId}"/>
 <%@ include file="/WEB-INF/include/order-header.jspf" %>
+<div class="management-screen">
 
 <fmt:setLocale value="vi_VN"/>
 
-<div class="dashboard-heading">
+<div class="dashboard-heading management-page-heading">
     <div>
         <h1>Chi tiết hoàn tiền #RF${refundCase.refundId}</h1>
         <p class="dashboard-subtitle">Thông tin hồ sơ và tiến độ xử lý hoàn tiền</p>
     </div>
 
     <div class="d-flex gap-2 flex-wrap">
-        <a class="btn btn-outline-secondary btn-sm"
-           data-order-back href="${pageContext.request.contextPath}/staff/refunds">Về danh sách</a>
 
         <c:if test="${sessionScope.loggedInUser.adminOrStaff}">
             <a class="btn btn-outline-primary btn-sm"
@@ -424,4 +423,6 @@
     </section>
 </c:if>
 
+
+</div>
 <%@include file="/WEB-INF/include/order-footer.jspf"%>

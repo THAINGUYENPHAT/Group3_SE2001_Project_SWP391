@@ -130,10 +130,9 @@ public class StaffReturnExchangeServlet extends HttpServlet {
         Employee staff = getLoggedInStaff(request, response);
 
         if (staff != null) {
-            // BR-19 / BR-22: Admin chỉ được xem Return.
             if (!staff.isAdminOrStaff()) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN,
-                        "Chỉ Staff được phép xử lý yêu cầu trả hàng.");
+                        "Chỉ Staff hoặc Admin được phép xử lý yêu cầu trả hàng.");
             } else {
                 Object expected = request.getSession().getAttribute("returnCsrfToken");
                 String actual = request.getParameter("csrfToken");

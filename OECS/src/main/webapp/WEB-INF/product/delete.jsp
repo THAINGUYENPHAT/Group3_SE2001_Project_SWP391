@@ -3,6 +3,7 @@
 
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen">
 
 <c:choose>
     <c:when test="${productAction eq 'delete'}">
@@ -37,12 +38,6 @@
 
 <div class="row justify-content-center">
     <div class="col-md-8 col-lg-6">
-
-        <div class="mb-3">
-            <a href="${pageContext.request.contextPath}/product?view=list" class="text-decoration-none text-muted fw-medium">
-                <i class="bi bi-arrow-left me-1"></i> Quay lại danh sách
-            </a>
-        </div>
 
         <div class="card shadow-sm border-0 rounded-4">
             <div class="card-body p-4 p-md-5 text-center">
@@ -103,5 +98,7 @@
     </div>
 </div>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp"%>
 

@@ -2,33 +2,17 @@
 <%@taglib prefix="c" uri="jakarta.tags.core" %>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<div class="management-screen management-form-page">
+<div class="management-page-heading"><div><h1>Thêm danh mục</h1><p>Nhập thông tin và chọn danh mục cha nếu có.</p></div></div>
+
 
 <div class="row justify-content-center">
     <div class="col-md-9 col-lg-7">
-        <div class="mb-3">
-            <a href="${pageContext.request.contextPath}/category?view=list"
-               class="text-decoration-none text-muted fw-medium">
-                <i class="bi bi-arrow-left me-1"></i>
-                Quay lại danh sách
-            </a>
-        </div>
 
         <div class="card shadow-sm border-0 rounded-4">
             <div class="card-body p-4 p-md-5">
 
-                <div class="d-flex align-items-center mb-4 pb-3 border-bottom">
-                    <div class="bg-primary bg-opacity-10 text-primary rounded d-flex align-items-center justify-content-center me-3"
-                         style="width: 48px; height: 48px;">
-                        <i class="bi bi-folder-plus fs-4"></i>
-                    </div>
 
-                    <div>
-                        <h4 class="fw-bold mb-0">Thêm Danh Mục Mới</h4>
-                        <span class="text-muted fs-7">
-                            Nhập thông tin chi tiết để tạo danh mục sản phẩm
-                        </span>
-                    </div>
-                </div>
 
                 <c:if test="${not empty errorMessage}">
                     <div class="alert alert-danger" role="alert">
@@ -97,7 +81,7 @@
                         </div>
                     </div>
 
-                    <div class="d-flex gap-2 pt-3 mt-4 border-top">
+                    <div class="d-flex gap-2 pt-3 mt-4 border-top management-form-actions">
                         <button type="submit"
                                 class="btn btn-primary btn-lg fs-6 px-4">
                             <i class="bi bi-check-lg me-1"></i>
@@ -117,4 +101,6 @@
     </div>
 </div>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp" %>

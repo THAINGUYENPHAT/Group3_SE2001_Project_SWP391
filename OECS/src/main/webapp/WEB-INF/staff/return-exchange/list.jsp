@@ -5,6 +5,8 @@
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<div class="management-screen">
+<div class="management-list-page">
 
 <style>
     .return-page {
@@ -145,7 +147,7 @@
 
     <div class="d-flex flex-column flex-md-row
                 justify-content-between align-items-start
-                align-items-md-center gap-3 mb-4 page-heading">
+                align-items-md-center gap-3 mb-4 page-heading management-page-heading">
 
         <div>
             <h3 class="fw-bold text-dark mb-1">
@@ -160,12 +162,6 @@
             </p>
         </div>
 
-        <a href="${pageContext.request.contextPath}/staff/return-exchange"
-           class="btn btn-outline-secondary rounded-3 px-3 py-2">
-
-            <i class="bi bi-arrow-clockwise me-1"></i>
-            Làm mới danh sách
-        </a>
     </div>
 
 
@@ -233,7 +229,7 @@
         </c:if>
     </c:forEach>
 
-    <div class="row g-3 mb-4">
+    <div class="row g-3 mb-4 management-summary">
 
 
         <div class="col-12 col-sm-6 col-xl-4">
@@ -300,36 +296,7 @@
             </div>
         </div>
 
-        <div class="col-12 col-sm-6 col-xl-4">
 
-            <div class="stat-card">
-
-                <div class="d-flex align-items-center
-                            justify-content-between">
-
-                    <span class="text-muted small fw-medium">
-                        Quyền xử lý
-                    </span>
-
-                    <span class="badge bg-info-subtle
-                                 text-info rounded-3 p-2">
-
-                        <i class="bi bi-shield-check fs-5"></i>
-                    </span>
-                </div>
-
-                <div class="mt-3">
-
-                    <span class="fs-3 fw-bold text-dark">
-                        Staff
-                    </span>
-
-                    <div class="text-muted small mt-1">
-                        Tiếp nhận và xử lý yêu cầu trả hàng
-                    </div>
-                </div>
-            </div>
-        </div>
 
     </div>
 
@@ -353,39 +320,10 @@
         </div>
 
 
-        <div class="filter-panel">
-
-            <div class="row g-3">
-
-
-                <div class="col-12 col-lg-4">
-
-                    <label for="searchRequest" class="form-label">
-                        TÌM KIẾM
-                    </label>
-
-                    <div class="input-group">
-
-                        <span class="input-group-text bg-white">
-
-                            <i class="bi bi-search text-muted"></i>
-                        </span>
-
-                        <input type="text"
+        <div class="filter-panel management-filters" data-filter-local="returns" role="search"><label class="management-filter-field management-filter-search"><span>Từ khóa</span><span class="management-filter-input"><i class="bi bi-search" aria-hidden="true"></i><input type="search"
                                id="searchRequest"
                                class="form-control"
-                               placeholder="Nhập tên khách hàng...">
-                    </div>
-                </div>
-
-
-                <div class="col-12 col-sm-6 col-lg-4">
-
-                    <label for="filterStatus" class="form-label">
-                        TRẠNG THÁI
-                    </label>
-
-                    <select id="filterStatus" class="form-select">
+                               placeholder="Nhập tên khách hàng..."></span></label><label class="management-filter-field"><span>Trạng thái</span><select id="filterStatus" class="form-select">
 
                         <option value="">
                             Tất cả
@@ -403,56 +341,7 @@
                             Đã từ chối
                         </option>
 
-                    </select>
-                </div>
-
-
-                <div class="col-6 col-lg-2">
-
-                    <label for="filterFromDate" class="form-label">
-                        TỪ NGÀY
-                    </label>
-
-                    <input type="date"
-                           id="filterFromDate"
-                           class="form-control">
-                </div>
-
-
-                <div class="col-6 col-lg-2">
-
-                    <label for="filterToDate" class="form-label">
-                        ĐẾN NGÀY
-                    </label>
-
-                    <input type="date"
-                           id="filterToDate"
-                           class="form-control">
-                </div>
-
-
-                <div class="col-12 d-flex flex-column
-                            flex-sm-row justify-content-between
-                            align-items-sm-center gap-2">
-
-                    <span class="filter-result"
-                          id="filterResult">
-
-                        Hiển thị tất cả yêu cầu
-                    </span>
-
-                    <button type="button"
-                            class="btn btn-outline-secondary
-                                   btn-sm rounded-3 px-3"
-                            id="resetFilters">
-
-                        <i class="bi bi-arrow-counterclockwise me-1"></i>
-                        Xóa bộ lọc
-                    </button>
-                </div>
-
-            </div>
-        </div>
+                    </select></label><div class="management-filter-actions"><button type="button" class="btn btn-primary management-filter-apply" data-filter-apply><i class="bi bi-funnel" aria-hidden="true"></i>Lọc</button><button type="button" class="btn btn-outline-secondary management-filter-reset" id="resetFilters"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Đặt lại</button></div></div><div class="management-filter-result" id="filterResult" aria-live="polite"></div>
 
 
         <div class="table-responsive">
@@ -560,13 +449,6 @@
                             <td>
 
 
-                                <span class="filter-date d-none">
-
-                                    <fmt:formatDate
-                                        value="${item.createdAt}"
-                                        pattern="yyyy-MM-dd"/>
-
-                                </span>
 
 
                                 <span class="text-dark small">
@@ -648,14 +530,9 @@
                             <td class="text-end">
 
                                 <a class="btn btn-sm btn-primary
-                                          rounded-3 px-3"
+                                          rounded-3 px-3 management-action"
 
-                                   href="${pageContext.request.contextPath}/staff/return-exchange?view=detail&amp;id=${item.requestId}">
-
-                                    <i class="bi bi-eye me-1"></i>
-                                    Chi tiết
-
-                                </a>
+                                   href="${pageContext.request.contextPath}/staff/return-exchange?view=detail&amp;id=${item.requestId}" title="Chi tiết" aria-label="Chi tiết"><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Chi tiết</span></a>
                             </td>
 
                         </tr>
@@ -721,155 +598,9 @@
 </div>
 
 
-<script>
-document.addEventListener("DOMContentLoaded", function () {
-
-    const searchInput =
-            document.getElementById("searchRequest");
-
-    const statusFilter =
-            document.getElementById("filterStatus");
-
-    const fromDateFilter =
-            document.getElementById("filterFromDate");
-
-    const toDateFilter =
-            document.getElementById("filterToDate");
-
-    const resetButton =
-            document.getElementById("resetFilters");
-
-    const resultLabel =
-            document.getElementById("filterResult");
-
-    const noResultRow =
-            document.getElementById("noFilterResult");
-
-    const rows =
-            document.querySelectorAll(".request-row");
 
 
-    function filterRequests() {
+</div>
 
-        const keyword =
-                searchInput.value.trim().toLowerCase();
-
-        const selectedStatus =
-                statusFilter.value;
-
-        const fromDate =
-                fromDateFilter.value;
-
-        const toDate =
-                toDateFilter.value;
-
-        let visibleCount = 0;
-
-        rows.forEach(function (row) {
-
-
-            const customerName =
-                    row.cells[2].innerText
-                    .trim()
-                    .toLowerCase();
-
-            const rowStatus =
-                    row.dataset.status;
-
-            const dateElement =
-                    row.querySelector(".filter-date");
-
-            const rowDate =
-                    dateElement
-                    ? dateElement.textContent.trim()
-                    : "";
-
-            const matchesKeyword =
-                    customerName.includes(keyword);
-
-            const matchesStatus =
-                    selectedStatus === ""
-                    || rowStatus === selectedStatus;
-
-            const matchesFromDate =
-                    fromDate === ""
-                    || rowDate >= fromDate;
-
-            const matchesToDate =
-                    toDate === ""
-                    || rowDate <= toDate;
-
-            const isMatched =
-                    matchesKeyword
-                    && matchesStatus
-                    && matchesFromDate
-                    && matchesToDate;
-
-            row.style.display =
-                    isMatched ? "" : "none";
-
-            if (isMatched) {
-                visibleCount++;
-            }
-        });
-
-        if (noResultRow) {
-
-            noResultRow.style.display =
-                    rows.length > 0 && visibleCount === 0
-                    ? ""
-                    : "none";
-        }
-
-        if (resultLabel) {
-
-            resultLabel.textContent =
-                    "Hiển thị "
-                    + visibleCount
-                    + " / "
-                    + rows.length
-                    + " yêu cầu";
-        }
-    }
-
-
-    searchInput.addEventListener(
-            "input",
-            filterRequests
-    );
-
-    statusFilter.addEventListener(
-            "change",
-            filterRequests
-    );
-
-    fromDateFilter.addEventListener(
-            "change",
-            filterRequests
-    );
-
-    toDateFilter.addEventListener(
-            "change",
-            filterRequests
-    );
-
-
-    resetButton.addEventListener(
-            "click",
-            function () {
-
-                searchInput.value = "";
-                statusFilter.value = "";
-                fromDateFilter.value = "";
-                toDateFilter.value = "";
-
-                filterRequests();
-            }
-    );
-
-    filterRequests();
-
-});
-</script>
-
+</div>
 <%@include file="/WEB-INF/include/footer.jsp" %>

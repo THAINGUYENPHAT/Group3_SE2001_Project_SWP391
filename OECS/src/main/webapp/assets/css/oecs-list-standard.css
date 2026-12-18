@@ -54,23 +54,6 @@ body:has(.oe-list-standard) {
     margin-bottom: 0;
 }
 
-.oe-list-standard .oe-heading-actions {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    flex-wrap: wrap;
-}
-
-.oe-list-standard .oe-result-count {
-    font-size: 13px;
-    color: var(--oe-muted);
-    white-space: nowrap;
-}
-
-.oe-list-standard .oe-result-count strong {
-    color: var(--oe-ink);
-}
-
 .oe-list-standard.voucher-page,
 .oe-list-standard.usage-page,
 .oe-list-standard.staff-review-page {
@@ -167,10 +150,6 @@ body:has(.oe-list-standard) {
 
 .oe-list-standard .stat-value .oe-positive {
     color: #187b58;
-}
-
-.oe-list-standard .stat-value .oe-warning {
-    color: #955a09;
 }
 
 .oe-list-standard .stat-value .oe-negative {

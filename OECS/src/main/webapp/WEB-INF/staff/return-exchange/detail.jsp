@@ -3,6 +3,7 @@
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<div class="management-screen">
 <fmt:setLocale value="vi_VN"/>
 
 <style>
@@ -561,7 +562,7 @@
 
     <div class="d-flex flex-column flex-md-row
          justify-content-between align-items-start
-         align-items-md-center gap-3 mb-4">
+         align-items-md-center gap-3 mb-4 management-page-heading">
 
         <div>
 
@@ -582,15 +583,6 @@
             </p>
 
         </div>
-
-        <a href="${pageContext.request.contextPath}/staff/return-exchange"
-           class="btn btn-outline-secondary rounded-3 px-3 py-2">
-
-            <i class="bi bi-arrow-left me-1"></i>
-
-            Quay lại danh sách
-
-        </a>
 
     </div>
 
@@ -1643,16 +1635,6 @@
 
                                 </button>
 
-                                <a class="btn btn-outline-secondary
-                                   rounded-3 px-4 py-2"
-                                   href="${pageContext.request.contextPath}/staff/return-exchange">
-
-                                    <i class="bi bi-arrow-left me-1"></i>
-
-                                    Quay lại danh sách
-
-                                </a>
-
                             </div>
 
                         </form>
@@ -1741,16 +1723,6 @@
 
                         </c:choose>
 
-                        <a class="btn btn-outline-secondary
-                           rounded-3 px-4 py-2"
-                           href="${pageContext.request.contextPath}/staff/return-exchange">
-
-                            <i class="bi bi-arrow-left me-1"></i>
-
-                            Quay lại danh sách
-
-                        </a>
-
                     </c:otherwise>
 
                 </c:choose>
@@ -1783,15 +1755,6 @@
                     không thể truy cập.
 
                 </p>
-
-                <a class="btn btn-primary rounded-3 px-4"
-                   href="${pageContext.request.contextPath}/staff/return-exchange">
-
-                    <i class="bi bi-arrow-left me-1"></i>
-
-                    Quay lại danh sách
-
-                </a>
 
             </div>
 
@@ -1862,4 +1825,6 @@
 <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=6"
         data-oecs-detail="returnDetail"></script>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp" %>

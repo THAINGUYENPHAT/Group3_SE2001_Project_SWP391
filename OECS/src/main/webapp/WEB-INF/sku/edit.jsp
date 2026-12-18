@@ -1,11 +1,11 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen management-form-page">
 <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/management-sku.css">
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <div class="sku-management sku-form-page">
-    <a class="d-inline-flex align-items-center gap-2 text-decoration-none small mb-3" href="${ctx}/product-sku"><i class="bi bi-arrow-left" aria-hidden="true"></i>Quản lý SKU</a>
-    <div class="mb-4"><h1 class="h3 fw-bold mb-2">Chỉnh sửa SKU</h1><p class="text-muted mb-0">Cập nhật mã vật lý và trạng thái của chiếc hàng.</p></div>
+    <div class="management-page-heading"><div><h1 class="h3 fw-bold mb-2">Chỉnh sửa SKU</h1><p class="text-muted mb-0">Cập nhật mã vật lý và trạng thái sử dụng.</p></div></div>
     <section class="card-custom">
         <div class="p-4 border-bottom"><div class="row g-3">
             <div class="col-6"><div class="small text-muted mb-2">Sản phẩm</div><div class="fw-semibold"><c:out value="${product.productName}"/></div></div>
@@ -26,5 +26,7 @@
             <div class="d-flex justify-content-end gap-2 p-4 border-top"><a class="btn btn-outline-secondary" href="${ctx}/product-sku">Hủy</a><button type="submit" class="btn btn-primary">Lưu thay đổi</button></div>
         </form>
     </section>
+</div>
+
 </div>
 <%@include file="/WEB-INF/include/footer.jsp"%>
