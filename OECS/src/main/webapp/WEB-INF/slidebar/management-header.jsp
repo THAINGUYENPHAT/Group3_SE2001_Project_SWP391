@@ -8,6 +8,8 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/oecs-dialog.css?v=1">
+        <script defer src="${pageContext.request.contextPath}/assets/js/oecs-dialog.js?v=1"></script>
         <title>OECS - ${managementUser.admin ? 'Quản trị hệ thống' : 'Khu vực nhân viên'}</title>
         <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/bootstrap.css">
         <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
@@ -16,7 +18,7 @@
         <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/slidebar/css/management-ui.css?v=20261217-filters">
         <c:if test="${empty pageScope.checkoutPage}"><script defer src="${pageContext.request.contextPath}/assets/slidebar/js/management-filters.js?v=20261218-1"></script></c:if>
         <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-shell.js?v=20261218-return-filters" defer></script>
-        <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-navigation.js?v=20261218-report-chart-format" defer></script>
+        <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-navigation.js?v=20261218-dialogs" defer></script>
     </head>
     <body class="oecs-management" data-oecs-context-path="${pageContext.request.contextPath}" data-oecs-management-account="${managementUser.accountId}">
         <header class="management-topbar">

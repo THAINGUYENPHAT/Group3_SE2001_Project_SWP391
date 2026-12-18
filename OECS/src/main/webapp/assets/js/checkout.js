@@ -182,7 +182,7 @@ export function checkout(signal, saved) {
         option.querySelector('[data-edit]').onclick = () => openAddressEditor(option);
         option.querySelector('[data-delete]').onclick = async () => {
             const radio = option.querySelector('input');
-            if (radio.value === orderAddressId.value || !confirm('Bạn có chắc muốn xóa địa chỉ này?')) return;
+            if (radio.value === orderAddressId.value || !await OECSDialog.confirm('Bạn có chắc muốn xóa địa chỉ này?', {title: 'Xóa địa chỉ'})) return;
             const result = await postAddressAction(addressDialog, 'deleteAddress', radio.value);
             if (!result) return;
             option.remove();

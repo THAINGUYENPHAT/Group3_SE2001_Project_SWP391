@@ -262,7 +262,7 @@ public class StaffReturnExchangeServlet extends HttpServlet {
             if (passed && !"GOOD".equals(destination) && !"DEFECTIVE".equals(destination)) {
                 throw new IllegalArgumentException("Chọn kho bán hoặc kho lỗi trước khi xác nhận đạt QC.");
             }
-            if (!passed && destination != null && !destination.isBlank()) {
+            if (!passed && !"REJECT".equals(destination)) {
                 throw new IllegalArgumentException("Chọn không nhập kho khi từ chối hàng trả.");
             }
 

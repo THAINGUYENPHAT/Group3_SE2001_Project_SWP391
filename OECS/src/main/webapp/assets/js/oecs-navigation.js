@@ -1,6 +1,6 @@
 // Storefront integration: team view modules + opt-in Turbo. Checkout is a separate shell.
 import { initStoreHeader } from './store-header.js?v=2';
-import { cart, customerDetail } from './order-views.js?v=2';
+import { cart, customerDetail } from './order-views.js?v=6';
 import { home } from './home.js';
 
 let turbo = null;

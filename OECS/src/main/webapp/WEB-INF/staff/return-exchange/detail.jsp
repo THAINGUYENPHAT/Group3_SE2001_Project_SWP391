@@ -1209,7 +1209,7 @@
                                               <form method="post"
                                                     action="${pageContext.request.contextPath}/staff/return-exchange"
                                                     class="mt-3"
-                                                    onsubmit="return confirmReceiveProduct(this);">
+                                                    onsubmit="return confirmReceiveProduct(event, this);">
 
                                                   <input type="hidden"
                                                          name="action"
@@ -1280,11 +1280,12 @@
 
                                                   <div class="mb-3">
                                                       <label for="restock-${item.requestProductId}" class="form-label">Phân loại sau kiểm tra</label>
-                                                      <select name="stockDestination" id="restock-${item.requestProductId}" class="form-select qc-destination">
-                                                          <option value="">Không nhập kho (từ chối)</option>
-                                                          <option value="GOOD">Nhập kho bán</option>
-                                                          <option value="DEFECTIVE">Nhập kho lỗi</option>
-                                                      </select>
+                                                      <select name="stockDestination" id="restock-${item.requestProductId}" class="form-select qc-destination" required>
+    <option value="" selected disabled>Chọn kết quả kiểm tra</option>
+    <option value="GOOD">Đạt QC · Nhập kho bán</option>
+    <option value="DEFECTIVE">Đạt điều kiện hoàn tiền · Nhập kho lỗi</option>
+    <option value="REJECT">Từ chối trả hàng · Không nhập kho</option>
+</select>
                                                       <div class="form-text">Nếu đủ điều kiện hoàn tiền, hãy chọn kho theo tình trạng thực tế của SKU.</div>
                                                   </div>
 
@@ -1311,28 +1312,8 @@
                                                   </div>
 
                                                   <div class="d-flex gap-2 flex-wrap mt-3">
-
-                                                      <button type="submit"
-                                                              data-qc-action="qcPass"
-                                                              class="btn btn-success btn-sm">
-
-                                                          <i class="bi bi-check-circle me-1"></i>
-
-                                                          QC Pass
-
-                                                      </button>
-
-                                                      <button type="submit"
-                                                              data-qc-action="qcFail"
-                                                              class="btn btn-outline-danger btn-sm">
-
-                                                          <i class="bi bi-x-circle me-1"></i>
-
-                                                          QC Fail
-
-                                                      </button>
-
-                                                  </div>
+    <button type="submit" class="btn btn-secondary btn-sm qc-submit" disabled>Xác nhận kết quả</button>
+</div>
 
                                               </form>
 
@@ -1391,7 +1372,7 @@
                                                         </c:when>
                                                         <c:when test="${sessionScope.loggedInUser.adminOrStaff}">
                                                             <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange"
-                                                                  onsubmit="return confirm('Xác nhận tạo bổ sung hồ sơ hoàn tiền?');">
+                                                                  onsubmit="return OECSDialog.confirmSubmit(event, 'Xác nhận tạo bổ sung hồ sơ hoàn tiền?', {title: 'Tạo hồ sơ hoàn tiền'});">
                                                                 <input type="hidden" name="action" value="createRefund">
                                                                 <input type="hidden" name="id" value="${selectedRequest.requestId}">
                                                                 <input type="hidden" name="requestProductId" value="${item.requestProductId}">
@@ -1822,7 +1803,7 @@
 
 </div>
 
-<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=6"
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=8"
         data-oecs-detail="returnDetail"></script>
 
 

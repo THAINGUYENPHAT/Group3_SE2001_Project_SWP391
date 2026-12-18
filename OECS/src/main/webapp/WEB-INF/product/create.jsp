@@ -454,7 +454,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
-<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-forms.js?v=1" data-oecs-form="productCreate" defer></script>
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-forms.js?v=2" data-oecs-form="productCreate" defer></script>
 
 
 

@@ -695,7 +695,7 @@
             const files = Array.from(this.files);
 
             if (files.length > maxImages) {
-                alert("Chỉ được chọn tối đa 3 ảnh.");
+                OECSDialog.alert("Chỉ được chọn tối đa 3 ảnh.");
                 this.value = "";
                 return;
             }
@@ -709,7 +709,7 @@
             for (const file of files) {
 
                 if (!allowedTypes.includes(file.type)) {
-                    alert(
+                    OECSDialog.alert(
                         "Chỉ hỗ trợ ảnh JPG, PNG và WEBP."
                     );
 
@@ -719,7 +719,7 @@
                 }
 
                 if (file.size > maxSize) {
-                    alert(
+                    OECSDialog.alert(
                         "Mỗi ảnh không được vượt quá 5MB."
                     );
 
