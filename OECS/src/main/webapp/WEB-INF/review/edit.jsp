@@ -322,7 +322,7 @@
                         !validTypes.includes(file.type)
                         || file.size > 5 * 1024 * 1024)) {
 
-                alert(
+                OECSDialog.alert(
                     "Tối đa 3 ảnh sau khi lưu; chỉ nhận "
                     + "JPG, PNG, WEBP dưới 5MB/ảnh."
                 );

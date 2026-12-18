@@ -606,7 +606,7 @@ public class RefundDAO extends DBContext {
                         + "entity_id, description, ip_address) "
                         + "SELECT a.account_id, COALESCE(NULLIF(a.email, ''), a.username), "
                         + "'UPDATE_REFUND_STATUS', 'REFUND', ?, ?, ? "
-                        + "FROM dbo.EMPLOYEE e, dbo.ACCOUNT a "
+                        + "FROM dbo.EMPLOYEE e, dbo.IDENTITY_DIRECTORY a "
                         + "WHERE a.account_id = e.account_id AND e.employee_id = ?";
                 try (PreparedStatement ps = prepare(conn, auditSql, refundId,
                         "Refund status changed: " + oldStatus + " -> " + newStatus, ipAddress, employeeId)) {

@@ -401,7 +401,7 @@ public class ProductDAO extends DBContext {
 
     private void requireStatusAdmin(Connection conn, int accountId) throws SQLException {
         String sql = "SELECT 1 "
-                + "FROM dbo.ACCOUNT a WITH (HOLDLOCK), "
+                + "FROM dbo.IDENTITY_DIRECTORY a WITH (HOLDLOCK), "
                 + "dbo.EMPLOYEE e WITH (HOLDLOCK), "
                 + "dbo.[ROLE] r WITH (HOLDLOCK) "
                 + "WHERE e.account_id = a.account_id "

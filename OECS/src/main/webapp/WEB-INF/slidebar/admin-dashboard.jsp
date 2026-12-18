@@ -3,6 +3,12 @@
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 <%@include file="/WEB-INF/include/header.jsp"%>
 <fmt:setLocale value="vi_VN"/>
+<c:if test="${pendingStockRequests gt 0}">
+    <div class="alert alert-warning d-flex align-items-center justify-content-between gap-3" role="status">
+        <span><i class="bi bi-bell" aria-hidden="true"></i> Có <strong>${pendingStockRequests}</strong> yêu cầu nhập kho đang chờ tiếp nhận.</span>
+        <a class="btn btn-sm btn-outline-dark" href="${pageContext.request.contextPath}/admin/stock-requests">Xem yêu cầu</a>
+    </div>
+</c:if>
 <div class="dashboard-heading">
     <div><h1>Admin Dashboard</h1><p class="dashboard-subtitle">Tổng quan kinh doanh và quản trị</p></div>
     <form class="dashboard-filter" method="get" action="${pageContext.request.contextPath}/admin/dashboard">
@@ -23,8 +29,7 @@
 <div class="dashboard-kpis">
     <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-clock" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Đơn đang xử lý</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${processingOrders}"/></div><div class="dashboard-kpi-small">Chờ xác nhận, xác nhận và đóng gói hiện tại</div></div></div>
     <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-boxes" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Tồn kho thực tế</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${totalStock}"/></div><div class="dashboard-kpi-small">Trong đó có <fmt:formatNumber value="${defectiveStock}"/> hàng lỗi</div></div></div>
-    <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-bookmark-check" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Hàng giữ chỗ</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${reservedStock}"/></div><div class="dashboard-kpi-small">Đã dành cho các đơn hàng</div></div></div>
-    <div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-box-seam" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Hàng khả dụng</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${sellableStock}"/></div><div class="dashboard-kpi-small">Tồn thực tế trừ giữ chỗ và hàng lỗi</div></div></div>
+<div class="dashboard-kpi"><span class="dashboard-kpi-icon"><i class="bi bi-box-seam" aria-hidden="true"></i></span><div><div class="dashboard-kpi-label">Hàng khả dụng</div><div class="dashboard-kpi-value"><fmt:formatNumber value="${sellableStock}"/></div><div class="dashboard-kpi-small">Tồn thực tế trừ hàng lỗi</div></div></div>
 </div>
 <section class="dashboard-panel" aria-labelledby="revenue-heading">
     <div class="dashboard-panel-heading"><div><h2 id="revenue-heading">Doanh thu theo ${groupBy eq 'month' ? 'tháng' : 'ngày'}</h2><div class="small text-muted mt-1">Theo ngày giao thành công và ngày hoàn tiền · VNĐ</div></div></div>

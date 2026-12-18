@@ -21,8 +21,6 @@ public final class InventoryMovementHelper {
             "OUT",
             "SET",
             "SYSTEM",
-            "RESERVE",
-            "RELEASE",
             "SHIPPING",
             "RETURN_GOOD",
             "RETURN_DEFECTIVE",

@@ -171,10 +171,10 @@
                                   method="post"
                                   action="${pageContext.request.contextPath}/cart"
                                   onsubmit="if (!document.querySelector('input[name=removeItems]:checked')) {
-                                      alert('Vui lòng chọn ít nhất một sản phẩm để xóa.');
+                                      OECSDialog.alert('Vui lòng chọn ít nhất một sản phẩm để xóa.');
                                       return false;
                                   }
-                                  return confirm('Xóa các sản phẩm đã chọn khỏi giỏ hàng?');">
+                                  return OECSDialog.confirmSubmit(event, 'Xóa các sản phẩm đã chọn khỏi giỏ hàng?', {title: 'Xóa sản phẩm'});">
 
                                 <input type="hidden"
                                        name="action"
@@ -375,7 +375,7 @@
 
                                 <form method="post"
                                       action="${pageContext.request.contextPath}/cart"
-                                      onsubmit="return confirm('Bạn có muốn xóa toàn bộ giỏ hàng?');">
+                                      onsubmit="return OECSDialog.confirmSubmit(event, 'Bạn có muốn xóa toàn bộ giỏ hàng?', {title: 'Xóa giỏ hàng'});">
 
                                     <input type="hidden"
                                            name="action"

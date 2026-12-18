@@ -346,10 +346,7 @@ export function refundDetail() {
             message = 'Xác nhận giao dịch trước đã thất bại và lần hoàn tiền lại đã thành công? Trạng thái này không thể thay đổi.';
         }
 
-        if (!window.confirm(message)) {
-            event.preventDefault();
-            return;
-        }
+        if (!OECSDialog.confirmSubmit(event, message, {title: 'Xác nhận hoàn tiền'})) return;
 
         form.dataset.submitting = 'true';
         submitButton.disabled = true;

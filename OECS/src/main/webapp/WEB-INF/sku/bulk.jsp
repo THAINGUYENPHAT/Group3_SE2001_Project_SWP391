@@ -729,7 +729,7 @@
 
             <form action="${pageContext.request.contextPath}/sku-bulk"
                   method="POST"
-                  class="text-end mb-4">
+                  class="text-end mb-4" onsubmit="return OECSDialog.confirmSubmit(event, 'Xóa bản xem trước hiện tại?', {title: 'Xóa bản xem trước'});">
 
                 <input type="hidden"
                        name="action"
@@ -740,8 +740,7 @@
                        value="${product.productId}">
 
                 <button type="submit"
-                        class="btn btn-outline-danger"
-                        onclick="return confirm('Xóa bản xem trước hiện tại?');">
+                        class="btn btn-outline-danger">
 
                     <i class="bi bi-trash me-1"></i>
                     Xóa Bản Xem Trước
@@ -758,7 +757,7 @@
      7. JAVASCRIPT
      ========================================= --%>
 
-<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-forms.js?v=1" data-oecs-form="skuBulk" defer></script>
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-forms.js?v=2" data-oecs-form="skuBulk" defer></script>
 
 
 </div>

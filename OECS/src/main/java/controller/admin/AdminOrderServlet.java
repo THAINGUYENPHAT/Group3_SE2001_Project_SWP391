@@ -4,6 +4,7 @@ import dao.AdminOrderDAO;
 import dao.OrderWorkflowDAO;
 import dao.OrderWorkflowDAO.OrderNotFoundException;
 import dao.SkuAssignmentDAO;
+import dao.StockRequestDAO;
 import db.DBContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -168,7 +169,24 @@ public class AdminOrderServlet extends HttpServlet {
                 String action = request.getParameter("action");
                 session.removeAttribute("successMessage");
                 session.removeAttribute("errorMessage");
-                if ("confirm".equals(action) || "nextStep".equals(action)
+                if ("requestStock".equals(action)) {
+                    try {
+                        int variantId = positiveId(request.getParameter("variantId"));
+                        if (variantId < 1) throw new IllegalArgumentException("Biến thể không hợp lệ.");
+                        boolean sent = new StockRequestDAO().request(staff.getAccountId(), orderId, variantId);
+                        session.setAttribute("successMessage", sent
+                                ? "Đã gửi yêu cầu nhập kho cho Admin."
+                                : "Yêu cầu nhập kho đang chờ Admin tiếp nhận.");
+                    } catch (IllegalArgumentException ex) {
+                        session.setAttribute("errorMessage", ex.getMessage());
+                    } catch (SQLException ex) {
+                        LOGGER.log(Level.SEVERE, "Cannot request stock for order #" + orderId, ex);
+                        session.setAttribute("errorMessage", "Không gửi được yêu cầu nhập kho. Vui lòng thử lại.");
+                    }
+                    response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+                    response.setHeader("Location", response.encodeRedirectURL(
+                            request.getContextPath() + "/admin/orders/detail?id=" + orderId));
+                } else if ("confirm".equals(action) || "nextStep".equals(action)
                         || "cancel".equals(action) || "approveCancel".equals(action)
                         || "rejectCancel".equals(action)) {
                     processOrderAction(request, response, staff, orderId, action);

@@ -187,7 +187,7 @@
                                                 <a class="management-action" href="${pageContext.request.contextPath}/category?view=${variantMode ? 'variantAttributes' : 'specificationAttributes'}&amp;categoryId=${selectedCategoryId}&amp;screen=edit&amp;itemId=${attr.attributeId}" title="Chỉnh sửa thuộc tính" aria-label="Chỉnh sửa thuộc tính" ><i class="bi bi-pencil-square" aria-hidden="true"></i><span class="visually-hidden">Chỉnh sửa thuộc tính</span></a>
                                                 <c:if test="${rolePresent}">
                                                     <form class="m-0" method="post" action="${pageContext.request.contextPath}/category"
-                                                          onsubmit="return confirm('Gỡ vai trò này khỏi danh mục? Dữ liệu đã dùng sẽ được bảo vệ.');">
+                                                          onsubmit="return OECSDialog.confirmSubmit(event, 'Gỡ vai trò này khỏi danh mục? Dữ liệu đã dùng sẽ được bảo vệ.', {title: 'Gỡ vai trò'});">
                                                         <input type="hidden" name="action" value="removeRoleMapping"/>
                                                         <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
                                                         <input type="hidden" name="attributeId" value="${attr.attributeId}"/>
@@ -203,7 +203,7 @@
                                         </c:choose>
                                         <form class="m-0" method="post" action="${pageContext.request.contextPath}/category"
                                               data-attribute-name="<c:out value='${attr.attributeName}'/>"
-                                              onsubmit="return confirmAttributeHardDelete(this);">
+                                              onsubmit="return confirmAttributeHardDelete(this, event);">
                                             <input type="hidden" name="action" value="hardDeleteAttribute"/>
                                             <input type="hidden" name="role" value="${managedRole}"/>
                                             <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
@@ -233,21 +233,9 @@
 
 </c:otherwise></c:choose>
 <script>
-    function confirmAttributeHardDelete(form) {
-        var name = form.getAttribute('data-attribute-name');
-        var answer = window.prompt(
-                'XÓA VĨNH VIỄN thuộc tính "' + name + '" khỏi toàn hệ thống?\n'
-                + 'Mọi liên kết của nó với danh mục sẽ bị gỡ.\n'
-                + 'Nếu đã có giá trị Product/SKU, hệ thống sẽ không cho xóa.\n\n'
-                + 'Để xác nhận, nhập chính xác tên thuộc tính:');
-        if (answer === null || answer !== name) {
-            if (answer !== null)
-                window.alert('Tên xác nhận không khớp. Đã hủy thao tác.');
-            return false;
-        }
-        form.elements['confirmedAttributeName'].value = answer;
-        return true;
-    }
+function confirmAttributeHardDelete(form, event) {
+    return OECSDialog.typedSubmit(event, form, form.dataset.attributeName);
+}
 </script>
 
 </div>

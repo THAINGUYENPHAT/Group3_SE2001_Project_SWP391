@@ -2,6 +2,8 @@ package controller.admin;
 
 import jakarta.servlet.http.HttpSession;
 import dao.DashboardDAO;
+import dao.StockRequestDAO;
+import java.sql.SQLException;
 import model.OrderStatistics;
 import service.ReportService;
 import service.ReportService.Range;
@@ -50,6 +52,11 @@ public class AdminDashboardServlet extends HttpServlet {
         Range range;
         String dateError = null;
         try {
+            try {
+                request.setAttribute("pendingStockRequests", new StockRequestDAO().pendingCount(loggedInUser.getAccountId()));
+            } catch (SQLException | IllegalArgumentException ex) {
+                request.setAttribute("stockRequestCountUnavailable", true);
+            }
             range = ReportService.parseRange(request.getParameter("startDate"),
                     request.getParameter("endDate"));
         } catch (IllegalArgumentException e) {

@@ -154,7 +154,7 @@
     const normalize = text => text.replace(/\r\n/g, '\n').split('\n').map(line => line.trim()).join('\n').trim();
     const audited = {
         categoryEdit: normalize("(function () {\n                    const form = document.getElementById('categorySpecsForm');\n                    if (!form)\n                        return;\n                    form.querySelectorAll('.oecs-spec-row').forEach(function (row) {\n                        const checkbox = row.querySelector('.oecs-spec-selected');\n                        const fields = row.querySelectorAll('.oecs-spec-field');\n                        function update() {\n                            const locked = row.dataset.locked === 'true';\n                            fields.forEach(function (field) {\n                                field.disabled = locked || !checkbox.checked;\n                            });\n                        }\n                        checkbox.addEventListener('change', update);\n                        update();\n                    });\n                }());"),
-        attributes: normalize("function confirmAttributeHardDelete(form) {\n        var name = form.getAttribute('data-attribute-name');\n        var answer = window.prompt(\n                'XÓA VĨNH VIỄN thuộc tính \"' + name + '\" khỏi toàn hệ thống?\\n'\n                + 'Mọi liên kết của nó với danh mục sẽ bị gỡ.\\n'\n                + 'Nếu đã có giá trị Product/SKU, hệ thống sẽ không cho xóa.\\n\\n'\n                + 'Để xác nhận, nhập chính xác tên thuộc tính:');\n        if (answer === null || answer !== name) {\n            if (answer !== null)\n                window.alert('Tên xác nhận không khớp. Đã hủy thao tác.');\n            return false;\n        }\n        form.elements['confirmedAttributeName'].value = answer;\n        return true;\n    }"),
+        attributes: normalize("function confirmAttributeHardDelete(form, event) {\n    return OECSDialog.typedSubmit(event, form, form.dataset.attributeName);\n}"),
     };
     function expectedScript(url) {
         const path = url.pathname.slice(ctx.length);
@@ -245,7 +245,7 @@
         if (product && new URL(scripts[0].getAttribute('src'), location.href).href !== quillScript) return null;
         const script = scripts[scripts.length - 1];
         const source = new URL(script.getAttribute('src'), location.href);
-        if (source.origin !== location.origin || source.pathname !== formScript || source.search !== '?v=1' || source.hash ||
+        if (source.origin !== location.origin || source.pathname !== formScript || source.search !== '?v=2' || source.hash ||
             script.getAttribute('data-oecs-form') !== kind) return null;
         return [kind];
     }
@@ -256,7 +256,7 @@
                 // Native form retains its textarea fallback if the CDN is unavailable.
                 await loadKnownScript(quillScript).catch(() => {});
             }
-            if (typeof window.OECSManagementForms?.initialize !== 'function') await loadKnownScript(formScript + '?v=1');
+            if (typeof window.OECSManagementForms?.initialize !== 'function') await loadKnownScript(formScript + '?v=2');
             if (typeof window.OECSManagementForms?.initialize !== 'function') throw new Error('Form initializer unavailable');
         }
     }
@@ -283,7 +283,7 @@
         if (!script.hasAttribute('src') || script.textContent.trim() ||
             (script.type && !['text/javascript', 'application/javascript'].includes(script.type))) return null;
         const source = new URL(script.getAttribute('src'), location.href);
-        if (source.origin !== location.origin || source.pathname !== detailScript || source.search !== '?v=2' || source.hash ||
+        if (source.origin !== location.origin || source.pathname !== detailScript || source.search !== '?v=8' || source.hash ||
             script.getAttribute('data-oecs-detail') !== kind) return null;
         if (kind === 'returnDetail' && !node.querySelector('.return-detail')) return null;
         if (kind === 'refundDetail' && node.querySelector('#refundStatusForm:not([data-has-refund-amount])')) return null;
@@ -291,7 +291,7 @@
     }
     async function prepareDetails(initializers) {
         if (!initializers.some(kind => detailKinds.has(kind))) return;
-        if (typeof window.OECSManagementDetails?.initialize !== 'function') await loadKnownScript(detailScript + '?v=2');
+        if (typeof window.OECSManagementDetails?.initialize !== 'function') await loadKnownScript(detailScript + '?v=8');
         if (typeof window.OECSManagementDetails?.initialize !== 'function') throw new Error('Detail initializer unavailable');
     }
     const teamOrderPages = { 'staff-orders': 'teamOrders', 'staff-detail': 'teamOrderDetail', 'refund-detail': 'teamRefundDetail' };
@@ -310,7 +310,7 @@
     }
     async function prepareTeamViews(initializers) {
         if (initializers.some(kind => Object.values(teamOrderPages).includes(kind))) {
-            teamViews ||= await import(ctx + '/assets/js/order-views.js?v=5');
+            teamViews ||= await import(ctx + '/assets/js/order-views.js?v=6');
         }
     }
     function inspect(node, url, requireScript = false) {
@@ -371,20 +371,8 @@
                                 });
                             }());
         } else if (kind === 'attributes') {
-            window.confirmAttributeHardDelete = function (form) {
-                    var name = form.getAttribute('data-attribute-name');
-                    var answer = window.prompt(
-                            'XÓA VĨNH VIỄN thuộc tính "' + name + '" khỏi toàn hệ thống?\n'
-                            + 'Mọi liên kết của nó với danh mục sẽ bị gỡ.\n'
-                            + 'Nếu đã có giá trị Product/SKU, hệ thống sẽ không cho xóa.\n\n'
-                            + 'Để xác nhận, nhập chính xác tên thuộc tính:');
-                    if (answer === null || answer !== name) {
-                        if (answer !== null)
-                            window.alert('Tên xác nhận không khớp. Đã hủy thao tác.');
-                        return false;
-                    }
-                    form.elements['confirmedAttributeName'].value = answer;
-                    return true;
+            window.confirmAttributeHardDelete = function (form, event) {
+                return OECSDialog.typedSubmit(event, form, form.dataset.attributeName);
                 };
         }
     }

@@ -122,7 +122,7 @@ public class AuditLogDAO extends DBContext {
         String actor = "COALESCE(NULLIF(l.actor_identifier, ''), NULLIF(a.email, ''), a.username)";
 
         StringBuilder base = new StringBuilder(" FROM dbo.AUDIT_LOG l "
-                + "LEFT JOIN dbo.ACCOUNT a ON a.account_id = l.actor_account_id "
+                + "LEFT JOIN dbo.IDENTITY_DIRECTORY a ON a.account_id = l.actor_account_id "
                 + "WHERE 1 = 1 ");
         List<String> params = new ArrayList<>();
 

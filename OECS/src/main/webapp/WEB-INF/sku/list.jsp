@@ -237,7 +237,7 @@
 
 
 </c:otherwise></c:choose>
-<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-forms.js?v=1" data-oecs-form="skuList" defer></script>
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-forms.js?v=2" data-oecs-form="skuList" defer></script>
 
 </div>
 

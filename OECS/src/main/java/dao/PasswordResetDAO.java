@@ -68,7 +68,7 @@ public class PasswordResetDAO {
 
         String sql = "SELECT t.reset_id, t.account_id, "
                 + "t.token_hash, t.expires_at, t.used_at, t.created_at "
-                + "FROM dbo.PASSWORD_RESET_TOKEN t, dbo.ACCOUNT a "
+                + "FROM dbo.PASSWORD_RESET_TOKEN t, dbo.IDENTITY_DIRECTORY a "
                 + "WHERE t.account_id = a.account_id "
                 + "AND t.token_hash = ? "
                 + "AND t.used_at IS NULL "
@@ -120,11 +120,6 @@ public class PasswordResetDAO {
                 + "AND used_at IS NULL "
                 + "AND expires_at > SYSDATETIME()";
 
-        String updateSql = "UPDATE dbo.ACCOUNT "
-                + "SET password_hash = ? "
-                + "WHERE account_id = ? "
-                + "AND is_active = 1";
-
         String passwordHash = hashMd5(newPassword);
 
         boolean success = false;
@@ -163,12 +158,7 @@ public class PasswordResetDAO {
 
                     if (tokenConsumed) {
 
-                        try (PreparedStatement ps = conn.prepareStatement(updateSql)) {
-                            ps.setString(1, passwordHash);
-                            ps.setInt(2, accountId);
-
-                            success = ps.executeUpdate() == 1;
-                        }
+                        success = AccountDAO.updatePassword(conn, accountId, passwordHash, null);
 
                         if (success) {
                             invalidateTokens(conn, accountId);
@@ -264,7 +254,7 @@ public class PasswordResetDAO {
     private boolean lockActiveAccount(Connection conn, int accountId) throws SQLException {
 
         String sql = "SELECT account_id "
-                + "FROM dbo.ACCOUNT "
+                + "FROM dbo.IDENTITY_DIRECTORY "
                 + "WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE account_id = ? "
                 + "AND is_active = 1 "

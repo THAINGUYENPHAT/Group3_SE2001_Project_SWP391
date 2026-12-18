@@ -137,7 +137,7 @@ public class ShopDAO extends DBContext {
                 + "price, "
                 + "original_price, "
                 + "stock_quantity, "
-                + "reserved_quantity, "
+                
                 + "defective_quantity, "
                 + activeColumn
                 + "FROM dbo.PRODUCT_VARIANT v "
@@ -185,7 +185,7 @@ public class ShopDAO extends DBContext {
                     );
 
                     variant.setReservedQuantity(
-                            rs.getInt("reserved_quantity")
+                            0
                     );
                     variant.setDefectiveQuantity(
                             rs.getInt("defective_quantity")
@@ -1044,14 +1044,14 @@ public class ShopDAO extends DBContext {
                 + "                CASE "
                 + "                    WHEN "
                 + "                    stock_quantity "
-                + "                    - reserved_quantity - defective_quantity > 0 "
+                + "                    - defective_quantity > 0 "
                 + "                    THEN price "
                 + "                END "
                 + "            ), "
                 + "            MIN(price) "
                 + "        ) AS min_price, "
                 + "        SUM(CAST(stock_quantity AS BIGINT) "
-                + "            - reserved_quantity - defective_quantity) AS total_stock "
+                + "            - defective_quantity) AS total_stock "
                 + "    FROM dbo.PRODUCT_VARIANT "
                 + "    WHERE is_active = 1 "
                 + "    GROUP BY product_id "

@@ -276,7 +276,7 @@
                                           method="post"
                                           class="d-inline"
                                           data-confirm="Bạn có chắc muốn ${user.active ? 'khóa' : 'mở khóa'} tài khoản ${fn:escapeXml(user.username)}?"
-                                          onsubmit="return window.confirm(this.dataset.confirm)">
+                                          onsubmit="return OECSDialog.confirmSubmit(event, this.dataset.confirm, {title: 'Cập nhật tài khoản'})">
 
                                         <input type="hidden"
                                                name="action"

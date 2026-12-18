@@ -484,13 +484,9 @@
 
                                 Số lượng ${item.quantity}
 
-                                <c:if test="${item.quantity gt 1}">
-
-                                    × <fmt:formatNumber
+                                × <fmt:formatNumber
                                         value="${item.price}"
                                         pattern="#,##0"/> ₫
-
-                                </c:if>
 
                             </small>
 

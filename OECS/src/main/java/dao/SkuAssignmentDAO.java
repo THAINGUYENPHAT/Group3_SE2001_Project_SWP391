@@ -24,7 +24,7 @@ public final class SkuAssignmentDAO {
             name = rs.getString("product_name_snapshot");
             price = rs.getBigDecimal("price");
             stock = rs.getInt("stock_quantity");
-            reserved = rs.getInt("reserved_quantity");
+            reserved = 0;
             defective = rs.getInt("defective_quantity");
         }
         public int getVariantId() { return variantId; }
@@ -39,14 +39,16 @@ public final class SkuAssignmentDAO {
         public int getStock() { return stock; }
         public int getReserved() { return reserved; }
         public int getAvailableCount() { return choices.size(); }
+        public boolean isStockShort() {
+            return quantity > 0 && (stock - defective < quantity || choices.size() < quantity);
+        }
         public Map<Integer,String> getChoices() { return Collections.unmodifiableMap(choices); }
         public boolean isReady() {
-            return quantity > 0 && stock - defective >= quantity && reserved >= quantity && choices.size() >= quantity;
+            return quantity > 0 && stock - defective >= quantity && choices.size() >= quantity;
         }
         public String getBlockReason() {
             if (quantity <= 0) return "Số lượng đặt hàng không hợp lệ.";
             if (stock - defective < quantity) return "Tồn kho sau khi trừ hàng lỗi không đủ " + quantity + " chiếc cần giao.";
-            if (reserved < quantity) return "Chưa giữ đủ " + quantity + " chiếc cho đơn hàng. Cần kiểm tra lại tồn kho giữ chỗ.";
             if (choices.size() < quantity) return "Chỉ còn " + choices.size() + " SKU vật lý khả dụng, cần " + quantity + ". Báo Admin kiểm tra và bổ sung SKU hoặc hàng trong kho.";
             return "";
         }
@@ -196,7 +198,7 @@ public final class SkuAssignmentDAO {
         if (!found) throw new IllegalArgumentException("Đơn hàng không có sản phẩm.");
     }
 
-    private List<Group> load(Connection c, int actor, int orderId, boolean lock) throws SQLException {
+    List<Group> load(Connection c, int actor, int orderId, boolean lock) throws SQLException {
         if (actor <= 0 || orderId <= 0) throw new IllegalArgumentException("Tài khoản hoặc đơn hàng không hợp lệ.");
         new OrderWorkflowDAO().requireOrderEmployeeId(c, actor);
         String update = lock ? " WITH (UPDLOCK,HOLDLOCK) " : " ";
@@ -217,7 +219,7 @@ public final class SkuAssignmentDAO {
             }
         }
         String sql = "SELECT op.order_product_id,op.sku_id,op.price,op.quantity,COALESCE(op.product_name_snapshot,p.product_name) AS product_name_snapshot,"
-                + "p.product_id,v.variant_id,v.stock_quantity,v.reserved_quantity,v.defective_quantity "
+                + "p.product_id,v.variant_id,v.stock_quantity,v.defective_quantity "
                 + "FROM dbo.ORDER_PRODUCT op" + update + ", dbo.PRODUCT_SKU currentSku" + hold
                 + ", dbo.PRODUCT_VARIANT v" + update + ", dbo.PRODUCT p" + hold
                 + "WHERE currentSku.sku_id=op.sku_id AND v.variant_id=currentSku.variant_id "

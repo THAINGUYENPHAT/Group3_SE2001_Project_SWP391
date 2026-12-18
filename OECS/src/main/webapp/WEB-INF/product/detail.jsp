@@ -83,7 +83,7 @@
                             <span class="me-3"><c:out value="${attr.attributeName}"/>: <c:out value="${attr.displayValue}"/></span>
                         </c:forEach>
                         <div class="my-2">Giá <strong><fmt:formatNumber value="${variant.price}" maxFractionDigits="2"/> ₫</strong>
-                            · Tồn thực tế ${variant.stockQuantity} · Giữ chỗ ${variant.reservedQuantity}
+                            · Tồn thực tế ${variant.stockQuantity}
                             · Hàng lỗi ${variant.defectiveQuantity}
                             · Khả dụng <strong>${variant.availableQuantity}</strong></div>
                         <div class="d-flex gap-2 flex-wrap">
