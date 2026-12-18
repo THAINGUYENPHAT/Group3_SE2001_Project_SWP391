@@ -142,6 +142,7 @@
                            name="code"
                            class="form-control"
                            value="${voucher.code}"
+                           maxlength="50"
                            required>
                 </div>
 

@@ -144,6 +144,7 @@
                            name="code"
                            class="form-control"
                            placeholder="VD: SALE20"
+                           maxlength="50"
                            required>
                 </div>
 

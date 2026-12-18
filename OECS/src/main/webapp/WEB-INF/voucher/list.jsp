@@ -814,7 +814,7 @@
                                                    aria-hidden="true"></i>
                                             </button>
 
-                                            <c:if test="${sessionScope.loggedInUser.admin}">
+                                            <c:if test="${sessionScope.loggedInUser.admin and v.usedCount eq 0}">
                                                 <a href="${pageContext.request.contextPath}/staff/voucher?view=edit&amp;id=${v.voucherId}"
                                                    class="action-btn edit-btn"
                                                    title="Chỉnh sửa">
@@ -1066,7 +1066,7 @@
                             Đóng
                         </button>
 
-                        <c:if test="${sessionScope.loggedInUser.admin}">
+                        <c:if test="${sessionScope.loggedInUser.admin and v.usedCount eq 0}">
                             <a href="${pageContext.request.contextPath}/staff/voucher?view=edit&amp;id=${v.voucherId}"
                                class="btn btn-primary">
 

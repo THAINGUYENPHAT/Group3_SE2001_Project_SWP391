@@ -448,8 +448,8 @@ public class OrderService {
                 if (voucher.id != null) {
 
                     sql = "INSERT INTO dbo.VOUCHER_USAGE "
-                            + "(voucher_id, order_id) "
-                            + "VALUES (?, ?)";
+                            + "(voucher_id, order_id, used_at) "
+                            + "VALUES (?, ?, DATEADD(HOUR, 7, SYSUTCDATETIME()))";
 
                     try (PreparedStatement ps =
                             conn.prepareStatement(sql)) {
@@ -544,7 +544,7 @@ public class OrderService {
                 + "usage_limit, per_user_limit "
                 + "FROM dbo.VOUCHER WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE UPPER(code) = UPPER(?) "
-                + "AND SYSDATETIME() BETWEEN valid_from AND valid_to "
+                + "AND DATEADD(HOUR, 7, SYSUTCDATETIME()) BETWEEN valid_from AND valid_to "
                 + "AND min_order_value <= ?";
 
         int voucherId;
