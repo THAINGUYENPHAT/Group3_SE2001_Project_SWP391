@@ -3,6 +3,7 @@
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<div class="management-screen">
 <fmt:setLocale value="vi_VN"/>
 
 <style>
@@ -561,7 +562,7 @@
 
     <div class="d-flex flex-column flex-md-row
          justify-content-between align-items-start
-         align-items-md-center gap-3 mb-4">
+         align-items-md-center gap-3 mb-4 management-page-heading">
 
         <div>
 
@@ -582,15 +583,6 @@
             </p>
 
         </div>
-
-        <a href="${pageContext.request.contextPath}/staff/return-exchange"
-           class="btn btn-outline-secondary rounded-3 px-3 py-2">
-
-            <i class="bi bi-arrow-left me-1"></i>
-
-            Quay lại danh sách
-
-        </a>
 
     </div>
 
@@ -633,7 +625,7 @@
                     <c:choose>
 
                         <c:when test="${selectedRequest.requestStatus eq 'PENDING'
-                                        and sessionScope.loggedInUser.staff}">
+                                        and sessionScope.loggedInUser.adminOrStaff}">
 
                                 <span class="status-badge status-pending">
 
@@ -1210,7 +1202,7 @@
                                              ================================= --%>
 
                                         <c:if test="${selectedRequest.requestStatus eq 'APPROVED'
-                                                      and sessionScope.loggedInUser.staff
+                                                      and sessionScope.loggedInUser.adminOrStaff
                                                       and (item.itemStatus eq 'APPROVED'
                                                       or item.itemStatus eq 'WAITING_CUSTOMER_SHIP')}">
 
@@ -1253,7 +1245,7 @@
                                              ================================= --%>
 
                                         <c:if test="${selectedRequest.requestStatus eq 'APPROVED'
-                                                      and sessionScope.loggedInUser.staff
+                                                      and sessionScope.loggedInUser.adminOrStaff
                                                       and item.itemStatus eq 'RECEIVED_PENDING_QC'}">
 
                                               <form method="post"
@@ -1397,7 +1389,7 @@
                                                         <c:when test="${not empty item.refundCalculationError}">
                                                             <div class="text-danger small"><c:out value="${item.refundCalculationError}"/></div>
                                                         </c:when>
-                                                        <c:when test="${sessionScope.loggedInUser.staff}">
+                                                        <c:when test="${sessionScope.loggedInUser.adminOrStaff}">
                                                             <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange"
                                                                   onsubmit="return confirm('Xác nhận tạo bổ sung hồ sơ hoàn tiền?');">
                                                                 <input type="hidden" name="action" value="createRefund">
@@ -1569,7 +1561,7 @@
 
                 <c:choose>
 
-                    <c:when test="${selectedRequest.requestStatus eq 'PENDING' and sessionScope.loggedInUser.staff}">
+                    <c:when test="${selectedRequest.requestStatus eq 'PENDING' and sessionScope.loggedInUser.adminOrStaff}">
                         <form method="post"
                               action="${pageContext.request.contextPath}/staff/return-exchange"
                               id="reviewForm">
@@ -1642,16 +1634,6 @@
                                     Từ chối
 
                                 </button>
-
-                                <a class="btn btn-outline-secondary
-                                   rounded-3 px-4 py-2"
-                                   href="${pageContext.request.contextPath}/staff/return-exchange">
-
-                                    <i class="bi bi-arrow-left me-1"></i>
-
-                                    Quay lại danh sách
-
-                                </a>
 
                             </div>
 
@@ -1741,16 +1723,6 @@
 
                         </c:choose>
 
-                        <a class="btn btn-outline-secondary
-                           rounded-3 px-4 py-2"
-                           href="${pageContext.request.contextPath}/staff/return-exchange">
-
-                            <i class="bi bi-arrow-left me-1"></i>
-
-                            Quay lại danh sách
-
-                        </a>
-
                     </c:otherwise>
 
                 </c:choose>
@@ -1783,15 +1755,6 @@
                     không thể truy cập.
 
                 </p>
-
-                <a class="btn btn-primary rounded-3 px-4"
-                   href="${pageContext.request.contextPath}/staff/return-exchange">
-
-                    <i class="bi bi-arrow-left me-1"></i>
-
-                    Quay lại danh sách
-
-                </a>
 
             </div>
 
@@ -1862,4 +1825,6 @@
 <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=6"
         data-oecs-detail="returnDetail"></script>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp" %>

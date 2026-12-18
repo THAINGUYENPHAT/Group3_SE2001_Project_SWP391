@@ -1,6 +1,8 @@
 package service;
 
 import dao.OrderDAO;
+import dao.OrderDAO.CartLine;
+import dao.OrderDAO.VoucherResult;
 import dao.OrderPolicyDAO;
 import db.CheckoutConnectionFactory;
 import db.DBContext;
@@ -9,8 +11,6 @@ import payment.PaymentGateway;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -44,7 +44,10 @@ public class OrderService {
         this.orderDAO = new OrderDAO(connections);
     }
 
-    // 1. Tính phí vận chuyển
+    /**
+     * UC-8.1 (BR-12) charges VND 30,000 when the merchandise subtotal before discounts is below
+     * VND 5,000,000. Shipping is free otherwise.
+     */
     public static BigDecimal calculateShippingFee(BigDecimal subtotal) {
 
         if (subtotal.compareTo(FREE_SHIPPING_THRESHOLD) >= 0) {
@@ -54,7 +57,10 @@ public class OrderService {
         return SHIPPING_FEE;
     }
 
-    // 2. Tính tổng tiền thanh toán
+    /**
+     * UC-8.1 (BR-12) adds shipping, subtracts the voucher discount and rounds the nonnegative
+     * payable amount to whole VND.
+     */
     public static BigDecimal calculateTotalAmount(
             BigDecimal subtotal,
             BigDecimal shippingFee,
@@ -66,378 +72,164 @@ public class OrderService {
                         .max(BigDecimal.ZERO));
     }
 
-    // 3. Thông tin sản phẩm trong giỏ hàng
-    private static final class CartLine {
+    /**
+     * UC-8.1 AF06 identifies the cart line, variant, quantity and displayed price for comparison
+     * with the locked cart.
+     */
+    public static String checkoutLine(int itemId, int variantId, int quantity, BigDecimal price) {
+        return itemId + ":" + variantId + ":" + quantity + ":" + price.stripTrailingZeros().toPlainString();
+    }
 
-        final int cartItemId;
-        final int skuId;
-        final int quantity;
-        final BigDecimal price;
+    /**
+     * UC-8.1 AF06 sorts the lines before comparing checkout totals so a change in display order
+     * alone does not trigger a price warning.
+     */
+    public static String checkoutSummary(List<String> lines, BigDecimal total) {
+        Collections.sort(lines);
+        return String.join(",", lines) + "/" + total.toPlainString();
+    }
 
-        CartLine(int cartItemId, int skuId,
-                int quantity, BigDecimal price) {
-
-            this.cartItemId = cartItemId;
-            this.skuId = skuId;
-            this.quantity = quantity;
-            this.price = price;
+    /**
+     * UC-8.1 AF03 (BR-03) looks up a previous checkout by account and token without creating a
+     * new order.
+     */
+    public Order findSubmittedOrder(int accountId, String token) throws SQLException {
+        if (token == null || !token.matches("[0-9a-fA-F-]{36}")) {
+            return null;
+        }
+        try (Connection conn = connections.open()) {
+            if (conn == null) {
+                throw new SQLException("Không kết nối được database.");
+            }
+            return orderDAO.findByToken(conn, accountId, token);
         }
     }
 
-    // 4. Kết quả áp dụng Voucher
-    private static final class VoucherResult {
-
-        final Integer id;
-        final BigDecimal discount;
-
-        VoucherResult(Integer id, BigDecimal discount) {
-            this.id = id;
-            this.discount = discount;
-        }
-    }
-
-    // 5. Place Order
-    public int placeOrder(int userId, int addressId,
-            String checkoutToken, String voucherCode,
-            List<Integer> selectedCartItemIds,
-            String paymentMethod) throws SQLException {
-
+    /**
+     * UC-8.1 (BR-11, BR-12, BR-22, BR-25) reuses a submitted order or validates the locked cart and
+     * reserves stock. Order lines, history, voucher usage and cart removal commit together.
+     */
+    public Order placeOrder(int userId, int addressId, String checkoutToken, String voucherCode,
+            List<Integer> selectedCartItemIds, String paymentMethod, String reviewedCart) throws SQLException {
         if (!ORDER_WRITE_ENABLED) {
-            throw new IllegalStateException(
-                    "Chức năng đặt hàng đang được cập nhật.");
+            throw new IllegalStateException("Chức năng đặt hàng đang được cập nhật.");
         }
 
-        if (!"COD".equals(paymentMethod)
-                && !"VNPAY".equals(paymentMethod)) {
-
-            throw new IllegalArgumentException(
-                    "Phương thức thanh toán không hợp lệ.");
+        if (!"COD".equals(paymentMethod) && !"VNPAY".equals(paymentMethod)) {
+            throw new IllegalArgumentException("Phương thức thanh toán không hợp lệ.");
         }
 
-        if ("VNPAY".equals(paymentMethod)
-                && !dao.PaymentDAO.isPaymentEnabled()) {
-
-            throw new IllegalArgumentException(
-                    "Thanh toán VNPay đang được cập nhật.");
-        }
-
-        PaymentGateway.requireConfigured(paymentMethod);
-
-        if (userId <= 0 || addressId <= 0
-                || checkoutToken == null
+        if (userId <= 0 || addressId <= 0 || checkoutToken == null
                 || !checkoutToken.matches("[0-9a-fA-F-]{36}")) {
-
-            throw new IllegalArgumentException(
-                    "Yêu cầu đặt hàng không hợp lệ.");
+            throw new IllegalArgumentException("Yêu cầu đặt hàng không hợp lệ.");
         }
 
         boolean selectedMode = selectedCartItemIds != null;
-
         List<Integer> selectedIds = new ArrayList<>();
-
         if (selectedMode) {
-
             for (Integer id : selectedCartItemIds) {
-
                 if (id == null || id <= 0 || selectedIds.contains(id)) {
-
-                    throw new IllegalArgumentException(
-                            "Danh sách sản phẩm đặt hàng không hợp lệ.");
+                    throw new IllegalArgumentException("Danh sách sản phẩm đặt hàng không hợp lệ.");
                 }
-
                 selectedIds.add(id);
             }
-
             if (selectedIds.isEmpty()) {
-
-                throw new IllegalArgumentException(
-                        "Vui lòng chọn sản phẩm để đặt hàng.");
+                throw new IllegalArgumentException("Vui lòng chọn sản phẩm để đặt hàng.");
             }
         }
 
         try (Connection conn = connections.open()) {
-
             if (conn == null) {
                 throw new SQLException("Không kết nối được database.");
             }
-
             conn.setAutoCommit(false);
-
             try {
-
+                // BR-22 uses the same customer lock for placement and cancellation.
                 policy.lockCustomer(conn, userId);
+                int customerId = orderDAO.requireActiveCustomer(conn, userId);
 
-                int customerId;
-
-                // Kiểm tra Customer
-                String sql = "SELECT c.customer_id "
-                        + "FROM dbo.CUSTOMER c, dbo.ACCOUNT a "
-                        + "WHERE c.account_id = a.account_id "
-                        + "AND a.account_id = ? "
-                        + "AND a.account_type = 'CUSTOMER' "
-                        + "AND a.is_active = 1 "
-                        + "AND a.deleted_at IS NULL "
-                        + "AND (a.locked_until IS NULL "
-                        + "OR a.locked_until <= SYSDATETIME())";
-
-                try (PreparedStatement ps =
-                        conn.prepareStatement(sql)) {
-
-                    ps.setInt(1, userId);
-
-                    try (ResultSet rs = ps.executeQuery()) {
-
-                        if (!rs.next()) {
-                            throw new IllegalArgumentException(
-                                    "Tài khoản khách hàng không hợp lệ.");
-                        }
-
-                        customerId = rs.getInt("customer_id");
-                    }
-                }
-
-                // Kiểm tra đơn hàng đã được tạo trước đó
-                Integer existingOrderId =
-                        orderDAO.findIdByToken(
-                                conn, userId, checkoutToken);
-
-                if (existingOrderId != null) {
-
+                // AF03 returns the saved order before checking a new ordering block.
+                Order existingOrder = orderDAO.findByToken(conn, userId, checkoutToken);
+                if (existingOrder != null) {
                     conn.commit();
-
-                    return existingOrderId;
+                    return existingOrder;
                 }
-
                 policy.requireAllowed(conn, userId);
 
                 Order order = new Order();
-
                 order.setAccountId(userId);
                 order.setCustomerId(customerId);
                 order.setAddressId(addressId);
 
-                // Lấy địa chỉ giao hàng
-                sql = "SELECT recipient_name, phone_number, address_line "
-                        + "FROM dbo.CUSTOMER_ADDRESS WITH (HOLDLOCK) "
-                        + "WHERE address_id = ? "
-                        + "AND customer_id = ? "
-                        + "AND is_deleted = 0";
+                orderDAO.loadShippingAddress(conn, order);
 
-                try (PreparedStatement ps =
-                        conn.prepareStatement(sql)) {
-
-                    ps.setInt(1, addressId);
-                    ps.setInt(2, customerId);
-
-                    try (ResultSet rs = ps.executeQuery()) {
-
-                        if (!rs.next()) {
-                            throw new IllegalArgumentException(
-                                    "Địa chỉ không hợp lệ.");
-                        }
-
-                        order.setRecipientName(
-                                rs.getString("recipient_name"));
-
-                        order.setRecipientPhone(
-                                rs.getString("phone_number"));
-
-                        order.setShippingAddress(
-                                rs.getString("address_line"));
-                    }
-                }
-
-                // Lấy danh sách sản phẩm trong giỏ hàng
-                List<CartLine> lines = new ArrayList<>();
-
+                List<CartLine> lines = orderDAO.lockCartItems(conn, customerId, selectedMode ? selectedIds : null);
                 BigDecimal subtotal = BigDecimal.ZERO;
-
-                StringBuilder itemsSql = new StringBuilder(
-                        "SELECT ci.CART_PRODUCT_id, ci.variant_id, "
-                        + "ci.quantity, v.price, v.stock_quantity, "
-                        + "v.reserved_quantity, v.defective_quantity, "
-                        + "v.is_active AS variant_active, "
-                        + "p.is_active AS product_active, "
-                        + "p.is_archived, "
-                        + "c.is_active AS category_active, "
-                        + "b.is_active AS brand_active, "
-                        + "(SELECT MIN(s.sku_id) "
-                        + "FROM dbo.PRODUCT_SKU s WITH (UPDLOCK, HOLDLOCK) "
-                        + "WHERE s.variant_id = v.variant_id "
-                        + "AND s.is_active = 1) AS sku_id "
-                        + "FROM dbo.CART_PRODUCT ci WITH (UPDLOCK, HOLDLOCK), "
-                        + "dbo.PRODUCT_VARIANT v WITH (UPDLOCK, HOLDLOCK), "
-                        + "dbo.PRODUCT p, dbo.CATEGORY c, dbo.BRAND b "
-                        + "WHERE v.variant_id = ci.variant_id "
-                        + "AND p.product_id = v.product_id "
-                        + "AND c.category_id = p.category_id "
-                        + "AND b.brand_id = p.brand_id "
-                        + "AND ci.customer_id = ? ");
-
-                // Chỉ lấy sản phẩm Customer đã chọn
-                if (selectedMode) {
-
-                    itemsSql.append("AND ci.CART_PRODUCT_id IN (");
-
-                    itemsSql.append(
-                            String.join(",",
-                                    Collections.nCopies(
-                                            selectedIds.size(), "?")));
-
-                    itemsSql.append(") ");
-                }
-
-                itemsSql.append(
-                        "ORDER BY v.variant_id, ci.CART_PRODUCT_id");
-
                 long totalQuantity = 0;
-
-                try (PreparedStatement ps =
-                        conn.prepareStatement(itemsSql.toString())) {
-
-                    int index = 1;
-
-                    ps.setInt(index++, customerId);
-
-                    if (selectedMode) {
-
-                        for (Integer id : selectedIds) {
-                            ps.setInt(index++, id);
-                        }
-                    }
-
-                    try (ResultSet rs = ps.executeQuery()) {
-
-                        while (rs.next()) {
-
-                            int cartItemId =
-                                    rs.getInt("CART_PRODUCT_id");
-
-                            int variantId = rs.getInt("variant_id");
-
-                            int quantity = rs.getInt("quantity");
-
-                            BigDecimal price = rs.getBigDecimal("price");
-
-                            int available = rs.getInt("stock_quantity")
-                                    - rs.getInt("reserved_quantity")
-                                    - rs.getInt("defective_quantity");
-
-                            // Kiểm tra trạng thái sản phẩm
-                            if (!rs.getBoolean("variant_active")
-                                    || !rs.getBoolean("product_active")
-                                    || rs.getBoolean("is_archived")
-                                    || !rs.getBoolean("category_active")
-                                    || !rs.getBoolean("brand_active")) {
-
-                                throw new IllegalArgumentException(
-                                        "Variant #" + variantId
-                                        + " đã ngừng kinh doanh.");
-                            }
-
-                            // Kiểm tra tồn kho
-                            if (quantity <= 0 || quantity > available
-                                    || price == null || price.signum() < 0) {
-
-                                throw new IllegalArgumentException(
-                                        "Variant #" + variantId
-                                        + " không đủ hàng hoặc không hợp lệ.");
-                            }
-
-                            int skuId = rs.getInt("sku_id");
-
-                            if (rs.wasNull() || skuId <= 0) {
-
-                                throw new IllegalArgumentException(
-                                        "Biến thể #" + variantId
-                                        + " chưa có SKU hoạt động để tạo dòng hàng.");
-                            }
-
-                            lines.add(new CartLine(
-                                    cartItemId, skuId, quantity, price));
-
-                            subtotal = subtotal.add(
-                                    price.multiply(
-                                            BigDecimal.valueOf(quantity)));
-
-                            totalQuantity += quantity;
-                        }
-                    }
+                List<String> current = new ArrayList<>();
+                for (CartLine line : lines) {
+                    current.add(checkoutLine(line.cartItemId, line.variantId, line.quantity, line.price));
+                    subtotal = subtotal.add(line.price.multiply(BigDecimal.valueOf(line.quantity)));
+                    totalQuantity += line.quantity;
                 }
 
                 if (lines.isEmpty()) {
-                    throw new IllegalArgumentException(
-                            "Không tìm thấy sản phẩm để đặt hàng.");
+                    throw new IllegalArgumentException("Không tìm thấy sản phẩm để đặt hàng.");
                 }
-
                 if (selectedMode && lines.size() != selectedIds.size()) {
-                    throw new IllegalArgumentException(
-                            "Giỏ hàng đã thay đổi. "
+                    throw new IllegalArgumentException("Giỏ hàng đã thay đổi. "
                             + "Vui lòng chọn lại sản phẩm.");
                 }
-
+                // BR-11 limits the sum of all quantities, even across different variants.
                 if (totalQuantity > 5) {
-                    throw new IllegalArgumentException(
-                            "Mỗi đơn được mua tối đa 5 sản phẩm.");
+                    throw new IllegalArgumentException("Mỗi đơn được mua tối đa 5 sản phẩm.");
+                }
+                VoucherResult voucher = null;
+                BigDecimal discount = BigDecimal.ZERO;
+                if (voucherCode != null && !voucherCode.trim().isEmpty()) {
+                    voucher = orderDAO.lockVoucher(conn, customerId, voucherCode, subtotal);
+                    discount = calculateVoucherDiscount(subtotal, voucher.discountType,
+                            voucher.discountValue, voucher.maxDiscount);
                 }
 
-                // Kiểm tra Voucher
-                VoucherResult voucher = lockAndCalculateVoucher(
-                        conn, customerId, voucherCode, subtotal);
-
-                // Tính tổng tiền thanh toán
-                BigDecimal shippingFee =
-                        calculateShippingFee(subtotal);
-
-                BigDecimal totalAmount =
-                        calculateTotalAmount(
-                                subtotal, shippingFee, voucher.discount);
-
+                BigDecimal shippingFee = calculateShippingFee(subtotal);
+                BigDecimal totalAmount = calculateTotalAmount(subtotal, shippingFee, discount);
+                // AF06 requires a new confirmation if the locked cart differs from the reviewed cart.
+                if (!checkoutSummary(current, totalAmount).equals(reviewedCart)) {
+                    throw new IllegalArgumentException(
+                            "Giá hoặc giỏ hàng đã thay đổi. Vui lòng kiểm tra lại và xác nhận đặt hàng.");
+                }
                 order.setShippingFee(shippingFee);
-                order.setDiscountAmount(voucher.discount);
+                order.setDiscountAmount(discount);
                 order.setTotalAmount(totalAmount);
                 order.setPaymentMethod(paymentMethod);
 
-                // Thiết lập trạng thái đơn hàng
-                boolean pendingPayment =
-                        !"COD".equals(paymentMethod)
-                        && totalAmount.signum() > 0;
-
-                order.setOrderStatus(pendingPayment
-                        ? "PENDING_PAYMENT"
-                        : "PENDING_CONFIRMATION");
-
-                order.setPaymentStatus(totalAmount.signum() == 0
-                        ? "PAID"
-                        : "UNPAID");
-
-                // Lưu đơn hàng
-                int orderId = orderDAO.insert(
-                        conn, order, checkoutToken);
-
-                if (orderId <= 0) {
-
-                    throw new SQLException(
-                            "Không thể tạo đơn hàng.");
-                }
+                // BR-17 starts the ten-minute deadline only for a positive VNPay balance.
+                boolean pendingPayment = !"COD".equals(paymentMethod) && totalAmount.signum() > 0;
+                order.setOrderStatus(pendingPayment ? "PENDING_PAYMENT" : "PENDING_CONFIRMATION");
+                order.setPaymentStatus(totalAmount.signum() == 0 ? "PAID" : "UNPAID");
 
                 if (pendingPayment) {
-                    setPaymentExpiration(conn, orderId);
+                    if (!dao.PaymentDAO.isPaymentEnabled()) {
+                        throw new IllegalArgumentException("Thanh toán VNPay đang được cập nhật.");
+                    }
+                    PaymentGateway.requireConfigured(paymentMethod);
                 }
 
-                // Lưu các sản phẩm trong đơn hàng
+                int orderId = orderDAO.insert(conn, order, checkoutToken);
+                if (orderId <= 0) {
+                    throw new SQLException("Không thể tạo đơn hàng.");
+                }
+                if (pendingPayment) {
+                    orderDAO.setPaymentExpiration(conn, orderId, PAYMENT_TIMEOUT_MINUTES);
+                }
+
+                // BR-25 reserves stock here. BR-23 deducts it later at confirmation.
                 for (CartLine line : lines) {
-
-                    orderDAO.insertItem(
-                            conn,
-                            orderId,
-                            line.skuId,
-                            line.price,
-                            line.quantity);
+                    orderDAO.insertItem(conn, orderId, line.skuId, line.price, line.quantity);
                 }
-
-                // Giữ tồn kho
                 new dao.OrderInventoryDAO().reserve(conn, orderId);
+                orderDAO.addHistory(conn, orderId, order.getOrderStatus(), userId);
 
                 // Lưu lịch sử đơn hàng
                 orderDAO.addHistory(
@@ -485,19 +277,17 @@ public class OrderService {
                         }
                     }
                 }
+                orderDAO.removePurchasedItems(conn, customerId, lines);
 
                 conn.commit();
-
-                return orderId;
-
+                order.setOrderId(orderId);
+                return order;
             } catch (SQLException | RuntimeException ex) {
-
                 try {
                     conn.rollback();
                 } catch (SQLException rollbackError) {
                     ex.addSuppressed(rollbackError);
                 }
-
                 throw ex;
             }
         }
@@ -669,7 +459,10 @@ public class OrderService {
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
-    // 9. Kiểm tra điều kiện đặt hàng
+    /**
+     * UC-8.1 AF02 (BR-22) reads the current ordering block for checkout. Placement checks it
+     * again under the customer lock.
+     */
     public String orderingRestriction(int userId)
             throws SQLException {
 
@@ -679,7 +472,10 @@ public class OrderService {
         }
     }
 
-    // 10. Lấy lịch sử đơn hàng
+    /**
+     * UC-8.3 (BR-03) labels status changes, cancellation requests and rejected requests in the
+     * customer's chronological order history.
+     */
     public List<Map<String, Object>> findHistory(
             int orderId, int userId) throws SQLException {
 
@@ -716,7 +512,6 @@ public class OrderService {
         return history;
     }
 
-    // 11. Danh sách trạng thái đơn hàng
     public static Map<String, String> statusLabels() {
 
         Map<String, String> labels = new LinkedHashMap<>();
@@ -735,14 +530,12 @@ public class OrderService {
         return labels;
     }
 
-    // 12. Lấy tên trạng thái
     public static String statusLabel(String status) {
 
         return statusLabels().getOrDefault(
                 OrderStatusPolicy.statusKey(status), status);
     }
 
-    // 13. Danh sách Tab lịch sử mua hàng
     public static Map<String, String> purchaseTabs() {
 
         Map<String, String> tabs = new LinkedHashMap<>();
@@ -758,7 +551,10 @@ public class OrderService {
         return tabs;
     }
 
-    // 14. Lấy trạng thái theo Tab
+    /**
+     * UC-8.2 groups stored order statuses under the selected history tab. An empty list leaves
+     * the status filter unrestricted.
+     */
     public static List<String> statusesForTab(String tab) {
 
         if (tab.equals("PAYMENT")) {
@@ -792,7 +588,10 @@ public class OrderService {
         }
     }
 
-    // 15. Đếm số lượng đơn hàng theo Tab
+    /**
+     * UC-8.2 counts matching orders across history tabs using the same status groups as the page
+     * query.
+     */
     public static Map<String, Long> purchaseTabCounts(
             Map<String, Long> statuses) {
 
@@ -822,7 +621,10 @@ public class OrderService {
         return counts;
     }
 
-    // 16. Theo dõi tiến độ đơn hàng
+    /**
+     * UC-8.3 builds fulfillment milestones from actual status changes. Cancellation requests that
+     * leave the status unchanged must not replace a milestone time.
+     */
     public static List<Map<String, Object>> trackingSteps(
             Order order, List<Map<String, Object>> history) {
 

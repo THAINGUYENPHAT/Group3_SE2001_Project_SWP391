@@ -6,6 +6,8 @@
 <c:set var="orderPage" value="staff-orders"/>
 <c:set var="orderTitle" value="Quản lý đơn hàng"/>
 <%@ include file="/WEB-INF/include/order-header.jspf" %>
+<div class="management-screen">
+<div class="management-list-page">
 <fmt:setLocale value="vi_VN"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="paymentLabels" value="${{'PAID':'Đã thanh toán','UNPAID':'Chưa thanh toán','PENDING':'Chờ thanh toán',
@@ -14,9 +16,8 @@
 
 <%-- UC-16.1: Filter the staff order list without leaving the page. --%>
 <section class="staff-orders" id="orderList">
-    <div class="so-heading">
+    <div class="so-heading management-page-heading">
         <div><h1>Quản lý đơn hàng</h1><p class="so-description">Theo dõi đơn hàng, thanh toán và các yêu cầu cần xử lý.</p></div>
-        <span class="so-muted"><i class="bi bi-sort-down" aria-hidden="true"></i> Mới nhất trước</span>
     </div>
     <c:set var="pendingOrderCount" value="${0}"/>
     <c:forEach items="${orders}" var="summaryOrder">
@@ -24,7 +25,7 @@
             <c:set var="pendingOrderCount" value="${pendingOrderCount + 1}"/>
         </c:if>
     </c:forEach>
-    <div class="row g-3 mb-4" aria-label="Tổng quan đơn hàng">
+    <div class="row g-3 mb-4 management-summary" aria-label="Tổng quan đơn hàng">
         <div class="col-4">
             <div class="stat-card h-100">
                 <div class="d-flex justify-content-between align-items-center">
@@ -49,39 +50,17 @@
                 </div>
             </div>
         </div>
-        <div class="col-4">
-            <div class="stat-card h-100">
-                <div class="d-flex justify-content-between align-items-center">
-                    <span class="text-muted fs-7 fw-medium">Quản lý</span>
-                    <span class="badge bg-info-subtle text-info rounded-pill"><i class="bi bi-shield-lock" aria-hidden="true"></i></span>
-                </div>
-                <div class="mt-2 d-flex align-items-baseline flex-wrap gap-2">
-                    <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
-                    <span class="text-muted fs-7">Xử lý đơn hàng</span>
-                </div>
-            </div>
-        </div>
+
     </div>
     <div class="so-panel">
-        <div class="so-filters">
-            <label class="so-search">
-                <i class="bi bi-search" aria-hidden="true"></i>
-                <input class="form-control" type="search" id="orderSearch" aria-label="Tìm mã đơn hoặc người nhận"
-                       placeholder="Tìm mã đơn, người nhận…">
-            </label>
-            <select class="form-select" id="orderStatus" aria-label="Trạng thái đơn hàng">
+        <div class="so-filters management-filters" role="search"><label class="management-filter-field management-filter-search"><span>Từ khóa</span><span class="management-filter-input"><i class="bi bi-search" aria-hidden="true"></i><input class="form-control" type="search" id="orderSearch" aria-label="Tìm mã đơn hoặc người nhận"
+                       placeholder="Tìm mã đơn, người nhận…"></span></label><label class="management-filter-field"><span>Trạng thái</span><select data-status-rows="#orderList tbody tr[data-status]" class="form-select" id="orderStatus" aria-label="Trạng thái đơn hàng">
                 <option value="">Tất cả trạng thái</option>
                 <c:forEach items="${statusLabels}" var="label">
-                    <option value="${label.key}"><c:out value="${label.value}"/></option>
+                    <c:if test="${label.key ne 'DELIVERED'}"><option value="${label.key}"><c:out value="${label.value}"/></option></c:if>
                 </c:forEach>
-            </select>
-            <select class="form-select" id="orderReview" aria-label="Yêu cầu xử lý">
-                <option value="">Tất cả yêu cầu</option>
-                <option value="cancel">Chờ duyệt hủy</option>
-                <option value="payment">Cần đối soát</option>
-            </select>
-            <button type="button" class="btn btn-light" id="resetFilters">Xóa lọc</button>
-        </div>
+                <option value="cancel-request" data-filter-keep>Chờ duyệt hủy</option>
+            </select></label><div class="management-filter-actions"><button type="button" class="btn btn-primary management-filter-apply" data-filter-apply><i class="bi bi-funnel" aria-hidden="true"></i>Lọc</button><button type="button" class="btn btn-outline-secondary management-filter-reset" id="resetFilters"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Đặt lại</button></div></div>
         <table class="so-table so-list">
             <thead>
                 <tr><th>Đơn hàng</th><th>Người nhận</th><th>Trạng thái</th>
@@ -89,11 +68,11 @@
             </thead>
             <tbody>
                 <c:forEach var="order" items="${orders}">
-                    <c:set var="state" value="${order.orderStatus eq 'PENDING' ? 'PENDING_CONFIRMATION' : order.orderStatus}"/>
+                    <c:set var="state" value="${order.orderStatus eq 'PENDING' ? 'PENDING_CONFIRMATION' : (order.orderStatus eq 'DELIVERED' ? 'COMPLETED' : order.orderStatus)}"/>
                     <c:set var="pending" value="${order.cancelRequestStatus eq 'PENDING'}"/>
                     <c:set var="detailUrl" value="${ctx}/admin/orders/detail?id=${order.orderId}"/>
                     <tr data-order-state="${order.orderId}|<c:out value='${state}'/>|<c:out value='${order.paymentStatus}'/>|${pending}" data-id="${order.orderId}" data-recipient="<c:out value='${order.recipientName}'/>"
-                        data-status="<c:out value='${state}'/>" data-payment="${order.needsPaymentReview}" data-cancel="${pending}">
+                        data-status="<c:out value='${state}'/>" data-cancel="${pending}">
                         <td>
                             <a href="${detailUrl}">#${order.orderId}</a>
                             <small><fmt:formatDate value="${order.createdAt}" pattern="dd/MM/yyyy · HH:mm"/></small>
@@ -108,13 +87,12 @@
                         </td>
                         <td>
                             <c:out value="${paymentLabels[order.paymentStatus]}" default="${order.paymentStatus}"/>
-                            <c:if test="${order.needsPaymentReview}"><small class="so-alert">Cần đối soát</small></c:if>
                         </td>
                         <td class="text-end">
                             <strong><fmt:formatNumber value="${order.totalAmount}" maxFractionDigits="0"/> ₫</strong>
                             <small>Phí giao <fmt:formatNumber value="${order.shippingFee}" maxFractionDigits="0"/> ₫</small>
                         </td>
-                        <td class="text-end"><a class="so-open" href="${detailUrl}" title="Chi tiết" aria-label="Xem chi tiết đơn #${order.orderId}"><i class="bi bi-eye" aria-hidden="true"></i></a></td>
+                        <td class="text-end"><a class="so-open management-action" href="${detailUrl}" title="Chi tiết" aria-label="Xem chi tiết đơn #${order.orderId}"><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Chi tiết</span></a></td>
                     </tr>
                 </c:forEach>
             </tbody>
@@ -127,4 +105,8 @@
         </div>
     </div>
 </section>
+
+</div>
+
+</div>
 <%@include file="/WEB-INF/include/order-footer.jspf"%>

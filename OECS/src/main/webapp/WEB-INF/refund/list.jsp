@@ -5,10 +5,12 @@
 <c:set var="orderPage" value="refunds"/>
 <c:set var="orderTitle" value="Quản lý hoàn tiền"/>
 <%@ include file="/WEB-INF/include/order-header.jspf" %>
+<div class="management-screen">
+<div class="management-list-page">
 
 <fmt:setLocale value="vi_VN"/>
 
-<div class="dashboard-heading">
+<div class="dashboard-heading management-page-heading">
     <div>
         <h1>Quản lý hoàn tiền</h1>
         <p class="dashboard-subtitle">Theo dõi và quản lý các hồ sơ hoàn tiền</p>
@@ -71,37 +73,22 @@
     <div class="dashboard-panel-heading">
         <h2 id="refund-list-heading">Danh sách hoàn tiền</h2>
 
-        <form method="get" action="${pageContext.request.contextPath}/staff/refunds" class="dashboard-filter">
-            <div>
-                <label for="refund-keyword">Mã hoàn tiền / Mã đơn / Khách hàng / Mã giao dịch/ Sản phẩm / SKU</label>
-                <input type="search" id="refund-keyword" name="keyword"
-                       class="form-control form-control-sm" maxlength="100"
-                       value="<c:out value='${keyword}'/>" placeholder="Tìm kiếm">
-            </div>
+        <form method="get" action="${pageContext.request.contextPath}/staff/refunds" class="management-filters">
 
-            <div>
-                <label for="refund-reason">Lý do hoàn tiền</label>
-                <select id="refund-reason" name="reason" class="form-select form-select-sm">
+<label class="management-filter-field management-filter-search"><span>Từ khóa</span><span class="management-filter-input"><i class="bi bi-search" aria-hidden="true"></i><input type="search" id="refund-keyword" name="keyword"
+                       class="form-control" maxlength="100"
+                       value="<c:out value='${keyword}'/>" placeholder="Mã hoàn tiền, mã đơn, khách hàng..."></span></label><label class="management-filter-field"><span>Lý do</span><select id="refund-reason" name="reason" class="form-select">
                     <option value="ALL" ${reasonFilter eq 'ALL' ? 'selected' : ''}>Tất cả lý do</option>
                     <option value="RETURN" ${reasonFilter eq 'RETURN' ? 'selected' : ''}>Trả hàng</option>
                     <option value="ORDER_CANCELLED" ${reasonFilter eq 'ORDER_CANCELLED' ? 'selected' : ''}>Hủy đơn hàng</option>
                     <option value="PAYMENT_EXCEPTION" ${reasonFilter eq 'PAYMENT_EXCEPTION' ? 'selected' : ''}>Bất thường thanh toán</option>
-                </select>
-            </div>
-
-            <div>
-                <label for="refund-status">Trạng thái</label>
-                <select id="refund-status" name="status" class="form-select form-select-sm">
+                </select></label><label class="management-filter-field"><span>Trạng thái</span><select id="refund-status" name="status" class="form-select">
                     <option value="ALL" ${statusFilter eq 'ALL' ? 'selected' : ''}>Tất cả trạng thái</option>
                     <option value="PENDING" ${statusFilter eq 'PENDING' ? 'selected' : ''}>Chờ xử lý</option>
                     <option value="SUCCESS" ${statusFilter eq 'SUCCESS' ? 'selected' : ''}>Thành công</option>
                     <option value="FAILED" ${statusFilter eq 'FAILED' ? 'selected' : ''}>Thất bại</option>
-                </select>
-            </div>
-
-            <button class="btn btn-primary btn-sm" type="submit">Lọc</button>
-            <a class="btn btn-outline-secondary btn-sm" href="${pageContext.request.contextPath}/staff/refunds">Đặt lại</a>
-        </form>
+                </select></label><div class="management-filter-actions"><button type="submit" class="btn btn-primary management-filter-apply"><i class="bi bi-funnel" aria-hidden="true"></i>Lọc</button><a class="btn btn-outline-secondary management-filter-reset" href="${pageContext.request.contextPath}/staff/refunds"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Đặt lại</a></div>
+</form>
     </div>
 
     <div class="dashboard-panel-body table-responsive">
@@ -206,10 +193,8 @@
                         </td>
 
                         <td class="text-end">
-                            <a class="btn btn-outline-primary btn-sm text-nowrap"
-                               href="${pageContext.request.contextPath}/staff/refunds?view=detail&amp;refundId=${item.refundId}">
-                                Chi tiết
-                            </a>
+                            <a class="btn btn-outline-primary btn-sm text-nowrap management-action"
+                               href="${pageContext.request.contextPath}/staff/refunds?view=detail&amp;refundId=${item.refundId}" title="Chi tiết" aria-label="Chi tiết"><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Chi tiết</span></a>
                         </td>
                     </tr>
                 </c:forEach>
@@ -258,4 +243,8 @@
     </div>
 </section>
 
+
+</div>
+
+</div>
 <%@include file="/WEB-INF/include/order-footer.jspf"%>

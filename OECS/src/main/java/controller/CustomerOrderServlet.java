@@ -54,6 +54,10 @@ public class CustomerOrderServlet extends HttpServlet {
     private final ReturnExchangeDAO returnExchangeDAO =
             new ReturnExchangeDAO();
 
+    /**
+     * UC-8.2 and UC-8.3 (BR-03) use the authenticated account for both the order list and the
+     * order detail view.
+     */
     @Override
     protected void doGet(HttpServletRequest request,
             HttpServletResponse response)
@@ -110,7 +114,8 @@ public class CustomerOrderServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.2: Filter and paginate orders owned by the signed-in customer.
+     * UC-8.2 (BR-03) uses the same search criteria for tab counts and the page of ten orders
+     * owned by this customer.
      */
     private void showOrderList(HttpServletRequest request,
             HttpServletResponse response, int accountId)
@@ -199,7 +204,8 @@ public class CustomerOrderServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.3 / BR-03: Verify ownership before loading the order details.
+     * UC-8.3 AF02 (BR-03) returns HTTP 400 for an invalid ID and HTTP 404 for both missing and
+     * unowned orders.
      */
     private void showOrderDetail(HttpServletRequest request,
             HttpServletResponse response, int accountId)
@@ -219,6 +225,10 @@ public class CustomerOrderServlet extends HttpServlet {
         }
     }
 
+    /**
+     * UC-8.3 builds the tracking timeline from chronological events and displays a separate copy
+     * of the history with the newest event first.
+     */
     private void renderOrderDetail(HttpServletRequest request, HttpServletResponse response,
             Order order, int accountId) throws SQLException, ServletException, IOException {
         int orderId = order.getOrderId();
@@ -237,7 +247,8 @@ public class CustomerOrderServlet extends HttpServlet {
     }
 
     /**
-     * BR-13: Use the same cancellation policy as the transactional service.
+     * UC-8.3 (BR-20) applies the cancellation policy used at submission and hides the
+     * action while a request awaits review.
      */
     private void setCancelOptions(
             HttpServletRequest request, Order order) {
@@ -280,6 +291,10 @@ public class CustomerOrderServlet extends HttpServlet {
 
     }
 
+    /**
+     * UC-8.3 (BR-29) loads return eligibility and matches return records to individual
+     * order lines so identical variants remain distinguishable.
+     */
     private void loadReturnRequests(
             HttpServletRequest request, int orderId, int accountId)
             throws SQLException {
@@ -345,8 +360,8 @@ public class CustomerOrderServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.4: Validate the form and let the service recheck
-     * ownership and order status.
+     * UC-8.4 validates the cancellation endpoint, session token and order ID before the service
+     * checks ownership and locks the order.
      */
     @Override
     protected void doPost(HttpServletRequest request,
@@ -373,7 +388,10 @@ public class CustomerOrderServlet extends HttpServlet {
         }
     }
 
-    /** UC-8.4: Cancel or request cancellation without redirecting an unauthorized customer. */
+    /**
+     * UC-8.4 AF06 passes the status shown on the form to the service. Redirect to the latest
+     * details after a stale request and return HTTP 404 for an unowned order.
+     */
     private void cancelOrder(HttpServletRequest request, HttpServletResponse response,
             HttpSession session, int orderId) throws IOException {
         Customer user = (Customer) request.getAttribute("authenticatedCustomer");
@@ -381,7 +399,8 @@ public class CustomerOrderServlet extends HttpServlet {
         session.removeAttribute("customerOrderError");
         boolean found = true;
         try {
-            String result = orderWorkflow.customerCancel(user.getAccountId(), orderId, request.getParameter("reason"));
+            String result = orderWorkflow.customerCancel(user.getAccountId(), orderId,
+                    request.getParameter("reason"), request.getParameter("expectedStatus"));
             session.setAttribute("customerOrderMessage", cancellationMessage(result));
         } catch (OrderNotFoundException ex) {
             found = false;

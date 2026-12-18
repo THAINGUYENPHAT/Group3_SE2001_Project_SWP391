@@ -5,6 +5,7 @@
 <c:set var="orderPage" value="staff-detail"/>
 <c:set var="orderTitle" value="Chi tiết đơn hàng #${order.orderId}"/>
 <%@ include file="/WEB-INF/include/order-header.jspf" %>
+<div class="management-screen">
 <fmt:setLocale value="vi_VN"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="paymentLabels" value="${{'PAID':'Đã thanh toán','UNPAID':'Chưa thanh toán','PENDING':'Chờ thanh toán',
@@ -13,8 +14,7 @@
 
 <%-- UC-16.2: Order detail and payment reconciliation. --%>
 <section class="staff-orders" id="orderDetail" data-order-state="${order.orderId}|<c:out value='${status}'/>|<c:out value='${order.paymentStatus}'/>|<c:out value='${order.cancelRequestStatus}'/>">
-    <a class="so-back" data-order-back href="${ctx}/admin/orders"><i class="bi bi-arrow-left" aria-hidden="true"></i> Danh sách đơn hàng</a>
-    <div class="so-heading">
+    <div class="so-heading management-page-heading">
         <h1>Đơn hàng #${order.orderId}</h1>
         <span class="so-status" data-state="<c:out value='${status}'/>"><c:out value="${statusLabels[status]}" default="${order.orderStatus}"/></span>
         <span class="so-muted so-created">Ngày đặt <fmt:formatDate value="${order.createdAt}" pattern="dd/MM/yyyy · HH:mm"/></span>
@@ -219,4 +219,6 @@
         </dialog>
     </c:if>
 </section>
+
+</div>
 <%@include file="/WEB-INF/include/order-footer.jspf"%>

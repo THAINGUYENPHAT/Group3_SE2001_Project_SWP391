@@ -1,0 +1,320 @@
+<%@page pageEncoding="UTF-8"%>
+<c:choose>
+<c:when test="${param.screen eq 'detail'}">
+<c:set var="screenFound" value="${false}"/>
+<c:forEach items="${reviews}" var="review">
+
+
+<c:if test="${param.itemId eq review.reviewId.toString()}">
+<c:set var="screenFound" value="${true}"/>
+<div class="management-detail-screen"
+             id="reviewDetail${review.reviewId}"
+             aria-labelledby="reviewTitle${review.reviewId}">
+
+            <div class="management-detail-frame">
+
+                <div class="management-detail-card">
+
+                    <div class="management-page-heading">
+
+                        <h1 class="modal-title fw-bold"
+                            id="reviewTitle${review.reviewId}">
+
+                            Đánh giá #<c:out value="${review.reviewId}"/>
+                            –
+                            <c:out value="${review.productName}"/>
+                        </h1>
+
+
+
+                    </div>
+
+                    <div class="management-panel management-detail-body">
+
+                        <div class="row g-3 mb-3">
+
+                            <div class="col-md-6">
+                                <div class="review-detail-box">
+
+                                    <small>Người đánh giá</small>
+
+                                    <strong>
+                                        <c:out value="${review.reviewerName}"/>
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <div class="review-detail-box">
+
+                                    <small>SKU / Mục hàng</small>
+
+                                    <strong>
+                                        <c:out value="${review.skuCode}"/>
+                                        /
+                                        #<c:out value="${review.orderItemId}"/>
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <div class="review-detail-box">
+
+                                    <small>Rating</small>
+
+                                    <strong class="text-warning">
+                                        <c:out value="${review.rating}"/>/5 sao
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <div class="review-detail-box">
+
+                                    <small>Ngày tạo</small>
+
+                                    <strong>
+                                        <fmt:formatDate
+                                            value="${review.createdAt}"
+                                            pattern="dd/MM/yyyy HH:mm"/>
+                                    </strong>
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <h6 class="fw-bold">
+                            Nội dung đánh giá
+                        </h6>
+
+                        <div class="review-detail-box review-description mb-3">
+                            <c:out value="${review.comment}"
+                                   default="Không có bình luận."/>
+                        </div>
+
+                        <c:if test="${not empty review.images}">
+
+                            <h6 class="fw-bold">
+                                Ảnh đánh giá
+                            </h6>
+
+                            <div class="d-flex flex-wrap gap-2">
+
+                                <c:forEach var="photo" items="${review.images}">
+
+                                    <c:url var="photoUrl" value="${photo}"/>
+
+                                    <a href="${photoUrl}"
+                                       target="_blank"
+                                       rel="noopener noreferrer">
+
+                                        <img class="review-photo"
+                                             src="${photoUrl}"
+                                             alt="Ảnh đánh giá"
+                                             loading="lazy"/>
+
+                                    </a>
+
+                                </c:forEach>
+
+                            </div>
+
+                        </c:if>
+
+                    </div>
+
+
+                </div>
+
+            </div>
+
+        </div>
+</c:if>
+</c:forEach>
+<c:if test="${not screenFound}"><div class="management-page-heading"><h1>Chi tiết đánh giá</h1></div><div class="alert alert-warning" role="alert">Không tìm thấy dữ liệu trong danh sách hiện tại.</div></c:if>
+</c:when>
+<c:when test="${param.screen eq 'report'}">
+<c:set var="screenFound" value="${false}"/>
+<c:forEach items="${reports}" var="report">
+
+
+<c:if test="${param.itemId eq report.reportId.toString()}">
+<c:set var="screenFound" value="${true}"/>
+<div class="management-detail-screen"
+             id="reportDetail${report.reportId}"
+             aria-labelledby="reportTitle${report.reportId}">
+
+            <div class="management-detail-frame">
+
+                <div class="management-detail-card">
+
+                    <div class="management-page-heading">
+
+                        <h1 class="modal-title fw-bold"
+                            id="reportTitle${report.reportId}">
+
+                            Báo cáo #<c:out value="${report.reportId}"/>
+                            –
+                            <c:out value="${report.productName}"/>
+
+                        </h1>
+
+
+
+                    </div>
+
+                    <div class="management-panel management-detail-body">
+
+                        <div class="row g-3 mb-3">
+
+                            <div class="col-md-6">
+                                <div class="review-detail-box">
+
+                                    <small>Người báo cáo</small>
+
+                                    <strong>
+                                        <c:out value="${report.reporterName}"/>
+                                    </strong>
+
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <div class="review-detail-box">
+
+                                    <small>Người đánh giá</small>
+
+                                    <strong>
+                                        <c:out value="${report.reviewAuthor}"/>
+                                    </strong>
+
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <div class="review-detail-box">
+
+                                    <small>Rating / SKU</small>
+
+                                    <strong>
+                                        <c:out value="${report.rating}"/>/5
+                                        –
+                                        <c:out value="${report.skuCode}"/>
+                                    </strong>
+
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <div class="review-detail-box">
+
+                                    <small>Ngày báo cáo</small>
+
+                                    <strong>
+                                        <fmt:formatDate
+                                            value="${report.createdAt}"
+                                            pattern="dd/MM/yyyy HH:mm"/>
+                                    </strong>
+
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <h6 class="fw-bold">
+                            Lý do báo cáo
+                        </h6>
+
+                        <div class="review-detail-box review-description mb-3">
+                            <c:out value="${report.reason}"/>
+                        </div>
+
+                        <h6 class="fw-bold">
+                            Nội dung đánh giá bị báo cáo
+                        </h6>
+
+                        <div class="review-detail-box review-description mb-3">
+                            <c:out value="${report.comment}"/>
+                        </div>
+
+                        <c:if test="${not empty report.resolverName}">
+
+                            <p class="text-muted small">
+
+                                Người xử lý:
+                                <c:out value="${report.resolverName}"/>
+                                –
+
+                                <fmt:formatDate
+                                    value="${report.resolvedAt}"
+                                    pattern="dd/MM/yyyy HH:mm"/>
+
+                            </p>
+
+                        </c:if>
+
+                    </div>
+
+                    <div class="management-form-actions">
+
+
+
+                        <c:if test="${report.status eq 'PENDING'
+                                      and sessionScope.loggedInUser.admin}">
+
+                            <form method="post"
+                                  action="${pageContext.request.contextPath}/staff/reviews"
+                                  class="d-flex gap-2 m-0">
+
+                                <input type="hidden"
+                                       name="csrfToken"
+                                       value="${sessionScope.reviewCsrfToken}">
+
+                                <input type="hidden"
+                                       name="action"
+                                       value="resolveReport">
+
+                                <input type="hidden"
+                                       name="reportId"
+                                       value="${report.reportId}">
+
+                                <input type="hidden"
+                                       name="reviewStatus"
+                                       value="${reviewStatusFilter}">
+
+                                <input type="hidden"
+                                       name="reportStatus"
+                                       value="${reportStatusFilter}">
+
+                                <button type="submit"
+                                        name="decision"
+                                        value="HIDE"
+                                        class="btn btn-danger">
+
+                                    Chấp nhận &amp; ẩn
+                                </button>
+
+                                <button type="submit"
+                                        name="decision"
+                                        value="DISMISS"
+                                        class="btn btn-outline-secondary">
+
+                                    Từ chối
+                                </button>
+
+                            </form>
+
+                        </c:if>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+</c:if>
+</c:forEach>
+<c:if test="${not screenFound}"><div class="management-page-heading"><h1>Chi tiết báo cáo đánh giá</h1></div><div class="alert alert-warning" role="alert">Không tìm thấy dữ liệu trong danh sách hiện tại.</div></c:if>
+</c:when>
+</c:choose>

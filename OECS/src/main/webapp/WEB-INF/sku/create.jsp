@@ -1,11 +1,11 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen management-form-page">
 <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/management-sku.css">
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <div class="sku-management sku-form-page">
-    <a class="d-inline-flex align-items-center gap-2 text-decoration-none small mb-3" href="${ctx}/product-sku"><i class="bi bi-arrow-left" aria-hidden="true"></i>Quản lý SKU</a>
-    <div class="mb-4"><h1 class="h3 fw-bold mb-2">Thêm SKU</h1><p class="text-muted mb-0">Thêm mã vật lý cho từng chiếc hàng thuộc biến thể có sẵn.</p></div>
+    <div class="management-page-heading"><div><h1 class="h3 fw-bold mb-2">Thêm SKU</h1><p class="text-muted mb-0">Thêm mã vật lý cho từng chiếc hàng thuộc biến thể có sẵn.</p></div></div>
     <c:choose>
         <c:when test="${skuLoadError}"><div class="alert alert-danger" role="alert">Không thể tải dữ liệu để thêm SKU. <a class="alert-link" href="${ctx}/product-sku?view=create">Thử lại</a></div></c:when>
         <c:otherwise>
@@ -41,5 +41,7 @@
             </section>
         </c:otherwise>
     </c:choose>
+</div>
+
 </div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

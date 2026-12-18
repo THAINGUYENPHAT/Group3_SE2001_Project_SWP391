@@ -57,7 +57,7 @@
 .report-reconcile-row span { color: #667891; display: inline-flex; align-items: center; gap: 7px; }
 .report-reconcile-row strong { font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .report-marker { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
-.report-marker-gross { background: #3978ed; }
+.report-marker-gross { background: #16876f; }
 .report-marker-refund { background: #d99438; }
 .report-refund-value { color: #b97921 !important; }
 .report-reconcile-total { margin: 5px -8px 16px; background: #f0f6ff; border: 1px solid #e1edff; border-radius: 9px; padding: 15px; display: flex; flex-direction: column; gap: 8px; }

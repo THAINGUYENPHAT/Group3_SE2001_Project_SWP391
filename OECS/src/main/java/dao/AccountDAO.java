@@ -259,7 +259,7 @@ public class AccountDAO extends DBContext {
         return roles;
     }
 
-    public boolean updateCustomerProfile(Customer customer) {
+    public boolean updateCustomerProfile(Customer customer, String address) {
 
         String accountSql = "UPDATE dbo.ACCOUNT SET email = ? "
                 + "WHERE account_id = ? AND account_type = 'CUSTOMER'";
@@ -286,13 +286,17 @@ public class AccountDAO extends DBContext {
                 }
 
                 try (PreparedStatement ps = conn.prepareStatement(customerSql)) {
-                    ps.setString(1, customer.getFullName());
+                    ps.setNString(1, customer.getFullName());
                     ps.setString(2, customer.getPhone());
                     ps.setInt(3, customer.getAccountId());
 
                     if (ps.executeUpdate() != 1) {
                         throw new SQLException("Không thể cập nhật Customer!");
                     }
+                }
+
+                if (address != null && !address.trim().isEmpty()) {
+                    saveDefaultAddress(conn, customer, address.trim());
                 }
 
                 conn.commit();
@@ -312,6 +316,44 @@ public class AccountDAO extends DBContext {
         }
 
         return false;
+    }
+
+    private void saveDefaultAddress(Connection conn, Customer customer, String address)
+            throws SQLException {
+
+        String updateSql = "UPDATE dbo.CUSTOMER_ADDRESS WITH (UPDLOCK, HOLDLOCK) "
+                + "SET recipient_name = ?, phone_number = ?, address_line = ? "
+                + "WHERE customer_id = (SELECT customer_id FROM dbo.CUSTOMER WHERE account_id = ?) "
+                + "AND is_default = 1 AND is_deleted = 0";
+
+        String insertSql = "INSERT INTO dbo.CUSTOMER_ADDRESS "
+                + "(customer_id, recipient_name, phone_number, address_line, is_default, is_deleted) "
+                + "SELECT customer_id, ?, ?, ?, 1, 0 "
+                + "FROM dbo.CUSTOMER WHERE account_id = ?";
+
+        int rows;
+
+        try (PreparedStatement ps = conn.prepareStatement(updateSql)) {
+            ps.setNString(1, customer.getFullName());
+            ps.setString(2, customer.getPhone());
+            ps.setNString(3, address);
+            ps.setInt(4, customer.getAccountId());
+            rows = ps.executeUpdate();
+        }
+
+        if (rows == 0) {
+            try (PreparedStatement ps = conn.prepareStatement(insertSql)) {
+                ps.setNString(1, customer.getFullName());
+                ps.setString(2, customer.getPhone());
+                ps.setNString(3, address);
+                ps.setInt(4, customer.getAccountId());
+                rows = ps.executeUpdate();
+            }
+        }
+
+        if (rows != 1) {
+            throw new SQLException("Không thể lưu địa chỉ mặc định!");
+        }
     }
 
     public boolean updateEmployeeProfile(Employee employee) {
@@ -585,13 +627,18 @@ public class AccountDAO extends DBContext {
     }
 
     public boolean updateAccountStatus(int accountId, boolean active) {
+
         boolean success = false;
 
         String sql = "UPDATE dbo.ACCOUNT "
                 + "SET is_active = ? "
-                + "WHERE account_id = ?";
+                + "WHERE account_id = ? "
+                + "AND account_type = 'EMPLOYEE' "
+                + "AND is_active <> ? "
+                + "AND account_id IN (SELECT e.account_id FROM dbo.EMPLOYEE e WHERE e.role_id = 2)";
 
         try (Connection conn = getConnection()) {
+
             if (conn == null) {
                 throw new SQLException("Không thể kết nối Database!");
             }
@@ -599,9 +646,11 @@ public class AccountDAO extends DBContext {
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setBoolean(1, active);
                 ps.setInt(2, accountId);
+                ps.setBoolean(3, active);
 
                 success = ps.executeUpdate() == 1;
             }
+
         } catch (SQLException ex) {
             LOGGER.log(Level.SEVERE, "Lỗi cập nhật trạng thái tài khoản!", ex);
         }

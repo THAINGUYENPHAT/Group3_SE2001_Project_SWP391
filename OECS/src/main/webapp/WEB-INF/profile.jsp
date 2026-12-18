@@ -2,6 +2,7 @@
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<div class="management-screen">
 
 <style>
     .profile-sidebar {
@@ -608,7 +609,7 @@
 
             const invalidPhone =
                     phone.value !== '' && !PHONE_REGEX.test(phone.value);
-            
+
             const invalidFullName =
                     fullName.value.trim() === ''
                     || fullName.value.trim().length > 100;
@@ -620,7 +621,7 @@
             phone.setCustomValidity(
                     invalidPhone ? 'Số điện thoại không hợp lệ.' : ''
                     );
-            
+
             fullName.setCustomValidity(
                     invalidFullName ? 'Họ và tên không hợp lệ.' : ''
                     );
@@ -734,4 +735,6 @@
     })();
 </script>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp" %>

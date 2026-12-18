@@ -1,0 +1,35 @@
+<%@page pageEncoding="UTF-8"%>
+<div class="management-form-page">
+<div class="management-page-heading"><div><h1>Điều chỉnh tồn kho</h1><p>Ghi nhận thay đổi số lượng của biến thể.</p></div></div>
+<c:set var="screenFound" value="${false}"/>
+<c:forEach items="${items}" var="item"><c:if test="${param.itemId eq item.variantId.toString()}"><c:set var="screenFound" value="${true}"/>
+<c:choose><c:when test="${canAdjustStock and item.editable and sessionScope.loggedInUser.admin}">
+<section class="management-panel management-detail-body"><h2><c:out value="${item.productName}"/></h2>
+<p class="text-muted">Biến thể #${item.variantId} · Tồn thực tế ${item.stockQuantity} · Khả dụng ${item.availableQuantity}</p><form method="POST" action="${fn:escapeXml(stockListUrl)}" class="mb-0">
+                                                    <input type="hidden" name="csrfToken" value="${fn:escapeXml(csrfToken)}">
+                                                    <input type="hidden" name="variantId" value="${item.variantId}">
+                                                    <input type="hidden" name="stockVersion" value="${item.stockVersion}">
+                                                    <div class="management-field-row">
+                                                        <label>Thao tác</label><select name="action" class="form-select form-select-sm"
+                                                                aria-label="Thao tác tồn kho" required>
+                                                            <option value="IN">Nhập thêm</option>
+                                                            <option value="OUT">Xuất kho</option>
+                                                            <option value="SET">Kiểm kê</option>
+                                                            <option value="MARK_DEFECTIVE">Chuyển sang hàng lỗi</option>
+                                                            <option value="RESTORE_DEFECTIVE">Khôi phục hàng lỗi</option>
+                                                            <option value="SUPPLIER_RETURN">Trả nhà cung cấp</option>
+                                                        </select>
+                                                        <label>Số lượng</label><input name="quantity" type="number" class="form-control form-control-sm"
+
+                                                               min="0" max="2147483647" step="1" value="1"
+                                                               aria-label="Số lượng" required>
+                                                    </div>
+                                                    <div class="management-field-row">
+                                                        <label>Lý do</label><input name="note" type="text" class="form-control form-control-sm"
+                                                               maxlength="500" placeholder="Nhập lý do" aria-label="Lý do" required>
+                                                        <div class="management-form-actions"><button type="submit" class="btn btn-primary">Lưu điều chỉnh</button></div>
+                                                    </div>
+                                                </form></section>
+</c:when><c:otherwise><div class="alert alert-warning">Không thể điều chỉnh tồn kho của biến thể này.</div></c:otherwise></c:choose>
+</c:if></c:forEach><c:if test="${not screenFound}"><div class="alert alert-warning">Không tìm thấy biến thể trong danh sách hiện tại.</div></c:if>
+</div>

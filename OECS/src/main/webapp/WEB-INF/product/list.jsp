@@ -3,6 +3,8 @@
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
 
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen">
+<div class="management-list-page">
 
 <c:url var="productPath" value="/product"/>
 <c:url var="productListUrl" value="/product">
@@ -13,11 +15,6 @@
 </c:url>
 <c:if test="${not empty filterCategoryId or not empty categoryFilterError}">
     <div class="d-flex flex-wrap gap-3 mb-3">
-        <c:if test="${sessionScope.loggedInUser.admin}">
-            <a href="${pageContext.request.contextPath}/category?view=list" class="link-primary">
-                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Quay lại danh mục
-            </a>
-        </c:if>
         <a href="${productPath}?view=list" class="link-primary">Tất cả sản phẩm</a>
     </div>
 </c:if>
@@ -33,7 +30,7 @@
     <div class="alert alert-danger" role="alert"><c:out value="${sessionScope.errorMsg}"/></div>
     <c:remove var="errorMsg" scope="session"/>
 </c:if>
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4 management-page-heading">
     <div>
         <c:choose>
             <c:when test="${not empty filterCategory}">
@@ -49,16 +46,13 @@
         </c:choose>
     </div>
 
-    <a href="${pageContext.request.contextPath}/inventory" class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3">
-        <i class="bi bi-box-seam"></i> Tồn kho
-    </a>
-    <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/product?view=create" class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3">
+    <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/product?view=create" class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3 management-create">
             <i class="bi bi-plus-lg me-1"></i> Thêm sản phẩm
         </a></c:if>
     </div>
 
 <c:if test="${not listFailed}">
-    <div class="row g-3 mb-4">
+    <div class="row g-3 mb-4 management-summary">
         <div class="col-12 col-md-4">
             <div class="stat-card">
                 <div class="d-flex justify-content-between align-items-center">
@@ -89,20 +83,7 @@
             </div>
         </div>
 
-        <div class="col-12 col-md-4">
-            <div class="stat-card">
-                <div class="d-flex justify-content-between align-items-center">
-                    <span class="text-muted fs-7 fw-medium">Quản lý</span>
-                    <span class="badge bg-info-subtle text-info rounded-pill">
-                        <i class="bi bi-shield-lock"></i>
-                    </span>
-                </div>
-                <div class="mt-2">
-                    <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
-                    <span class="text-muted fs-7 ms-2">${sessionScope.loggedInUser.admin ? 'Quản lý sản phẩm' : 'Chỉ xem thông tin'}</span>
-                </div>
-            </div>
-        </div>
+
     </div>
 
 
@@ -110,23 +91,10 @@
 <div class="card-custom overflow-hidden">
 
     <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
-        <form action="${productPath}" method="get" class="search-box mb-0 d-flex gap-2 flex-grow-1"
-              style="min-width: 0; max-width: 540px;">
-            <input type="hidden" name="view" value="list">
-            <c:if test="${not empty filterCategoryId}">
-                <input type="hidden" name="categoryId" value="${filterCategoryId}">
-            </c:if>
-            <div class="position-relative flex-grow-1" style="min-width: 0;">
-                <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
-                <input type="search" aria-label="Tìm sản phẩm" name="search" value="<c:out value='${param.search}' />" class="form-control ps-5" placeholder="Tìm tên sản phẩm, danh mục, hãng...">
-            </div>
-            <button type="submit" class="btn btn-primary text-nowrap">Tìm kiếm</button>
-            <c:if test="${not empty param.search}">
-                <a href="${fn:escapeXml(productListUrl)}" class="btn btn-light border" title="Xóa tìm kiếm" aria-label="Xóa tìm kiếm">
-                    <i class="bi bi-x-lg"></i>
-                </a>
-            </c:if>
-        </form>
+        <form action="${productPath}" method="get" class="management-filters">
+<input type="hidden" name="view" value="list"><c:if test="${not empty filterCategoryId}"><input type="hidden" name="categoryId" value="${filterCategoryId}"></c:if>
+<label class="management-filter-field management-filter-search"><span>Từ khóa</span><span class="management-filter-input"><i class="bi bi-search" aria-hidden="true"></i><input type="search" aria-label="Tìm sản phẩm" name="search" value="<c:out value='${param.search}' />" class="form-control" placeholder="Tìm tên sản phẩm, danh mục, hãng..."></span></label><div class="management-filter-actions"><button type="submit" class="btn btn-primary management-filter-apply"><i class="bi bi-funnel" aria-hidden="true"></i>Lọc</button><a class="btn btn-outline-secondary management-filter-reset" href="${fn:escapeXml(productListUrl)}"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Đặt lại</a></div>
+</form>
     </div>
 
     <div class="table-responsive">
@@ -138,7 +106,7 @@
                     <th>SẢN PHẨM</th>
                     <th>DANH MỤC</th>
                     <th>THƯƠNG HIỆU</th>
-                    <th style="min-width: 245px;" class="text-end">THAO TÁC</th>
+                    <th class="text-end">THAO TÁC</th>
                 </tr>
             </thead>
 
@@ -227,30 +195,15 @@
                                                 <c:param name="search" value="${param.search}"/>
                                             </c:if>
                                         </c:url>
-                                        <a class="btn btn-sm btn-outline-primary" href="${fn:escapeXml(productDetailUrl)}">
-                                            <i class="bi bi-eye me-1" aria-hidden="true"></i>
-                                        </a>
-                                        <a href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}" class="btn btn-sm btn-light text-success border rounded-2" title="Xem mã SKU vật lý">
-                                            <i class="bi bi-tags"></i>
-                                        </a>
-                                        <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/product?view=edit&amp;id=${product.productId}" class="btn btn-sm btn-light text-primary border rounded-2" title="Chỉnh sửa">
-                                                <i class="bi bi-pencil-square"></i>
-                                            </a></c:if>
+                                        <a class="btn btn-sm btn-outline-primary management-action" href="${fn:escapeXml(productDetailUrl)}" title="Xem chi tiết" aria-label="Xem chi tiết"><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Xem chi tiết</span></a>
+                                        <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/product?view=edit&amp;id=${product.productId}" class="btn btn-sm btn-light text-primary border rounded-2 management-action" title="Chỉnh sửa" aria-label="Chỉnh sửa"><i class="bi bi-pencil-square" aria-hidden="true"></i><span class="visually-hidden">Chỉnh sửa</span></a></c:if>
                                         <c:if test="${sessionScope.loggedInUser.admin}">
                                             <c:choose>
                                                 <c:when test="${product.archived}">
-                                                    <a class="btn btn-sm btn-outline-primary" href="${productPath}?view=restore&amp;id=${product.productId}"><i class="bi bi-arrow-counterclockwise"></i> Khôi phục</a>
+                                                    <a class="btn btn-sm btn-outline-primary management-action" href="${productPath}?view=restore&amp;id=${product.productId}" title="Khôi phục" aria-label="Khôi phục"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span class="visually-hidden">Khôi phục</span></a>
                                                 </c:when>
                                                 <c:otherwise>
-                                                    <c:choose>
-                                                        <c:when test="${product.active}">
-                                                            <a class="btn btn-sm btn-outline-secondary" href="${productPath}?view=discontinue&amp;id=${product.productId}"><i class="bi bi-pause-circle"></i></a>
-                                                        </c:when>
-                                                        <c:otherwise>
-                                                            <a class="btn btn-sm btn-outline-success" href="${productPath}?view=reactivate&amp;id=${product.productId}"><i class="bi bi-play-circle"></i> Kinh doanh trở lại</a>
-                                                        </c:otherwise>
-                                                    </c:choose>
-                                                    <a class="btn btn-sm btn-outline-danger" href="${productPath}?view=delete&amp;id=${product.productId}"><i class="bi bi-trash"></i></a>
+                                                    <a class="btn btn-sm btn-outline-danger management-action management-action-danger" href="${productPath}?view=delete&amp;id=${product.productId}" title="Xóa" aria-label="Xóa"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">Xóa</span></a>
                                                 </c:otherwise>
                                             </c:choose>
                                         </c:if>
@@ -298,4 +251,8 @@
 </div>
 
 </c:if>
+
+</div>
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

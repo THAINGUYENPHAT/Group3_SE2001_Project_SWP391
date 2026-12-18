@@ -19,7 +19,7 @@ export function checkout(signal, saved) {
         if (image.complete && !image.naturalWidth) image.remove();
     });
 
-    // BR-09 / BR-51: Payment Method
+    // BR-11 / BR-17: Payment Method
     function updatePaymentMethod() {
         const online = orderForm.elements.paymentMethod.value === 'VNPAY';
         document.getElementById('deadline').hidden = !online;

@@ -27,11 +27,17 @@ import java.util.Map;
 import java.util.StringJoiner;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 public final class PaymentGateway {
+
+    private static final Logger LOGGER = Logger.getLogger(PaymentGateway.class.getName());
+    private static final long QUERY_INTERVAL_NANOS = Duration.ofMinutes(5).toNanos();
+    private static final Map<String, Long> QUERY_TIMES = new LinkedHashMap<>();
 
     private static final String SANDBOX = "https://sandbox.vnpayment.vn";
     private static final String PAY_URL = SANDBOX + "/paymentv2/vpcpay.html";
@@ -150,7 +156,7 @@ public final class PaymentGateway {
 
     /**
      * Creates a signed VNPay Sandbox payment URL.
-     * BR-51 and BR-52: Use the remaining time from the original order deadline.
+     * BR-17: Use the remaining time from the original order deadline.
      */
     public static String create(String method, String ref, BigDecimal amount,
             long remainingSeconds, String ip) {
@@ -186,7 +192,7 @@ public final class PaymentGateway {
     }
 
     /**
-     * Verifies the merchant and signature of a payment URL, IPN or return URL.
+     * UC-10 (BR-16) verifies the merchant and signature of a payment URL, IPN or browser return.
      * QueryDR uses a separate checksum format.
      */
     public static boolean verifyVnp(Map<String, String> params) {
@@ -196,8 +202,25 @@ public final class PaymentGateway {
     }
 
     /**
+     * UC-10: Share VNPay's five-minute QueryDR window between IPN and expiry checks.
+     * Each payment reference has its own window. Signed success IPNs bypass this check.
+     */
+    private static synchronized boolean beginInquiry(String ref) {
+        long now = System.nanoTime();
+        // Entries are inserted in time order. Remove only expired entries.
+        var times = QUERY_TIMES.values().iterator();
+        while (times.hasNext()) {
+            if (now - times.next() < QUERY_INTERVAL_NANOS) {
+                break;
+            }
+            times.remove();
+        }
+        return QUERY_TIMES.putIfAbsent(ref, now) == null;
+    }
+
+    /**
      * Queries one payment attempt without changing the order or inventory.
-     * BR-53: An inconclusive result must block automatic cancellation.
+     * BR-18: An inconclusive result must block automatic cancellation.
      *
      * @param ref transaction_code from PAYMENT_TRANSACTION
      * @param amount expected transaction amount in VND
@@ -221,19 +244,32 @@ public final class PaymentGateway {
                     .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(params)))
                     .build();
 
+            if (!beginInquiry(ref)) {
+                return UNKNOWN;
+            }
             HttpResponse<String> response = CLIENT.send(
                     request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 
             if (response.statusCode() != 200 || response.body().isBlank()) {
+                LOGGER.log(Level.WARNING, "VNPay QueryDR returned no usable body (HTTP {0})",
+                        response.statusCode());
                 return UNKNOWN;
             }
 
             Map<String, String> data = GSON.fromJson(response.body(),
                     TypeToken.getParameterized(Map.class, String.class, String.class).getType());
 
-            return verifyQueryResponse(data, ref, amount);
+            Map<String, String> result = verifyQueryResponse(data, ref, amount);
+            if ("UNKNOWN".equals(result.get("status"))) {
+                String code = data == null ? null : data.get("vnp_ResponseCode");
+                LOGGER.log(Level.WARNING, "VNPay QueryDR inconclusive for {0}, response code {1}",
+                        new Object[]{ref, code != null && code.matches("[0-9]{2}") ? code : "invalid"});
+            }
+            return result;
         } catch (IOException | JsonParseException | IllegalArgumentException ex) {
-            // A timeout or invalid response cannot prove a failed payment.
+            // Do not log signed URLs, credentials or the gateway response body.
+            LOGGER.log(Level.WARNING, "VNPay QueryDR could not verify the result ({0})",
+                    ex.getClass().getSimpleName());
             return UNKNOWN;
         }
     }
@@ -299,8 +335,8 @@ public final class PaymentGateway {
     }
 
     /**
-     * Verifies a QueryDR response against the stored payment attempt.
-     * A successful inquiry alone does not prove that the customer paid.
+     * UC-10 (BR-16, BR-18) verifies the signed QueryDR response against the stored attempt. A
+     * successful inquiry alone does not prove payment.
      */
     private static Map<String, String> verifyQueryResponse(
             Map<String, String> data, String ref, BigDecimal amount) {

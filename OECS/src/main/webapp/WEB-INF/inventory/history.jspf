@@ -1,0 +1,116 @@
+<%@page pageEncoding="UTF-8"%>
+<div class="management-page-heading"><div><h1>Lịch sử tồn kho</h1><p>Theo dõi các biến động đã được ghi nhận.</p></div></div>
+<section class="card-custom overflow-hidden" id="stockHistory" style="scroll-margin-top: 6rem;">
+    <div class="p-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <c:choose>
+                <c:when test="${not empty historyVariantId}">
+                    <h2 class="h5 fw-bold text-dark mb-1">Lịch sử kho · Variant #${historyVariantId}</h2>
+                    <p class="text-muted small mb-0"><c:out value="${historyProduct}"/></p>
+                </c:when>
+                <c:otherwise>
+                    <h2 class="h5 fw-bold text-dark mb-0">Lịch sử biến động kho gần đây</h2>
+                </c:otherwise>
+            </c:choose>
+        </div>
+    </div>
+
+    <c:choose>
+        <c:when test="${historyFailed}">
+            <div class="alert alert-danger m-3" role="alert">
+                Không thể tải lịch sử kho. Vui lòng tải lại trang để thử lại.
+            </div>
+        </c:when>
+        <c:when test="${historyUnavailable}">
+            <div class="alert alert-warning m-3" role="alert">
+                Phiên bản không tồn tại. Vui lòng chọn lại trong danh sách.
+            </div>
+        </c:when>
+        <c:otherwise>
+            <div class="table-responsive">
+                <table class="table table-custom align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="text-nowrap">THỜI GIAN</th>
+                            <th scope="col">PHIÊN BẢN</th>
+                            <th scope="col" class="text-nowrap">LOẠI</th>
+                            <th scope="col" class="text-end text-nowrap">THAY ĐỔI TỒN THỰC TẾ</th>
+                            <th scope="col" class="text-end text-nowrap">SỐ LƯỢNG TRƯỚC → SAU</th>
+                            <th scope="col">THỰC HIỆN BỞI</th>
+                            <th scope="col">GHI CHÚ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <c:choose>
+                            <c:when test="${not empty movements}">
+                                <c:forEach items="${movements}" var="m">
+                                    <tr>
+                                        <td class="text-nowrap">
+                                            <fmt:formatDate value="${m.createdAt}" pattern="dd/MM/yyyy HH:mm:ss"/>
+                                        </td>
+                                        <td>
+                                            <strong class="text-dark">Variant #${m.variantId}</strong>
+                                            <div class="small text-muted"><c:out value="${m.productName}"/></div>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-light text-secondary border text-wrap text-start">
+                                                <c:out value="${m.movementTypeName}"/>
+                                            </span>
+                                        </td>
+                                        <td class="text-end">
+                                            <span class="fw-semibold ${m.quantityDelta ge 0 ? 'text-success' : 'text-danger'}">
+                                                <c:if test="${m.quantityDelta gt 0}">+</c:if><c:out value="${m.quantityDelta}"/>
+                                                </span>
+                                            </td>
+                                            <td class="text-end text-nowrap">
+                                                <div class="fw-semibold text-dark">Thực tế ${m.quantityBefore} → ${m.quantityAfter}</div>
+                                            <c:if test="${m.reservedBefore ne null and m.reservedAfter ne null}">
+                                                <div class="small text-muted">Giữ chỗ ${m.reservedBefore} → ${m.reservedAfter}</div>
+                                            </c:if>
+                                            <c:if test="${m.defectiveBefore ne null and m.defectiveAfter ne null}">
+                                                <div class="small text-muted">Hàng lỗi ${m.defectiveBefore} → ${m.defectiveAfter}</div>
+                                            </c:if>
+                                            <c:if test="${m.availableBefore ne null and m.availableAfter ne null}">
+                                                <div class="small text-muted">Khả dụng ${m.availableBefore} → ${m.availableAfter}</div>
+                                            </c:if>
+                                        </td>
+                                        <td><c:out value="${m.actorName}" default="Không ghi nhận"/></td>
+                                        <td style="max-width: 280px; overflow-wrap: anywhere;">
+                                            <c:out value="${m.note}"/>
+                                        </td>
+                                    </tr>
+                                </c:forEach>
+                            </c:when>
+                            <c:otherwise>
+                                <tr>
+                                    <td colspan="7" class="text-center py-4 text-muted">
+                                        ${historyPage gt 1 ? 'Không còn biến động trên trang này.' : 'Chưa có lịch sử biến động tồn kho.'}
+                                    </td>
+                                </tr>
+                            </c:otherwise>
+                        </c:choose>
+                    </tbody>
+                </table>
+            </div>
+
+            <c:if test="${not empty historyVariantId and (historyPage gt 1 or moreHistory)}">
+                <nav class="p-3 border-top bg-white d-flex align-items-center justify-content-end flex-wrap gap-2"
+                     aria-label="Trang lịch sử kho">
+                    <c:if test="${historyPage gt 1}">
+                        <a class="btn btn-sm btn-light border"
+                           href="${fn:escapeXml(stockListUrl)}&amp;historyVariantId=${historyVariantId}&amp;screen=history&amp;historyPage=${historyPage - 1}">
+                            <i class="bi bi-chevron-left" aria-hidden="true"></i> Trang trước
+                        </a>
+                    </c:if>
+                    <span class="text-muted small">Trang ${historyPage}</span>
+                    <c:if test="${moreHistory}">
+                        <a class="btn btn-sm btn-light border"
+                           href="${fn:escapeXml(stockListUrl)}&amp;historyVariantId=${historyVariantId}&amp;screen=history&amp;historyPage=${historyPage + 1}">
+                            Trang sau <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </a>
+                    </c:if>
+                </nav>
+            </c:if>
+        </c:otherwise>
+    </c:choose>
+</section>
