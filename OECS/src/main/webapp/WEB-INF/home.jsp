@@ -1,6 +1,7 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
+<%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 
 <c:set var="orderLayout" value="${not empty sessionScope.loggedInUser and not sessionScope.loggedInUser.customer ? 'management' : 'store'}"/>
 <c:set var="orderPage" value="home"/>
@@ -387,6 +388,18 @@
         -webkit-box-orient: vertical;
 
         overflow: hidden;
+    }
+    .product-model {
+        margin-top: 5px;
+        color: #718096;
+        font-size: 11px;
+    }
+
+    .product-price {
+        margin-top: 8px;
+        color: #1769e0;
+        font-size: 15px;
+        font-weight: 750;
     }
 
     /* SERVICE BAR */
@@ -858,6 +871,17 @@
                                                 <c:out value="${product.productName}"/>
 
                                             </div>
+                                            <c:if test="${not empty product.modelCode}">
+                                                <div class="product-model">
+                                                    Mã model: <c:out value="${product.modelCode}"/>
+                                                </div>
+                                            </c:if>
+
+                                            <c:if test="${product.minPrice gt 0}">
+                                                <div class="product-price">
+                                                    Giá từ <fmt:formatNumber value="${product.minPrice}" type="number" groupingUsed="true" maxFractionDigits="0"/> đ
+                                                </div>
+                                            </c:if>
 
                                         </div>
 
