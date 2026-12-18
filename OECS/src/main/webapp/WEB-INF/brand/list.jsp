@@ -38,6 +38,9 @@
                 Không thể xóa thương hiệu vì vẫn còn sản phẩm liên kết.
                 Hãy chuyển các sản phẩm sang thương hiệu khác trước.
             </c:when>
+            <c:when test="${param.error == 'changed'}">
+                Thương hiệu đã thay đổi hoặc đã ngừng hoạt động. Vui lòng kiểm tra lại danh sách.
+            </c:when>
             <c:when test="${param.error == 'notFound'}">
                 Thương hiệu không tồn tại hoặc đã bị xóa.
             </c:when>
@@ -57,16 +60,40 @@
 </c:if>
 
 
+<%-- UC-17.1 EX01: Retry the same search without treating a failed query as an empty list. --%>
+<c:choose>
+    <c:when test="${requestScope.loadError}">
+        <c:url var="retryUrl" value="/brand">
+            <c:param name="view" value="list"/>
+            <c:param name="keyword" value="${keyword}"/>
+            <c:param name="page" value="${currentPage}"/>
+            <c:if test="${savedId > 0}">
+                <c:param name="id" value="${savedId}"/>
+            </c:if>
+        </c:url>
+
+        <div class="card border-0 shadow-sm rounded-4 text-center" role="alert">
+            <div class="card-body py-5">
+                <i class="bi bi-exclamation-circle text-danger fs-1" aria-hidden="true"></i>
+                <h4 class="h5 fw-semibold mt-3">Không thể tải danh sách thương hiệu</h4>
+                <p class="text-muted mb-4">Đã xảy ra lỗi khi tải dữ liệu. Vui lòng thử lại.</p>
+                <a href="<c:out value='${retryUrl}'/>" class="btn btn-primary px-4">
+                    <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+                    Thử lại
+                </a>
+            </div>
+        </div>
+    </c:when>
+    <c:otherwise>
 <div class="row g-3 mb-4">
     <div class="col-12 col-sm-6 col-lg-4">
         <div class="stat-card">
             <div class="d-flex align-items-center justify-content-between">
-                <span class="text-muted fs-7 fw-medium">Tổng thương hiệu</span>
+                <span class="text-muted fs-7 fw-medium">${empty keyword ? 'Tổng thương hiệu' : 'Thương hiệu tìm thấy'}</span>
                 <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2"><i class="bi bi-tags-fill"></i></span>
             </div>
             <div class="mt-2">
-                <span class="fs-3 fw-bold text-dark">${not empty brandList ? fn:length(brandList) : 0}</span>
-                <span class="text-success fs-7 ms-2 fw-medium"><i class="bi bi-arrow-up-short"></i> Hoạt động tốt</span>
+                <span class="fs-3 fw-bold text-dark">${totalBrands}</span>
             </div>
         </div>
     </div>
@@ -130,7 +157,9 @@
                     <c:when test="${not empty brandList}">
                         <c:forEach items="${brandList}" var="brand">
                             <c:set var="brandSlug" value="${fn:toLowerCase(fn:replace(brand.brandName, ' ', ''))}" />
-                            <tr>
+                            <tr id="brand-${brand.brandId}"
+                                class="${savedId eq brand.brandId ? 'table-primary' : ''}"
+                                style="scroll-margin-top: 7rem">
                                 <td>
                                     <span class="badge bg-light text-secondary border fw-semibold">#${brand.brandId}</span>
                                 </td>
@@ -139,7 +168,7 @@
                                         <div class="brand-logo-box">
                                             <c:choose>
                                                 <c:when test="${not empty brand.logoUrl}">
-                                                    <img src="${brand.logoUrl}"
+                                                    <img src="<c:out value='${brand.logoUrl}'/>"
                                                          alt="<c:out value='${brand.brandName}'/>"
                                                          class="brand-logo-img"
                                                          onerror="this.onerror=null; this.src='https://cdn.simpleicons.org/${brandSlug}'; this.onerror=function(){ this.style.display='none'; this.nextElementSibling.style.display='flex'; };">
@@ -167,6 +196,9 @@
                                 </td>
                                 <td>
                                     <c:choose>
+                                        <c:when test="${not brand.active}">
+                                            <span class="badge bg-secondary text-white">Đã ngừng hoạt động</span>
+                                        </c:when>
                                         <c:when test="${productCounts[brand.brandId] > 0}">
                                             <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">
                                                 <i class="bi bi-check-circle-fill me-1"></i>
@@ -188,7 +220,7 @@
                                            title="Chỉnh sửa">
                                                 <i class="bi bi-pencil-square"></i>
                                             </a></c:if>
-                                        <c:if test="${sessionScope.loggedInUser.admin}">
+                                        <c:if test="${sessionScope.loggedInUser.admin and brand.active}">
 
                                             <a href="${pageContext.request.contextPath}/brand?view=delete&id=${brand.brandId}"
                                                class="btn btn-sm btn-light text-danger border rounded-2 px-2 py-1"
@@ -206,11 +238,13 @@
                     </c:when>
                     <c:otherwise>
                         <tr>
-                            <td colspan="5" class="text-center py-5">
+                            <td colspan="4" class="text-center py-5">
                                 <div class="text-muted py-3">
                                     <i class="bi bi-inbox fs-1 d-block mb-2 text-secondary"></i>
-                                    <p class="mb-0 fw-medium">Chưa có thương hiệu nào</p>
-                                    <small class="text-muted">Nhấn "Thêm thương hiệu" để bắt đầu nhập dữ liệu.</small>
+                                    <p class="mb-0 fw-medium">${empty keyword ? 'Chưa có thương hiệu nào' : 'Không tìm thấy thương hiệu phù hợp'}</p>
+                                    <c:if test="${empty keyword and sessionScope.loggedInUser.admin}">
+                                        <small class="text-muted">Nhấn "Thêm thương hiệu" để bắt đầu nhập dữ liệu.</small>
+                                    </c:if>
                                 </div>
                             </td>
                         </tr>
@@ -284,5 +318,8 @@
     </div>
 
 </div>
+
+    </c:otherwise>
+</c:choose>
 
 <%@include file="/WEB-INF/include/footer.jsp" %>

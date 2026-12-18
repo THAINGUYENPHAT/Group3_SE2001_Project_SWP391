@@ -12,14 +12,14 @@
     <section class="retry-card" aria-labelledby="order-title">
         <div class="checkout-row">
             <h1 id="order-title"><i class="bi bi-bag" aria-hidden="true"></i>Đơn hàng #${order.orderId}</h1>
-            <span class="payment-status">Chờ thanh toán</span>
+            <span id="payment-status" class="payment-status">${remainingMs > 0 ? 'Chờ thanh toán' : 'Chờ xác minh'}</span>
         </div>
         <div class="payment-total">
             Tổng thanh toán
             <strong><fmt:formatNumber value="${payableAmount}" maxFractionDigits="0"/> ₫</strong>
         </div>
 
-        <%-- UC-10 / BR-51: Countdown to the original payment deadline. --%>
+        <%-- UC-10 / BR-17: Countdown to the original payment deadline. --%>
         <div class="payment-timer">
             <span id="timer-label"><i class="bi bi-clock" aria-hidden="true"></i> Thời gian còn lại</span>
             <strong id="payment-expiry" role="timer" aria-labelledby="timer-label"
@@ -27,7 +27,8 @@
         </div>
         <noscript>Hạn thanh toán <fmt:formatDate value="${order.paymentExpiresAt}" pattern="HH:mm:ss · dd/MM/yyyy" timeZone="Asia/Ho_Chi_Minh"/></noscript>
         <p id="payment-expired-message" role="status" ${remainingMs > 0 ? 'hidden' : ''}>
-            Đã hết thời gian thanh toán. Hãy kiểm tra trạng thái đơn hàng.
+            Đã hết thời gian thanh toán. Hệ thống đang kiểm tra kết quả với VNPay.
+            Nếu đã bị trừ tiền, vui lòng không thanh toán lại.
         </p>
         <c:if test="${not empty sessionScope.paymentError}">
             <p class="payment-warning" role="alert"><c:out value="${sessionScope.paymentError}"/></p>
@@ -37,8 +38,7 @@
             <p class="payment-warning" role="status">VNPay tạm thời không khả dụng.</p>
         </c:if>
 
-        <%-- BR-52: Retry Payment, Switch to COD or Cancel Order via PaymentServlet.doPost. --%>
-        <%-- UC-10: PaymentServlet.doPost handles pay, cod and cancel. --%>
+        <%-- UC-10 (BR-17, BR-18): PaymentServlet.doPost rechecks the deadline for pay and COD. --%>
         <form id="payment-form" method="post" action="${ctx}/payment/action">
             <input type="hidden" name="id" value="${order.orderId}">
             <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.paymentCsrf}'/>">
@@ -50,7 +50,7 @@
                     ${remainingMs <= 0 ? 'disabled' : ''}>
                 <i class="bi bi-truck" aria-hidden="true"></i> Chuyển sang COD
             </button>
-            <p class="payment-hint">Nếu đã bị trừ tiền, hãy kiểm tra trạng thái đơn và chờ xác nhận trước khi thử lại.</p>
+            <p id="payment-hint" class="payment-hint" ${remainingMs > 0 ? '' : 'hidden'}>Nếu đã bị trừ tiền, hãy kiểm tra trạng thái đơn và chờ xác nhận trước khi thử lại.</p>
             <div class="checkout-row payment-links">
                 <a href="${ctx}/my-orders/detail?id=${order.orderId}">Xem chi tiết đơn <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
                 <button class="danger" type="submit" name="action" value="cancel">Hủy đơn hàng</button>

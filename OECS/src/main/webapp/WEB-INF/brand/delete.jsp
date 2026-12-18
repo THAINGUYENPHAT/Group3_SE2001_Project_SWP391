@@ -122,6 +122,8 @@
                                           method="post">
 
                                         <input type="hidden" name="action" value="delete">
+                                        <input type="hidden" name="expectedName" value="<c:out value='${brand.brandName}'/>">
+                                        <input type="hidden" name="expectedLogo" value="<c:out value='${brand.logoUrl}'/>">
                                         <input type="hidden" name="id" value="${brand.brandId}">
 
                                         <button type="submit"

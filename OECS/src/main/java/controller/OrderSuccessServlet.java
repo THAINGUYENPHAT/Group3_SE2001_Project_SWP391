@@ -74,9 +74,12 @@ public class OrderSuccessServlet extends HttpServlet {
         }
     }
 
+    /**
+     * UC-8.1 step 8 (BR-03) builds the confirmation and product preview from saved order lines
+     * after checkout has removed the purchased cart items.
+     */
     private void showOrderSuccess(HttpServletRequest request, HttpServletResponse response,
             Order order, int accountId) throws ServletException, IOException, SQLException {
-        // Lấy tên sản phẩm từ đơn hàng đã lưu, không lấy từ giỏ hàng.
         Map<Integer, String> productNames = new LinkedHashMap<>();
         long totalQuantity = 0;
 
