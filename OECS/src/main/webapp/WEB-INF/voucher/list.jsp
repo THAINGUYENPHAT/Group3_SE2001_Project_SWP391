@@ -831,7 +831,7 @@
                         Còn sử dụng
                     </option>
 
-                    <option data-option-count="${exhaustedVoucherCount}" value="exhausted"
+                    <option data-option-count="${exhaustedVoucherCount}" data-filter-keep value="exhausted"
                             ${voucherStatusFilter eq 'exhausted' ? 'selected' : ''}>
                         Hết lượt sử dụng
                     </option>
