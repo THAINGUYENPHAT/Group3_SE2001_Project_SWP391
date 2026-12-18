@@ -475,8 +475,6 @@ public final class OrderWorkflowService {
         if (deducted) {
             int employeeId = workflow.requireOrderEmployeeId(connection, actorId);
             inventory.restore(connection, orderId, employeeId);
-        } else {
-            inventory.releaseReservation(connection, orderId);
         }
 
         // BR-32: Create the refund obligation atomically with cancellation.

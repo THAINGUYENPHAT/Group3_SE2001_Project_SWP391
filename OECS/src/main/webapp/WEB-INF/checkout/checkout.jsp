@@ -144,9 +144,9 @@
                                     <c:otherwise><strong><fmt:formatNumber value="${shippingFee}" maxFractionDigits="0"/> ₫</strong></c:otherwise>
                                 </c:choose>
                             </div>
-                            <div class="checkout-row"><span>Giảm giá</span>
+                            <c:if test="${discount gt 0}"><div class="checkout-row"><span>Giảm giá</span>
                                 <strong class="${discount > 0 ? 'green' : ''}">${discount > 0 ? '−' : ''}<fmt:formatNumber value="${discount}" maxFractionDigits="0"/> ₫</strong>
-                            </div>
+                            </div></c:if>
                         </div>
                         <div class="checkout-row total">Tổng thanh toán
                             <strong><fmt:formatNumber value="${totalAmount}" maxFractionDigits="0"/> ₫</strong>

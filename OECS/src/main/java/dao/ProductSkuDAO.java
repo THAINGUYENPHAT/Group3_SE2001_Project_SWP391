@@ -41,7 +41,7 @@ public class ProductSkuDAO extends DBContext {
             + "v.price, "
             + "v.original_price, "
             + "v.stock_quantity, "
-            + "v.reserved_quantity, v.defective_quantity, "
+            + "v.defective_quantity, "
             + "s.created_at, "
             + "s.is_active, "
             + "v.is_active AS variant_active, "
@@ -90,7 +90,7 @@ public class ProductSkuDAO extends DBContext {
 
         sku.setDefectiveQuantity(rs.getInt("defective_quantity"));
         sku.setReservedQuantity(
-                rs.getInt("reserved_quantity")
+                0
         );
 
         sku.setVariantActive(
@@ -509,8 +509,8 @@ public class ProductSkuDAO extends DBContext {
             = "INSERT INTO dbo.PRODUCT_VARIANT "
             + "(product_id, variant_key, price, "
             + "original_price, stock_quantity, "
-            + "reserved_quantity, is_active) "
-            + "VALUES (?, ?, ?, ?, ?, 0, ?)";
+            + "is_active) "
+            + "VALUES (?, ?, ?, ?, ?, ?)";
 
     int variantId;
 
@@ -1193,7 +1193,7 @@ public class ProductSkuDAO extends DBContext {
                 = "SELECT v.variant_id, "
                 + "v.product_id, "
                 + "v.stock_quantity, "
-                + "v.reserved_quantity, v.defective_quantity, "
+                + "v.defective_quantity, "
                 + "v.variant_key "
                 + "FROM dbo.PRODUCT_SKU s "
                 + "WITH (UPDLOCK, HOLDLOCK) "
@@ -1215,7 +1215,7 @@ public class ProductSkuDAO extends DBContext {
                             rs.getInt("variant_id"),
                             rs.getInt("product_id"),
                             rs.getInt("stock_quantity"),
-                            rs.getInt("reserved_quantity"),
+                            0,
                             rs.getInt("defective_quantity"),
                             rs.getBytes("variant_key")
                     );
@@ -1821,12 +1821,9 @@ public class ProductSkuDAO extends DBContext {
             conn.setAutoCommit(false);
             try {
                 requireActiveAdmin(conn, actorId);
-                int reserved = checkVariant(conn, productId, variantId, skuId == null || active);
+                checkVariant(conn, productId, variantId, skuId == null || active);
                 if (skuId != null) {
                     checkPhysicalChange(conn, variantId, skuId, oldCode, oldActive);
-                    if (oldActive && !active) {
-                        requireReservationCoverage(conn, variantId, skuId, reserved);
-                    }
                 }
                 int id = writePhysicalSku(conn, variantId, skuId, code, active);
                 auditPhysicalSku(conn, actorId, id, variantId, code, active, skuId == null, ip);
@@ -1869,9 +1866,9 @@ public class ProductSkuDAO extends DBContext {
     }
 
 
-    private int checkVariant(Connection conn, int productId, int variantId,
+    private void checkVariant(Connection conn, int productId, int variantId,
             boolean requireActive) throws SQLException {
-        String sql = "SELECT v.reserved_quantity,v.is_active,p.is_active,b.is_active,c.is_active "
+        String sql = "SELECT v.is_active,p.is_active,b.is_active,c.is_active "
                 + "FROM dbo.PRODUCT_VARIANT v WITH (UPDLOCK,HOLDLOCK) "
                 + "JOIN dbo.PRODUCT p WITH (HOLDLOCK) ON p.product_id=v.product_id "
                 + "JOIN dbo.BRAND b WITH (HOLDLOCK) ON b.brand_id=p.brand_id "
@@ -1881,11 +1878,10 @@ public class ProductSkuDAO extends DBContext {
             ps.setInt(1, productId);
             ps.setInt(2, variantId);
             try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next() || (requireActive && (!rs.getBoolean(2) || !rs.getBoolean(3)
-                        || !rs.getBoolean(4) || !rs.getBoolean(5)))) {
+                if (!rs.next() || (requireActive && (!rs.getBoolean(1) || !rs.getBoolean(2)
+                        || !rs.getBoolean(3) || !rs.getBoolean(4)))) {
                     throw new IllegalArgumentException("Biáº¿n thá»ƒ khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ ngá»«ng kinh doanh.");
                 }
-                return rs.getInt(1);
             }
         }
     }
@@ -1904,31 +1900,6 @@ public class ProductSkuDAO extends DBContext {
             }
         }
         checkOrderProtection(conn, skuId);
-    }
-
-    static void requireReservationCoverage(Connection conn, int variantId, int excludedSku,
-            int reserved) throws SQLException {
-        if (reserved <= 0) return;
-        String sql = "SELECT COUNT(*) FROM dbo.PRODUCT_SKU s WITH (HOLDLOCK) "
-                + "WHERE s.variant_id=? AND s.sku_id<>? AND s.is_active=1 "
-                + "AND NOT EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT op WITH (HOLDLOCK) "
-                + "JOIN dbo.[ORDER] o WITH (HOLDLOCK) ON o.order_id=op.order_id "
-                + "WHERE op.sku_id=s.sku_id AND o.order_status NOT IN ('CANCELLED','EXPIRED') "
-                + "AND NOT (o.order_status IN ('PENDING_PAYMENT','PENDING_CONFIRMATION') "
-                + "AND op.sku_code_snapshot IS NULL) "
-                + "AND NOT " + SkuAssignmentDAO.returnedGood("op", "o") + ")";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, variantId);
-            ps.setInt(2, excludedSku);
-            try (ResultSet rs = ps.executeQuery()) {
-                rs.next();
-                int remaining = rs.getInt(1);
-                if (remaining < reserved) {
-                    throw new IllegalArgumentException("KhÃ´ng thá»ƒ ngá»«ng mÃ£ nÃ y: chá»‰ cÃ²n " + remaining
-                            + " mÃ£ váº­t lÃ½ chÆ°a gÃ¡n, trong khi cÃ³ " + reserved + " chiáº¿c Ä‘ang giá»¯ chá»—.");
-                }
-            }
-        }
     }
 
     static void checkOrderProtection(Connection conn, int skuId) throws SQLException {

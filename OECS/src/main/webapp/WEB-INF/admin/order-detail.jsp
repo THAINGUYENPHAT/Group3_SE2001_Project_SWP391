@@ -118,6 +118,12 @@
                                             <c:otherwise>
                                                 <c:set var="skuBlocked" value="${true}"/>
                                                 <div class="so-alert"><c:out value="${group.blockReason}"/></div>
+                                                <c:if test="${group.stockShort}">
+                                                    <button type="submit" form="stockRequest-${group.variantId}"
+                                                            class="btn btn-outline-primary mt-2">
+                                                        Báo Admin nhập kho
+                                                    </button>
+                                                </c:if>
                                                 <c:url var="manageSkus" value="/product-sku">
                                                     <c:param name="productId" value="${group.productId}"/>
                                                     <c:param name="variantId" value="${group.variantId}"/>
@@ -147,6 +153,18 @@
                                 </div>
                             </div>
                         </form>
+                        <c:if test="${status eq 'PENDING_CONFIRMATION'}">
+                            <c:forEach var="group" items="${skuGroups}">
+                                <c:if test="${group.stockShort}">
+                                    <form id="stockRequest-${group.variantId}" method="post" action="${ctx}/admin/orders">
+                                        <input type="hidden" name="csrfToken" value="${sessionScope.staffOrderToken}">
+                                        <input type="hidden" name="orderId" value="${order.orderId}">
+                                        <input type="hidden" name="variantId" value="${group.variantId}">
+                                        <input type="hidden" name="action" value="requestStock">
+                                    </form>
+                                </c:if>
+                            </c:forEach>
+                        </c:if>
                     </c:if>
                     <c:if test="${canStaffCancel and not canAdvanceOrder}"><button type="button" class="btn btn-outline-danger" data-action="cancel">Hủy đơn hàng</button></c:if>
                     <c:if test="${paidOnline and (canStaffCancel or pendingCancel)}"><p class="so-muted mt-3 mb-0">Chấp nhận hủy đơn đã thanh toán VNPay sẽ tạo hồ sơ chờ hoàn tiền trong Quản lý hoàn tiền. Tiền chưa được hoàn tự động.</p></c:if>

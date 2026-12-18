@@ -224,11 +224,10 @@ public class OrderService {
                     orderDAO.setPaymentExpiration(conn, orderId, PAYMENT_TIMEOUT_MINUTES);
                 }
 
-                // BR-25 reserves stock here. BR-23 deducts it later at confirmation.
+                // Check current stock at checkout; deduct only when an employee confirms.
                 for (CartLine line : lines) {
                     orderDAO.insertItem(conn, orderId, line.skuId, line.price, line.quantity);
                 }
-                new dao.OrderInventoryDAO().reserve(conn, orderId);
                 orderDAO.addHistory(conn, orderId, order.getOrderStatus(), userId);
 
                 if (voucher != null) {

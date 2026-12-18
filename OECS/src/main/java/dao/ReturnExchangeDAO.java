@@ -1794,14 +1794,14 @@ public class ReturnExchangeDAO {
                 // BR-67. Đơn và dòng trả đã được khóa, trạng thái phải là RECEIVED_PENDING_QC.
                 // Đạt điều kiện hoàn tiền và có thể bán lại là hai quyết định khác nhau.
                 if (passed) {
-                    String stockSql = "SELECT stock_quantity, reserved_quantity, defective_quantity "
+                    String stockSql = "SELECT stock_quantity, defective_quantity "
                             + "FROM dbo.PRODUCT_VARIANT WITH (UPDLOCK,HOLDLOCK) WHERE variant_id=?";
                     int stock, reserved, defective;
                     try (PreparedStatement ps = prepare(conn, stockSql, variantId);
                             ResultSet rs = ps.executeQuery()) {
                         if (!rs.next()) throw new SQLException("Không tìm thấy phiên bản trả hàng.");
                         stock = rs.getInt("stock_quantity");
-                        reserved = rs.getInt("reserved_quantity");
+                        reserved = 0;
                         defective = rs.getInt("defective_quantity");
                     }
                     int[] next = returnBalance(stock, reserved, defective, quantity, restock);

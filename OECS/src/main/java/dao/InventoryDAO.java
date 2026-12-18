@@ -18,7 +18,6 @@ public class InventoryDAO extends DBContext {
     // =====================================================
     private static final String AVAILABLE
             = "(v.stock_quantity "
-            + "- v.reserved_quantity "
             + "- v.defective_quantity)";
 
     private static final String LAST_MOVEMENT
@@ -165,7 +164,7 @@ public class InventoryDAO extends DBContext {
                 + "v.product_id, "
                 + "p.product_name, "
                 + "v.stock_quantity, "
-                + "v.reserved_quantity, "
+                
                 + "v.defective_quantity, "
                 + "v.is_active AS variant_active, "
                 + "p.is_active AS product_active, "
@@ -228,7 +227,7 @@ public class InventoryDAO extends DBContext {
                             rs.getString("product_name"),
                             rs.getString("variant_label"),
                             rs.getInt("stock_quantity"),
-                            rs.getInt("reserved_quantity"),
+                            0,
                             rs.getInt("defective_quantity"),
                             rs.getBoolean("variant_active"),
                             rs.getBoolean("product_active"),
@@ -535,7 +534,7 @@ public class InventoryDAO extends DBContext {
         String readSql
                 = "SELECT "
                 + "v.stock_quantity, "
-                + "v.reserved_quantity, "
+                
                 + "v.defective_quantity, "
                 + LAST_MOVEMENT
                 + "FROM dbo.PRODUCT_VARIANT v WITH (UPDLOCK, HOLDLOCK), "
@@ -555,7 +554,6 @@ public class InventoryDAO extends DBContext {
                 + "defective_quantity = ? "
                 + "WHERE variant_id = ? "
                 + "AND stock_quantity = ? "
-                + "AND reserved_quantity = ? "
                 + "AND defective_quantity = ?";
 
         try (Connection conn = openConnection()) {
@@ -601,9 +599,7 @@ public class InventoryDAO extends DBContext {
                                 "stock_quantity"
                         );
 
-                        reservedQuantity = rs.getInt(
-                                "reserved_quantity"
-                        );
+                        reservedQuantity = 0;
 
                         oldDefective = rs.getInt(
                                 "defective_quantity"
@@ -663,9 +659,7 @@ public class InventoryDAO extends DBContext {
 
                     ps.setInt(4, oldStock);
 
-                    ps.setInt(5, reservedQuantity);
-
-                    ps.setInt(6, oldDefective);
+                    ps.setInt(5, oldDefective);
 
                     if (ps.executeUpdate() != 1) {
 

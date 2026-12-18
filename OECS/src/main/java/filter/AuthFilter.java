@@ -93,7 +93,8 @@ public class AuthFilter implements Filter {
             "/admin/dashboard",
             "/admin/report",
             "/admin/report/export",
-            "/admin/audit-log"
+            "/admin/audit-log",
+            "/admin/stock-requests"
     );
 
     @Override

@@ -53,6 +53,7 @@
                 <a class="${managementPath eq '/staff/refunds' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/refunds"><i class="bi bi-cash-coin" aria-hidden="true"></i>Quản lý hoàn tiền</a>
                 <a class="${managementPath eq '/staff/customers' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/customers"><i class="bi bi-people" aria-hidden="true"></i>Quản lý khách hàng</a>
                 <c:if test="${managementUser.admin}">
+                    <a class="${managementPath eq '/admin/stock-requests' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/stock-requests"><i class="bi bi-box-arrow-in-down" aria-hidden="true"></i>Yêu cầu nhập kho</a>
                     <a class="${fn:startsWith(managementPath, '/admin/report') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/report"><i class="bi bi-bar-chart" aria-hidden="true"></i>Báo cáo</a>
                 </c:if>
                 <div class="management-nav-heading">Hàng hóa</div>

@@ -64,9 +64,7 @@
                                             </td>
                                             <td class="text-end text-nowrap">
                                                 <div class="fw-semibold text-dark">Thực tế ${m.quantityBefore} → ${m.quantityAfter}</div>
-                                            <c:if test="${m.reservedBefore ne null and m.reservedAfter ne null}">
-                                                <div class="small text-muted">Giữ chỗ ${m.reservedBefore} → ${m.reservedAfter}</div>
-                                            </c:if>
+                                            
                                             <c:if test="${m.defectiveBefore ne null and m.defectiveAfter ne null}">
                                                 <div class="small text-muted">Hàng lỗi ${m.defectiveBefore} → ${m.defectiveAfter}</div>
                                             </c:if>

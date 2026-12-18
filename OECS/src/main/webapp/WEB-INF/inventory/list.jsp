@@ -211,7 +211,6 @@
                 <tr>
                     <th scope="col">SẢN PHẨM / PHIÊN BẢN</th>
                     <th scope="col" class="text-end text-nowrap">TỒN THỰC TẾ</th>
-                    <th scope="col" class="text-end text-nowrap">GIỮ CHỖ</th>
                     <th scope="col" class="text-end text-nowrap">HÀNG LỖI</th>
                     <th scope="col" class="text-end text-nowrap">KHẢ DỤNG</th>
                     <th scope="col" class="text-nowrap">TRẠNG THÁI</th>
@@ -236,11 +235,7 @@
                                         <fmt:formatNumber value="${item.stockQuantity}" pattern="#,##0"/>
                                     </strong>
                                 </td>
-                                <td data-label="Giữ chỗ" class="text-end">
-                                    <span class="fw-semibold ${item.reservedQuantity gt 0 ? 'text-warning-emphasis' : 'text-muted'}">
-                                        <fmt:formatNumber value="${item.reservedQuantity}" pattern="#,##0"/>
-                                    </span>
-                                </td>
+                                
                                 <td data-label="Hàng lỗi" class="text-end">
                                     <strong class="${item.defectiveQuantity gt 0 ? 'text-danger' : 'text-muted'}">
                                         <fmt:formatNumber value="${item.defectiveQuantity}" pattern="#,##0"/>

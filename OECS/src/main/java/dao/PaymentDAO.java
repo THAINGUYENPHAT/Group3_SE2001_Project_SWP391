@@ -279,7 +279,6 @@ public class PaymentDAO {
             throw new SQLException("Trạng thái đơn đã thay đổi.");
         }
 
-        new OrderInventoryDAO().releaseReservation(c, o.id);
         closePending(c, o.id, next);
         // recordCancellation sets the customer source and timestamp exactly once.
         if (customer) {

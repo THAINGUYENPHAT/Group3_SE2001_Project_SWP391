@@ -176,7 +176,6 @@ CREATE TABLE dbo.PRODUCT_VARIANT (
     price DECIMAL(18,2) NOT NULL,
     original_price DECIMAL(18,2) NULL,
     stock_quantity INT NOT NULL CONSTRAINT DF_PRODUCT_VARIANT_Stock DEFAULT (0),
-    reserved_quantity INT NOT NULL CONSTRAINT DF_PRODUCT_VARIANT_Reserved DEFAULT (0),
     defective_quantity INT NOT NULL
     CONSTRAINT DF_PRODUCT_VARIANT_Defective DEFAULT (0),
     created_at DATETIME2 NOT NULL CONSTRAINT DF_PRODUCT_VARIANT_CreatedAt DEFAULT (SYSDATETIME()),
@@ -188,14 +187,11 @@ CREATE TABLE dbo.PRODUCT_VARIANT (
     CONSTRAINT CK_PRODUCT_VARIANT_Price CHECK (price >= 0),
     CONSTRAINT CK_PRODUCT_VARIANT_OriginalPrice CHECK (original_price IS NULL OR original_price >= 0),
     CONSTRAINT CK_PRODUCT_VARIANT_Stock CHECK (stock_quantity >= 0),
-    CONSTRAINT CK_PRODUCT_VARIANT_Reserved CHECK (
-    reserved_quantity >= 0
-),
 CONSTRAINT CK_PRODUCT_VARIANT_Defective CHECK (
     defective_quantity >= 0
 ),
 CONSTRAINT CK_PRODUCT_VARIANT_StockBalance CHECK (
-    reserved_quantity <= stock_quantity - defective_quantity
+    defective_quantity <= stock_quantity
 )
 );
 
@@ -741,6 +737,28 @@ CREATE TABLE dbo.VARIANT_ATTRIBUTE_VALUE (
     )
 );
 
+CREATE TABLE dbo.STOCK_REPLENISHMENT_REQUEST (
+    request_id INT IDENTITY(1,1) CONSTRAINT PK_STOCK_REPLENISHMENT_REQUEST PRIMARY KEY,
+    order_id INT NOT NULL,
+    variant_id INT NOT NULL,
+    order_quantity INT NOT NULL,
+    requested_by_employee_id INT NOT NULL,
+    requested_at DATETIME2(3) NOT NULL CONSTRAINT DF_STOCK_REQUEST_DATE DEFAULT (SYSUTCDATETIME()),
+    status VARCHAR(20) NOT NULL CONSTRAINT DF_STOCK_REQUEST_STATUS DEFAULT ('PENDING'),
+    acknowledged_by_employee_id INT NULL,
+    acknowledged_at DATETIME2(3) NULL,
+    CONSTRAINT UQ_STOCK_REQUEST_ORDER_VARIANT UNIQUE (order_id, variant_id),
+    CONSTRAINT FK_STOCK_REQUEST_ORDER FOREIGN KEY (order_id) REFERENCES dbo.[ORDER](order_id),
+    CONSTRAINT FK_STOCK_REQUEST_VARIANT FOREIGN KEY (variant_id) REFERENCES dbo.PRODUCT_VARIANT(variant_id),
+    CONSTRAINT FK_STOCK_REQUEST_EMPLOYEE FOREIGN KEY (requested_by_employee_id) REFERENCES dbo.EMPLOYEE(employee_id),
+    CONSTRAINT FK_STOCK_REQUEST_ACK_EMPLOYEE FOREIGN KEY (acknowledged_by_employee_id) REFERENCES dbo.EMPLOYEE(employee_id),
+    CONSTRAINT CK_STOCK_REQUEST_QUANTITY CHECK (order_quantity > 0),
+    CONSTRAINT CK_STOCK_REQUEST_STATUS CHECK (
+        (status = 'PENDING' AND acknowledged_by_employee_id IS NULL AND acknowledged_at IS NULL)
+        OR (status = 'ACKNOWLEDGED' AND acknowledged_by_employee_id IS NOT NULL AND acknowledged_at IS NOT NULL)
+    )
+);
+
 CREATE TABLE dbo.INVENTORY_MOVEMENT (
     movement_id BIGINT IDENTITY(1,1) CONSTRAINT PK_INVENTORY_MOVEMENT PRIMARY KEY,
     variant_id INT NOT NULL,
@@ -766,8 +784,6 @@ defective_after INT NULL,
         'OUT',
         'SET',
         'SYSTEM',
-        'RESERVE',
-        'RELEASE',
         'SHIPPING',
         'RETURN_GOOD',
         'RETURN_DEFECTIVE',
@@ -3275,20 +3291,41 @@ BEGIN TRY
     CLOSE physical_stock;
     DEALLOCATE physical_stock;
 
-    UPDATE v SET reserved_quantity=ISNULL(q.units,0)
-    FROM dbo.PRODUCT_VARIANT v
-    OUTER APPLY (SELECT SUM(op.quantity) AS units FROM dbo.ORDER_PRODUCT op
-        JOIN dbo.PRODUCT_SKU s ON s.sku_id=op.sku_id
-        JOIN dbo.[ORDER] o ON o.order_id=op.order_id
-        WHERE s.variant_id=v.variant_id
-AND o.order_status IN (
-    'PENDING_PAYMENT',
-    'PENDING_CONFIRMATION',
-    'CONFIRMED',
-    'PACKING'
-)) q;
-    IF EXISTS (SELECT 1 FROM dbo.PRODUCT_VARIANT WHERE reserved_quantity>stock_quantity)
-        THROW 58120, N'OECS bootstrap: pending reservations exceed stock.', 1;
+    -- Seed fulfilled orders with the same stock movements used by confirmation.
+    -- The variant balances above already represent current physical stock.
+    DECLARE @SeedDeductions TABLE (
+        order_id INT NOT NULL, variant_id INT NOT NULL, qty INT NOT NULL,
+        PRIMARY KEY (order_id, variant_id)
+    );
+    INSERT INTO @SeedDeductions (order_id, variant_id, qty)
+    SELECT op.order_id, s.variant_id, SUM(op.quantity)
+    FROM dbo.ORDER_PRODUCT op
+    JOIN dbo.PRODUCT_SKU s ON s.sku_id=op.sku_id
+    JOIN dbo.[ORDER] o ON o.order_id=op.order_id
+    WHERE o.order_status IN ('CONFIRMED','PACKING','SHIPPING','COMPLETED','RETURNED')
+    GROUP BY op.order_id,s.variant_id;
+
+    ;WITH totals AS (
+        SELECT variant_id,SUM(qty) AS qty FROM @SeedDeductions GROUP BY variant_id
+    )
+    UPDATE m SET quantity_before=0, quantity_after=v.stock_quantity+t.qty,
+        quantity_delta=v.stock_quantity+t.qty
+    FROM dbo.INVENTORY_MOVEMENT m
+    JOIN dbo.PRODUCT_VARIANT v ON v.variant_id=m.variant_id
+    JOIN totals t ON t.variant_id=v.variant_id
+    WHERE m.movement_type='OPENING';
+
+    ;WITH balances AS (
+        SELECT d.*, SUM(qty) OVER (PARTITION BY variant_id) AS total_qty,
+            SUM(qty) OVER (PARTITION BY variant_id ORDER BY order_id ROWS UNBOUNDED PRECEDING) AS running_qty
+        FROM @SeedDeductions d
+    )
+    INSERT INTO dbo.INVENTORY_MOVEMENT
+        (variant_id,movement_type,quantity_delta,quantity_before,quantity_after,note)
+    SELECT b.variant_id,'OUT',-b.qty,v.stock_quantity+b.total_qty-b.running_qty+b.qty,
+        v.stock_quantity+b.total_qty-b.running_qty,CONCAT(N'ORDER#',b.order_id)
+    FROM balances b JOIN dbo.PRODUCT_VARIANT v ON v.variant_id=b.variant_id;
+
     COMMIT;
 END TRY
 BEGIN CATCH
