@@ -212,6 +212,32 @@ public class ProductSkuDAO extends DBContext {
         return querySkuList(sql, productId);
     }
 
+    public ProductSku getFeaturedSkuByProductId(int productId) {
+
+        String sql = SKU_SELECT
+                + "WHERE s.sku_id = ("
+                + "SELECT TOP 1 selectedSku.sku_id "
+                + "FROM dbo.PRODUCT_SKU selectedSku "
+                + "INNER JOIN dbo.PRODUCT_VARIANT selectedVariant "
+                + "ON selectedSku.variant_id = selectedVariant.variant_id "
+                + "WHERE selectedVariant.product_id = ? "
+                + "AND selectedSku.is_active = 1 "
+                + "AND selectedVariant.is_active = 1 "
+                + "ORDER BY selectedVariant.price ASC, selectedSku.sku_id ASC) "
+                + "ORDER BY CASE "
+                + "WHEN LOWER(a.attribute_name) LIKE '%ram%' THEN 0 "
+                + "WHEN LOWER(a.attribute_name) LIKE '%cpu%' "
+                + "OR LOWER(a.attribute_name) LIKE '%processor%' THEN 1 "
+                + "WHEN LOWER(a.attribute_name) LIKE '%storage%' "
+                + "OR LOWER(a.attribute_name) LIKE '%ssd%' "
+                + "OR LOWER(a.attribute_name) LIKE '%rom%' THEN 2 "
+                + "ELSE 3 END, av.attribute_id ASC";
+
+        List<ProductSku> skus = querySkuList(sql, productId);
+
+        return skus.isEmpty() ? null : skus.get(0);
+    }
+
     private List<ProductSku> querySkuList(
             String sql,
             Integer id) {

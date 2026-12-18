@@ -402,6 +402,35 @@
         font-weight: 750;
     }
 
+    .product-config {
+        margin-top: 8px;
+        padding-top: 7px;
+        border-top: 1px solid #e7edf5;
+    }
+
+    .product-config-label {
+        margin-bottom: 4px;
+        color: #54739e;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    .product-config-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .product-config-item {
+        padding: 3px 6px;
+        border-radius: 5px;
+        background: #f1f5fb;
+        color: #334155;
+        font-size: 10px;
+        line-height: 1.3;
+    }
+
     /* SERVICE BAR */
 
     .service-bar {
@@ -880,6 +909,21 @@
                                             <c:if test="${product.minPrice gt 0}">
                                                 <div class="product-price">
                                                     Giá từ <fmt:formatNumber value="${product.minPrice}" type="number" groupingUsed="true" maxFractionDigits="0"/> đ
+                                                </div>
+                                            </c:if>
+
+                                            <c:if test="${not empty product.skus}">
+                                                <c:set var="featuredSku" value="${product.skus[0]}"/>
+                                                <div class="product-config">
+                                                    <div class="product-config-label">SKU / Cấu hình</div>
+                                                    <div class="product-config-list">
+                                                        <span class="product-config-item">SKU: <c:out value="${featuredSku.skuCode}"/></span>
+                                                        <c:forEach var="attribute" items="${featuredSku.attributeValues}" begin="0" end="3">
+                                                            <c:if test="${not empty attribute.displayValue}">
+                                                                <span class="product-config-item"><c:out value="${attribute.attributeName}"/>: <c:out value="${attribute.displayValue}"/></span>
+                                                            </c:if>
+                                                        </c:forEach>
+                                                    </div>
                                                 </div>
                                             </c:if>
 
