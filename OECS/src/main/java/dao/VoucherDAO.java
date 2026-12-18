@@ -2,7 +2,7 @@ package dao;
 
 import db.DBContext;
 import model.Voucher;
-import model.VoucherUsageDTO;
+import model.VoucherUsage;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -18,12 +18,14 @@ public class VoucherDAO extends DBContext {
     public List<Voucher> getAllVouchers() {
         List<Voucher> list = new ArrayList<>();
 
-        String sql = "SELECT v.*, GETDATE() AS db_now, "
+        String sql = "SELECT v.*, DATEADD(HOUR, 7, SYSUTCDATETIME()) AS db_now, "
                 + "(SELECT COUNT(*) "
-                + "FROM VOUCHER_USAGE vu, dbo.[ORDER] o "
+                + "FROM dbo.VOUCHER_USAGE vu, dbo.[ORDER] o "
                 + "WHERE vu.order_id = o.order_id "
                 + "AND vu.voucher_id = v.voucher_id "
-                + "AND o.order_status NOT IN ('CANCELLED', 'EXPIRED')) AS used_count "
+                + "AND o.order_status NOT IN ('CANCELLED', 'EXPIRED')) AS used_count, "
+                + "CASE WHEN EXISTS (SELECT 1 FROM dbo.VOUCHER_USAGE h "
+                + "WHERE h.voucher_id = v.voucher_id) THEN 1 ELSE 0 END AS has_usage_history "
                 + "FROM VOUCHER v "
                 + "ORDER BY v.voucher_id DESC";
 
@@ -38,6 +40,8 @@ public class VoucherDAO extends DBContext {
                 Timestamp now = rs.getTimestamp("db_now");
 
                 voucher.setUsedCount(usedCount);
+                voucher.setUsageHistoryExists(
+                        rs.getBoolean("has_usage_history"));
 
                 if (voucher.getUsageLimit() != null
                         && usedCount >= voucher.getUsageLimit()) {
@@ -94,7 +98,7 @@ public class VoucherDAO extends DBContext {
         List<Voucher> list = new ArrayList<>();
 
         String sql = "SELECT v.* FROM VOUCHER v "
-                + "WHERE GETDATE() BETWEEN v.valid_from AND v.valid_to "
+                + "WHERE DATEADD(HOUR, 7, SYSUTCDATETIME()) BETWEEN v.valid_from AND v.valid_to "
                 + "AND v.min_order_value <= ? "
                 + "AND (v.usage_limit IS NULL OR ( "
                 + "SELECT COUNT(*) "
@@ -142,7 +146,7 @@ public class VoucherDAO extends DBContext {
 
         String sql = "SELECT v.* FROM VOUCHER v "
                 + "WHERE UPPER(v.code) = UPPER(?) "
-                + "AND GETDATE() BETWEEN v.valid_from AND v.valid_to "
+                + "AND DATEADD(HOUR, 7, SYSUTCDATETIME()) BETWEEN v.valid_from AND v.valid_to "
                 + "AND v.min_order_value <= ? "
                 + "AND (v.usage_limit IS NULL OR ( "
                 + "SELECT COUNT(*) "
@@ -187,7 +191,9 @@ public class VoucherDAO extends DBContext {
 
         Voucher voucher = getVoucherById(voucherId);
 
-        if (voucher == null) {
+        if (voucher == null || voucher.getCode() == null
+                || voucher.getCode().trim().isEmpty()
+                || voucher.getCode().length() > 50) {
             return null;
         }
 
@@ -250,7 +256,9 @@ public class VoucherDAO extends DBContext {
 
     public boolean insertVoucher(Voucher voucher) {
 
-        if (voucher == null) {
+        if (voucher == null || voucher.getCode() == null
+                || voucher.getCode().trim().isEmpty()
+                || voucher.getCode().length() > 50) {
             return false;
         }
 
@@ -300,11 +308,13 @@ public class VoucherDAO extends DBContext {
 
     public boolean updateVoucher(Voucher voucher) {
 
-        if (voucher == null) {
+        if (voucher == null || voucher.getCode() == null
+                || voucher.getCode().trim().isEmpty()
+                || voucher.getCode().length() > 50) {
             return false;
         }
 
-        String sql = "UPDATE VOUCHER SET "
+        String sql = "UPDATE v SET "
                 + "code = ?, "
                 + "min_order_value = ?, "
                 + "valid_from = ?, "
@@ -314,7 +324,10 @@ public class VoucherDAO extends DBContext {
                 + "max_discount = ?, "
                 + "usage_limit = ?, "
                 + "per_user_limit = ? "
-                + "WHERE voucher_id = ?";
+                + "FROM dbo.VOUCHER v "
+                + "WHERE v.voucher_id = ? "
+                + "AND NOT EXISTS (SELECT 1 FROM dbo.VOUCHER_USAGE vu "
+                + "WHERE vu.voucher_id = v.voucher_id)";
 
         try (Connection conn = getConnection();
                 PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -385,40 +398,6 @@ public class VoucherDAO extends DBContext {
         return false;
     }
 
-    public double calculateDiscount(Voucher voucher, double orderTotal) {
-
-        if (voucher == null || orderTotal <= 0) {
-            return 0;
-        }
-
-        double discount = 0;
-
-        if ("AMOUNT".equalsIgnoreCase(voucher.getDiscountType())) {
-
-            discount = voucher.getDiscountValue();
-
-        } else if ("PERCENT".equalsIgnoreCase(voucher.getDiscountType())) {
-
-            discount = orderTotal * voucher.getDiscountValue() / 100.0;
-
-            if (voucher.getMaxDiscount() != null
-                    && discount > voucher.getMaxDiscount()) {
-
-                discount = voucher.getMaxDiscount();
-            }
-        }
-
-        if (discount < 0) {
-            discount = 0;
-        }
-
-        if (discount > orderTotal) {
-            discount = orderTotal;
-        }
-
-        return discount;
-    }
-
     @Deprecated
     public boolean saveVoucherUsage(int voucherId, int orderId, int userId) {
 
@@ -470,7 +449,7 @@ public class VoucherDAO extends DBContext {
 
         String sql = "SELECT COUNT(*) "
                 + "FROM VOUCHER_USAGE "
-                + "WHERE used_at >= DATEADD(DAY, -7, GETDATE())";
+                + "WHERE used_at >= DATEADD(DAY, -7, DATEADD(HOUR, 7, SYSUTCDATETIME()))";
 
         try (Connection conn = getConnection();
                 PreparedStatement ps = conn.prepareStatement(sql);
@@ -487,9 +466,9 @@ public class VoucherDAO extends DBContext {
         return 0;
     }
 
-    public List<VoucherUsageDTO> getRecentVoucherUsages() {
+    public List<VoucherUsage> getRecentVoucherUsages() {
 
-        List<VoucherUsageDTO> list = new ArrayList<>();
+        List<VoucherUsage> list = new ArrayList<>();
 
         String sql = "SELECT vu.usage_id, vu.voucher_id, "
                 + "v.code AS voucher_code, vu.order_id, "
@@ -499,7 +478,7 @@ public class VoucherDAO extends DBContext {
                 + "WHERE vu.voucher_id = v.voucher_id "
                 + "AND vu.order_id = o.order_id "
                 + "AND o.customer_id = c.customer_id "
-                + "AND vu.used_at >= DATEADD(DAY, -7, GETDATE()) "
+                + "AND vu.used_at >= DATEADD(DAY, -7, DATEADD(HOUR, 7, SYSUTCDATETIME())) "
                 + "ORDER BY vu.used_at DESC";
 
         try (Connection conn = getConnection();
@@ -517,9 +496,9 @@ public class VoucherDAO extends DBContext {
         return list;
     }
 
-    public List<VoucherUsageDTO> getAllVoucherUsages() {
+    public List<VoucherUsage> getAllVoucherUsages() {
 
-        List<VoucherUsageDTO> list = new ArrayList<>();
+        List<VoucherUsage> list = new ArrayList<>();
 
         String sql = "SELECT vu.usage_id, vu.voucher_id, "
                 + "v.code AS voucher_code, vu.order_id, "
@@ -546,9 +525,9 @@ public class VoucherDAO extends DBContext {
         return list;
     }
 
-    public List<VoucherUsageDTO> getVoucherUsagesByVoucherId(int voucherId) {
+    public List<VoucherUsage> getVoucherUsagesByVoucherId(int voucherId) {
 
-        List<VoucherUsageDTO> list = new ArrayList<>();
+        List<VoucherUsage> list = new ArrayList<>();
 
         String sql = "SELECT vu.usage_id, vu.voucher_id, "
                 + "v.code AS voucher_code, vu.order_id, "
@@ -664,10 +643,10 @@ public class VoucherDAO extends DBContext {
         return voucher;
     }
 
-    private VoucherUsageDTO mapVoucherUsage(ResultSet rs)
+    private VoucherUsage mapVoucherUsage(ResultSet rs)
             throws SQLException {
 
-        VoucherUsageDTO usage = new VoucherUsageDTO();
+        VoucherUsage usage = new VoucherUsage();
 
         usage.setUsageId(rs.getInt("usage_id"));
         usage.setVoucherId(rs.getInt("voucher_id"));

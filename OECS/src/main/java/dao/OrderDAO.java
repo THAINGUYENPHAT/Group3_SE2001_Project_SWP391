@@ -452,7 +452,8 @@ public class OrderDAO {
             BigDecimal subtotal) throws SQLException {
         String sql = "SELECT voucher_id, discount_type, discount_value, "
                 + "max_discount, usage_limit, per_user_limit FROM dbo.VOUCHER WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE UPPER(code) = UPPER(?) AND SYSDATETIME() BETWEEN valid_from AND valid_to "
+                + "WHERE UPPER(code) = UPPER(?) "
+                + "AND DATEADD(HOUR, 7, SYSUTCDATETIME()) BETWEEN valid_from AND valid_to "
                 + "AND min_order_value <= ?";
         int voucherId;
         String discountType;
@@ -528,7 +529,8 @@ public class OrderDAO {
      * reservation succeeds.
      */
     public void recordVoucherUsage(Connection conn, int voucherId, int orderId) throws SQLException {
-        String sql = "INSERT INTO dbo.VOUCHER_USAGE (voucher_id, order_id) VALUES (?, ?)";
+        String sql = "INSERT INTO dbo.VOUCHER_USAGE (voucher_id, order_id, used_at) "
+                + "VALUES (?, ?, DATEADD(HOUR, 7, SYSUTCDATETIME()))";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, voucherId);
             ps.setInt(2, orderId);

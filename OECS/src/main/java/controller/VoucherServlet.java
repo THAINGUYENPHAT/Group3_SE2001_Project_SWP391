@@ -355,6 +355,12 @@ public class VoucherServlet extends HttpServlet {
 
                 redirectList(request, response);
 
+            } else if (voucherDAO.countUsageByVoucherId(voucherId) > 0) {
+
+                setErrorMessage(request,
+                        "Voucher đã được sử dụng nên không thể chỉnh sửa.");
+                redirectList(request, response);
+
             } else {
 
                 request.setAttribute("voucher", voucher);
@@ -408,6 +414,12 @@ public class VoucherServlet extends HttpServlet {
 
                 setErrorMessage(request, "Voucher không tồn tại.");
 
+                redirectList(request, response);
+
+            } else if (voucherDAO.countUsageByVoucherId(voucherId) > 0) {
+
+                setErrorMessage(request,
+                        "Voucher đã được sử dụng nên không thể chỉnh sửa.");
                 redirectList(request, response);
 
             } else {
@@ -645,6 +657,10 @@ public class VoucherServlet extends HttpServlet {
                 || voucher.getCode().trim().isEmpty()) {
 
             error = "Mã Voucher không được để trống.";
+
+        } else if (voucher.getCode().length() > 50) {
+
+            error = "Mã Voucher không được dài quá 50 ký tự.";
 
         } else {
 

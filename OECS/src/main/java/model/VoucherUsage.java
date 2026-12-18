@@ -2,7 +2,7 @@ package model;
 
 import java.sql.Timestamp;
 
-public class VoucherUsageDTO {
+public class VoucherUsage {
 
     private int usageId;
     private int voucherId;
@@ -10,25 +10,6 @@ public class VoucherUsageDTO {
     private int orderId;
     private int userId;
     private Timestamp usedAt;
-
-    public VoucherUsageDTO() {
-    }
-
-    public VoucherUsageDTO(
-            int usageId,
-            int voucherId,
-            String voucherCode,
-            int orderId,
-            int userId,
-            Timestamp usedAt) {
-
-        this.usageId = usageId;
-        this.voucherId = voucherId;
-        this.voucherCode = voucherCode;
-        this.orderId = orderId;
-        this.userId = userId;
-        this.usedAt = usedAt;
-    }
 
     public int getUsageId() {
         return usageId;
@@ -76,17 +57,5 @@ public class VoucherUsageDTO {
 
     public void setUsedAt(Timestamp usedAt) {
         this.usedAt = usedAt;
-    }
-
-    @Override
-    public String toString() {
-        return "VoucherUsageDTO{"
-                + "usageId=" + usageId
-                + ", voucherId=" + voucherId
-                + ", voucherCode='" + voucherCode + '\''
-                + ", orderId=" + orderId
-                + ", userId=" + userId
-                + ", usedAt=" + usedAt
-                + '}';
     }
 }

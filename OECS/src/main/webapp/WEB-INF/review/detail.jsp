@@ -193,9 +193,13 @@
                         <c:url var="reviewImageUrl"
                                value="${imagePath}"/>
 
-                        <img src="<c:out value='${reviewImageUrl}'/>"
-                             alt="Hình ảnh đánh giá sản phẩm"
-                             loading="lazy">
+                         <a href="<c:out value='${reviewImageUrl}'/>"
+                            download
+                            title="Tải ảnh đánh giá">
+                             <img src="<c:out value='${reviewImageUrl}'/>"
+                                  alt="Hình ảnh đánh giá sản phẩm"
+                                  loading="lazy">
+                         </a>
 
                     </c:forEach>
                 </div>

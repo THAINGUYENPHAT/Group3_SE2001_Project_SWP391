@@ -143,6 +143,7 @@
                            name="code"
                            class="form-control"
                            value="${voucher.code}"
+                           maxlength="50"
                            required>
                 </div>
 
@@ -290,7 +291,6 @@
     discountType.addEventListener("change", updateDiscountForm);
     updateDiscountForm();
 </script>
-
 
 </div>
 <%@include file="/WEB-INF/include/footer.jsp" %>
