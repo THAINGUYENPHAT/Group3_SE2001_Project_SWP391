@@ -915,9 +915,8 @@
                                             <c:if test="${not empty product.skus}">
                                                 <c:set var="featuredSku" value="${product.skus[0]}"/>
                                                 <div class="product-config">
-                                                    <div class="product-config-label">SKU / Cấu hình</div>
+                                                    <div class="product-config-label">Cấu hình</div>
                                                     <div class="product-config-list">
-                                                        <span class="product-config-item">SKU: <c:out value="${featuredSku.skuCode}"/></span>
                                                         <c:forEach var="attribute" items="${featuredSku.attributeValues}" begin="0" end="3">
                                                             <c:if test="${not empty attribute.displayValue}">
                                                                 <span class="product-config-item"><c:out value="${attribute.attributeName}"/>: <c:out value="${attribute.displayValue}"/></span>
