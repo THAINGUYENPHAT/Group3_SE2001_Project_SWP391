@@ -122,7 +122,7 @@ public final class OrderWorkflowDAO {
     }
 
     /**
-     * BR-64: Record the previous status, new status, actor and reason.
+     * BR-24: Record the previous status, new status, actor and reason.
      */
     public void addHistory(Connection connection, OrderWorkflowState order,
             String status, String actorType, int actorId,
@@ -145,8 +145,8 @@ public final class OrderWorkflowDAO {
     }
 
     /**
-     * BR-13: Request cancellation without changing
-     * the order status or stock.
+     * UC-8.4 (BR-20) saves a pending cancellation request and its reason while preserving
+     * order status and stock.
      */
     public void requestCancellation(Connection connection,
             OrderWorkflowState order, String reason) throws SQLException {
@@ -179,7 +179,7 @@ public final class OrderWorkflowDAO {
     }
 
     /**
-     * BR-71: Review only the pending cancellation request
+     * BR-21: Review only the pending cancellation request
      * that was locked by the service.
      */
     public void reviewCancellation(Connection connection,
@@ -218,8 +218,8 @@ public final class OrderWorkflowDAO {
     }
 
     /**
-     * BR-60 / BR-65: Cancel an eligible order before dispatch.
-     * The service restores stock or releases the reservation in the same transaction.
+     * UC-8.4 (BR-26, BR-20) cancels an eligible order before dispatch and closes pending
+     * payments. The service reverses inventory in the same transaction.
      */
     public void cancel(Connection connection, OrderWorkflowState order,
             boolean customerSource, boolean deducted) throws SQLException {
@@ -271,7 +271,7 @@ public final class OrderWorkflowDAO {
     }
 
     /**
-     * BR-64 / BR-71: Apply the transition validated by OrderStatusPolicy.
+     * BR-24 / BR-23: Apply the transition validated by OrderStatusPolicy.
      * Record delivery time and mark COD paid when the order is completed.
      */
     public void advance(Connection connection, OrderWorkflowState order,

@@ -25,7 +25,7 @@
 
             <div class="layout">
                 <div class="stack">
-                    <%-- UC-8.1 / BR-09: Delivery Address --%>
+                    <%-- UC-8.1 / BR-11: Delivery Address --%>
                     <section>
                         <div class="checkout-row">
                             <h2><i class="bi bi-geo-alt"></i>Địa chỉ giao hàng</h2>
@@ -51,7 +51,7 @@
                         </c:choose>
                     </section>
 
-                    <%-- UC-8.1 / BR-07: Order Items selected in CartServlet --%>
+                    <%-- UC-8.1 / BR-09: Order Items selected in CartServlet --%>
                     <section>
                         <c:set var="quantity" value="0"/>
                         <c:forEach items="${cartItems}" var="item">
@@ -90,7 +90,7 @@
                         </div>
                     </section>
 
-                    <%-- BR-09: Payment Method. Both radios belong to orderForm. --%>
+                    <%-- BR-11: Payment Method. Both radios belong to orderForm. --%>
                     <section>
                         <h2 id="paymentTitle"><i class="bi bi-credit-card"></i>Phương thức thanh toán</h2>
                         <div class="methods" role="radiogroup" aria-labelledby="paymentTitle">
@@ -109,7 +109,7 @@
                                 </span>
                             </label>
                         </div>
-                        <%-- UC-10 / BR-51: Payment deadline starts at order creation. --%>
+                        <%-- UC-10 / BR-17: Payment deadline starts at order creation. --%>
                         <p id="deadline" hidden><i class="bi bi-clock"></i>
                             Thanh toán trong <strong>10 phút</strong> kể từ khi đặt hàng. Thử lại không gia hạn thời gian.
                         </p>
@@ -156,6 +156,7 @@
                         <form id="orderForm" action="${ctx}/checkout" method="post">
                             <input type="hidden" name="action" value="placeOrder">
                             <input type="hidden" name="checkoutToken" value="${fn:escapeXml(sessionScope.checkoutToken)}">
+                            <input type="hidden" name="reviewedCart" value="${fn:escapeXml(reviewedCart)}">
                             <input type="hidden" name="addressId" id="orderAddressId" value="${selectedAddress.addressId}">
                             <button type="submit" class="primary" id="placeOrderButton"
                                     ${not placeOrderEnabled or empty selectedAddress ? 'disabled' : ''}>
@@ -174,7 +175,7 @@
             </div>
         </main>
 
-        <%-- BR-10, BR-11, BR-44: Apply Voucher / Remove Voucher --%>
+        <%-- BR-13, BR-14: Apply Voucher / Remove Voucher --%>
         <dialog id="voucherDialog" aria-labelledby="voucherTitle">
             <div class="checkout-row">
                 <h2 id="voucherTitle">Chọn mã giảm giá</h2>

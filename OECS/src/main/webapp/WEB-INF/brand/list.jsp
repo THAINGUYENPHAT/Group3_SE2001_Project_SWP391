@@ -43,6 +43,9 @@
                 Không thể xóa thương hiệu vì vẫn còn sản phẩm liên kết.
                 Hãy chuyển các sản phẩm sang thương hiệu khác trước.
             </c:when>
+            <c:when test="${param.error == 'changed'}">
+                Thương hiệu đã thay đổi hoặc đã ngừng hoạt động. Vui lòng kiểm tra lại danh sách.
+            </c:when>
             <c:when test="${param.error == 'notFound'}">
                 Thương hiệu không tồn tại hoặc đã bị xóa.
             </c:when>
@@ -62,6 +65,31 @@
 </c:if>
 
 
+<%-- UC-17.1 EX01: Retry the same search without treating a failed query as an empty list. --%>
+<c:choose>
+    <c:when test="${requestScope.loadError}">
+        <c:url var="retryUrl" value="/brand">
+            <c:param name="view" value="list"/>
+            <c:param name="keyword" value="${keyword}"/>
+            <c:param name="page" value="${currentPage}"/>
+            <c:if test="${savedId > 0}">
+                <c:param name="id" value="${savedId}"/>
+            </c:if>
+        </c:url>
+
+        <div class="card border-0 shadow-sm rounded-4 text-center" role="alert">
+            <div class="card-body py-5">
+                <i class="bi bi-exclamation-circle text-danger fs-1" aria-hidden="true"></i>
+                <h4 class="h5 fw-semibold mt-3">Không thể tải danh sách thương hiệu</h4>
+                <p class="text-muted mb-4">Đã xảy ra lỗi khi tải dữ liệu. Vui lòng thử lại.</p>
+                <a href="<c:out value='${retryUrl}'/>" class="btn btn-primary px-4">
+                    <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+                    Thử lại
+                </a>
+            </div>
+        </div>
+    </c:when>
+    <c:otherwise>
 <div class="brand-summary" aria-label="Tổng quan thương hiệu">
     <div class="stat-card">
         <div class="d-flex align-items-center justify-content-between">
@@ -100,7 +128,9 @@
                     <c:when test="${not empty brandList}">
                         <c:forEach items="${brandList}" var="brand">
                             <c:set var="brandSlug" value="${fn:toLowerCase(fn:replace(brand.brandName, ' ', ''))}" />
-                            <tr>
+                            <tr id="brand-${brand.brandId}"
+                                class="${savedId eq brand.brandId ? 'table-primary' : ''}"
+                                style="scroll-margin-top: 7rem">
                                 <td>
                                     <span class="badge bg-light text-secondary border fw-semibold">#${brand.brandId}</span>
                                 </td>
@@ -109,7 +139,7 @@
                                         <div class="brand-logo-box">
                                             <c:choose>
                                                 <c:when test="${not empty brand.logoUrl}">
-                                                    <img src="${brand.logoUrl}"
+                                                    <img src="<c:out value='${brand.logoUrl}'/>"
                                                          alt="<c:out value='${brand.brandName}'/>"
                                                          class="brand-logo-img"
                                                          onerror="this.onerror=null; this.src='https://cdn.simpleicons.org/${brandSlug}'; this.onerror=function(){ this.style.display='none'; this.nextElementSibling.style.display='flex'; };">
@@ -137,17 +167,19 @@
                                 </td>
                                 <td>
                                     <c:choose>
-                                        <c:when test="${brand.active and productCounts[brand.brandId] > 0}">
+                                        <c:when test="${brand.active}">
                                             <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">
                                                 <i class="bi bi-check-circle-fill me-1"></i>
                                                 Đang kinh doanh
                                             </span>
+                                            <c:if test="${productCounts[brand.brandId] == 0}">
+                                                <div class="small text-muted mt-1">Chưa có sản phẩm</div>
+                                            </c:if>
                                         </c:when>
-                                        <c:when test="${not brand.active}"><span class="badge bg-secondary-subtle text-secondary">Ngừng hoạt động</span></c:when>
                                         <c:otherwise>
                                             <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1">
-                                                <i class="bi bi-box-seam me-1"></i>
-                                                Chưa có sản phẩm
+                                                <i class="bi bi-pause-circle-fill me-1"></i>
+                                                Ngừng kinh doanh
                                             </span>
                                         </c:otherwise>
                                     </c:choose>
@@ -156,7 +188,9 @@
                                     <td class="text-end">
                                         <div class="brand-actions">
                                             <a href="${pageContext.request.contextPath}/brand?view=edit&amp;id=${brand.brandId}" class="brand-action" title="Chỉnh sửa thương hiệu" aria-label="Chỉnh sửa thương hiệu <c:out value='${brand.brandName}'/>"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
+                                            <c:if test="${brand.active}">
                                             <a href="${pageContext.request.contextPath}/brand?view=delete&amp;id=${brand.brandId}" class="brand-action brand-action-danger" title="Xóa thương hiệu" aria-label="Xóa thương hiệu <c:out value='${brand.brandName}'/>"><i class="bi bi-trash" aria-hidden="true"></i></a>
+                                            </c:if>
                                         </div>
                                     </td>
                                 </c:if>
@@ -168,7 +202,7 @@
                             <td colspan="${sessionScope.loggedInUser.admin ? 4 : 3}" class="text-center py-5">
                                 <div class="text-muted py-3">
                                     <i class="bi bi-inbox fs-1 d-block mb-2 text-secondary"></i>
-                                    <p class="mb-0 fw-medium">Chưa có thương hiệu nào</p>
+                                    <p class="mb-0 fw-medium">${empty keyword ? 'Chưa có thương hiệu nào' : 'Không tìm thấy thương hiệu phù hợp'}</p>
                                     <small class="text-muted">${not empty keyword ? 'Thử tìm kiếm bằng tên thương hiệu khác.' : sessionScope.loggedInUser.admin ? 'Chọn Thêm thương hiệu để tạo mới.' : 'Chưa có dữ liệu thương hiệu.'}</small>
                                 </div>
                             </td>
@@ -243,6 +277,9 @@
     </div>
 
 </div>
+
+    </c:otherwise>
+</c:choose>
 
 </div>
 

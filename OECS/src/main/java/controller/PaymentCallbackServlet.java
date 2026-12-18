@@ -3,6 +3,8 @@ package controller;
 import com.google.gson.JsonObject;
 import dao.PaymentDAO;
 import payment.PaymentGateway;
+import model.Customer;
+import jakarta.servlet.http.HttpSession;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -37,6 +39,9 @@ public class PaymentCallbackServlet extends HttpServlet {
         this.payments = payments;
     }
 
+    /**
+     * UC-10 (BR-16) separates the browser return from the server IPN that can settle a payment.
+     */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
@@ -65,7 +70,10 @@ public class PaymentCallbackServlet extends HttpServlet {
         }
     }
 
-    /** BR-12: Reject duplicate parameters and verify the merchant and signature for both URLs. */
+    /**
+     * UC-10 AF03 (BR-16) rejects repeated parameters and verifies the merchant and signature
+     * before reading the result.
+     */
     private Map<String, String> verifiedParams(HttpServletRequest request) {
         Map<String, String> params = new HashMap<>();
         for (Map.Entry<String, String[]> entry : request.getParameterMap().entrySet()) {
@@ -84,8 +92,8 @@ public class PaymentCallbackServlet extends HttpServlet {
     }
 
     /**
-     * Processes a verified server notification. PaymentDAO compares the amount with the
-     * order and checks non-success results through QueryDR before marking a failure.
+     * UC-10 (BR-16) validates the signed reference, amount and result codes. PaymentDAO
+     * checks the saved transaction and handles duplicate notifications.
      */
     private String processIpn(Map<String, String> params) throws SQLException {
         if (params.isEmpty()) {
@@ -114,26 +122,41 @@ public class PaymentCallbackServlet extends HttpServlet {
                 code, reportedSuccess(params));
     }
 
-    /** Displays the browser return without settling a payment or declaring the order paid. */
+    /**
+     * UC-10 (BR-03, BR-16) shows success only for an owned payment already verified by IPN or
+     * QueryDR. The browser return cannot turn a pending attempt into success or failure.
+     */
     private void showReturnResult(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        boolean reported = false;
+        String result = "UNKNOWN";
         String message = "Chưa xác minh được kết quả thanh toán. Vui lòng kiểm tra trong Đơn mua.";
+        HttpSession session = request.getSession(false);
+        Object user = session == null ? null : session.getAttribute("loggedInUser");
         try {
             Map<String, String> params = verifiedParams(request);
-            reported = reportedSuccess(params);
-            if (reported) {
-                message = "VNPay báo giao dịch thành công. Vui lòng chờ hệ thống xác nhận trong Đơn mua.";
-            } else if ("02".equals(params.get("vnp_TransactionStatus"))
-                    && params.getOrDefault("vnp_ResponseCode", "").matches("(?!00)[0-9]{2}")) {
-                message = "Giao dịch thất bại. Hãy kiểm tra đơn và thử lại nếu vẫn còn thời gian.";
+            String raw = params.getOrDefault("vnp_Amount", "");
+            String ref = params.getOrDefault("vnp_TxnRef", "");
+            if (user instanceof Customer && !ref.isBlank() && ref.length() <= 100 && raw.matches("[0-9]{1,18}")) {
+                result = payments.findPaymentResult(((Customer) user).getAccountId(), ref,
+                        params.get("vnp_TransactionNo"), new BigDecimal(raw).movePointLeft(2));
             }
-        } catch (IllegalArgumentException ex) {
-            LOGGER.warning("Không xác minh được kết quả VNPay trả về.");
+            if ("SUCCESS".equals(result)) {
+                message = "Đã xác nhận thanh toán VNPay. Bạn có thể theo dõi đơn trong Đơn mua.";
+            } else if ("REVIEW".equals(result) || (reportedSuccess(params)
+                    && ("EXPIRED".equals(result) || "CANCELLED".equals(result)))) {
+                result = "REVIEW";
+                message = "Giao dịch cần đối soát. Vui lòng kiểm tra đơn hàng và không thanh toán lại.";
+            } else if ("FAILED".equals(result)) {
+                message = "Giao dịch thất bại. Hãy kiểm tra đơn và thử lại nếu vẫn còn thời gian.";
+            } else if ("PENDING".equals(result)) {
+                message = "Hệ thống đang xác minh giao dịch với VNPay. Vui lòng không thanh toán lại trong lúc chờ.";
+            }
+        } catch (SQLException | IllegalArgumentException ex) {
+            LOGGER.log(Level.WARNING, "Cannot verify VNPay return", ex);
         }
 
-        request.setAttribute("paymentSuccess", false);
-        request.setAttribute("paymentReportedSuccess", reported);
+        request.setAttribute("paymentSuccess", "SUCCESS".equals(result));
+        request.setAttribute("paymentReportedSuccess", "PENDING".equals(result) || "REVIEW".equals(result));
         request.setAttribute("paymentResultMessage", message);
         request.getRequestDispatcher("/WEB-INF/checkout/payment-result.jsp").forward(request, response);
     }

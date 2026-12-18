@@ -9,15 +9,25 @@ import java.util.Map;
 
 public final class OrderInventoryDAO {
 
-    // Dùng transaction của OrderService, OrderWorkflowService hoặc PaymentDAO.
+    /**
+     * UC-8.1 (BR-25, BR-41) reserves variant quantities inside the order transaction without
+     * reducing physical stock.
+     */
     public void reserve(Connection connection, int orderId) throws SQLException {
         apply(connection, orderId, "RESERVE", null);
     }
 
+    /**
+     * BR-18 and BR-26 release outstanding reservations for expired or cancelled orders without
+     * increasing physical stock.
+     */
     public void releaseReservation(Connection connection, int orderId) throws SQLException {
         apply(connection, orderId, "RELEASE", null);
     }
 
+    /**
+     * BR-23 and BR-41 reduce physical and reserved quantities together once at confirmation.
+     */
     public void deduct(Connection connection, int orderId, Integer employeeId) throws SQLException {
         if (wasDeducted(connection, orderId)) {
             throw new SQLException("Đơn hàng đã được trừ kho.");
@@ -43,7 +53,10 @@ public final class OrderInventoryDAO {
         }
     }
 
-    /** The order cancellation and restoration share the caller's transaction. */
+    /**
+     * UC-8.4 (BR-26) restores a recorded stock deduction in the same transaction as the
+     * cancellation.
+     */
     public void restore(Connection connection, int orderId, int employeeId) throws SQLException {
         if (!wasDeducted(connection, orderId)) {
             throw new SQLException("Đơn hàng chưa có biến động trừ kho để hoàn lại.");
@@ -51,7 +64,10 @@ public final class OrderInventoryDAO {
         apply(connection, orderId, "IN", employeeId);
     }
 
-    /** Lock the order first, then apply each stock movement once in variant ID order. */
+    /**
+     * BR-41 and BR-43 lock the order and its variants, reject duplicate movements and record each
+     * balance change in the caller's transaction.
+     */
     private void apply(Connection c, int orderId, String type, Integer employeeId)
             throws SQLException {
         if (c == null || c.getAutoCommit() || orderId <= 0) {
@@ -79,7 +95,7 @@ public final class OrderInventoryDAO {
         String note = "Đơn hàng #" + orderId;
         String read = "SELECT v.stock_quantity,v.reserved_quantity,v.defective_quantity "
                 + "FROM dbo.PRODUCT_VARIANT v WITH (UPDLOCK,HOLDLOCK) WHERE v.variant_id=? ";
-        // Chỉ kiểm tra trạng thái bán khi giữ chỗ mới. Đơn cũ vẫn được giao hoặc hủy.
+        // BR-08 applies to new reservations. Existing orders can still be fulfilled or cancelled.
         if ("RESERVE".equals(type)) {
             read += "AND v.is_active=1 AND EXISTS (SELECT 1 "
                     + "FROM dbo.PRODUCT p WITH (HOLDLOCK), dbo.CATEGORY ct WITH (HOLDLOCK), "
@@ -136,6 +152,10 @@ public final class OrderInventoryDAO {
         }
     }
 
+    /**
+     * BR-41 defines the next physical and reserved quantities while keeping defective
+     * units unavailable and all balances nonnegative.
+     */
     static int[] balance(String type, int stock, int reserved, int defective, int quantity) {
         if (quantity <= 0 || reserved < 0 || defective < 0 || (long) reserved + defective > stock) {
             throw new IllegalArgumentException("Số lượng tồn kho không hợp lệ.");

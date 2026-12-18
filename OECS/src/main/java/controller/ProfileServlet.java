@@ -28,7 +28,6 @@ public class ProfileServlet extends HttpServlet {
     private static final String EMAIL_REGEX = "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$";
     private static final String PHONE_REGEX = "^0[35789]\\d{8}$";
 
-    private final AccountDAO dao = new AccountDAO();
     private final AddressDAO addressDAO = new AddressDAO();
     private final AuditLogService auditLogService = new AuditLogService();
 
@@ -40,6 +39,7 @@ public class ProfileServlet extends HttpServlet {
 
         HttpSession session = request.getSession(false);
         Account user = (Account) session.getAttribute("loggedInUser");
+        AccountDAO dao = new AccountDAO();
         Account profile = dao.getAccountById(user.getAccountId());
 
         if (profile == null || !profile.isActive()) {
@@ -75,14 +75,15 @@ public class ProfileServlet extends HttpServlet {
 
         HttpSession session = request.getSession(false);
         Account user = (Account) session.getAttribute("loggedInUser");
+        AccountDAO dao = new AccountDAO();
         String action = request.getParameter("action");
 
         try {
 
             if ("updateProfile".equals(action)) {
-                updateProfile(request, user);
+                updateProfile(request, user, dao);
             } else if ("changePassword".equals(action)) {
-                changePassword(request, user);
+                changePassword(request, user, dao);
             } else {
                 request.setAttribute("profileError", "Thao tác không hợp lệ.");
             }
@@ -118,7 +119,7 @@ public class ProfileServlet extends HttpServlet {
         }
     }
 
-    private void updateProfile(HttpServletRequest request, Account user) throws SQLException {
+    private void updateProfile(HttpServletRequest request, Account user, AccountDAO dao) {
 
         String email = Objects.toString(request.getParameter("email"), "").trim();
         String phone = Objects.toString(request.getParameter("phone"), "").trim();
@@ -144,16 +145,16 @@ public class ProfileServlet extends HttpServlet {
 
         } else {
 
-            int accountId = user.getAccountId();
             boolean profileUpdated = false;
 
             if (user instanceof Customer) {
-                Customer customer = (Customer) user;
+                Customer customer = new Customer();
+                customer.setAccountId(user.getAccountId());
                 customer.setFullName(fullName);
                 customer.setEmail(email);
                 customer.setPhone(phone);
 
-                profileUpdated = dao.updateCustomerProfile(customer);
+                profileUpdated = dao.updateCustomerProfile(customer, address);
 
             } else if (user instanceof Employee) {
                 Employee employee = (Employee) user;
@@ -164,28 +165,7 @@ public class ProfileServlet extends HttpServlet {
                 profileUpdated = dao.updateEmployeeProfile(employee);
             }
 
-            boolean addressUpdated = true;
-
-            if (profileUpdated && user instanceof Customer && address != null && !address.isEmpty()) {
-
-                try {
-                    Address defaultAddress = addressDAO.getDefaultAddress(accountId);
-
-                    if (defaultAddress != null) {
-                        addressUpdated = addressDAO.updateAddress(
-                                defaultAddress.getAddressId(), accountId, fullName, phone, address);
-                    } else {
-                        int addressId = addressDAO.insertAddress(accountId, fullName, phone, address);
-                        addressUpdated = addressId > 0 && addressDAO.setDefaultAddress(addressId, accountId);
-                    }
-
-                } catch (SQLException | RuntimeException ex) {
-                    LOGGER.log(Level.SEVERE, "Lỗi cập nhật địa chỉ", ex);
-                    addressUpdated = false;
-                }
-            }
-
-            if (profileUpdated && addressUpdated) {
+            if (profileUpdated) {
                 request.setAttribute("profileSuccess", "Cập nhật thông tin cá nhân thành công.");
             } else {
                 request.setAttribute("profileError", "Cập nhật thông tin cá nhân thất bại. Vui lòng thử lại.");
@@ -193,7 +173,7 @@ public class ProfileServlet extends HttpServlet {
         }
     }
 
-    private void changePassword(HttpServletRequest request, Account user) {
+    private void changePassword(HttpServletRequest request, Account user, AccountDAO dao) {
 
         String oldPassword = request.getParameter("oldPassword");
         String newPassword = request.getParameter("newPassword");

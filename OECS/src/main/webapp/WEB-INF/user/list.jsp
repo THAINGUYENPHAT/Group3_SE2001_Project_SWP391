@@ -274,7 +274,9 @@
 
                                     <form action="${pageContext.request.contextPath}/user"
                                           method="post"
-                                          class="d-inline">
+                                          class="d-inline"
+                                          data-confirm="Bạn có chắc muốn ${user.active ? 'khóa' : 'mở khóa'} tài khoản ${fn:escapeXml(user.username)}?"
+                                          onsubmit="return window.confirm(this.dataset.confirm)">
 
                                         <input type="hidden"
                                                name="action"

@@ -26,7 +26,6 @@ public class UserServlet extends HttpServlet {
     private static final Logger LOGGER = Logger.getLogger(UserServlet.class.getName());
 
     private final AuditLogService auditLogService = new AuditLogService();
-    private final PasswordResetService passwordResetService = new PasswordResetService();
     private final EmailService emailService = new EmailService();
 
     @Override
@@ -36,7 +35,6 @@ public class UserServlet extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
 
         String view = request.getParameter("view");
-        AccountDAO dao = new AccountDAO();
         HttpSession session = request.getSession();
 
         if (view == null || "list".equals(view)) {
@@ -48,6 +46,7 @@ public class UserServlet extends HttpServlet {
                 sort = "newest";
             }
 
+            AccountDAO dao = new AccountDAO();
             List<Employee> userList = dao.getAllStaff(keyword, status, sort);
 
             request.setAttribute("userList", userList);
@@ -90,7 +89,6 @@ public class UserServlet extends HttpServlet {
     private void createStaff(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
 
-        AccountDAO dao = new AccountDAO();
         HttpSession session = request.getSession();
 
         String username = trim(request.getParameter("username"));
@@ -112,6 +110,7 @@ public class UserServlet extends HttpServlet {
             session.setAttribute("error", "Số điện thoại không hợp lệ.");
         } else {
             try {
+                AccountDAO dao = new AccountDAO();
                 if (dao.checkAccountExist(username, email)) {
                     session.setAttribute("error", "Username hoặc Email đã tồn tại!");
                 } else {
@@ -139,6 +138,7 @@ public class UserServlet extends HttpServlet {
             boolean emailSent = false;
 
             try {
+                PasswordResetService passwordResetService = new PasswordResetService();
                 String token = passwordResetService.createResetToken(email, 24 * 60);
 
                 if (token != null) {
@@ -158,7 +158,7 @@ public class UserServlet extends HttpServlet {
             }
 
             try {
-                Account createdUser = dao.findByEmail(email);
+                Account createdUser = new AccountDAO().findByEmail(email);
                 Account loggedInUser = (Account) session.getAttribute("loggedInUser");
                 Long createdAccountId = createdUser != null ? (long) createdUser.getAccountId() : null;
 
@@ -177,7 +177,6 @@ public class UserServlet extends HttpServlet {
     private void toggleStatus(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
 
-        AccountDAO dao = new AccountDAO();
         HttpSession session = request.getSession();
 
         try {
@@ -194,12 +193,17 @@ public class UserServlet extends HttpServlet {
                 if (!active && loggedInUser.getAccountId() == accountId) {
                     session.setAttribute("error", "Không thể khóa tài khoản đang đăng nhập!");
                 } else {
+                    AccountDAO dao = new AccountDAO();
                     Account selectedUser = dao.getAccountById(accountId);
 
                     if (selectedUser == null) {
                         session.setAttribute("error", "Không tìm thấy tài khoản!");
                     } else if (!(selectedUser instanceof Employee) || !((Employee) selectedUser).isStaff()) {
                         session.setAttribute("error", "Chỉ được phép khóa hoặc mở khóa tài khoản Staff.");
+                    } else if (selectedUser.isActive() == active) {
+                        session.setAttribute("error", active
+                                ? "Tài khoản này đang hoạt động."
+                                : "Tài khoản này đã bị khóa.");
                     } else {
                         boolean success = dao.updateAccountStatus(accountId, active);
 
@@ -216,7 +220,8 @@ public class UserServlet extends HttpServlet {
                                 LOGGER.log(Level.WARNING, "Không thể ghi Audit Log cập nhật tài khoản", ex);
                             }
                         } else {
-                            session.setAttribute("error", "Cập nhật trạng thái tài khoản thất bại!");
+                            session.setAttribute("error",
+                                "Không thể cập nhật trạng thái. Vui lòng kiểm tra lại danh sách.");
                         }
                     }
                 }
