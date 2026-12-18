@@ -746,7 +746,7 @@
 
     <div class="row g-3 oe-stat-grid management-summary">
 
-        <div class="col-lg-3">
+        <div class="col-lg-4">
             <div class="stat-card">
 
                 <div class="stat-title">
@@ -767,7 +767,7 @@
             </div>
         </div>
 
-        <div class="col-lg-3">
+        <div class="col-lg-4">
             <div class="stat-card">
 
                 <div class="stat-title">
@@ -789,19 +789,7 @@
                 </div>
             </div>
         </div>
-
-        <div class="col-lg-3">
-            <div class="stat-card">
-                <div class="stat-title">Đã hết lượt</div>
-                <div class="stat-icon warning"><i class="bi bi-ticket-perforated"></i></div>
-                <div class="stat-value">
-                    <strong><c:out value="${exhaustedVoucherCount}" default="0"/></strong>
-                    <span>Voucher đã dùng hết giới hạn</span>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-lg-3">
+        <div class="col-lg-4">
             <div class="stat-card">
                 <div class="stat-title">Đã sử dụng
                 </div>
@@ -845,7 +833,7 @@
 
                     <option data-option-count="${exhaustedVoucherCount}" value="exhausted"
                             ${voucherStatusFilter eq 'exhausted' ? 'selected' : ''}>
-                        Đã hết lượt
+                        Hết lượt sử dụng
                     </option>
 
                     <option data-option-count="${upcomingVoucherCount}" value="upcoming"
