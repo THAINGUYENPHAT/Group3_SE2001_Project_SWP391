@@ -852,9 +852,18 @@
 
                             <c:if test="${product.visibleInShop}">
 
+                                <c:set var="featuredSku" value="${empty product.skus ? null : product.skus[0]}"/>
+                                <c:url var="featuredProductUrl" value="/shop">
+                                    <c:param name="action" value="detail"/>
+                                    <c:param name="id" value="${product.productId}"/>
+                                    <c:if test="${not empty featuredSku}">
+                                        <c:param name="variantId" value="${featuredSku.variantId}"/>
+                                    </c:if>
+                                </c:url>
+
                                 <div class="col-6 col-md-4 col-lg-3">
 
-                                    <a href="${pageContext.request.contextPath}/shop?action=detail&id=${product.productId}"
+                                    <a href="${fn:escapeXml(featuredProductUrl)}"
                                        class="product-card">
 
                                         <div class="product-image">
@@ -899,6 +908,16 @@
 
                                                 <c:out value="${product.productName}"/>
 
+                                                <c:if test="${not empty featuredSku.attributeValues}">
+                                                    ·
+                                                    <c:forEach var="titleAttribute" items="${featuredSku.attributeValues}" begin="0" end="2" varStatus="titleAttributeStatus">
+                                                        <c:if test="${not empty titleAttribute.displayValue}">
+                                                            <c:if test="${not titleAttributeStatus.first}"> · </c:if>
+                                                            <c:out value="${titleAttribute.attributeName}"/>: <c:out value="${titleAttribute.displayValue}"/>
+                                                        </c:if>
+                                                    </c:forEach>
+                                                </c:if>
+
                                             </div>
                                             <c:if test="${not empty product.modelCode}">
                                                 <div class="product-model">
@@ -913,7 +932,6 @@
                                             </c:if>
 
                                             <c:if test="${not empty product.skus}">
-                                                <c:set var="featuredSku" value="${product.skus[0]}"/>
                                                 <div class="product-config">
                                                     <div class="product-config-label">Cấu hình</div>
                                                     <div class="product-config-list">

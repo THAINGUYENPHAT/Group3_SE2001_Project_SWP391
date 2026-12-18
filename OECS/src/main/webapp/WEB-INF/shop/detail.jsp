@@ -760,7 +760,7 @@
 
                 </li>
 
-                <li class="breadcrumb-item active"
+                <li id="productBreadcrumbName" class="breadcrumb-item active"
                     aria-current="page">
 
                     <c:out value="${product.productName}"/>
@@ -868,7 +868,7 @@
 
                 </div>
 
-                <h1 class="product-title mb-3">
+                <h1 id="productTitle" class="product-title mb-3">
 
                     <c:out value="${product.productName}"/>
 
@@ -2873,6 +2873,52 @@
             updateVariantInfo(radio);
 
             updateVariantGallery(currentVariantId);
+
+            updateVariantPageIdentity(currentVariantId);
+        }
+
+        function updateVariantPageIdentity(variantId) {
+
+            const title = document.getElementById("productTitle");
+            const breadcrumb = document.getElementById(
+                    "productBreadcrumbName");
+            const record = Array.from(document.querySelectorAll(
+                    "#variantData .variant-record"))
+                    .find(function (item) {
+                        return item.dataset.variantId === String(variantId);
+                    });
+
+            if (!title) {
+                return;
+            }
+
+            const baseName = title.dataset.baseName
+                    || title.textContent.trim();
+            title.dataset.baseName = baseName;
+
+            const variantName = record
+                    ? Array.from(record.querySelectorAll(
+                            ".variant-attribute-record"))
+                            .map(function (attribute) {
+                                const name = attribute.dataset.name || "";
+                                const value = attribute.dataset.value || "";
+                                return value ? (name ? name + ": " : "") + value : "";
+                            })
+                            .filter(Boolean)
+                            .slice(0, 3)
+                            .join(" · ")
+                    : "";
+
+            title.textContent = variantName
+                    ? baseName + " – " + variantName
+                    : baseName;
+            if (breadcrumb) {
+                breadcrumb.textContent = title.textContent;
+            }
+
+            const url = new URL(window.location.href);
+            url.searchParams.set("variantId", String(variantId));
+            window.history.replaceState({}, "", url);
         }
 
         variantRadios.forEach(function (radio) {
