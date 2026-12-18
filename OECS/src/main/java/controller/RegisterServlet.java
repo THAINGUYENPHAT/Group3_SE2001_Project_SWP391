@@ -19,20 +19,14 @@ import java.util.regex.Pattern;
 @WebServlet(name = "RegisterServlet", urlPatterns = {"/register"})
 public class RegisterServlet extends HttpServlet {
 
-    private static final Logger LOGGER
-            = Logger.getLogger(RegisterServlet.class.getName());
-
-    private static final String USERNAME_REGEX = "^[A-Za-z0-9_]{4,20}$";
-    private static final String EMAIL_REGEX = "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$";
-    private static final String PHONE_REGEX = "^0[35789]\\d{8}$";
+    private static final Logger LOGGER = Logger.getLogger(RegisterServlet.class.getName());
 
     @Override
     protected void doGet(HttpServletRequest request,
             HttpServletResponse response)
             throws ServletException, IOException {
 
-        request.getRequestDispatcher("/WEB-INF/register.jsp")
-                .forward(request, response);
+        request.getRequestDispatcher("/WEB-INF/register.jsp").forward(request, response);
     }
 
     @Override
@@ -51,84 +45,40 @@ public class RegisterServlet extends HttpServlet {
         String phone = Objects.toString(request.getParameter("phone"), "").trim();
 
         String password = request.getParameter("password");
-        String confirmPassword = request.getParameter("confirmPassword");
-
-        String errorMessage = null;
 
         try {
 
-            if (!Pattern.matches(USERNAME_REGEX, username)) {
+            AccountDAO dao = new AccountDAO();
 
-                errorMessage = "Tên đăng nhập phải có 4-20 ký tự chữ, số hoặc dấu gạch dưới.";
+            Customer customer = new Customer();
+            customer.setUsername(username);
+            customer.setEmail(email);
+            customer.setFullName(fullName);
+            customer.setPhone(phone);
 
-            } else if (fullName.isEmpty() || fullName.length() > 100) {
+            boolean success = dao.register(customer, password);
 
-                errorMessage = "Họ và tên là bắt buộc, tối đa 100 ký tự.";
+            if (!success) {
 
-            } else if (email.length() > 100 || !Pattern.matches(EMAIL_REGEX, email)) {
+                request.setAttribute("errorMessage", "Tên đăng nhập hoặc Email đã tồn tại!!");
 
-                errorMessage = "Email không đúng định dạng!";
-
-            } else if (!Pattern.matches(PHONE_REGEX, phone)) {
-
-                errorMessage = "Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 03, 05, 07, 08 hoặc 09.";
-
-            } else if (password == null || password.length() < 6 || password.length() > 128) {
-
-                errorMessage = "Mật khẩu phải có từ 6 đến 128 ký tự!";
-
-            } else if (confirmPassword == null
-                    || !password.equals(confirmPassword)) {
-
-                errorMessage = "Mật khẩu xác nhận không khớp!";
-
+                request.getRequestDispatcher("/WEB-INF/register.jsp").forward(request, response);
             } else {
+                HttpSession session = request.getSession();
 
-                AccountDAO dao = new AccountDAO();
+                session.setAttribute("logoutMessage",
+                        "Đăng ký tài khoản thành công! Vui lòng đăng nhập.");
 
-                if (dao.checkAccountExist(username, email)) {
-
-                    errorMessage = "Tên đăng nhập hoặc Email đã tồn tại!";
-
-                } else {
-
-                    Customer customer = new Customer();
-                    customer.setUsername(username);
-                    customer.setEmail(email);
-                    customer.setFullName(fullName);
-                    customer.setPhone(phone);
-
-                    boolean success = dao.register(customer, password);
-
-                    if (!success) {
-
-                        errorMessage = "Đăng ký thất bại. Vui lòng thử lại!";
-                    }
-                }
+                response.sendRedirect(request.getContextPath() + "/login");
             }
 
         } catch (RuntimeException ex) {
 
             LOGGER.log(Level.SEVERE, "Lỗi đăng ký", ex);
 
-            errorMessage = "Có lỗi hệ thống xảy ra. Vui lòng thử lại sau!";
-        }
+            request.setAttribute("errorMessage", "Có lỗi hệ thống xảy ra. Vui lòng thử lại sau!");
 
-        if (errorMessage != null) {
-
-            request.setAttribute("errorMessage", errorMessage);
-
-            request.getRequestDispatcher("/WEB-INF/register.jsp")
-                    .forward(request, response);
-
-        } else {
-
-            HttpSession session = request.getSession();
-
-            session.setAttribute("logoutMessage",
-                    "Đăng ký tài khoản thành công! Vui lòng đăng nhập.");
-
-            response.sendRedirect(request.getContextPath() + "/login");
+            request.getRequestDispatcher("/WEB-INF/register.jsp").forward(request, response);
         }
     }
 }

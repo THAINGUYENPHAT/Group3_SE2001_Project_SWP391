@@ -20,11 +20,9 @@ import java.util.logging.Logger;
 @WebServlet(name = "LoginServlet", urlPatterns = {"/login"})
 public class LoginServlet extends HttpServlet {
 
-    private static final Logger LOGGER
-            = Logger.getLogger(LoginServlet.class.getName());
+    private static final Logger LOGGER = Logger.getLogger(LoginServlet.class.getName());
 
-    private final AuditLogService auditLogService
-            = new AuditLogService();
+    private final AuditLogService auditLogService = new AuditLogService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -41,92 +39,65 @@ public class LoginServlet extends HttpServlet {
 
         String username = request.getParameter("username");
         String password = request.getParameter("password");
-        String errorMessage = null;
 
         try {
-            if (username == null || username.isBlank()
-                    || password == null || password.isEmpty()) {
+            AccountDAO dao = new AccountDAO();
+            Account account = dao.login(username, password);
 
-                errorMessage = "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.";
+            if (account == null) {
 
-            } else if (password.length() < 6) {
+                request.setAttribute("errorMessage", "Sai tài khoản hoặc mật khẩu.");
+                request.getRequestDispatcher("/WEB-INF/login.jsp").forward(request, response);
 
-                errorMessage = "Mật khẩu phải có ít nhất 6 ký tự.";
+            } else if (!account.isActive()) {
+
+                request.setAttribute("errorMessage", "Tài khoản đã bị khóa.");
+                request.getRequestDispatcher("/WEB-INF/login.jsp").forward(request, response);
 
             } else {
 
-                AccountDAO dao = new AccountDAO();
-                Account account = dao.login(username, password);
+                HttpSession session = request.getSession();
+                request.changeSessionId();
 
-                if (account == null) {
+                session.setAttribute("loggedInUser", account);
 
-                    errorMessage = "Sai tài khoản hoặc mật khẩu.";
+                SessionRegistry.register(account.getAccountId(), session);
 
-                } else if (!account.isActive()) {
+                if (!auditLogService.log(
+                        account,
+                        "LOGIN_SUCCESS",
+                        "ACCOUNT",
+                        (long) account.getAccountId(),
+                        "User logged in successfully",
+                        request)) {
 
-                    errorMessage = "Tài khoản đã bị khóa.";
+                    LOGGER.warning("Không ghi được Audit Log đăng nhập.");
+                }
 
-                } else {
+                if (account instanceof Employee) {
 
-                    String redirectPath = null;
+                    Employee employee = (Employee) account;
 
-                    if (account instanceof Employee) {
+                    if (employee.isAdmin()) {
 
-                        Employee employee = (Employee) account;
+                        response.sendRedirect(request.getContextPath() + "/admin/dashboard");
 
-                        if (employee.isAdmin()) {
-
-                            redirectPath = "/admin/dashboard";
-
-                        } else if (employee.isStaff()) {
-
-                            redirectPath = "/staff/dashboard";
-
-                        } else {
-
-                            errorMessage = "Vai trò tài khoản không hợp lệ.";
-                        }
+                    } else if (employee.isStaff()) {
+                        response.sendRedirect(request.getContextPath() + "/staff/dashboard");
 
                     } else {
 
-                        redirectPath = "/home";
-                    }
-
-                    if (redirectPath != null) {
-
-                        HttpSession session = request.getSession();
-                        request.changeSessionId();
-
-                        session.setAttribute("loggedInUser", account);
-
-                        SessionRegistry.register(account.getAccountId(), session);
-
-                        if (!auditLogService.log(
-                                account,
-                                "LOGIN_SUCCESS",
-                                "ACCOUNT",
-                                (long) account.getAccountId(),
-                                "User logged in successfully",
-                                request)) {
-
-                            LOGGER.warning("Không ghi được Audit Log đăng nhập.");
-                        }
-
-                        response.sendRedirect(request.getContextPath() + redirectPath);
+                        response.sendRedirect(request.getContextPath() + "/home");
                     }
                 }
+
             }
 
         } catch (RuntimeException ex) {
 
             LOGGER.log(Level.SEVERE, "Lỗi đăng nhập", ex);
 
-            errorMessage = "Hệ thống gặp sự cố trong quá trình đăng nhập!";
-        }
-
-        if (errorMessage != null) {
-
-            request.setAttribute("errorMessage", errorMessage);
+            request.setAttribute("errorMessage", "Hệ thống gặp sự cố trong quá trình đăng nhập!");
 
             request.getRequestDispatcher("/WEB-INF/login.jsp").forward(request, response);
         }
