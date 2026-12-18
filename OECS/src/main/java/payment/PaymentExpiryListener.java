@@ -24,7 +24,10 @@ public class PaymentExpiryListener implements ServletContextListener {
 
     private ScheduledExecutorService worker;
 
-    /** Start one scan immediately, then wait 30 seconds after each completed scan. */
+    /**
+     * UC-10 (BR-18) starts one scan immediately and waits 30 seconds after each completed scan.
+     * The delay never extends the payment deadline.
+     */
     @Override
     public void contextInitialized(ServletContextEvent event) {
 
@@ -46,7 +49,7 @@ public class PaymentExpiryListener implements ServletContextListener {
         );
     }
 
-    /** BR-53: Delegate payment verification and inventory release to the DAO. */
+    /** BR-18: Delegate payment verification and inventory release to the DAO. */
     private void scanExpiredOrders() {
 
         try {

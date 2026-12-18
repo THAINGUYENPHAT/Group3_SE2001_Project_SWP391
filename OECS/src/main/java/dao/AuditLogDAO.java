@@ -23,44 +23,48 @@ public class AuditLogDAO extends DBContext {
     public static final int PAGE_SIZE = 20;
 
     public boolean insert(AuditLog log) {
-        boolean inserted = false;
+        try (Connection conn = getConnection()) {
+            return insert(conn, log);
+        } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE, "Không thể ghi nhật ký hệ thống!", ex);
+            return false;
+        }
+    }
 
+    /**
+     * UC-17.2, UC-17.3 and UC-17.4 use the caller's connection so a failed audit insert can roll
+     * back the brand change.
+     */
+    public static boolean insert(Connection conn, AuditLog log) throws SQLException {
+        if (conn == null) {
+            throw new SQLException("Không thể kết nối Database!");
+        }
         String sql = "INSERT INTO dbo.AUDIT_LOG "
                 + "(actor_account_id, actor_identifier, action, entity_type, entity_id, description, ip_address) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?)";
 
-        try (Connection conn = getConnection()) {
-            if (conn == null) {
-                throw new SQLException("Không thể kết nối Database!");
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            if (log.getActorUserId() == null) {
+                ps.setNull(1, Types.INTEGER);
+            } else {
+                ps.setInt(1, log.getActorUserId());
             }
 
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                if (log.getActorUserId() == null) {
-                    ps.setNull(1, Types.INTEGER);
-                } else {
-                    ps.setInt(1, log.getActorUserId());
-                }
+            ps.setString(2, log.getActorIdentifier());
+            ps.setString(3, log.getAction());
+            ps.setString(4, log.getEntityType());
 
-                ps.setString(2, log.getActorIdentifier());
-                ps.setString(3, log.getAction());
-                ps.setString(4, log.getEntityType());
-
-                if (log.getEntityId() == null) {
-                    ps.setNull(5, Types.BIGINT);
-                } else {
-                    ps.setLong(5, log.getEntityId());
-                }
-
-                ps.setNString(6, log.getDescription());
-                ps.setString(7, log.getIpAddress());
-
-                inserted = ps.executeUpdate() == 1;
+            if (log.getEntityId() == null) {
+                ps.setNull(5, Types.BIGINT);
+            } else {
+                ps.setLong(5, log.getEntityId());
             }
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE, "Không thể ghi nhật ký hệ thống!", ex);
+
+            ps.setNString(6, log.getDescription());
+            ps.setString(7, log.getIpAddress());
+
+            return ps.executeUpdate() == 1;
         }
-
-        return inserted;
     }
 
     public List<AuditLog> getAll() {

@@ -61,6 +61,10 @@ public class PaymentServlet extends HttpServlet {
         }
     }
 
+    /**
+     * UC-10 AF02 (BR-03, BR-18) checks ownership, evaluates expiry and reloads the order before
+     * deciding whether payment is still available.
+     */
     private void showPayment(HttpServletRequest request, HttpServletResponse response) throws IOException {
         Customer user = (Customer) request.getAttribute("authenticatedCustomer");
         int orderId = getOrderId(request);
@@ -89,6 +93,10 @@ public class PaymentServlet extends HttpServlet {
         }
     }
 
+    /**
+     * UC-10 (BR-17) displays the stored amount and deadline and prepares a session token for
+     * payment actions.
+     */
     private void renderPayment(HttpServletRequest request, HttpServletResponse response, Order order)
             throws ServletException, IOException {
         HttpSession session = request.getSession();
@@ -131,7 +139,10 @@ public class PaymentServlet extends HttpServlet {
         }
     }
 
-    /** BR-52: Retry the same order without extending its payment deadline. */
+    /**
+     * UC-10 AF06, AF07 and AF08 (BR-17) retry payment, switch to COD or cancel the same order
+     * without extending its payment deadline.
+     */
     private void processPaymentAction(HttpServletRequest request, HttpServletResponse response,
             int orderId, String action) {
         Customer user = (Customer) request.getAttribute("authenticatedCustomer");

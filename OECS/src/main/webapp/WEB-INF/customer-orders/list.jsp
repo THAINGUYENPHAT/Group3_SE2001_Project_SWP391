@@ -442,10 +442,17 @@
 
     <%-- 7. UC-8.2: Display customer orders --%>
 
+    <jsp:useBean id="paymentClock" class="java.util.Date" scope="page"/>
     <c:forEach var="order" items="${orders}">
+        <%-- UC-10 (BR-17, BR-18): Only show payment while the original deadline is open. --%>
+        <c:set var="awaitingPayment" value="${order.orderStatus eq 'PENDING_PAYMENT'
+                and order.paymentMethod eq 'VNPAY' and order.totalAmount gt 0 and order.paymentStatus ne 'PAID'}"/>
+        <c:set var="verifyingPayment" value="${awaitingPayment and (order.paymentStatus eq 'PENDING'
+                or empty order.paymentExpiresAt or order.paymentExpiresAt.time le paymentClock.time)}"/>
+        <c:set var="canPay" value="${awaitingPayment and not verifyingPayment}"/>
 
         <article class="panel mb-3 px-3 px-md-4"
-                 data-order-state="${order.orderId}|<c:out value='${order.orderStatus}'/>|<c:out value='${order.paymentStatus}'/>|<c:out value='${order.cancelRequestStatus}'/>"
+                 data-order-state="${order.orderId}|<c:out value='${order.orderStatus}'/>|<c:out value='${order.paymentStatus}'/>|<c:out value='${order.cancelRequestStatus}'/>|${verifyingPayment}"
                  aria-labelledby="order-${order.orderId}">
 
             <%-- Order information --%>
@@ -477,9 +484,23 @@
 
                     <span class="state <c:out value='${order.orderStatus}'/>">
 
-                        <c:out value="${statusLabels[order.orderStatus]}"
+                        <c:out value="${verifyingPayment ? 'Chờ xác minh' : statusLabels[order.orderStatus]}"
                                default="Đang cập nhật"/>
 
+                    </span>
+
+                    <%-- UC-8.2: Payment and fulfillment are independent. --%>
+                    <span class="small text-secondary align-self-center">
+                        <c:choose>
+                            <c:when test="${verifyingPayment}">VNPay</c:when>
+                            <c:when test="${order.totalAmount eq 0}">Không cần thanh toán</c:when>
+                            <c:when test="${order.paymentStatus eq 'PAID'}">Đã thanh toán</c:when>
+                            <c:when test="${order.paymentStatus eq 'PENDING'}">Đang xác minh</c:when>
+                            <c:when test="${order.paymentStatus eq 'FAILED'}">Thanh toán thất bại</c:when>
+                            <c:when test="${order.paymentStatus eq 'EXPIRED'}">Hết hạn thanh toán</c:when>
+                            <c:when test="${order.paymentStatus eq 'CANCELLED'}">Đã hủy thanh toán</c:when>
+                            <c:otherwise>Chưa thanh toán</c:otherwise>
+                        </c:choose>
                     </span>
 
                     <c:if test="${order.cancelRequestStatus eq 'PENDING'}">
@@ -596,12 +617,11 @@
 
                     <%-- UC-8.3: View My Order Detail --%>
 
-                    <c:set var="awaitingPayment" value="${order.orderStatus eq 'PENDING_PAYMENT'}"/>
-                    <a class="btn ${awaitingPayment ? 'btn-outline-primary' : 'btn-primary'}"
+                    <a class="btn ${canPay ? 'btn-outline-primary' : 'btn-primary'}"
                        href="${ctx}/my-orders/detail?id=${order.orderId}"
                        aria-label="Xem chi tiết đơn #${order.orderId}">
                         Xem chi tiết
-                        <c:if test="${not awaitingPayment}">
+                        <c:if test="${not canPay}">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M5 12h14m-6-6 6 6-6 6"/>
@@ -611,7 +631,7 @@
 
                     <%-- UC-10: Resume pending payment --%>
 
-                    <c:if test="${awaitingPayment}">
+                    <c:if test="${canPay}">
 
                         <a class="btn btn-primary"
                            href="${ctx}/payment?id=${order.orderId}">

@@ -257,19 +257,7 @@ public class ShopServlet extends HttpServlet {
                     variants = Collections.emptyList();
                 }
 
-                // -------------------------------------
-                // 3.4. VARIANT MẶC ĐỊNH
-                // -------------------------------------
-                // Chỉ thay đổi danh sách hiển thị của request này, không ghi vào DB.
-                // JSP hiện tại dùng variant.active để bật các nút mua.
-                if (!product.isSellable()) {
-                    for (ProductVariant variant : variants) {
-                        if (variant != null) {
-                            variant.setActive(false);
-                        }
-                    }
-                }
-
+              
                 ProductVariant selectedVariant
                         = chooseDefaultVariant(variants);
 

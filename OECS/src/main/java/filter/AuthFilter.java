@@ -138,11 +138,12 @@ public class AuthFilter implements Filter {
         }
 
         boolean isLoginPage = "/login".equals(relativePath);
+        boolean isRegisterPage = "/register".equals(relativePath);
         boolean isHomePage = "".equals(relativePath)
                 || "/".equals(relativePath)
                 || "/home".equals(relativePath);
 
-        if (user instanceof Employee && (isLoginPage || isHomePage)) {
+        if (user instanceof Employee && (isLoginPage || isRegisterPage || isHomePage)) {
             Employee employee = (Employee) user;
 
             if (employee.isAdmin()) {
@@ -155,7 +156,7 @@ public class AuthFilter implements Filter {
             return;
         }
 
-        if (user != null && isLoginPage) {
+        if (user != null && (isLoginPage || isRegisterPage)) {
             httpResponse.sendRedirect(contextPath + "/home");
             return;
         }
@@ -282,12 +283,13 @@ public class AuthFilter implements Filter {
                                             break;
 
                                         case "/staff/refunds":
+                                            allowed = isGet || isPost;
+                                            break;
                                         case "/staff/return-exchange":
                                             allowed = isGet || (isStaff && isPost);
                                             break;
 
                                         case "/admin/orders":
-                                            // Staff and Admin may process orders; controllers recheck state and CSRF.
                                             allowed = isGet || isPost;
                                             break;
 

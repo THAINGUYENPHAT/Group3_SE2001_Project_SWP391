@@ -137,7 +137,7 @@
                         </td>
                         <td class="text-end">
                             <a href="<c:out value='${detailUrl}'/>" class="btn btn-outline-primary btn-sm text-nowrap">
-                                <i class="bi bi-eye me-1" aria-hidden="true"></i>Chi tiết
+                                <i class="bi bi-eye me-1" aria-hidden="true"></i>
                             </a>
                         </td>
                     </tr>
