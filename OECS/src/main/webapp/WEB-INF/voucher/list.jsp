@@ -453,6 +453,11 @@
         }
     }
 </style>
+<c:choose>
+<c:when test="${param.screen eq 'detail'}"><%@include file="/WEB-INF/voucher/detail.jspf"%></c:when>
+<c:otherwise>
+
+
 <link rel="stylesheet"
       href="${pageContext.request.contextPath}/assets/css/oecs-list-standard.css?v=1">
 
@@ -514,7 +519,7 @@
 
     <div class="row g-3 oe-stat-grid management-summary">
 
-        <div class="col-lg-4">
+        <div class="col-lg-3">
             <div class="stat-card">
 
                 <div class="stat-title">
@@ -535,7 +540,7 @@
             </div>
         </div>
 
-        <div class="col-lg-4">
+        <div class="col-lg-3">
             <div class="stat-card">
 
                 <div class="stat-title">
@@ -558,11 +563,20 @@
             </div>
         </div>
 
-        <div class="col-lg-4">
+        <div class="col-lg-3">
             <div class="stat-card">
+                <div class="stat-title">Đã hết lượt</div>
+                <div class="stat-icon warning"><i class="bi bi-ticket-perforated"></i></div>
+                <div class="stat-value">
+                    <strong><c:out value="${exhaustedVoucherCount}" default="0"/></strong>
+                    <span>Voucher đã dùng hết giới hạn</span>
+                </div>
+            </div>
+        </div>
 
-                <div class="stat-title">
-                    Đã sử dụng
+        <div class="col-lg-3">
+            <div class="stat-card">
+                <div class="stat-title">Đã sử dụng
                 </div>
 
                 <div class="stat-icon cyan">
@@ -773,6 +787,8 @@
                                     <td>
                                         <div class="action-group">
 
+                                            <a class="management-action" href="${pageContext.request.contextPath}/staff/voucher?status=${voucherStatusFilter}&amp;screen=detail&amp;itemId=${v.voucherId}" title="Chi tiết voucher" aria-label="Chi tiết voucher" ><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Chi tiết voucher</span></a>
+
                                             <c:if test="${sessionScope.loggedInUser.admin and not v.usageHistoryExists}">
                                                 <a href="${pageContext.request.contextPath}/staff/voucher?view=edit&amp;id=${v.voucherId}"
                                                    class="action-btn edit-btn management-action"
@@ -871,6 +887,8 @@
 
     </c:if>
 </div>
+</c:otherwise>
+</c:choose>
 
 </div>
 
