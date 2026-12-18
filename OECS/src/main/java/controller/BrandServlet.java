@@ -113,8 +113,8 @@ public class BrandServlet extends HttpServlet {
     }
 
     /**
-     * UC-17.3 and UC-17.4 distinguish a missing brand from a failed database read. The delete
-     * form also shows how many products reference the brand.
+     * UC-17.3 and UC-17.4 distinguish a missing brand from a failed database read. Both forms
+     * show when linked products prevent deactivation.
      */
     private void showBrandForm(HttpServletRequest request, HttpServletResponse response, String view)
             throws ServletException, IOException {
@@ -133,7 +133,7 @@ public class BrandServlet extends HttpServlet {
                 return;
             }
             request.setAttribute("brand", brand);
-            if (delete) {
+            if (brand.isActive()) {
                 request.setAttribute("productCount", dao.countProductsByBrandId(id));
             }
             String page = delete ? "delete" : "edit";
@@ -181,7 +181,7 @@ public class BrandServlet extends HttpServlet {
     }
 
     /**
-     * UC-17.2 and UC-17.3 validate the name and optional logo. The catalog service checks
+     * UC-17.2 and UC-17.3 validate the name, logo and edit status. The service checks
      * uniqueness and records the change in one transaction.
      */
     private void saveBrand(HttpServletRequest request, HttpServletResponse response, int id) throws IOException {
@@ -190,6 +190,7 @@ public class BrandServlet extends HttpServlet {
         String form = base + (create ? "create" : "edit&id=" + id);
         String name = request.getParameter("name");
         String logoUrl = request.getParameter("logoUrl");
+        String active = create ? "true" : request.getParameter("active");
         name = name == null ? "" : name.trim();
         logoUrl = logoUrl == null || logoUrl.trim().isEmpty() ? null : logoUrl.trim();
 
@@ -203,9 +204,11 @@ public class BrandServlet extends HttpServlet {
                 destination = form + "&error=special";
             } else if (!validLogoUrl(logoUrl)) {
                 destination = form + "&error=logo";
+            } else if (!"true".equals(active) && !"false".equals(active)) {
+                destination = form + "&error=status";
             } else {
                 Employee actor = (Employee) request.getSession().getAttribute("loggedInUser");
-                Brand brand = new Brand(id, name, logoUrl);
+                Brand brand = new Brand(id, name, logoUrl, Boolean.parseBoolean(active));
                 String result = new ProductCatalogService().saveBrand(
                         brand, false, actor, request.getRemoteAddr());
                 if ("success".equals(result)) {

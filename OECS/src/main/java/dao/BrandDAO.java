@@ -21,6 +21,10 @@ public class BrandDAO extends DBContext {
     private static final Logger LOGGER
             = Logger.getLogger(BrandDAO.class.getName());
 
+    // BR-39 applies to deactivation from both the edit and delete forms.
+    private static final String NO_LINKED_PRODUCTS =
+            "NOT EXISTS (SELECT 1 FROM dbo.PRODUCT WITH (UPDLOCK, HOLDLOCK) WHERE brand_id = ?)";
+
     private static Brand mapBrand(ResultSet rs)
             throws SQLException {
 
@@ -243,14 +247,18 @@ public class BrandDAO extends DBContext {
     }
 
     /**
-     * UC-17.3 updates the name and optional logo while preserving the brand's activation state.
+     * UC-17.3 saves the brand fields together. BR-39 blocks active-to-inactive changes with linked products.
      */
     public static boolean edit(Connection conn, Brand brand) throws SQLException {
-        String sql = "UPDATE dbo.BRAND SET brand_name = ?, logo_url = ? WHERE brand_id = ?";
+        String sql = "UPDATE dbo.BRAND SET brand_name = ?, logo_url = ?, is_active = ? "
+                + "WHERE brand_id = ? AND (? = 1 OR is_active = 0 OR " + NO_LINKED_PRODUCTS + ")";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setNString(1, brand.getBrandName());
             ps.setString(2, brand.getLogoUrl());
-            ps.setInt(3, brand.getBrandId());
+            ps.setBoolean(3, brand.isActive());
+            ps.setInt(4, brand.getBrandId());
+            ps.setBoolean(5, brand.isActive());
+            ps.setInt(6, brand.getBrandId());
             return ps.executeUpdate() == 1;
         }
     }
@@ -261,7 +269,7 @@ public class BrandDAO extends DBContext {
      */
     public static boolean delete(Connection conn, int id) throws SQLException {
         String sql = "UPDATE dbo.BRAND SET is_active = 0 WHERE brand_id = ? AND is_active = 1 "
-                + "AND NOT EXISTS (SELECT 1 FROM dbo.PRODUCT WITH (UPDLOCK, HOLDLOCK) WHERE brand_id = ?)";
+                + "AND " + NO_LINKED_PRODUCTS;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             ps.setInt(2, id);

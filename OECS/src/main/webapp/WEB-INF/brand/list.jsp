@@ -196,19 +196,19 @@
                                 </td>
                                 <td>
                                     <c:choose>
-                                        <c:when test="${not brand.active}">
-                                            <span class="badge bg-secondary text-white">Đã ngừng hoạt động</span>
-                                        </c:when>
-                                        <c:when test="${productCounts[brand.brandId] > 0}">
+                                        <c:when test="${brand.active}">
                                             <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">
                                                 <i class="bi bi-check-circle-fill me-1"></i>
                                                 Đang kinh doanh
                                             </span>
+                                            <c:if test="${productCounts[brand.brandId] == 0}">
+                                                <div class="small text-muted mt-1">Chưa có sản phẩm</div>
+                                            </c:if>
                                         </c:when>
                                         <c:otherwise>
                                             <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1">
-                                                <i class="bi bi-box-seam me-1"></i>
-                                                Chưa có sản phẩm
+                                                <i class="bi bi-pause-circle-fill me-1"></i>
+                                                Ngừng kinh doanh
                                             </span>
                                         </c:otherwise>
                                     </c:choose>
