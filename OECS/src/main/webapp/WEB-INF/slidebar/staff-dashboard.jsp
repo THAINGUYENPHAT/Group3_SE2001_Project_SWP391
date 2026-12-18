@@ -43,7 +43,7 @@
                     <td><c:out value="${item.paymentMethod}"/><c:if test="${item.paymentStatus eq 'PAID'}"><div class="text-success small">Đã thanh toán</div></c:if></td>
                     <td class="money"><fmt:formatNumber value="${item.totalAmount}" pattern="#,##0"/> đ</td>
                     <td><span class="dashboard-pill ${item.cancelPending ? 'warning' : ''}"><c:out value="${item.cancelPending ? 'Yêu cầu hủy' : statusLabels[item.orderStatus]}"/></span></td>
-                    <td class="text-end"><a class="btn btn-outline-primary btn-sm text-nowrap" href="${pageContext.request.contextPath}/admin/orders/detail?id=${item.orderId}">Chi tiết</a></td>
+                    <td class="text-end"><a class="btn btn-outline-primary btn-sm text-nowrap management-action" href="${pageContext.request.contextPath}/admin/orders/detail?id=${item.orderId}" title="Chi tiết" aria-label="Chi tiết"><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Chi tiết</span></a></td>
                 </tr>
             </c:forEach>
             <c:if test="${empty workOrders}"><tr><td colspan="6" class="dashboard-empty">Không có đơn hàng cần xử lý theo bộ lọc này.</td></tr></c:if>
@@ -64,7 +64,7 @@
                     <td><a class="record-link" href="${pageContext.request.contextPath}/admin/orders/detail?id=${item.orderId}">#DH${item.orderId}</a></td>
                     <td class="dashboard-return-reason"><c:out value="${item.reason}" default="Xem chi tiết yêu cầu"/></td>
                     <td><span class="dashboard-pill low">Chờ xử lý</span></td>
-                    <td class="text-end"><a class="btn btn-outline-primary btn-sm text-nowrap" href="${pageContext.request.contextPath}/staff/return-exchange?view=detail&amp;id=${item.requestId}">Xem yêu cầu</a></td>
+                    <td class="text-end"><a class="btn btn-outline-primary btn-sm text-nowrap management-action" href="${pageContext.request.contextPath}/staff/return-exchange?view=detail&amp;id=${item.requestId}" title="Xem yêu cầu" aria-label="Xem yêu cầu"><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Xem yêu cầu</span></a></td>
                 </tr>
             </c:forEach>
             <c:if test="${empty returnRequests}"><tr><td colspan="5" class="dashboard-empty">Không có yêu cầu trả hàng chờ xử lý.</td></tr></c:if>

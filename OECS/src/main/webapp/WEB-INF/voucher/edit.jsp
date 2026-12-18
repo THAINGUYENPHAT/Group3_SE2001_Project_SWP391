@@ -2,6 +2,7 @@
 <%@taglib prefix="c" uri="jakarta.tags.core" %>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<div class="management-screen management-form-page">
 
 <style>
     .form-page {
@@ -100,14 +101,14 @@
 
 <div class="form-page">
 
-    <div class="mb-4">
+    <div class="management-page-heading"><div>
         <h1 class="page-title">
             Chỉnh sửa Voucher
         </h1>
         <div class="page-description">
             Cập nhật thông tin Voucher <strong>${voucher.code}</strong>.
         </div>
-    </div>
+    </div></div>
 
     <c:if test="${not empty sessionScope.errorMessage}">
         <div class="alert alert-danger alert-dismissible fade show">
@@ -255,7 +256,7 @@
 
             </div>
 
-            <div class="d-flex gap-2 mt-4">
+            <div class="d-flex gap-2 mt-4 management-form-actions">
                 <button type="submit" class="btn-save">
                     <i class="bi bi-check-lg"></i> Lưu thay đổi
                 </button>
@@ -290,4 +291,6 @@
     updateDiscountForm();
 </script>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp" %>

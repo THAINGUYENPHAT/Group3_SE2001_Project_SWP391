@@ -2,6 +2,7 @@
 <%@taglib prefix="c" uri="jakarta.tags.core" %>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<div class="management-screen">
 
 <div class="container py-4 py-md-5">
     <div class="row justify-content-center">
@@ -146,10 +147,6 @@
                                     Không tìm thấy thương hiệu cần xóa.
                                 </p>
 
-                                <a href="${pageContext.request.contextPath}/brand?view=list"
-                                   class="btn btn-primary">
-                                    Quay lại danh sách
-                                </a>
                             </div>
                         </c:otherwise>
                     </c:choose>
@@ -161,4 +158,6 @@
     </div>
 </div>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp" %>

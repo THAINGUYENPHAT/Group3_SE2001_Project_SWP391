@@ -1202,7 +1202,7 @@ public class ReturnExchangeDAO {
                 + "AND a.deleted_at IS NULL "
                 + "AND (a.locked_until IS NULL "
                 + "OR a.locked_until <= SYSDATETIME()) "
-                + "AND r.role_name = 'STAFF'";
+                + "AND r.role_name IN ('STAFF', 'ADMIN')";
 
         try (PreparedStatement ps = prepare(
                 conn, sql, accountId); ResultSet rs = ps.executeQuery()) {

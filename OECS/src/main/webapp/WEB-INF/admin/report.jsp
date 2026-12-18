@@ -1,5 +1,6 @@
 <%@ page pageEncoding="UTF-8" %>
 <%@ include file="/WEB-INF/include/header.jsp" %>
+<div class="management-screen">
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <fmt:setLocale value="vi_VN"/>
 <c:url var="excelReportUrl" value="/admin/report/export">
@@ -8,7 +9,7 @@
 <c:url var="pdfReportUrl" value="/admin/report/export">
     <c:param name="startDate" value="${startDate}"/><c:param name="endDate" value="${endDate}"/><c:param name="format" value="pdf"/>
 </c:url>
-<link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/report.css">
+<link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/report.css?v=3">
 <div class="oecs-report">
     <div class="report-heading">
         <div>
@@ -29,7 +30,7 @@
             <div><label for="startDate">Từ ngày</label><input class="form-control" id="startDate" name="startDate" type="date" value="<c:out value='${startDate}'/>" required></div>
             <span class="report-date-arrow" aria-hidden="true"><i class="bi bi-arrow-right"></i></span>
             <div><label for="endDate">Đến ngày</label><input class="form-control" id="endDate" name="endDate" type="date" value="<c:out value='${endDate}'/>" required></div>
-            <button type="submit" class="btn btn-primary"><i class="bi bi-funnel" aria-hidden="true"></i> Áp dụng</button>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-funnel" aria-hidden="true"></i> Lọc</button>
             <a class="btn btn-outline-secondary" href="${pageContext.request.contextPath}/admin/report" aria-label="Đặt lại về 30 ngày gần nhất"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Đặt lại</a>
         </form>
         <c:if test="${not empty filterError}"><div class="alert alert-warning mb-0" role="alert"><c:out value="${filterError}"/></div></c:if>
@@ -118,5 +119,7 @@
         <c:if test="${not empty revenueByDate}"><script src="${pageContext.request.contextPath}/assets/vendor/chartjs/chart.umd.js" defer></script></c:if>
     </c:if>
 </div>
-<script src="${pageContext.request.contextPath}/assets/js/report.js?v=2" defer></script>
+<script src="${pageContext.request.contextPath}/assets/js/report.js?v=3" defer></script>
+
+</div>
 <%@ include file="/WEB-INF/include/footer.jsp" %>

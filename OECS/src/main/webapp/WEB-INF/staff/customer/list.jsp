@@ -3,19 +3,20 @@
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen">
+<div class="management-list-page">
 
 <c:url var="listUrl" value="/staff/customers"/>
 <fmt:setLocale value="vi_VN"/>
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 management-page-heading">
     <div>
         <h3 class="fw-bold text-dark mb-1">Quản lý khách hàng</h3>
         <p class="text-muted mb-0">Tra cứu danh sách và thông tin khách hàng.</p>
     </div>
-    <span class="text-muted small"><strong class="text-dark">${fn:length(customerList)}</strong> khách hàng phù hợp</span>
 </div>
 
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4 management-summary">
     <div class="col-12 col-md-4">
         <div class="stat-card h-100">
             <div class="d-flex justify-content-between align-items-center">
@@ -62,44 +63,22 @@
 
 <div class="card-custom overflow-hidden">
     <div class="p-3 border-bottom">
-        <form method="get" action="${listUrl}" class="row g-3 align-items-end">
-            <input type="hidden" name="view" value="list">
-            <div class="col-12 col-lg-5">
-                <label for="keyword" class="form-label small fw-semibold">Tìm kiếm</label>
-                <div class="input-group">
-                    <span class="input-group-text bg-light"><i class="bi bi-search" aria-hidden="true"></i></span>
-                    <input id="keyword" type="text" name="keyword"
+        <form method="get" action="${listUrl}" class="management-filters">
+<input type="hidden" name="view" value="list">
+<label class="management-filter-field management-filter-search"><span>Từ khóa</span><span class="management-filter-input"><i class="bi bi-search" aria-hidden="true"></i><input id="keyword" type="search" name="keyword"
                            value="<c:out value='${keyword}'/>"
                            class="form-control"
-                           placeholder="Họ tên, username, email, SĐT...">
-                </div>
-            </div>
-            <div class="col-6 col-lg-3">
-                <label for="status" class="form-label small fw-semibold">Trạng thái</label>
-                <select id="status" name="status" class="form-select">
+                           placeholder="Họ tên, username, email, SĐT..."></span></label><label class="management-filter-field"><span>Trạng thái</span><select id="status" name="status" class="form-select">
                     <option value="">Tất cả</option>
                     <option value="active" ${status eq 'active' ? 'selected' : ''}>Hoạt động</option>
                     <option value="locked" ${status eq 'locked' ? 'selected' : ''}>Đã khóa</option>
-                </select>
-            </div>
-            <div class="col-6 col-lg-2">
-                <label for="sort" class="form-label small fw-semibold">Sắp xếp</label>
-                <select id="sort" name="sort" class="form-select">
+                </select></label><label class="management-filter-field"><span>Sắp xếp</span><select id="sort" name="sort" class="form-select">
                     <option value="newest" ${sort eq 'newest' ? 'selected' : ''}>Mới nhất</option>
                     <option value="oldest" ${sort eq 'oldest' ? 'selected' : ''}>Cũ nhất</option>
                     <option value="username_asc" ${sort eq 'username_asc' ? 'selected' : ''}>Username A-Z</option>
                     <option value="username_desc" ${sort eq 'username_desc' ? 'selected' : ''}>Username Z-A</option>
-                </select>
-            </div>
-            <div class="col-12 col-lg-2 d-flex gap-2">
-                <button type="submit" class="btn btn-primary flex-fill text-nowrap">
-                    <i class="bi bi-funnel me-1" aria-hidden="true"></i>Lọc
-                </button>
-                <a class="btn btn-outline-secondary" href="${listUrl}" title="Xóa bộ lọc" aria-label="Xóa bộ lọc">
-                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
-                </a>
-            </div>
-        </form>
+                </select></label><div class="management-filter-actions"><button type="submit" class="btn btn-primary management-filter-apply"><i class="bi bi-funnel" aria-hidden="true"></i>Lọc</button><a class="btn btn-outline-secondary management-filter-reset" href="${listUrl}"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Đặt lại</a></div>
+</form>
     </div>
 
     <div class="table-responsive">
@@ -136,9 +115,7 @@
                             </span>
                         </td>
                         <td class="text-end">
-                            <a href="<c:out value='${detailUrl}'/>" class="btn btn-outline-primary btn-sm text-nowrap">
-                                <i class="bi bi-eye me-1" aria-hidden="true"></i>
-                            </a>
+                            <a href="<c:out value='${detailUrl}'/>" class="btn btn-outline-primary btn-sm text-nowrap management-action" title="Xem chi tiết" aria-label="Xem chi tiết"><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Xem chi tiết</span></a>
                         </td>
                     </tr>
                 </c:forEach>
@@ -155,4 +132,7 @@
     </div>
 </div>
 
+</div>
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

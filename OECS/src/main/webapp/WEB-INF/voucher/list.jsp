@@ -3,6 +3,8 @@
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen">
+<div class="management-list-page">
 
 <style>
     :root {
@@ -451,6 +453,10 @@
         }
     }
 </style>
+<c:choose>
+<c:when test="${param.screen eq 'detail'}"><%@include file="/WEB-INF/voucher/detail.jspf"%></c:when>
+<c:otherwise>
+
 
 <link rel="stylesheet"
       href="${pageContext.request.contextPath}/assets/css/oecs-list-standard.css?v=1">
@@ -459,29 +465,20 @@
 
     <!-- TIÊU ĐỀ -->
 
-    <div class="page-heading">
+    <div class="page-heading management-page-heading">
         <div>
             <h1>Quản lý voucher</h1>
             <p>Tạo và quản lý các chương trình giảm giá.</p>
         </div>
 
-        <div class="oe-heading-actions">
-            <span class="oe-result-count">
-                <strong>
-                    <c:out value="${vouchers.size()}" default="0"/>
-                </strong>
-                voucher phù hợp
-            </span>
-
-            <c:if test="${sessionScope.loggedInUser.admin}">
+        <c:if test="${sessionScope.loggedInUser.admin}">
                 <a href="${pageContext.request.contextPath}/staff/voucher?view=create"
-                   class="create-voucher-btn">
+                   class="create-voucher-btn management-create">
 
                     <i class="bi bi-plus-lg"></i>
                     Thêm Voucher
                 </a>
             </c:if>
-        </div>
     </div>
 
     <!-- THÔNG BÁO -->
@@ -520,7 +517,7 @@
 
     <!-- THỐNG KÊ -->
 
-    <div class="row g-3 oe-stat-grid">
+    <div class="row g-3 oe-stat-grid management-summary">
 
         <div class="col-lg-4">
             <div class="stat-card">
@@ -592,64 +589,41 @@
 
     <div class="voucher-card">
 
-        <form class="voucher-filters oe-filter-form"
+        <form class="management-filters"
               method="get"
               action="${pageContext.request.contextPath}/staff/voucher">
-
-            <input type="hidden" name="view" value="list">
-
-            <div class="oe-filter-field">
-
-                <label for="voucherStatusFilter">
-                    Trạng thái
-                </label>
-
-                <select id="voucherStatusFilter"
+<input type="hidden" name="view" value="list">
+<label class="management-filter-field management-filter-search"><span>Từ khóa</span><span class="management-filter-input"><i class="bi bi-search" aria-hidden="true"></i><input type="search" name="q" class="form-control" maxlength="150" value="<c:out value='${param.q}'/>" placeholder="Tìm mã voucher..." data-local-search="voucher"></span></label><label class="management-filter-field"><span>Trạng thái</span><select id="voucherStatusFilter"
                         name="status"
                         class="form-select">
 
                     <option value="all"
                             ${voucherStatusFilter eq 'all' ? 'selected' : ''}>
-                        Tất cả (<c:out value="${totalVoucherCount}" default="0"/>)
+                        Tất cả
                     </option>
 
-                    <option value="available"
+                    <option data-option-count="${availableVoucherCount}" value="available"
                             ${voucherStatusFilter eq 'available' ? 'selected' : ''}>
-                        Còn sử dụng (<c:out value="${availableVoucherCount}" default="0"/>)
+                        Còn sử dụng
                     </option>
 
-                    <option value="exhausted"
+                    <option data-option-count="${exhaustedVoucherCount}" value="exhausted"
                             ${voucherStatusFilter eq 'exhausted' ? 'selected' : ''}>
-                        Đã hết lượt (<c:out value="${exhaustedVoucherCount}" default="0"/>)
+                        Đã hết lượt
                     </option>
 
-                    <option value="upcoming"
+                    <option data-option-count="${upcomingVoucherCount}" value="upcoming"
                             ${voucherStatusFilter eq 'upcoming' ? 'selected' : ''}>
-                        Chưa bắt đầu (<c:out value="${upcomingVoucherCount}" default="0"/>)
+                        Chưa bắt đầu
                     </option>
 
-                    <option value="expired"
+                    <option data-option-count="${expiredVoucherCount}" value="expired"
                             ${voucherStatusFilter eq 'expired' ? 'selected' : ''}>
-                        Hết hạn (<c:out value="${expiredVoucherCount}" default="0"/>)
+                        Hết hạn
                     </option>
 
-                </select>
-            </div>
-
-            <button type="submit" class="btn oe-filter-submit">
-                <i class="bi bi-funnel" aria-hidden="true"></i>
-                Lọc
-            </button>
-
-            <a class="btn oe-filter-reset"
-               href="${pageContext.request.contextPath}/staff/voucher?view=list&amp;status=all"
-               title="Đặt lại bộ lọc"
-               aria-label="Đặt lại bộ lọc">
-
-                <i class="bi bi-arrow-counterclockwise"
-                   aria-hidden="true"></i>
-            </a>
-        </form>
+                </select></label><div class="management-filter-actions"><button type="submit" class="btn btn-primary management-filter-apply"><i class="bi bi-funnel" aria-hidden="true"></i>Lọc</button><a class="btn btn-outline-secondary management-filter-reset" href="${pageContext.request.contextPath}/staff/voucher?view=list"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Đặt lại</a></div>
+</form>
 
         <p class="voucher-filter-note">
             Trạng thái dựa trên thời hạn và lượt sử dụng.
@@ -711,7 +685,7 @@
 
                         <tbody>
                             <c:forEach var="v" items="${vouchers}">
-                                <tr>
+                                <tr data-filter-row="voucher">
                                     <td>
                                         <span class="id-badge">
                                             #<c:out value="${v.voucherId}"/>
@@ -804,32 +778,18 @@
                                     <td>
                                         <div class="action-group">
 
-                                            <button type="button"
-                                                    class="action-btn view-btn"
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#voucherDetail${v.voucherId}"
-                                                    title="Xem chi tiết">
-
-                                                <i class="bi bi-eye"
-                                                   aria-hidden="true"></i>
-                                            </button>
+                                            <a class="management-action" href="${pageContext.request.contextPath}/staff/voucher?status=${voucherStatusFilter}&amp;screen=detail&amp;itemId=${v.voucherId}" title="Chi tiết voucher" aria-label="Chi tiết voucher" ><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Chi tiết voucher</span></a>
 
                                             <c:if test="${sessionScope.loggedInUser.admin}">
                                                 <a href="${pageContext.request.contextPath}/staff/voucher?view=edit&amp;id=${v.voucherId}"
-                                                   class="action-btn edit-btn"
-                                                   title="Chỉnh sửa">
-
-                                                    <i class="bi bi-pencil-square"></i>
-                                                </a>
+                                                   class="action-btn edit-btn management-action"
+                                                   title="Chỉnh sửa" aria-label="Chỉnh sửa"><i class="bi bi-pencil-square" aria-hidden="true"></i><span class="visually-hidden">Chỉnh sửa</span></a>
                                             </c:if>
 
                                             <c:if test="${sessionScope.loggedInUser.admin}">
                                                 <a href="${pageContext.request.contextPath}/staff/voucher?view=delete&amp;id=${v.voucherId}"
-                                                   class="action-btn delete-btn"
-                                                   title="Xóa">
-
-                                                    <i class="bi bi-trash"></i>
-                                                </a>
+                                                   class="action-btn delete-btn management-action management-action-danger"
+                                                   title="Xóa" aria-label="Xóa"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">Xóa</span></a>
                                             </c:if>
 
                                         </div>
@@ -847,240 +807,7 @@
 
     <!-- MODAL CHI TIẾT VOUCHER -->
 
-    <c:forEach var="v" items="${vouchers}">
 
-        <div class="modal fade"
-             id="voucherDetail${v.voucherId}"
-             tabindex="-1"
-             aria-labelledby="voucherDetailTitle${v.voucherId}"
-             aria-hidden="true">
-
-            <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-                <div class="modal-content border-0 rounded-4 shadow">
-
-                    <div class="modal-header">
-                        <div>
-                            <div class="text-muted small">
-                                Chi tiết Voucher #<c:out value="${v.voucherId}"/>
-                            </div>
-
-                            <h5 class="modal-title fw-bold"
-                                id="voucherDetailTitle${v.voucherId}">
-
-                                <c:out value="${v.code}"/>
-                            </h5>
-                        </div>
-
-                        <button type="button"
-                                class="btn-close"
-                                data-bs-dismiss="modal"
-                                aria-label="Đóng">
-                        </button>
-                    </div>
-
-                    <div class="modal-body">
-
-                        <div class="mb-3">
-                            <c:choose>
-                                <c:when test="${v.availabilityStatus eq 'AVAILABLE'}">
-                                    <span class="voucher-state available">
-                                        Còn sử dụng
-                                    </span>
-                                </c:when>
-
-                                <c:when test="${v.availabilityStatus eq 'EXHAUSTED'}">
-                                    <span class="voucher-state exhausted">
-                                        Đã hết lượt
-                                    </span>
-                                </c:when>
-
-                                <c:when test="${v.availabilityStatus eq 'UPCOMING'}">
-                                    <span class="voucher-state upcoming">
-                                        Chưa bắt đầu
-                                    </span>
-                                </c:when>
-
-                                <c:otherwise>
-                                    <span class="voucher-state expired">
-                                        Hết hạn
-                                    </span>
-                                </c:otherwise>
-                            </c:choose>
-                        </div>
-
-                        <div class="voucher-detail-grid">
-
-                            <div class="voucher-detail-item">
-                                <div class="voucher-detail-label">
-                                    Loại giảm giá
-                                </div>
-
-                                <div class="voucher-detail-value">
-                                    <c:choose>
-                                        <c:when test="${v.discountType eq 'PERCENT'}">
-                                            Phần trăm
-                                        </c:when>
-
-                                        <c:otherwise>
-                                            Số tiền cố định
-                                        </c:otherwise>
-                                    </c:choose>
-                                </div>
-                            </div>
-
-                            <div class="voucher-detail-item">
-                                <div class="voucher-detail-label">
-                                    Giá trị giảm
-                                </div>
-
-                                <div class="voucher-detail-value">
-                                    <fmt:formatNumber
-                                        value="${v.discountValue}"
-                                        type="number"
-                                        maxFractionDigits="2"/>
-
-                                    <c:choose>
-                                        <c:when test="${v.discountType eq 'PERCENT'}">
-                                            %
-                                        </c:when>
-
-                                        <c:otherwise>
-                                            đ
-                                        </c:otherwise>
-                                    </c:choose>
-                                </div>
-                            </div>
-
-                            <div class="voucher-detail-item">
-                                <div class="voucher-detail-label">
-                                    Đơn hàng tối thiểu
-                                </div>
-
-                                <div class="voucher-detail-value">
-                                    <fmt:formatNumber
-                                        value="${v.minOrderValue}"
-                                        type="number"
-                                        groupingUsed="true"
-                                        maxFractionDigits="0"/> đ
-                                </div>
-                            </div>
-
-                            <div class="voucher-detail-item">
-                                <div class="voucher-detail-label">
-                                    Giảm tối đa
-                                </div>
-
-                                <div class="voucher-detail-value">
-                                    <c:choose>
-                                        <c:when test="${not empty v.maxDiscount}">
-                                            <fmt:formatNumber
-                                                value="${v.maxDiscount}"
-                                                type="number"
-                                                groupingUsed="true"
-                                                maxFractionDigits="0"/> đ
-                                        </c:when>
-
-                                        <c:otherwise>
-                                            Không áp dụng
-                                        </c:otherwise>
-                                    </c:choose>
-                                </div>
-                            </div>
-
-                            <div class="voucher-detail-item">
-                                <div class="voucher-detail-label">
-                                    Tổng lượt đã dùng / giới hạn
-                                </div>
-
-                                <div class="voucher-detail-value">
-                                    <c:out value="${v.usedCount}"/> /
-
-                                    <c:choose>
-                                        <c:when test="${not empty v.usageLimit}">
-                                            <c:out value="${v.usageLimit}"/>
-                                        </c:when>
-
-                                        <c:otherwise>
-                                            &infin; (Không giới hạn)
-                                        </c:otherwise>
-                                    </c:choose>
-                                </div>
-                            </div>
-
-                            <div class="voucher-detail-item">
-                                <div class="voucher-detail-label">
-                                    Giới hạn mỗi khách hàng
-                                </div>
-
-                                <div class="voucher-detail-value">
-                                    <c:choose>
-                                        <c:when test="${not empty v.perUserLimit}">
-                                            <c:out value="${v.perUserLimit}"/> lượt
-                                        </c:when>
-
-                                        <c:otherwise>
-                                            Không giới hạn
-                                        </c:otherwise>
-                                    </c:choose>
-                                </div>
-                            </div>
-
-                            <div class="voucher-detail-item">
-                                <div class="voucher-detail-label">
-                                    Ngày bắt đầu
-                                </div>
-
-                                <div class="voucher-detail-value">
-                                    <fmt:formatDate
-                                        value="${v.validFrom}"
-                                        pattern="dd/MM/yyyy HH:mm"/>
-                                </div>
-                            </div>
-
-                            <div class="voucher-detail-item">
-                                <div class="voucher-detail-label">
-                                    Ngày kết thúc
-                                </div>
-
-                                <div class="voucher-detail-value">
-                                    <fmt:formatDate
-                                        value="${v.validTo}"
-                                        pattern="dd/MM/yyyy HH:mm"/>
-                                </div>
-                            </div>
-
-                        </div>
-
-                        <p class="text-muted small mt-3 mb-0">
-                            Trạng thái dựa trên thời hạn và tổng lượt sử dụng.
-                            Điều kiện theo khách hàng và giá trị đơn hàng
-                            sẽ được kiểm tra khi áp dụng Voucher.
-                        </p>
-
-                    </div>
-
-                    <div class="modal-footer">
-                        <button type="button"
-                                class="btn btn-outline-secondary"
-                                data-bs-dismiss="modal">
-                            Đóng
-                        </button>
-
-                        <c:if test="${sessionScope.loggedInUser.admin}">
-                            <a href="${pageContext.request.contextPath}/staff/voucher?view=edit&amp;id=${v.voucherId}"
-                               class="btn btn-primary">
-
-                                <i class="bi bi-pencil-square me-1"></i>
-                                Chỉnh sửa
-                            </a>
-                        </c:if>
-                    </div>
-
-                </div>
-            </div>
-        </div>
-
-    </c:forEach>
 
     <!-- VOUCHER ĐÃ SỬ DỤNG GẦN ĐÂY -->
 
@@ -1156,4 +883,10 @@
     </c:if>
 </div>
 
+</c:otherwise>
+</c:choose>
+
+</div>
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

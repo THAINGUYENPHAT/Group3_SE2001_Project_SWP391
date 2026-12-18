@@ -40,9 +40,6 @@
 .so-filters, .so-pager { padding: 16px 20px; }
 .so-filters { flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 .so-filters select { width: auto; }
-.so-search { position: relative; flex: 1 1 220px; }
-.so-search input { padding-left: 40px; }
-.so-search i { position: absolute; left: 14px; top: 10px; color: var(--muted); }
 .so-pager { color: var(--muted); }
 .so-table { width: 100%; border-collapse: collapse; text-align: left; }
 .so-table th, .so-table td { padding: 15px 16px; border-bottom: 1px solid var(--line); }
@@ -73,7 +70,6 @@
 .so-status[data-state="SHIPPING"] { color: #6735ad; background: #f3efff; }
 
 /* Order detail */
-#orderDetail .so-back { display: inline-flex; gap: 7px; align-items: center; font-size: 13px; margin-bottom: 7px; }
 #orderDetail .so-heading { margin-bottom: 24px; }
 #orderDetail .so-created { font-size: 12px; }
 .so-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; align-items: start; }

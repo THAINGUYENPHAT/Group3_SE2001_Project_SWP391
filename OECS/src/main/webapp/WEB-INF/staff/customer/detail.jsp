@@ -2,15 +2,13 @@
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen">
 
 <c:url var="listUrl" value="/staff/customers"/>
 <fmt:setLocale value="vi_VN"/>
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 management-page-heading">
     <h3 class="fw-bold text-dark mb-0">Chi tiết khách hàng</h3>
-    <a href="${listUrl}" class="btn btn-outline-secondary">
-        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Quay lại danh sách
-    </a>
 </div>
 
 <div class="row g-4">
@@ -60,4 +58,6 @@
     </div>
 </div>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

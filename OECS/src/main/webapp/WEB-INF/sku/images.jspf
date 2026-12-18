@@ -1,0 +1,232 @@
+<%@page pageEncoding="UTF-8"%>
+<c:set var="screenFound" value="${false}"/>
+<c:forEach items="${skuList}" var="sku">
+                <!-- =================================== -->
+                <!-- MODAL QUẢN LÝ ẢNH SKU             -->
+                <!-- =================================== -->
+
+                <c:set var="skuImages"
+                       value="${skuImagesBySkuId[sku.skuId]}"/>
+
+
+<c:if test="${param.itemId eq sku.skuId.toString()}">
+<c:set var="screenFound" value="${true}"/>
+<div class="management-detail-screen"
+                     id="imagesModal${sku.skuId}">
+
+                    <div class="management-detail-frame">
+                        <div class="management-detail-card">
+
+                            <div class="management-page-heading">
+                                <div>
+                                    <h1 class="modal-title fw-bold">
+                                        Ảnh dùng chung của biến thể
+                                    </h1>
+                                    <small class="text-muted">Biến thể #${sku.variantId} · Thay đổi ảnh áp dụng cho tất cả mã cùng biến thể.</small>
+                                </div>
+
+                            </div>
+
+                            <div class="management-panel management-detail-body">
+
+                                <!-- UPLOAD -->
+                                <form action="${pageContext.request.contextPath}/sku-images"
+                                      method="POST"
+                                      enctype="multipart/form-data"
+                                      class="sku-image-upload-form border rounded-3 p-3 mb-4">
+
+                                    <input type="hidden" name="action" value="upload">
+                                    <input type="hidden" name="productId"
+                                           value="${product.productId}">
+                                    <input type="hidden" name="skuId"
+                                           value="${sku.skuId}">
+
+                                    <h6 class="fw-bold mb-3">
+                                        Upload Ảnh Mới
+                                    </h6>
+
+                                    <div class="row g-3 align-items-end">
+                                        <div class="col-9">
+                                            <input type="file" name="skuImages"
+                                                   class="form-control sku-image-input"
+                                                   accept="image/jpeg,image/png,image/webp"
+                                                   multiple required>
+                                            <div class="form-text">
+                                                Tối đa 10 ảnh/lần, mỗi ảnh tối đa 10MB.
+                                            </div>
+                                        </div>
+
+                                        <div class="col-3">
+                                            <button type="submit"
+                                                    class="btn btn-primary w-100">
+                                                Upload
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="sku-upload-preview
+                                         d-flex flex-wrap gap-2 mt-3"></div>
+                                </form>
+
+                                <h6 class="fw-bold mb-3">
+                                    Ảnh Hiện Có (${fn:length(skuImages)})
+                                </h6>
+
+                                <c:choose>
+                                    <c:when test="${not empty skuImages}">
+
+                                        <div class="alert alert-info small">
+                                            Sử dụng nút lên/xuống để thay đổi thứ tự.
+                                            Sau đó nhấn <strong>Lưu thứ tự</strong>.
+                                        </div>
+
+                                        <div class="sku-image-order-list"
+                                             data-sku-id="${sku.skuId}">
+
+                                            <c:forEach items="${skuImages}"
+                                                       var="img"
+                                                       varStatus="st">
+
+                                                <div class="sku-image-item
+                                                     border rounded-3 p-3 mb-2"
+                                                     data-image-id="${img.imageId}">
+
+                                                    <div class="d-flex flex-wrap
+                                                         align-items-center gap-3">
+
+                                                        <span class="badge bg-light
+                                                              text-dark border
+                                                              sku-image-position">
+                                                            ${st.count}
+                                                        </span>
+
+                                                        <img src="${pageContext.request.contextPath}/${img.imageUrl}"
+                                                             alt="Ảnh biến thể"
+                                                             class="img-thumbnail"
+                                                             style="width:100px;height:100px;object-fit:cover;">
+
+                                                        <div class="flex-grow-1">
+                                                            <div class="fw-semibold">
+                                                                Image #${img.imageId}
+                                                            </div>
+
+                                                            <c:if test="${img.primary}">
+                                                                <span class="badge bg-success-subtle
+                                                                      text-success border">
+                                                                    <i class="bi bi-star-fill me-1"></i>
+                                                                    Ảnh chính
+                                                                </span>
+                                                            </c:if>
+
+                                                            <div class="small text-muted
+                                                                 text-break mt-1">
+                                                                <c:out value="${img.imageUrl}"/>
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="btn-group">
+                                                            <button type="button"
+                                                                    class="btn btn-outline-secondary move-image-up"
+                                                                    title="Lên">
+                                                                <i class="bi bi-arrow-up"></i>
+                                                            </button>
+                                                            <button type="button"
+                                                                    class="btn btn-outline-secondary move-image-down"
+                                                                    title="Xuống">
+                                                                <i class="bi bi-arrow-down"></i>
+                                                            </button>
+                                                        </div>
+
+                                                        <div class="d-flex flex-wrap gap-2">
+
+                                                            <c:if test="${not img.primary}">
+                                                                <form action="${pageContext.request.contextPath}/sku-images"
+                                                                      method="POST">
+                                                                    <input type="hidden" name="action"
+                                                                           value="setPrimary">
+                                                                    <input type="hidden" name="productId"
+                                                                           value="${product.productId}">
+                                                                    <input type="hidden" name="skuId"
+                                                                           value="${sku.skuId}">
+                                                                    <input type="hidden" name="imageId"
+                                                                           value="${img.imageId}">
+                                                                    <button type="submit"
+                                                                            class="btn btn-sm btn-outline-primary">
+                                                                        Đặt ảnh chính
+                                                                    </button>
+                                                                </form>
+                                                            </c:if>
+
+                                                            <form action="${pageContext.request.contextPath}/sku-images"
+                                                                  method="POST">
+                                                                <input type="hidden" name="action"
+                                                                       value="delete">
+                                                                <input type="hidden" name="productId"
+                                                                       value="${product.productId}">
+                                                                <input type="hidden" name="skuId"
+                                                                       value="${sku.skuId}">
+                                                                <input type="hidden" name="imageId"
+                                                                       value="${img.imageId}">
+                                                                <button type="submit"
+                                                                        class="btn btn-sm btn-outline-danger"
+                                                                        onclick="return confirm('Gỡ ảnh này?');">
+                                                                    Gỡ ảnh
+                                                                </button>
+                                                            </form>
+
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                            </c:forEach>
+                                        </div>
+
+                                        <!-- LƯU THỨ TỰ -->
+                                        <form action="${pageContext.request.contextPath}/sku-images"
+                                              method="POST"
+                                              class="sku-reorder-form mt-3"
+                                              data-sku-id="${sku.skuId}">
+
+                                            <input type="hidden" name="action"
+                                                   value="reorder">
+                                            <input type="hidden" name="productId"
+                                                   value="${product.productId}">
+                                            <input type="hidden" name="skuId"
+                                                   value="${sku.skuId}">
+
+                                            <div class="reorder-hidden-inputs"></div>
+
+                                            <div class="text-end">
+                                                <button type="submit"
+                                                        class="btn btn-outline-primary">
+                                                    <i class="bi bi-save me-1"></i>
+                                                    Lưu thứ tự
+                                                </button>
+                                            </div>
+                                        </form>
+
+                                    </c:when>
+
+                                    <c:otherwise>
+                                        <div class="text-center text-muted
+                                             bg-light rounded-3 py-5">
+                                            <i class="bi bi-image fs-2"></i>
+                                            <p class="mb-0 mt-2">
+                                                Biến thể chưa có ảnh.
+                                            </p>
+                                        </div>
+                                    </c:otherwise>
+                                </c:choose>
+
+                            </div>
+
+                            <div class="management-form-actions">
+
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+</c:if>
+</c:forEach>
+<c:if test="${not screenFound}"><div class="management-page-heading"><h1>Ảnh SKU</h1></div><div class="alert alert-warning" role="alert">Không tìm thấy dữ liệu trong danh sách hiện tại.</div></c:if>

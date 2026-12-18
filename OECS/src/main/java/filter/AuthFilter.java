@@ -283,7 +283,7 @@ public class AuthFilter implements Filter {
 
                                         case "/staff/refunds":
                                         case "/staff/return-exchange":
-                                            allowed = isGet || (isStaff && isPost);
+                                            allowed = isGet || isPost;
                                             break;
 
                                         case "/admin/orders":

@@ -3,16 +3,13 @@
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen management-form-page">
 
 <div class="container">
 
     <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>Create Staff Account</h2>
+        <h1>Tạo tài khoản nhân viên</h1>
 
-        <a href="${pageContext.request.contextPath}/user?view=list"
-           class="btn btn-secondary">
-            Back
-        </a>
     </div>
 
     <c:if test="${not empty sessionScope.error}">
@@ -43,9 +40,7 @@
         </div>
 
         <div class="mb-3">
-            <label for="fullName" class="form-label">
-                Full Name
-            </label>
+            <label for="fullName" class="form-label">Họ và tên</label>
 
             <input type="text"
                    id="fullName"
@@ -69,9 +64,7 @@
         </div>
 
         <div class="mb-3">
-            <label for="phone" class="form-label">
-                Phone
-            </label>
+            <label for="phone" class="form-label">Số điện thoại</label>
 
             <input type="tel"
                    id="phone"
@@ -82,9 +75,7 @@
         </div>
 
         <div class="mb-3">
-            <label class="form-label">
-                Role
-            </label>
+            <label class="form-label">Vai trò</label>
 
             <input type="text"
                    class="form-control bg-light"
@@ -92,17 +83,20 @@
                    readonly>
         </div>
 
-        <button type="submit" class="btn btn-primary">
-            Create Staff
+        <div class="management-form-actions"><button type="submit" class="btn btn-primary">
+            Tạo tài khoản
         </button>
 
         <a href="${pageContext.request.contextPath}/user?view=list"
            class="btn btn-secondary">
-            Cancel
+            Hủy
         </a>
 
-    </form>
+    </div>
+</form>
 
 </div>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

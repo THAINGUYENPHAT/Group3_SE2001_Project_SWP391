@@ -525,6 +525,21 @@ public class BrandDAO extends DBContext {
         }
     }
 
+    public int countTradingBrands(String keyword) {
+        String sql = "SELECT COUNT(*) FROM BRAND b "
+                + "WHERE b.is_active = 1 "
+                + "AND LOWER(b.brand_name) LIKE LOWER(?) "
+                + "AND EXISTS (SELECT 1 FROM PRODUCT p WHERE p.brand_id = b.brand_id)";
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setNString(1, searchPattern(keyword));
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Không thể đếm thương hiệu đang kinh doanh.", ex);
+        }
+    }
+
     public int countBrands() {
 
         String sql
