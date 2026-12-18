@@ -453,11 +453,6 @@
         }
     }
 </style>
-<c:choose>
-<c:when test="${param.screen eq 'detail'}"><%@include file="/WEB-INF/voucher/detail.jspf"%></c:when>
-<c:otherwise>
-
-
 <link rel="stylesheet"
       href="${pageContext.request.contextPath}/assets/css/oecs-list-standard.css?v=1">
 
@@ -778,8 +773,6 @@
                                     <td>
                                         <div class="action-group">
 
-                                            <a class="management-action" href="${pageContext.request.contextPath}/staff/voucher?status=${voucherStatusFilter}&amp;screen=detail&amp;itemId=${v.voucherId}" title="Chi tiết voucher" aria-label="Chi tiết voucher" ><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Chi tiết voucher</span></a>
-
                                             <c:if test="${sessionScope.loggedInUser.admin and not v.usageHistoryExists}">
                                                 <a href="${pageContext.request.contextPath}/staff/voucher?view=edit&amp;id=${v.voucherId}"
                                                    class="action-btn edit-btn management-action"
@@ -804,10 +797,6 @@
             </c:otherwise>
         </c:choose>
     </div>
-
-    <!-- MODAL CHI TIẾT VOUCHER -->
-
-
 
     <!-- VOUCHER ĐÃ SỬ DỤNG GẦN ĐÂY -->
 
@@ -882,9 +871,6 @@
 
     </c:if>
 </div>
-
-</c:otherwise>
-</c:choose>
 
 </div>
 
