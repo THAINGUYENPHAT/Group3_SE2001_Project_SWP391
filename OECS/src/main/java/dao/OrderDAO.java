@@ -184,6 +184,11 @@ public class OrderDAO {
                 // UC-12.1: Check each purchased unit without a query per item.
                 + "CASE WHEN o.order_status = 'COMPLETED' "
                 + "AND o.delivered_at BETWEEN DATEADD(DAY, -7, SYSDATETIME()) AND SYSDATETIME() "
+                + "AND NOT EXISTS (SELECT 1 "
+                + "FROM dbo.RETURN_REQUEST_PRODUCT rp, dbo.RETURN_REQUEST r "
+                + "WHERE r.request_id = rp.request_id "
+                + "AND r.order_id = i.order_id "
+                + "AND rp.sku_id = i.sku_id) "
                 + "AND NOT EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW pr "
                 + "WHERE pr.order_product_id = i.order_product_id) THEN 1 ELSE 0 END AS can_review, "
                 + VISIBLE_SKU + " AS sku_code, "
