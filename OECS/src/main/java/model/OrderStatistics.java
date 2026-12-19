@@ -10,6 +10,16 @@ public final class OrderStatistics {
     private int totalOrders;
     private int completedOrders;
     private int cancelledOrders;
+    private int customerCancelledOrders;
+    private int staffCancelledOrders;
+    private int deliveryCancelledOrders;
+
+    public int getCustomerCancelledOrders() { return customerCancelledOrders; }
+    public void setCustomerCancelledOrders(int n) { customerCancelledOrders = n; }
+    public int getStaffCancelledOrders() { return staffCancelledOrders; }
+    public void setStaffCancelledOrders(int n) { staffCancelledOrders = n; }
+    public int getDeliveryCancelledOrders() { return deliveryCancelledOrders; }
+    public void setDeliveryCancelledOrders(int n) { deliveryCancelledOrders = n; }
     private final List<Object[]> revenueByPeriod = new ArrayList<>();
     private final List<Object[]> topProducts = new ArrayList<>();
 

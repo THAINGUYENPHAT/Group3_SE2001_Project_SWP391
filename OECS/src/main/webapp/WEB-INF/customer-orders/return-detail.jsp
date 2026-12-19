@@ -56,6 +56,14 @@
             <span class="return-chip ${line.refundStatus eq 'SUCCESS' ? 'return-chip-ok' : (line.refundStatus eq 'FAILED' or line.itemStatus eq 'QC_FAILED' or line.itemStatus eq 'REJECTED' ? 'return-chip-fail' : 'return-chip-wait')}"><c:out value="${line.displayStatus}" default="Đang xác minh"/></span>
         </div>
     </div>
+    <c:if test="${line.itemStatus eq 'QC_FAILED'}">
+        <p class="small mt-2"><c:choose>
+            <c:when test="${line.delivery.status eq 'DELIVERED'}">Đã giao lại sản phẩm.</c:when>
+            <c:when test="${line.delivery.status eq 'IN_TRANSIT'}">Đang gửi lại sản phẩm.</c:when>
+            <c:when test="${line.delivery.status eq 'FAILED'}">Giao lại chưa thành công. Cửa hàng sẽ liên hệ.</c:when>
+            <c:otherwise>Chờ cửa hàng gửi lại sản phẩm.</c:otherwise>
+        </c:choose></p>
+    </c:if>
     <c:if test="${not empty line.updatedAt}"><div class="small text-muted mt-1">Cập nhật: <fmt:formatDate value="${line.updatedAt}" pattern="dd/MM/yyyy HH:mm"/></div></c:if>
     <c:if test="${line.allocatedRefundAmount ne null}"><div class="small mt-2 ${line.refundStatus eq 'SUCCESS' ? 'text-success' : 'text-secondary'}"><strong>${line.refundStatus eq 'SUCCESS' ? 'Đã hoàn:' : 'Khoản hoàn đã ghi nhận:'}</strong> <fmt:formatNumber value="${line.allocatedRefundAmount}" pattern="#,##0"/> ₫</div></c:if>
 </article>

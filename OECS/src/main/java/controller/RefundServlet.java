@@ -119,12 +119,21 @@ public class RefundServlet extends HttpServlet {
 
         HttpSession session = request.getSession(false);
         String csrfToken = request.getParameter("csrfToken");
+        Object value = session == null ? null : session.getAttribute("loggedInUser");
+        if (!(value instanceof Employee)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        Employee employee = (Employee) value;
+        if (!employee.isActive() || !employee.isAdminOrStaff() || employee.getEmployeeId() <= 0) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
 
         if (session == null || csrfToken == null
                 || !csrfToken.equals(session.getAttribute("refundCsrfToken"))) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "Yêu cầu không hợp lệ.");
         } else {
-            Employee employee = (Employee) session.getAttribute("loggedInUser");
             long refundId;
 
             try {

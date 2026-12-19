@@ -15,6 +15,7 @@ public class Voucher {
     private Integer usageLimit;
     private Integer perUserLimit;
     private int usedCount;
+    private boolean usageHistoryExists;
     private String availabilityStatus;
 
     public Voucher() {
@@ -120,6 +121,14 @@ public class Voucher {
 
     public void setUsedCount(int usedCount) {
         this.usedCount = usedCount;
+    }
+
+    public boolean isUsageHistoryExists() {
+        return usageHistoryExists;
+    }
+
+    public void setUsageHistoryExists(boolean usageHistoryExists) {
+        this.usageHistoryExists = usageHistoryExists;
     }
 
     public Integer getRemainingUses() {

@@ -67,7 +67,6 @@ public class AuthFilter implements Filter {
             "/cart",
             "/return-exchange",
             "/review",
-            "/review/report",
             "/notification"
     );
 
@@ -94,7 +93,8 @@ public class AuthFilter implements Filter {
             "/admin/dashboard",
             "/admin/report",
             "/admin/report/export",
-            "/admin/audit-log"
+            "/admin/audit-log",
+            "/admin/stock-requests"
     );
 
     @Override
@@ -114,8 +114,13 @@ public class AuthFilter implements Filter {
 
         String contextPath = httpRequest.getContextPath();
 
-        String relativePath = httpRequest.getRequestURI().substring(contextPath.length());
-
+        // URL rewriting may append a session id on the first visit before cookies exist.
+        // Authorization must use the same path as the servlet mapping.
+        String relativePath = httpRequest.getRequestURI().substring(contextPath.length())
+                .replaceAll("(?i);jsessionid=[^/;]*", "");
+        if ("/admin/orders/".equals(relativePath)) {
+            relativePath = "/admin/orders";
+        }
         Object sessionUser = null;
         if (session != null) {
             try {
@@ -143,7 +148,7 @@ public class AuthFilter implements Filter {
                 || "/".equals(relativePath)
                 || "/home".equals(relativePath);
 
-        if (user instanceof Employee && (isLoginPage || isRegisterPage || isHomePage)) {
+        if (user instanceof Employee && ((Employee) user).isAdminOrStaff() && (isLoginPage || isRegisterPage || isHomePage)) {
             Employee employee = (Employee) user;
 
             if (employee.isAdmin()) {
@@ -286,7 +291,7 @@ public class AuthFilter implements Filter {
                                             allowed = isGet || isPost;
                                             break;
                                         case "/staff/return-exchange":
-                                            allowed = isGet || (isStaff && isPost);
+                                            allowed = isGet || ((isAdmin || isStaff) && isPost);
                                             break;
 
                                         case "/admin/orders":

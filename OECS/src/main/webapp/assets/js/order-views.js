@@ -191,25 +191,27 @@ export function customerDetail() {
 
 export function staffOrders(saved) {
     const byId = id => document.getElementById(id);
-    const search = byId('orderSearch'), status = byId('orderStatus'), review = byId('orderReview');
+    const search = byId('orderSearch'), status = byId('orderStatus');
+    const scope = search.closest('.management-filters');
     const rows = Array.from(document.querySelectorAll('#orderList tbody tr'));
+    const normalize = window.OECSManagementFilters.normalize;
     const pageSize = 10;
     let page = saved?.page || 0;
     if (saved) {
-        search.value = saved.term;
-        status.value = saved.status;
-        review.value = saved.review;
+        search.value = saved.draftTerm ?? saved.term;
+        status.value = saved.draftStatus ?? saved.status;
     }
-
+    let appliedTerm = saved?.term ?? search.value;
+    let appliedStatus = saved?.status ?? status.value;
     function filterOrders() {
-        const term = search.value.trim().toLocaleLowerCase('vi').replace(/^#/, '');
+        const term = normalize(appliedTerm.trim()).replace(/^#/, '');
         let count = 0;
         const start = page * pageSize;
         for (const row of rows) {
             const data = row.dataset;
-            const matches = (data.id.includes(term) || data.recipient.toLocaleLowerCase('vi').includes(term))
-                && (!status.value || status.value === data.status)
-                && (!review.value || data[review.value] === 'true');
+            const matches = (data.id.includes(term) || normalize(data.recipient).includes(term))
+                && (!appliedStatus || (appliedStatus === 'cancel-request'
+                    ? data.cancel === 'true' : appliedStatus === data.status));
             row.hidden = !matches || count < start || count >= start + pageSize;
             if (matches) count++;
         }
@@ -222,12 +224,15 @@ export function staffOrders(saved) {
         byId('prevPage').disabled = page === 0;
         byId('nextPage').disabled = start + pageSize >= count;
     }
-
-    for (const field of [search, status, review]) {
-        field.addEventListener('input', () => { page = 0; filterOrders(); });
-    }
+    scope.addEventListener('management:filter', () => {
+        appliedTerm = search.value;
+        appliedStatus = status.value;
+        page = 0;
+        filterOrders();
+    });
     byId('resetFilters').onclick = () => {
-        search.value = status.value = review.value = '';
+        search.value = status.value = '';
+        appliedTerm = appliedStatus = '';
         page = 0;
         filterOrders();
         search.focus();
@@ -235,7 +240,7 @@ export function staffOrders(saved) {
     byId('prevPage').onclick = () => { page--; filterOrders(); };
     byId('nextPage').onclick = () => { page++; filterOrders(); };
     filterOrders();
-    return () => ({ page, term: search.value, status: status.value, review: review.value });
+    return () => ({ page, term: appliedTerm, draftTerm: search.value, status: appliedStatus, draftStatus: status.value });
 }
 
 export function staffDetail() {
@@ -341,10 +346,7 @@ export function refundDetail() {
             message = 'Xác nhận giao dịch trước đã thất bại và lần hoàn tiền lại đã thành công? Trạng thái này không thể thay đổi.';
         }
 
-        if (!window.confirm(message)) {
-            event.preventDefault();
-            return;
-        }
+        if (!OECSDialog.confirmSubmit(event, message, {title: 'Xác nhận hoàn tiền'})) return;
 
         form.dataset.submitting = 'true';
         submitButton.disabled = true;

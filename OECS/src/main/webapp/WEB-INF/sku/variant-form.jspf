@@ -1,0 +1,139 @@
+<%@page pageEncoding="UTF-8"%>
+<div class="management-form-page">
+<div class="management-page-heading"><div><h1>Tạo biến thể mới</h1><p><c:out value="${product.productName}"/></p></div></div>
+
+                <c:if test="${not empty variantAttributes}"><a class="btn btn-sm btn-outline-primary mb-3" href="${pageContext.request.contextPath}/sku-bulk?productId=${product.productId}">Tạo biến thể hàng loạt</a></c:if>
+                <div class="card-custom mb-4">
+                    <div class="card-body p-4">
+
+
+
+                        <form action="${pageContext.request.contextPath}/product-sku"
+                              method="POST"
+                              class="sku-form">
+
+                            <input type="hidden" name="action" value="createVariant">
+                            <input type="hidden" name="productId"
+                                   value="${product.productId}">
+
+                            <div class="row g-3 mb-4">
+
+                                <div class="col-6">
+                                    <label class="form-label fw-semibold">
+                                        Mã vật lý đầu tiên <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text" name="skuCode"
+                                           class="form-control" maxlength="100"
+                                           placeholder="VD: IP15P-001"
+                                           required>
+                                </div>
+
+                                <div class="col-6">
+                                    <label class="form-label fw-semibold">
+                                        Trạng thái
+                                    </label>
+                                    <select name="isActive" class="form-select">
+                                        <option value="true">Đang kinh doanh</option>
+                                        <option value="false">Ngừng kinh doanh</option>
+                                    </select>
+                                </div>
+
+                                <div class="col-4">
+                                    <label class="form-label fw-semibold">
+                                        Giá bán (VNĐ)
+                                        <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text" name="priceStr"
+                                           class="form-control money-input"
+                                           inputmode="numeric"
+                                           placeholder="27.990.000" required>
+                                </div>
+
+                                <div class="col-4">
+                                    <label class="form-label fw-semibold">
+                                        Giá niêm yết (VNĐ)
+                                    </label>
+                                    <input type="text" name="originalPriceStr"
+                                           class="form-control money-input"
+                                           inputmode="numeric"
+                                           placeholder="29.990.000">
+                                </div>
+
+                                <div class="col-4">Đăng ký cấu hình và mã vật lý đầu tiên cho biến thể.</div>
+                            </div>
+
+                            <!-- FORM THUỘC TÍNH ĐỘNG -->
+                            <c:if test="${not empty variantAttributes}">
+
+                                <div class="border rounded-3 p-3 mb-4">
+                                    <h6 class="fw-bold mb-3">
+                                        Giá Trị Biến Thể
+                                    </h6>
+
+                                    <div class="row g-3">
+                                        <c:forEach items="${variantAttributes}"
+                                                   var="config">
+
+                                            <div class="col-6">
+                                                <label class="form-label fw-semibold">
+                                                    <c:out value="${config.attributeName}"/>
+                                                    <c:if test="${config.required}">
+                                                        <span class="text-danger">*</span>
+                                                    </c:if>
+                                                </label>
+
+                                                <input type="hidden" name="attributeIds"
+                                                       value="${config.attributeId}">
+
+                                                <c:choose>
+                                                    <c:when test="${config.dataType eq 'BOOLEAN'}">
+                                                        <select name="attributeValues"
+                                                                class="form-select"
+                                                                ${config.required ? 'required' : ''}>
+                                                            <option value="">-- Chọn --</option>
+                                                            <option value="true">Có</option>
+                                                            <option value="false">Không</option>
+                                                        </select>
+                                                    </c:when>
+
+                                                    <c:when test="${config.dataType eq 'NUMBER'}">
+                                                        <input type="number"
+                                                               name="attributeValues"
+                                                               class="form-control"
+                                                               step="0.0001"
+                                                               ${config.required ? 'required' : ''}>
+                                                    </c:when>
+
+                                                    <c:otherwise>
+                                                        <input type="text"
+                                                               name="attributeValues"
+                                                               class="form-control"
+                                                               maxlength="255"
+                                                               ${config.required ? 'required' : ''}>
+                                                    </c:otherwise>
+                                                </c:choose>
+
+                                                <c:if test="${not empty config.unit}">
+                                                    <div class="form-text">
+                                                        Đơn vị:
+                                                        <c:out value="${config.unit}"/>
+                                                    </div>
+                                                </c:if>
+                                            </div>
+
+                                        </c:forEach>
+                                    </div>
+                                </div>
+                            </c:if>
+
+                            <div class="management-form-actions">
+                                <button type="submit" class="btn btn-primary px-4">
+                                    <i class="bi bi-plus-lg me-1"></i>
+                                    Tạo biến thể và mã vật lý đầu tiên
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+</div>

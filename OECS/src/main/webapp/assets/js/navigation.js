@@ -1,8 +1,8 @@
 import { initStoreHeader } from './store-header.js?v=2';
-import { cart, customerDetail, staffOrders, staffDetail, refundDetail } from './order-views.js?v=2';
-import { checkout } from './checkout.js?v=2';
+import { cart, customerDetail, staffOrders, staffDetail, refundDetail } from './order-views.js?v=6';
+import { checkout } from './checkout.js?v=4';
 import { home } from './home.js';
-import { payment } from './payment.js';
+import { payment } from './payment.js?v=2';
 import { orderSuccess } from './order-success.js';
 
 // A shared header can enter the order flow. Only known views can be mounted.
@@ -246,7 +246,7 @@ async function navigate(url, { back = false, body = null, refresh = false } = {}
         // Do not replay a POST, even if its response was lost.
         if (body && !responseWasLogin(destination)) {
             const placed = body.get('action') === 'placeOrder';
-            window.alert(placed ? 'Chưa xác nhận được kết quả đặt hàng. Hãy kiểm tra lịch sử mua hàng trước khi đặt lại.'
+            await OECSDialog.alert(placed ? 'Chưa xác nhận được kết quả đặt hàng. Hãy kiểm tra lịch sử mua hàng trước khi đặt lại.'
                 : 'Chưa xác nhận được kết quả. Hãy kiểm tra dữ liệu sau khi tải lại trang.');
             location.replace(placed ? context + '/my-orders' : location.href);
         } else if (back || destination.href === location.href) {

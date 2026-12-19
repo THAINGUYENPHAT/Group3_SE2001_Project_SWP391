@@ -1,9 +1,9 @@
 package controller.admin;
 
-import model.Account;
 import jakarta.servlet.http.HttpSession;
 import dao.DashboardDAO;
-import dao.RefundDAO;
+import dao.StockRequestDAO;
+import java.sql.SQLException;
 import model.OrderStatistics;
 import service.ReportService;
 import service.ReportService.Range;
@@ -52,6 +52,11 @@ public class AdminDashboardServlet extends HttpServlet {
         Range range;
         String dateError = null;
         try {
+            try {
+                request.setAttribute("pendingStockRequests", new StockRequestDAO().pendingCount(loggedInUser.getAccountId()));
+            } catch (SQLException | IllegalArgumentException ex) {
+                request.setAttribute("stockRequestCountUnavailable", true);
+            }
             range = ReportService.parseRange(request.getParameter("startDate"),
                     request.getParameter("endDate"));
         } catch (IllegalArgumentException e) {
@@ -70,6 +75,9 @@ public class AdminDashboardServlet extends HttpServlet {
             request.setAttribute("totalOrders", data.getTotalOrders());
             request.setAttribute("completedOrders", data.getCompletedOrders());
             request.setAttribute("cancelledOrders", data.getCancelledOrders());
+            request.setAttribute("customerCancelledOrders", data.getCustomerCancelledOrders());
+            request.setAttribute("staffCancelledOrders", data.getStaffCancelledOrders());
+            request.setAttribute("deliveryCancelledOrders", data.getDeliveryCancelledOrders());
             request.setAttribute("groupBy", byMonth ? "month" : "day");
             request.setAttribute("revenueByDate", data.getRevenueByPeriod());
             processing.forEach(request::setAttribute);
@@ -79,7 +87,6 @@ public class AdminDashboardServlet extends HttpServlet {
             request.setAttribute("startDate", range.start.toString());
             request.setAttribute("endDate", range.end.toString());
             request.setAttribute("dateError", dateError);
-            request.setAttribute("refundCaseCount", new RefundDAO().getSummary().get("total"));
             request.getRequestDispatcher("/WEB-INF/slidebar/admin-dashboard.jsp").forward(request, response);
         } catch (IllegalStateException e) {
             throw new ServletException("Không thể tải thống kê Dashboard từ SQL Server.", e);

@@ -87,9 +87,12 @@ public class DashboardDAO extends DBContext {
                 + "COUNT(CASE WHEN order_status = 'COMPLETED' "
                 + "THEN 1 END) AS completed_orders, "
                 + "COUNT(CASE WHEN order_status = 'CANCELLED' "
-                + "THEN 1 END) AS cancelled_orders "
-                + "FROM dbo.[ORDER] "
-                + "WHERE created_at >= ? AND created_at < ?";
+                + "THEN 1 END) AS cancelled_orders, "
+                + "COUNT(CASE WHEN order_status='CANCELLED' AND cancellation_source='CUSTOMER' AND d.order_id IS NULL THEN 1 END) AS customer_cancelled, "
+                + "COUNT(CASE WHEN order_status='CANCELLED' AND cancellation_source='STAFF' AND d.order_id IS NULL THEN 1 END) AS staff_cancelled, "
+                + "COUNT(CASE WHEN order_status='CANCELLED' AND d.order_id IS NOT NULL THEN 1 END) AS delivery_cancelled "
+                + "FROM dbo.[ORDER] o LEFT JOIN (SELECT DISTINCT order_id FROM dbo.ORDER_STATUS_HISTORY WHERE delivery_event='RECEIVED_BACK') d ON d.order_id=o.order_id "
+                + "WHERE o.created_at >= ? AND o.created_at < ?";
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
@@ -105,8 +108,10 @@ public class DashboardDAO extends DBContext {
                     statistics.setCompletedOrders(
                             rs.getInt("completed_orders"));
 
-                    statistics.setCancelledOrders(
-                            rs.getInt("cancelled_orders"));
+                    statistics.setCancelledOrders(rs.getInt("cancelled_orders"));
+                    statistics.setCustomerCancelledOrders(rs.getInt("customer_cancelled"));
+                    statistics.setStaffCancelledOrders(rs.getInt("staff_cancelled"));
+                    statistics.setDeliveryCancelledOrders(rs.getInt("delivery_cancelled"));
                 }
             }
         }
@@ -206,18 +211,18 @@ public class DashboardDAO extends DBContext {
 
         String sql = "SELECT "
                 + "COUNT(CASE WHEN "
-                + "stock_quantity - reserved_quantity - defective_quantity > 5 "
+                + "stock_quantity - defective_quantity > 5 "
                 + "THEN 1 END) AS in_stock, "
                 + "COUNT(CASE WHEN "
-                + "stock_quantity - reserved_quantity - defective_quantity "
+                + "stock_quantity - defective_quantity "
                 + "BETWEEN 1 AND 5 "
                 + "THEN 1 END) AS low_stock, "
                 + "COUNT(CASE WHEN "
-                + "stock_quantity - reserved_quantity - defective_quantity = 0 "
+                + "stock_quantity - defective_quantity = 0 "
                 + "THEN 1 END) AS out_stock, "
                 + "COALESCE(SUM(CAST(stock_quantity "
                 + "AS BIGINT)), 0) AS total_stock, "
-                + "COALESCE(SUM(CAST(reserved_quantity "
+                + "COALESCE(SUM(CAST(0 "
                 + "AS BIGINT)), 0) AS total_reserved, "
                 + "COALESCE(SUM(CAST(defective_quantity AS BIGINT)), 0) AS total_defective "
                 + "FROM dbo.PRODUCT_VARIANT";
@@ -301,15 +306,26 @@ public class DashboardDAO extends DBContext {
 
         List<Object[]> products = new ArrayList<>();
 
-        String sql = "SELECT v.variant_id, "
-                + "p.product_name, p.image_url, "
-                + "v.stock_quantity - v.reserved_quantity - v.defective_quantity "
-                + "AS available, v.price "
+        String sql = "SELECT p.product_name, "
+                + "COALESCE((SELECT STRING_AGG(CAST(CONCAT( "
+                + "a.attribute_name, N': ', CASE "
+                + "WHEN av.text_value IS NOT NULL THEN av.text_value "
+                + "WHEN av.numeric_value IS NOT NULL THEN RTRIM(CONCAT( "
+                + "FORMAT(av.numeric_value, N'0.####', N'en-US'), N' ', a.unit)) "
+                + "WHEN av.boolean_value = 1 THEN N'Có' ELSE N'Không' END "
+                + ") AS NVARCHAR(MAX)), N' · ') "
+                + "WITHIN GROUP (ORDER BY av.attribute_id) "
+                + "FROM dbo.VARIANT_ATTRIBUTE_VALUE av, dbo.ATTRIBUTE a "
+                + "WHERE av.attribute_id = a.attribute_id "
+                + "AND av.variant_id = v.variant_id), "
+                + "N'Chưa có cấu hình biến thể') AS variant_label, "
+                + "v.stock_quantity - v.defective_quantity "
+                + "AS available "
                 + "FROM dbo.PRODUCT_VARIANT v "
                 + "JOIN dbo.PRODUCT p "
                 + "ON p.product_id = v.product_id "
                 + "WHERE v.stock_quantity "
-                + "- v.reserved_quantity - v.defective_quantity <= 5 "
+                + "- v.defective_quantity <= 5 "
                 + "ORDER BY available, "
                 + "p.product_name, v.variant_id";
 
@@ -318,11 +334,9 @@ public class DashboardDAO extends DBContext {
             while (rs.next()) {
 
                 products.add(new Object[]{
-                    "VAR-" + rs.getInt("variant_id"),
+                    rs.getString("variant_label"),
                     rs.getString("product_name"),
-                    rs.getString("image_url"),
-                    rs.getInt("available"),
-                    rs.getBigDecimal("price")
+                    rs.getInt("available")
                 });
             }
 
@@ -353,11 +367,11 @@ public class DashboardDAO extends DBContext {
                 + "COALESCE(NULLIF(LTRIM(RTRIM(o.recipient_name)), N''), N'Khách hàng') AS customer_name, "
                 + "o.payment_method, o.payment_status, o.total_amount, o.order_status, o.cancel_request_status "
                 + "FROM dbo.[ORDER] o WHERE " + condition
-                + " ORDER BY CASE WHEN o.cancel_request_status = 'PENDING' THEN 0 ELSE 1 END, "
-                + "o.created_at, o.order_id";
+                + " ORDER BY "
+                + "o.created_at DESC, o.order_id DESC";
         String returns = "SELECT TOP (8) r.request_id, r.order_id, r.reason "
                 + "FROM dbo.RETURN_REQUEST r WHERE r.request_status = 'PENDING' "
-                + "ORDER BY r.created_at, r.request_id";
+                + "ORDER BY r.created_at DESC, r.request_id DESC";
         try (Connection conn = open()) {
             try (PreparedStatement ps = conn.prepareStatement(counts)) {
                 ps.setQueryTimeout(30);

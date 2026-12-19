@@ -72,7 +72,7 @@ public class ReturnExchangeDAO {
             throws SQLException {
 
         String sql = "SELECT o.customer_id "
-                + "FROM dbo.[ORDER] o, dbo.CUSTOMER c, dbo.ACCOUNT a "
+                + "FROM dbo.[ORDER] o, dbo.CUSTOMER c, dbo.IDENTITY_DIRECTORY a "
                 + "WHERE o.customer_id = c.customer_id AND c.account_id = a.account_id "
                 + "AND o.order_id = ? AND c.account_id = ? "
                 + ELIGIBLE_ORDER_CONDITIONS
@@ -113,7 +113,7 @@ public class ReturnExchangeDAO {
                 + "(SELECT COALESCE(SUM(CONVERT(bigint, x.quantity)), 0) "
                 + "FROM dbo.ORDER_PRODUCT x WHERE x.order_id = o.order_id) "
                 + "AS total_order_skus "
-                + "FROM dbo.ORDER_PRODUCT op, dbo.[ORDER] o, dbo.CUSTOMER c, dbo.ACCOUNT a, "
+                + "FROM dbo.ORDER_PRODUCT op, dbo.[ORDER] o, dbo.CUSTOMER c, dbo.IDENTITY_DIRECTORY a, "
                 + "dbo.PRODUCT_SKU s, dbo.PRODUCT_VARIANT v, dbo.PRODUCT p "
                 + "WHERE o.order_id = op.order_id "
                 + "AND c.customer_id = o.customer_id "
@@ -571,7 +571,7 @@ public class ReturnExchangeDAO {
                 + "c.phone) AS phone, "
                 + "o.recipient_name, o.shipping_address, "
                 + "e.full_name AS reviewer_name "
-                + "FROM dbo.CUSTOMER c, dbo.ACCOUNT a, dbo.[ORDER] o, dbo.RETURN_REQUEST r "
+                + "FROM dbo.CUSTOMER c, dbo.IDENTITY_DIRECTORY a, dbo.[ORDER] o, dbo.RETURN_REQUEST r "
                 + "LEFT JOIN dbo.EMPLOYEE e ON r.reviewed_by_employee_id = e.employee_id "
                 + "WHERE c.customer_id = r.customer_id "
                 + "AND a.account_id = c.account_id "
@@ -673,7 +673,7 @@ public class ReturnExchangeDAO {
                 + "SELECT TOP 1 status, note, updated_at "
                 + "FROM dbo.RETURN_REQUEST_HISTORY "
                 + "WHERE request_product_id "
-                + "= rp.request_product_id "
+                + "= rp.request_product_id AND delivery_event IS NULL "
                 + "ORDER BY updated_at DESC, "
                 + "history_id DESC "
                 + ") h "
@@ -977,6 +977,9 @@ public class ReturnExchangeDAO {
                             message
                     ));
 
+                    AuditLogDAO.record(conn, staffAccountId,
+                            "APPROVED".equals(newStatus) ? "APPROVE_RETURN" : "REJECT_RETURN",
+                            "RETURN_REQUEST", requestId, "Order #" + orderId + ": " + newStatus);
                     // Không hoàn tiền hoặc cộng tồn kho
                     // chỉ vì yêu cầu được APPROVED.
                     conn.commit();
@@ -1052,7 +1055,7 @@ public class ReturnExchangeDAO {
                         + "SELECT TOP 1 status "
                         + "FROM dbo.RETURN_REQUEST_HISTORY "
                         + "WHERE request_product_id "
-                        + "= rp.request_product_id "
+                        + "= rp.request_product_id AND delivery_event IS NULL "
                         + "ORDER BY updated_at DESC, "
                         + "history_id DESC "
                         + ") h "
@@ -1193,7 +1196,7 @@ public class ReturnExchangeDAO {
 
     private int requireReturnOperator(Connection conn, int accountId) throws SQLException {
         String sql = "SELECT e.employee_id "
-                + "FROM dbo.ACCOUNT a, dbo.EMPLOYEE e, dbo.[ROLE] r "
+                + "FROM dbo.IDENTITY_DIRECTORY a, dbo.EMPLOYEE e, dbo.[ROLE] r "
                 + "WHERE e.account_id = a.account_id "
                 + "AND r.role_id = e.role_id "
                 + "AND a.account_id = ? "
@@ -1202,7 +1205,7 @@ public class ReturnExchangeDAO {
                 + "AND a.deleted_at IS NULL "
                 + "AND (a.locked_until IS NULL "
                 + "OR a.locked_until <= SYSDATETIME()) "
-                + "AND r.role_name = 'STAFF'";
+                + "AND r.role_name IN ('STAFF', 'ADMIN')";
 
         try (PreparedStatement ps = prepare(
                 conn, sql, accountId); ResultSet rs = ps.executeQuery()) {
@@ -1428,7 +1431,7 @@ public class ReturnExchangeDAO {
                 + "SELECT TOP 1 status, updated_at, note "
                 + "FROM dbo.RETURN_REQUEST_HISTORY "
                 + "WHERE request_product_id "
-                + "= rp.request_product_id "
+                + "= rp.request_product_id AND delivery_event IS NULL "
                 + "ORDER BY updated_at DESC, history_id DESC "
                 + ") h "
                 + "WHERE c.customer_id = r.customer_id "
@@ -1706,7 +1709,7 @@ public class ReturnExchangeDAO {
                         + "SELECT TOP 1 status "
                         + "FROM dbo.RETURN_REQUEST_HISTORY "
                         + "WHERE request_product_id "
-                        + "= rp.request_product_id "
+                        + "= rp.request_product_id AND delivery_event IS NULL "
                         + "ORDER BY updated_at DESC, "
                         + "history_id DESC "
                         + ") h "
@@ -1794,14 +1797,14 @@ public class ReturnExchangeDAO {
                 // BR-67. Đơn và dòng trả đã được khóa, trạng thái phải là RECEIVED_PENDING_QC.
                 // Đạt điều kiện hoàn tiền và có thể bán lại là hai quyết định khác nhau.
                 if (passed) {
-                    String stockSql = "SELECT stock_quantity, reserved_quantity, defective_quantity "
+                    String stockSql = "SELECT stock_quantity, defective_quantity "
                             + "FROM dbo.PRODUCT_VARIANT WITH (UPDLOCK,HOLDLOCK) WHERE variant_id=?";
                     int stock, reserved, defective;
                     try (PreparedStatement ps = prepare(conn, stockSql, variantId);
                             ResultSet rs = ps.executeQuery()) {
                         if (!rs.next()) throw new SQLException("Không tìm thấy phiên bản trả hàng.");
                         stock = rs.getInt("stock_quantity");
-                        reserved = rs.getInt("reserved_quantity");
+                        reserved = 0;
                         defective = rs.getInt("defective_quantity");
                     }
                     int[] next = returnBalance(stock, reserved, defective, quantity, restock);
@@ -1991,7 +1994,7 @@ public class ReturnExchangeDAO {
                 + "SELECT TOP 1 status "
                 + "FROM dbo.RETURN_REQUEST_HISTORY "
                 + "WHERE request_product_id "
-                + "= rp.request_product_id "
+                + "= rp.request_product_id AND delivery_event IS NULL "
                 + "ORDER BY updated_at DESC, "
                 + "history_id DESC "
                 + ") h "
@@ -2129,11 +2132,7 @@ public class ReturnExchangeDAO {
         }
 
         // 12. Tạo hồ sơ; kết quả được cập nhật tại Manage Refund.
-        requireOne(update(conn,
-                "INSERT INTO dbo.REFUND "
-                + "(order_id, request_product_id, transaction_id, refund_reason, "
-                + "refund_amount, refund_method, refund_status, created_by_employee_id) "
-                + "VALUES (?, ?, ?, 'RETURN', ?, ?, 'PENDING', ?)",
-                orderId, requestProductId, transactionId, amount, paymentMethod, employeeId));
+        RefundDAO.insertPendingRefund(conn, orderId, requestProductId, transactionId,
+                "RETURN", amount, paymentMethod, employeeId);
     }
 }

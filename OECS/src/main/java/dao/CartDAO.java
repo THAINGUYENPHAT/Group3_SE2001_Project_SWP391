@@ -44,7 +44,7 @@ public class CartDAO {
             + "ORDER BY pi.is_primary DESC, pi.display_order, pi.image_id), "
             + "p.image_url) AS image_url, "
             + "v.price, v.stock_quantity, "
-            + "v.reserved_quantity, v.defective_quantity, "
+            + "v.defective_quantity, "
             + "CASE WHEN v.is_active = 1 "
             + "AND p.is_active = 1 "
             + "AND p.is_archived = 0 "
@@ -90,7 +90,7 @@ public class CartDAO {
         item.setPriceAmount(rs.getBigDecimal("price"));
         item.setQuantity(rs.getInt("quantity"));
         item.setStockQuantity(rs.getInt("stock_quantity"));
-        item.setReservedQuantity(rs.getInt("reserved_quantity"));
+        item.setReservedQuantity(0);
         item.setDefectiveQuantity(rs.getInt("defective_quantity"));
         item.setImageUrl(rs.getString("image_url"));
         item.setActive(rs.getBoolean("is_active"));
@@ -248,7 +248,6 @@ public class CartDAO {
             throws SQLException {
 
         String sql = "SELECT v.stock_quantity "
-                + "- v.reserved_quantity "
                 + "- v.defective_quantity AS available_quantity "
                 + "FROM dbo.PRODUCT_VARIANT v WITH (UPDLOCK, HOLDLOCK), "
                 + "dbo.PRODUCT p, dbo.CATEGORY c, dbo.BRAND b "

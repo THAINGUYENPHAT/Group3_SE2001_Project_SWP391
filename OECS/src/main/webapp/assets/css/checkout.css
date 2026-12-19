@@ -140,7 +140,7 @@ dialog .choice { min-height:66px; overflow-wrap:anywhere }
 .danger { color:#b32630; min-width:44px }
 dialog .link { min-width:44px }
 #editorForm label { display:block; font-size:.9375rem; font-weight:600; margin-top:14px }
-#editorForm input:not([type=hidden]),#editorForm textarea { display:block; font-size:1rem; font-weight:400; width:100%; border:1px solid #adb9cc; border-radius:8px; padding:11px; margin-top:6px }
+#editorForm input:not([type=hidden]),#editorForm textarea,#editorForm select { display:block; font-size:1rem; font-weight:400; width:100%; border:1px solid #adb9cc; border-radius:8px; padding:11px; margin-top:6px }
 @media(max-width:1100px) {
   .layout { grid-template-columns:minmax(0,1fr) 355px; gap:18px }
   .methods .choice { padding:12px; gap:10px }

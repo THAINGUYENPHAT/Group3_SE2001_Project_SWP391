@@ -2,6 +2,7 @@
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<div class="management-screen">
 
 <style>
     .profile-sidebar {
@@ -301,7 +302,7 @@
 
                                     <!-- IDENTITY NUMBER -->
                                     <div class="col-md-6 mb-3">
-                                        <label class="form-label fw-bold text-secondary">
+                                        <label for="profileIdentityNumber" class="form-label fw-bold text-secondary">
                                             Số CCCD
                                         </label>
 
@@ -310,11 +311,15 @@
                                                 <i class="bi bi-card-text text-muted"></i>
                                             </span>
 
-                                            <input type="text"
+                                            <input type="text" id="profileIdentityNumber"
+                                                   aria-describedby="identityNumberHelp"
                                                    class="form-control bg-light"
-                                                   value="<c:out value='${profileUser.identityNumber}'/>"
+                                                   value="<c:out value='${profileUser.maskedIdentityNumber}'/>"
                                                    placeholder="Chưa cập nhật"
                                                    readonly>
+                                        </div>
+                                        <div id="identityNumberHelp" class="form-text">
+                                            Số CCCD không thể chỉnh sửa trên hệ thống.
                                         </div>
                                     </div>
 
@@ -608,7 +613,7 @@
 
             const invalidPhone =
                     phone.value !== '' && !PHONE_REGEX.test(phone.value);
-            
+
             const invalidFullName =
                     fullName.value.trim() === ''
                     || fullName.value.trim().length > 100;
@@ -620,7 +625,7 @@
             phone.setCustomValidity(
                     invalidPhone ? 'Số điện thoại không hợp lệ.' : ''
                     );
-            
+
             fullName.setCustomValidity(
                     invalidFullName ? 'Họ và tên không hợp lệ.' : ''
                     );
@@ -734,4 +739,6 @@
     })();
 </script>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp" %>

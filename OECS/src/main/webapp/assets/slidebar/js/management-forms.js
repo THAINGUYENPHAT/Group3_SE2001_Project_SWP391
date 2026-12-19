@@ -41,7 +41,7 @@
 
             let lastCategoryId = categorySelect.value;
 
-            categorySelect.addEventListener("change", function () {
+            categorySelect.addEventListener("change", async function () {
 
                 const categoryId = this.value;
 
@@ -60,7 +60,7 @@
 
                 if (hasEnteredData) {
 
-                    const confirmed = confirm(
+                    const confirmed = await OECSDialog.confirm(
                             "Thay đổi danh mục sẽ tải lại trang " +
                             "và làm mất dữ liệu chưa lưu. Tiếp tục?"
                             );
@@ -151,7 +151,7 @@
 
                     event.preventDefault();
 
-                    alert(
+                    OECSDialog.alert(
                             "Vui lòng chọn danh mục và tải " +
                             "thông số kỹ thuật trước khi lưu."
                             );
@@ -355,16 +355,11 @@
 
                 if (selectedImages.length > 0) {
 
-                    const confirmed = confirm(
+                    if (!OECSDialog.confirmSubmit(event, 
                             "Bạn đã chọn gỡ "
                             + selectedImages.length
                             + " ảnh gallery. Tiếp tục lưu thay đổi?"
-                            );
-
-                    if (!confirmed) {
-                        event.preventDefault();
-                        return;
-                    }
+                            )) return;
                 }
 
                 if (form.checkValidity()) {
@@ -634,7 +629,7 @@
 
                         event.preventDefault();
 
-                        alert(
+                        OECSDialog.alert(
                                 "Vui lòng nhập ít nhất một giá trị biến thể."
                                 );
 
@@ -645,7 +640,7 @@
 
                         event.preventDefault();
 
-                        alert(
+                        OECSDialog.alert(
                                 "Số tổ hợp vượt quá 200 SKU. "
                                 + "Hãy giảm số lượng giá trị."
                                 );
@@ -696,7 +691,7 @@
 
                             event.preventDefault();
 
-                            alert("Mã vật lý đầu tiên không được để trống.");
+                            OECSDialog.alert("Mã vật lý đầu tiên không được để trống.");
 
                             input.focus();
                             return;
@@ -708,7 +703,7 @@
 
                             event.preventDefault();
 
-                            alert(
+                            OECSDialog.alert(
                                     "Mã vật lý bị trùng trong danh sách: "
                                     + code
                                     );
@@ -724,17 +719,11 @@
                         return;
                     }
 
-                    const confirmed = confirm(
+                    if (!OECSDialog.confirmSubmit(event, 
                             "Xác nhận lưu "
                             + skuInputs.length
                             + " SKU vào hệ thống?"
-                            );
-
-                    if (!confirmed) {
-
-                        event.preventDefault();
-                        return;
-                    }
+                            )) return;
 
                     const button =
                             document.getElementById("commitBulkBtn");
@@ -820,7 +809,7 @@
                             const files = Array.from(input.files);
 
                             if (files.length > 10) {
-                                alert("Chỉ được upload tối đa 10 ảnh/lần.");
+                                OECSDialog.alert("Chỉ được upload tối đa 10 ảnh/lần.");
                                 input.value = "";
                                 return;
                             }
@@ -833,7 +822,7 @@
                                 if (!allowed.includes(file.type)
                                         || file.size > 10 * 1024 * 1024) {
 
-                                    alert("Ảnh không hợp lệ hoặc vượt 10MB.");
+                                    OECSDialog.alert("Ảnh không hợp lệ hoặc vượt 10MB.");
                                     input.value = "";
                                     clearPreview();
                                     return;
@@ -866,7 +855,7 @@
                                     })) {
 
                                 event.preventDefault();
-                                alert("Danh sách ảnh upload không hợp lệ.");
+                                OECSDialog.alert("Danh sách ảnh upload không hợp lệ.");
                                 return;
                             }
 

@@ -117,6 +117,15 @@ public class ReturnExchangeServlet extends HttpServlet {
                 if (item == null) {
                     response.sendError(HttpServletResponse.SC_NOT_FOUND, "Không tìm thấy yêu cầu trả hàng.");
                 } else {
+                    @SuppressWarnings("unchecked")
+                    List<Map<String,Object>> lines = (List<Map<String,Object>>) item.get("items");
+                    if (lines != null) {
+                        dao.DeliveryDAO delivery = new dao.DeliveryDAO();
+                        for (Map<String,Object> line : lines) {
+                            if ("QC_FAILED".equals(line.get("itemStatus")))
+                                line.put("delivery", delivery.latest(true, ((Number) line.get("requestProductId")).intValue()));
+                        }
+                    }
                     request.setAttribute("returnRequest", item);
                     request.getRequestDispatcher(DETAIL_JSP).forward(request, response);
                 }

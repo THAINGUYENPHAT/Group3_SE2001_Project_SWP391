@@ -3,16 +3,13 @@
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen management-form-page">
 
 <div class="container">
 
     <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>Create Staff Account</h2>
+        <h1>Thêm nhân viên</h1>
 
-        <a href="${pageContext.request.contextPath}/user?view=list"
-           class="btn btn-secondary">
-            Back
-        </a>
     </div>
 
     <c:if test="${not empty sessionScope.error}">
@@ -26,8 +23,10 @@
     <form action="${pageContext.request.contextPath}/user" method="post">
 
         <input type="hidden" name="action" value="create">
+        <input type="hidden" name="confirmed" value="true" disabled>
+        <input type="hidden" name="employeeRole" value="STAFF">
 
-        <div class="mb-3">
+        <div id="usernameField" class="mb-3">
             <label for="username" class="form-label">
                 Username
             </label>
@@ -43,9 +42,7 @@
         </div>
 
         <div class="mb-3">
-            <label for="fullName" class="form-label">
-                Full Name
-            </label>
+            <label for="fullName" class="form-label">Họ và tên</label>
 
             <input type="text"
                    id="fullName"
@@ -55,7 +52,7 @@
                    required>
         </div>
 
-        <div class="mb-3">
+        <div id="emailField" class="mb-3">
             <label for="email" class="form-label">
                 Email
             </label>
@@ -69,9 +66,7 @@
         </div>
 
         <div class="mb-3">
-            <label for="phone" class="form-label">
-                Phone
-            </label>
+            <label for="phone" class="form-label">Số điện thoại</label>
 
             <input type="tel"
                    id="phone"
@@ -82,27 +77,52 @@
         </div>
 
         <div class="mb-3">
-            <label class="form-label">
-                Role
-            </label>
-
-            <input type="text"
-                   class="form-control bg-light"
-                   value="Staff"
-                   readonly>
+            <label for="identityNumber" class="form-label">Số CCCD</label>
+            <input type="text" id="identityNumber" name="identityNumber" class="form-control"
+                   inputmode="numeric" pattern="[0-9]{12}" autocomplete="off" required
+                   aria-describedby="identityHelp" title="Số CCCD phải gồm đúng 12 chữ số."
+                   placeholder="12 chữ số">
+            <div id="identityHelp" class="form-text">
+                Bắt buộc nhập đủ 12 chữ số. Không thể sửa CCCD sau khi tạo nhân viên.
+            </div>
         </div>
 
-        <button type="submit" class="btn btn-primary">
-            Create Staff
+        <script>
+        (() => {
+            const form = document.getElementById('identityNumber').form;
+            form.addEventListener('submit', event => {
+                const fields = form.elements;
+                const details = [
+                    'Vai trò: Nhân viên vận hành',
+                    'Họ và tên: ' + fields.fullName.value.trim(),
+                    'Số điện thoại: ' + (fields.phone.value || 'Không cung cấp'),
+                    'Số CCCD: ' + fields.identityNumber.value
+                ];
+                details.push('Tên đăng nhập: ' + fields.username.value, 'Email: ' + fields.email.value);
+                details.push('', 'Vui lòng đối chiếu CCCD với giấy tờ của nhân viên. Sau khi tạo, bạn không thể sửa số này.');
+                fields.confirmed.disabled = !OECSDialog.confirmSubmit(event, details.join('\n'), {
+                    title: 'Xác nhận thông tin nhân viên',
+                    confirmText: 'Xác nhận tạo',
+                    tone: 'primary'
+                });
+            });
+        })();
+        </script>
+
+        <div class="management-form-actions"><button type="submit" class="btn btn-primary">
+            Lưu nhân viên
         </button>
 
         <a href="${pageContext.request.contextPath}/user?view=list"
            class="btn btn-secondary">
-            Cancel
+            Hủy
         </a>
 
-    </form>
+    </div>
+</form>
 
 </div>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

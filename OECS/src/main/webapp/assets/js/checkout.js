@@ -123,6 +123,9 @@ export function checkout(signal, saved) {
         orderAddressId.value = result.selectedAddress.addressId;
         const recipient = document.getElementById('recipient');
         displayAddress(recipient, result.selectedAddress);
+        const warning = document.getElementById('addressWarning');
+        if (warning) warning.hidden = true;
+        orderButton.disabled = orderButton.dataset.enabled !== 'true';
         recipient.querySelector('.tag').hidden = false;
         addressForm.querySelectorAll('.address-option').forEach(option => {
             const current = option.contains(selected);
@@ -141,7 +144,15 @@ export function checkout(signal, saved) {
         if (option) {
             editorForm.elements.recipientName.value = option.querySelector('strong').textContent;
             editorForm.elements.phoneNumber.value = option.querySelector('.phone').textContent;
-            editorForm.elements.addressLine.value = option.querySelector('.address').textContent;
+            const line = option.querySelector('.address').textContent.trim();
+            const citySuffix = /,\s*(?:(?:TP\.?|Thành phố)\s*)?Cần Thơ(?:\s*,\s*Việt Nam)?\s*$/iu;
+            if (citySuffix.test(line)) {
+                editorForm.elements.deliveryCity.value = 'Cần Thơ';
+                editorForm.elements.addressLine.value = line.replace(citySuffix, '');
+            } else {
+                editorForm.elements.deliveryCity.value = '';
+                editorForm.elements.addressLine.value = line;
+            }
         }
         editor.showModal();
     }
@@ -154,7 +165,8 @@ export function checkout(signal, saved) {
         const values = {
             recipientName: fields.recipientName.value.trim(),
             phoneNumber: fields.phoneNumber.value.trim(),
-            addressLine: fields.addressLine.value.trim()
+            addressLine: fields.addressLine.value.trim(),
+            deliveryCity: fields.deliveryCity.value
         };
         for (const name in values) fields[name].value = values[name];
         if (!editorForm.reportValidity()) {
@@ -182,7 +194,7 @@ export function checkout(signal, saved) {
         option.querySelector('[data-edit]').onclick = () => openAddressEditor(option);
         option.querySelector('[data-delete]').onclick = async () => {
             const radio = option.querySelector('input');
-            if (radio.value === orderAddressId.value || !confirm('Bạn có chắc muốn xóa địa chỉ này?')) return;
+            if (radio.value === orderAddressId.value || !await OECSDialog.confirm('Bạn có chắc muốn xóa địa chỉ này?', {title: 'Xóa địa chỉ'})) return;
             const result = await postAddressAction(addressDialog, 'deleteAddress', radio.value);
             if (!result) return;
             option.remove();

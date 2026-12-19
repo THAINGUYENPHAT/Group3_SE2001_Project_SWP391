@@ -5,6 +5,7 @@
 <c:set var="orderPage" value="staff-detail"/>
 <c:set var="orderTitle" value="Chi tiết đơn hàng #${order.orderId}"/>
 <%@ include file="/WEB-INF/include/order-header.jspf" %>
+<div class="management-screen">
 <fmt:setLocale value="vi_VN"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="paymentLabels" value="${{'PAID':'Đã thanh toán','UNPAID':'Chưa thanh toán','PENDING':'Chờ thanh toán',
@@ -13,8 +14,7 @@
 
 <%-- UC-16.2: Order detail and payment reconciliation. --%>
 <section class="staff-orders" id="orderDetail" data-order-state="${order.orderId}|<c:out value='${status}'/>|<c:out value='${order.paymentStatus}'/>|<c:out value='${order.cancelRequestStatus}'/>">
-    <a class="so-back" data-order-back href="${ctx}/admin/orders"><i class="bi bi-arrow-left" aria-hidden="true"></i> Danh sách đơn hàng</a>
-    <div class="so-heading">
+    <div class="so-heading management-page-heading">
         <h1>Đơn hàng #${order.orderId}</h1>
         <span class="so-status" data-state="<c:out value='${status}'/>"><c:out value="${statusLabels[status]}" default="${order.orderStatus}"/></span>
         <span class="so-muted so-created">Ngày đặt <fmt:formatDate value="${order.createdAt}" pattern="dd/MM/yyyy · HH:mm"/></span>
@@ -73,6 +73,100 @@
             </section>
 
             <%-- UC-16.3 / UC-16.4: Confirm with distinct physical SKUs or advance one step. --%>
+<c:if test="${pendingStockInspection}">
+    <section class="so-card mb-3">
+        <h2>Kiểm tra hàng đã đóng gói</h2>
+        <p>Đơn đã hủy. Chỉ nhập lại kho sau khi kiểm tra hàng thực tế.</p>
+        <form method="post" action="${ctx}/admin/orders">
+            <input type="hidden" name="csrfToken" value="${sessionScope.staffOrderToken}">
+            <input type="hidden" name="orderId" value="${order.orderId}">
+            <input type="hidden" name="action" value="receiveCancelled">
+            <c:forEach var="line" items="${deliveryLines}">
+                <label class="form-label"><c:out value="${line.name}"/> · Tổng ${line.quantity} · Số lượng tốt</label>
+                <div class="small text-muted"><c:forEach var="sku" items="${line.skuCodes}"><c:out value="${sku}"/> </c:forEach></div>
+                <input class="form-control mb-2" type="number" name="goodQuantity_${line.variantId}" min="0" max="${line.quantity}" required>
+            </c:forEach>
+            <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="skuVerified" value="yes" required> Đã kiểm tra hàng và đối chiếu SKU</label>
+            <label class="form-label">Ghi chú kiểm tra</label>
+            <input class="form-control mb-2" name="reason" maxlength="400" required>
+            <button class="btn btn-primary" type="submit">Ghi nhận nhập kho</button>
+        </form>
+    </section>
+</c:if>
+<c:set var="failureLabels" value="${ {'CUSTOMER_REFUSED':'Khách từ chối nhận','UNREACHABLE':'Không liên lạc được','SHOP_ERROR':'Lỗi cửa hàng','OTHER':'Lý do khác'} }"/>
+<c:set var="deliveryLabels" value="${{'IN_TRANSIT':'Đang giao','FAILED':'Giao thất bại','DELIVERED':'Đã giao','RECEIVED_BACK':'Đã nhận về shop'}}"/>
+<c:if test="${status eq 'SHIPPING' or not empty deliveryHistory}">
+    <section class="so-card mb-3">
+        <h2>Quản lý giao hàng</h2>
+        <c:if test="${not empty delivery.status}">
+            <p>Lượt #GH${delivery.deliveryId} · Bàn giao cho đơn vị vận chuyển lúc
+                <fmt:formatDate value="${delivery.startedAt}" pattern="dd/MM/yyyy HH:mm"/></p>
+        </c:if>
+        <c:if test="${delivery.status eq 'FAILED'}"><p class="text-danger">Giao thất bại · <c:out value="${delivery.reason}"/></p></c:if>
+        <c:if test="${not empty deliveryHistory}">
+            <details class="mb-3"><summary>Lịch sử các lượt giao</summary>
+                <c:forEach var="attempt" items="${deliveryHistory}">
+                    <p class="small mb-1">Lượt #GH${attempt.deliveryId} ·
+                        <fmt:formatDate value="${attempt.startedAt}" pattern="dd/MM/yyyy HH:mm"/> ·
+                        <c:out value="${deliveryLabels[attempt.status]}" default="${attempt.status}"/>
+                        <c:if test="${not empty attempt.failureCategory}"> · <c:out value="${failureLabels[attempt.failureCategory]}"/></c:if>
+                        <c:if test="${not empty attempt.reason}"> · <c:out value="${attempt.reason}"/></c:if>
+                    </p>
+                </c:forEach>
+            </details>
+        </c:if>
+        <c:choose>
+            <c:when test="${empty delivery.status or delivery.status eq 'FAILED'}">
+                <form method="post" action="${ctx}/admin/orders" class="mb-3">
+                    <input type="hidden" name="csrfToken" value="${sessionScope.staffOrderToken}">
+                    <input type="hidden" name="orderId" value="${order.orderId}">
+                    <input type="hidden" name="action" value="${empty delivery.status ? 'registerDelivery' : 'retryDelivery'}">
+                    <button class="btn btn-primary" type="submit">${empty delivery.status ? 'Ghi nhận bàn giao' : 'Giao lại'}</button>
+                </form>
+                <c:if test="${delivery.status eq 'FAILED'}">
+                    <form method="post" action="${ctx}/admin/orders">
+                        <input type="hidden" name="csrfToken" value="${sessionScope.staffOrderToken}">
+                        <input type="hidden" name="orderId" value="${order.orderId}">
+                        <input type="hidden" name="action" value="receiveFailedDelivery">
+                        <p>Chỉ xác nhận sau khi hàng đã về shop. Kiểm tra số lượng còn bán được của từng biến thể.</p>
+                        <c:forEach var="line" items="${deliveryLines}">
+                            <label class="form-label"><c:out value="${line.name}"/> · Biến thể #${line.variantId} · Tổng ${line.quantity} · Số lượng tốt</label>
+                            <div class="small text-muted mb-1">SKU:
+                                <c:forEach var="sku" items="${line.skuCodes}"><c:out value="${sku}"/> </c:forEach>
+                            </div>
+                            <input class="form-control mb-2" type="number" name="goodQuantity_${line.variantId}" min="0" max="${line.quantity}" required>
+                        </c:forEach>
+                        <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="skuVerified" value="yes" required> Đã nhận đủ hàng và đối chiếu đúng SKU</label>
+                        <label class="form-label">Ghi chú nhận hàng</label>
+                        <input class="form-control mb-2" name="reason" maxlength="400" required>
+                        <c:if test="${delivery.failureCategory eq 'CUSTOMER_REFUSED'}">
+                            <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="customerResponsible" value="yes"> Đã xác minh khách chủ động từ chối và chịu trách nhiệm hủy</label>
+                        </c:if>
+                        <button class="btn btn-outline-danger" type="submit">Nhận hàng về shop và kết thúc đơn</button>
+                    </form>
+                </c:if>
+            </c:when>
+            <c:when test="${delivery.status eq 'IN_TRANSIT'}">
+                <form method="post" action="${ctx}/admin/orders">
+                    <input type="hidden" name="csrfToken" value="${sessionScope.staffOrderToken}">
+                    <input type="hidden" name="orderId" value="${order.orderId}">
+                    <input type="hidden" name="action" value="failDelivery">
+                    <label class="form-label">Nguyên nhân giao thất bại</label>
+                    <select name="failureCategory" class="form-select mb-2" required>
+                        <option value="">Chọn nguyên nhân</option>
+                        <option value="CUSTOMER_REFUSED">Khách từ chối nhận</option>
+                        <option value="UNREACHABLE">Không liên lạc được</option>
+                        <option value="SHOP_ERROR">Lỗi từ cửa hàng</option>
+                        <option value="OTHER">Lý do khác</option>
+                    </select>
+                    <label class="form-label">Chi tiết (không bắt buộc)</label>
+                    <input class="form-control mb-2" name="reason" maxlength="500" placeholder="Nhập thêm nếu cần">
+                    <button class="btn btn-outline-danger" type="submit">Ghi nhận giao thất bại</button>
+                </form>
+            </c:when>
+        </c:choose>
+    </section>
+</c:if>
             <c:if test="${sessionScope.loggedInUser.adminOrStaff and (canAdvanceOrder or canStaffCancel or pendingCancel or not empty skuProblem or not orderWorkflowEnabled)}">
                 <section class="so-panel so-actions">
                     <h2><i class="bi bi-clipboard-check" aria-hidden="true"></i>Xử lý đơn hàng</h2>
@@ -118,6 +212,12 @@
                                             <c:otherwise>
                                                 <c:set var="skuBlocked" value="${true}"/>
                                                 <div class="so-alert"><c:out value="${group.blockReason}"/></div>
+                                                <c:if test="${group.stockShort}">
+                                                    <button type="submit" form="stockRequest-${group.variantId}"
+                                                            class="btn btn-outline-primary mt-2">
+                                                        Báo Admin nhập kho
+                                                    </button>
+                                                </c:if>
                                                 <c:url var="manageSkus" value="/product-sku">
                                                     <c:param name="productId" value="${group.productId}"/>
                                                     <c:param name="variantId" value="${group.variantId}"/>
@@ -132,6 +232,7 @@
                             <c:if test="${status eq 'SHIPPING' and order.paymentMethod eq 'COD' and order.totalAmount gt 0}">
                                 <p class="alert alert-info">Chỉ xác nhận khi đã giao hàng và thu đủ <strong><fmt:formatNumber value="${order.totalAmount}"/> ₫</strong> tiền COD.</p>
                             </c:if>
+                            <c:if test="${status eq 'PACKING'}"><p>Chỉ xác nhận khi đã bàn giao hàng cho đơn vị vận chuyển.</p></c:if>
                             <div class="so-action-footer">
                                 <c:if test="${status eq 'PENDING_CONFIRMATION'}"><p id="skuSelectionStatus" role="status" data-blocked="${skuBlocked}">Chọn đủ mã SKU để xác nhận.</p></c:if>
                                 <div class="so-action-buttons">
@@ -147,6 +248,18 @@
                                 </div>
                             </div>
                         </form>
+                        <c:if test="${status eq 'PENDING_CONFIRMATION'}">
+                            <c:forEach var="group" items="${skuGroups}">
+                                <c:if test="${group.stockShort}">
+                                    <form id="stockRequest-${group.variantId}" method="post" action="${ctx}/admin/orders">
+                                        <input type="hidden" name="csrfToken" value="${sessionScope.staffOrderToken}">
+                                        <input type="hidden" name="orderId" value="${order.orderId}">
+                                        <input type="hidden" name="variantId" value="${group.variantId}">
+                                        <input type="hidden" name="action" value="requestStock">
+                                    </form>
+                                </c:if>
+                            </c:forEach>
+                        </c:if>
                     </c:if>
                     <c:if test="${canStaffCancel and not canAdvanceOrder}"><button type="button" class="btn btn-outline-danger" data-action="cancel">Hủy đơn hàng</button></c:if>
                     <c:if test="${paidOnline and (canStaffCancel or pendingCancel)}"><p class="so-muted mt-3 mb-0">Chấp nhận hủy đơn đã thanh toán VNPay sẽ tạo hồ sơ chờ hoàn tiền trong Quản lý hoàn tiền. Tiền chưa được hoàn tự động.</p></c:if>
@@ -219,4 +332,6 @@
         </dialog>
     </c:if>
 </section>
+
+</div>
 <%@include file="/WEB-INF/include/order-footer.jspf"%>

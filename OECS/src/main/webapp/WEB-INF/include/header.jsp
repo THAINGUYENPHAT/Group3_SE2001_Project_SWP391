@@ -16,6 +16,8 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/oecs-dialog.css?v=1" data-turbo-track="reload">
+        <script defer src="${pageContext.request.contextPath}/assets/js/oecs-dialog.js?v=1" data-turbo-track="reload"></script>
         <title><c:out value="${pageScope.checkoutTitle}" default="OECS - Brand & Enterprise Management"/></title>
 
         <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,12 +31,12 @@
             <%-- Checkout keeps its own navigation and dialogs while sharing the store header. --%>
             <c:when test="${not empty pageScope.checkoutPage}">
                 <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
-                <link rel="stylesheet" href="${ctx}/assets/css/checkout.css?v=3">
+                <link rel="stylesheet" href="${ctx}/assets/css/checkout.css?v=4">
                 <c:if test="${checkoutPage ne 'checkout'}">
                     <link rel="stylesheet" href="${ctx}/assets/css/${checkoutPage}.css?v=4">
                 </c:if>
                 <script defer src="${ctx}/assets/js/bootstrap.bundle.js"></script>
-                <script type="module" src="${ctx}/assets/js/navigation.js?v=4"></script>
+                <script type="module" src="${ctx}/assets/js/navigation.js?v=6"></script>
             </c:when>
             <c:otherwise>
                 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" data-turbo-track="dynamic">
@@ -47,7 +49,7 @@
                     </c:when>
                     <c:otherwise><meta name="turbo-visit-control" content="reload"></c:otherwise>
                 </c:choose>
-                <script type="module" src="${pageContext.request.contextPath}/assets/js/oecs-navigation.js?v=8" data-turbo-track="reload"></script>
+                <script type="module" src="${pageContext.request.contextPath}/assets/js/oecs-navigation.js?v=9" data-turbo-track="reload"></script>
             </c:otherwise>
         </c:choose>
     </head>

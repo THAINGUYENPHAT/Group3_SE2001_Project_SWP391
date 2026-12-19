@@ -106,9 +106,8 @@
                     event.preventDefault();
                     form.reportValidity();
 
-                } else if (newStatus.value === 'SUCCESS'
-                        && !window.confirm('Xác nhận khách hàng đã nhận tiền? Trạng thái này không thể thay đổi.')) {
-                    event.preventDefault();
+                } else if (newStatus.value === 'SUCCESS') {
+                    OECSDialog.confirmSubmit(event, 'Xác nhận khách hàng đã nhận tiền? Trạng thái này không thể thay đổi.', {title: 'Xác nhận hoàn tiền'});
                 }
             });
 
@@ -331,19 +330,18 @@
     // 2. RECEIVE RETURN PRODUCT
     // =========================================
 
-    function confirmReceiveProduct(form) {
+    function confirmReceiveProduct(event, form) {
 
         if (form.dataset.submitting === "true") {
 
             return false;
         }
 
-        const confirmed = window.confirm(
+        const confirmed = OECSDialog.confirmSubmit(event, 
                 "Xác nhận cửa hàng đã nhận đủ số lượng "
                 + "sản phẩm trả lại? "
                 + "Sản phẩm sẽ chuyển sang chờ "
-                + "kiểm tra chất lượng."
-                );
+                + "kiểm tra chất lượng.", {title: "Xác nhận đã nhận hàng"});
 
         if (!confirmed) {
 
@@ -408,106 +406,43 @@
         }
     }
 
+    function updateQCButton(form) {
+        const destination = form.querySelector(".qc-destination")?.value;
+        const button = form.querySelector(".qc-submit");
+        if (!button) return;
+        const valid = ["GOOD", "DEFECTIVE", "REJECT"].includes(destination);
+        button.disabled = !valid;
+        button.className = "btn btn-sm qc-submit " + (!valid ? "btn-secondary" : destination === "REJECT" ? "btn-danger" : "btn-success");
+        button.textContent = destination === "REJECT" ? "Xác nhận từ chối" : valid ? "Xác nhận đạt QC" : "Xác nhận kết quả";
+    }
     function validateQCForm(event, form) {
-
-        if (form.dataset.submitting === "true") {
-
-            return false;
-        }
-
-        const actionInput = form.querySelector(
-                ".qc-action"
-                );
-
-        const restockInput = form.querySelector(
-                ".qc-destination"
-                );
-
-        const noteInput = form.querySelector(".qc-note");
-
-        const submitter = event.submitter;
-
-        const action = submitter
-                ? submitter.dataset.qcAction
-                : null;
-
+        if (form.dataset.submitting === "true") return false;
+        const actionInput = form.querySelector(".qc-action");
+        const destination = form.querySelector(".qc-destination")?.value;
+        const note = form.querySelector(".qc-note");
+        const button = form.querySelector(".qc-submit");
         clearQCError(form);
-
-        if (!actionInput || !restockInput) {
-
-            showQCError(
-                    form,
-                    "Thông tin biểu mẫu QC không hợp lệ."
-                    );
-
+        if (!actionInput || !["GOOD", "DEFECTIVE", "REJECT"].includes(destination)) {
+            showQCError(form, "Vui lòng chọn kết quả kiểm tra chất lượng.");
+            form.querySelector(".qc-destination")?.focus();
             return false;
         }
-
-        if (action !== "qcPass" && action !== "qcFail") {
-
-            showQCError(
-                    form,
-                    "Vui lòng chọn kết quả kiểm tra chất lượng."
-                    );
-
+        if (note && note.value.trim().length > 900) {
+            showQCError(form, "Ghi chú QC không được vượt quá 900 ký tự.");
+            note?.focus();
             return false;
         }
-
-        if (!noteInput || noteInput.value.trim().length < 1
-                || noteInput.value.trim().length > 900) {
-            showQCError(form, "Ghi chú QC phải từ 1 đến 900 ký tự.");
-            if (noteInput) {
-                noteInput.focus();
-            }
-            return false;
-        }
-        noteInput.value = noteInput.value.trim();
-
-        const destination = restockInput.value;
-        if (action === "qcPass" && !["GOOD", "DEFECTIVE"].includes(destination)) {
-            showQCError(form, "Chọn kho bán hoặc kho lỗi để xác nhận đạt QC.");
-            restockInput.focus();
-            return false;
-        }
-        if (action === "qcFail" && destination !== "") {
-            showQCError(form, "Chọn không nhập kho nếu từ chối hàng trả.");
-            restockInput.focus();
-            return false;
-        }
-
-        const confirmMessage = action === "qcFail"
-                ? "Từ chối hàng trả? Hệ thống không nhập kho và không tạo hoàn tiền."
-                : "Xác nhận nhập " + (destination === "GOOD" ? "kho bán" : "kho lỗi")
-                  + " và tạo hồ sơ hoàn tiền cho SKU này?";
-
-        if (!window.confirm(confirmMessage)) {
-
-            return false;
-        }
-
-        // Sử dụng hidden input để giữ action
-        // khi các nút submit bị disable.
-
-        actionInput.value = action;
-
+        if (note) note.value = note.value.trim();
+        const reject = destination === "REJECT";
+        const message = reject ? "Xác nhận từ chối trả hàng? Hệ thống không nhập kho và không hoàn tiền."
+                : "Xác nhận đạt QC, nhập " + (destination === "GOOD" ? "kho bán" : "kho lỗi") + " và tạo hồ sơ hoàn tiền?";
+        if (!OECSDialog.confirmSubmit(event, message, {title: "Xác nhận kiểm tra chất lượng"})) return false;
+        actionInput.value = reject ? "qcFail" : "qcPass";
         form.dataset.submitting = "true";
-
-        form.querySelectorAll(
-                'button[type="submit"]'
-                ).forEach(function (button) {
-
-            button.disabled = true;
-        });
-
-        if (submitter) {
-
-            submitter.textContent = "Đang xử lý...";
-        }
-
+        if (button) { button.disabled = true; button.textContent = "Đang xử lý..."; }
         return true;
     }
 
-    // =========================================
     // 4. INITIALIZATION
     // =========================================
 
@@ -544,14 +479,11 @@
                             form.querySelector(".qc-destination");
 
                     if (restockInput) {
-
-                        restockInput.addEventListener(
-                                "change",
-                                function () {
-
-                                    clearQCError(form);
-                                }
-                        );
+                        updateQCButton(form);
+                        restockInput.addEventListener("change", function () {
+                            clearQCError(form);
+                            updateQCButton(form);
+                        }, {signal: controller.signal});
                     }
                 });
 

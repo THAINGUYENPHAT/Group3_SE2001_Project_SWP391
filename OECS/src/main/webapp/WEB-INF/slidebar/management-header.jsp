@@ -8,16 +8,17 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/oecs-dialog.css?v=1">
+        <script defer src="${pageContext.request.contextPath}/assets/js/oecs-dialog.js?v=1"></script>
         <title>OECS - ${managementUser.admin ? 'Quản trị hệ thống' : 'Khu vực nhân viên'}</title>
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
         <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/bootstrap.css">
         <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
         <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/css/store-layout.css">
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/slidebar/css/management-shell.css">
-        <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-shell.js" defer></script>
-        <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-navigation.js?v=20261217-4" defer></script>
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/slidebar/css/management-shell.css?v=20261217-order-ui">
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/slidebar/css/management-ui.css?v=20261217-filters">
+        <c:if test="${empty pageScope.checkoutPage}"><script defer src="${pageContext.request.contextPath}/assets/slidebar/js/management-filters.js?v=20261218-1"></script></c:if>
+        <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-shell.js?v=20261218-return-filters" defer></script>
+        <script src="${pageContext.request.contextPath}/assets/slidebar/js/management-navigation.js?v=20261218-dialogs" defer></script>
     </head>
     <body class="oecs-management" data-oecs-context-path="${pageContext.request.contextPath}" data-oecs-management-account="${managementUser.accountId}">
         <header class="management-topbar">
@@ -48,37 +49,34 @@
         <aside class="management-sidebar" id="management-sidebar" aria-label="Menu quản lý">
             <nav class="management-nav">
                 <a class="${fn:endsWith(managementPath, '/dashboard') ? 'is-active' : ''}" href="${pageContext.request.contextPath}${managementUser.admin ? '/admin/dashboard' : '/staff/dashboard'}"><i class="bi bi-house-door" aria-hidden="true"></i>Dashboard</a>
-                <div class="management-nav-heading">Chức năng</div>
-                <c:choose>
-                    <c:when test="${managementUser.staff}">
-                        <a class="${managementPath eq '/staff/customers' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/customers"><i class="bi bi-people" aria-hidden="true"></i>Quản lý khách hàng</a>
-                        <a class="${managementPath eq '/brand' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/brand?view=list"><i class="bi bi-tag" aria-hidden="true"></i>Quản lý thương hiệu</a>
-                        <a class="${managementPath eq '/product' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product?view=list"><i class="bi bi-box-seam" aria-hidden="true"></i>Quản lý sản phẩm</a>
-                        <a class="${managementPath eq '/product-sku' or managementPath eq '/sku-bulk' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product-sku"><i class="bi bi-upc" aria-hidden="true"></i>Quản lý SKU</a>
-                        <a class="${managementPath eq '/staff/voucher' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/voucher"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>Quản lý voucher</a>
-                        <a class="${managementPath eq '/staff/reviews' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/reviews"><i class="bi bi-star" aria-hidden="true"></i>Quản lý đánh giá sản phẩm</a>
-                        <a class="${managementPath eq '/staff/return-exchange' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/return-exchange"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Quản lý yêu cầu trả hàng</a>
-                        <a class="${fn:startsWith(managementPath, '/admin/orders') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/orders"><i class="bi bi-receipt" aria-hidden="true"></i>Quản lý đơn hàng</a>
-                        <a class="${managementPath eq '/staff/refunds' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/refunds"><i class="bi bi-cash-coin" aria-hidden="true"></i>Quản lý hoàn tiền</a>
-                        <a class="${managementPath eq '/inventory' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/inventory"><i class="bi bi-box2" aria-hidden="true"></i>Quản lý tồn kho</a>
-                    </c:when>
-                    <c:when test="${managementUser.admin}">
-                        <a class="${managementPath eq '/staff/customers' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/customers"><i class="bi bi-people" aria-hidden="true"></i>Quản lý khách hàng</a>
-                        <a class="${managementPath eq '/user' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/user"><i class="bi bi-people" aria-hidden="true"></i>Quản lý tài khoản nhân viên</a>
-                        <a class="${managementPath eq '/product' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product?view=list"><i class="bi bi-box-seam" aria-hidden="true"></i>Quản lý sản phẩm</a>
-                        <a class="${managementPath eq '/product-sku' or managementPath eq '/sku-bulk' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product-sku"><i class="bi bi-upc" aria-hidden="true"></i>Quản lý SKU</a>
-                        <a class="${managementPath eq '/inventory' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/inventory"><i class="bi bi-box2" aria-hidden="true"></i>Quản lý tồn kho</a>
-                        <a class="${managementPath eq '/brand' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/brand?view=list"><i class="bi bi-tag" aria-hidden="true"></i>Quản lý thương hiệu</a>
-                        <a class="${managementPath eq '/category' and param.view ne 'variantAttributes' and param.view ne 'specificationAttributes' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/category?view=list"><i class="bi bi-layers" aria-hidden="true"></i>Quản lý danh mục</a>
-                        <a class="${managementPath eq '/category' and (param.view eq 'variantAttributes' or param.view eq 'specificationAttributes') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/category?view=specificationAttributes"><i class="bi bi-sliders" aria-hidden="true"></i>Quản lý thuộc tính</a>
-                        <a class="${managementPath eq '/staff/voucher' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/voucher"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>Quản lý voucher</a>
-                        <a class="${managementPath eq '/staff/reviews' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/reviews"><i class="bi bi-star" aria-hidden="true"></i>Quản lý đánh giá sản phẩm</a>
-                        <a class="${fn:startsWith(managementPath, '/admin/report') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/report"><i class="bi bi-bar-chart" aria-hidden="true"></i>Báo cáo</a>
-                        <a class="${managementPath eq '/admin/audit-log' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/audit-log"><i class="bi bi-journal-text" aria-hidden="true"></i>Audit Log</a>
-                        <a class="${fn:startsWith(managementPath, '/admin/orders') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/orders"><i class="bi bi-receipt" aria-hidden="true"></i>Quản lý đơn hàng</a>
-                        <a class="${managementPath eq '/staff/refunds' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/refunds"><i class="bi bi-cash-coin" aria-hidden="true"></i>Quản lý hoàn tiền</a>
-                    </c:when>
-                </c:choose>
+                <div class="management-nav-heading">Công việc hằng ngày</div>
+                <a class="${fn:startsWith(managementPath, '/admin/orders') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/orders"><i class="bi bi-receipt" aria-hidden="true"></i>Quản lý đơn hàng</a>
+                <a class="${managementPath eq '/staff/return-exchange' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/return-exchange"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Quản lý yêu cầu trả hàng</a>
+                <a class="${managementPath eq '/staff/refunds' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/refunds"><i class="bi bi-cash-coin" aria-hidden="true"></i>Quản lý hoàn tiền</a>
+                <a class="${managementPath eq '/staff/customers' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/customers"><i class="bi bi-people" aria-hidden="true"></i>Quản lý khách hàng</a>
+                <c:if test="${managementUser.admin}">
+                    <a class="${managementPath eq '/admin/stock-requests' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/stock-requests"><i class="bi bi-box-arrow-in-down" aria-hidden="true"></i>Yêu cầu nhập kho</a>
+                    <a class="${fn:startsWith(managementPath, '/admin/report') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/report"><i class="bi bi-bar-chart" aria-hidden="true"></i>Báo cáo</a>
+                </c:if>
+                <div class="management-nav-heading">Hàng hóa</div>
+                <a class="${managementPath eq '/product' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product?view=list"><i class="bi bi-box-seam" aria-hidden="true"></i>Quản lý sản phẩm</a>
+                <a class="${managementPath eq '/product-sku' or managementPath eq '/sku-bulk' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/product-sku"><i class="bi bi-upc" aria-hidden="true"></i>Quản lý SKU</a>
+                <a class="${managementPath eq '/inventory' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/inventory"><i class="bi bi-box2" aria-hidden="true"></i>Quản lý tồn kho</a>
+                <a class="${managementPath eq '/staff/voucher' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/voucher"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>Quản lý voucher</a>
+                <a class="${managementPath eq '/staff/reviews' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/staff/reviews"><i class="bi bi-star" aria-hidden="true"></i>Quản lý đánh giá sản phẩm</a>
+                <div class="management-nav-heading">Danh mục</div>
+                <a class="${managementPath eq '/brand' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/brand?view=list"><i class="bi bi-tag" aria-hidden="true"></i>Quản lý thương hiệu</a>
+                <c:if test="${managementUser.admin}">
+                    <a class="${managementPath eq '/category' and param.view ne 'variantAttributes' and param.view ne 'specificationAttributes' and param.view ne 'manageAttributes' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/category?view=list"><i class="bi bi-layers" aria-hidden="true"></i>Quản lý danh mục</a>
+                </c:if>
+                <c:if test="${managementUser.admin}">
+                    <a class="${managementPath eq '/category' and (param.view eq 'variantAttributes' or param.view eq 'specificationAttributes' or param.view eq 'manageAttributes') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/category?view=manageAttributes"><i class="bi bi-sliders" aria-hidden="true"></i>Quản lý thuộc tính</a>
+                </c:if>
+                <c:if test="${managementUser.admin}">
+                <div class="management-nav-heading">Quản trị</div>
+                <a class="${managementPath eq '/user' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/user"><i class="bi bi-people" aria-hidden="true"></i>Quản lý tài khoản nhân viên</a>
+                <a class="${managementPath eq '/admin/audit-log' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admin/audit-log"><i class="bi bi-journal-text" aria-hidden="true"></i>Audit Log</a>
+                </c:if>
             </nav>
             <div class="management-sidebar-footer">
                 <a class="${managementPath eq '/profile' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/profile"><i class="bi bi-person" aria-hidden="true"></i>${managementUser.staff ? 'Hồ sơ nhân viên' : 'Hồ sơ cá nhân'}</a>

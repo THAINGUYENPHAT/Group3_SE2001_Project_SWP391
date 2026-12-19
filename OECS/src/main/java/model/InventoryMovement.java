@@ -181,27 +181,23 @@ public class InventoryMovement {
     // =====================================================
     public Integer getAvailableBefore() {
 
-        if (reservedBefore == null
-                || defectiveBefore == null) {
+        if (defectiveBefore == null) {
 
             return null;
         }
 
         return quantityBefore
-                - reservedBefore
                 - defectiveBefore;
     }
 
     public Integer getAvailableAfter() {
 
-        if (reservedAfter == null
-                || defectiveAfter == null) {
+        if (defectiveAfter == null) {
 
             return null;
         }
 
         return quantityAfter
-                - reservedAfter
                 - defectiveAfter;
     }
 

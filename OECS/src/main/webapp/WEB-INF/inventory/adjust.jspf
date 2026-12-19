@@ -1,0 +1,288 @@
+<%@page pageEncoding="UTF-8"%>
+
+<div class="management-form-page">
+
+    <div class="management-page-heading">
+
+        <div>
+
+            <h1 class="heading mb-2">
+                Điều chỉnh tồn kho
+            </h1>
+
+            <p class="text-muted">
+                Ghi nhận thay đổi số lượng của phiên bản sản phẩm.
+            </p>
+
+        </div>
+
+    </div>
+
+    <c:choose>
+
+        <c:when test="${canAdjustStock
+                        and sessionScope.loggedInUser.admin
+                        and not empty items
+                        and items[0].editable}">
+
+            <c:set var="item" value="${items[0]}"/>
+
+            <form class="box p-4"
+                  method="POST"
+                  action="${back}">
+
+                <%-- PRODUCT INFORMATION --%>
+                <h2 class="h5 fw-bold">
+
+                    <c:out value="${item.productName}"/>
+
+                    <span class="text-muted">
+                        · #${item.variantId}
+                    </span>
+
+                </h2>
+
+                <%-- VARIANT ATTRIBUTES --%>
+                <div class="mb-3">
+
+                    <c:forEach items="${attrs[item.variantId]}"
+                               var="a">
+
+                        <span class="badge bg-primary-subtle
+                              text-primary border me-2 mb-2">
+
+                            <c:out value="${a.key}"/>
+
+                            <c:out value="${a.value}"/>
+
+                        </span>
+
+                    </c:forEach>
+
+                    <c:if test="${empty attrs[item.variantId]}">
+
+                        <span class="text-muted">
+                            Phiên bản tiêu chuẩn
+                        </span>
+
+                    </c:if>
+
+                </div>
+
+                <%-- CURRENT STOCK --%>
+                <div class="row g-3 mb-4">
+
+                    <div class="col-12 col-md-4">
+
+                        <div class="border rounded-3 p-3 h-100">
+
+                            <div class="text-muted mb-2">
+                                Tồn thực tế
+                            </div>
+
+                            <div class="fs-4 fw-bold text-dark">
+                                ${item.stockQuantity}
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    <div class="col-12 col-md-4">
+
+                        <div class="border rounded-3 p-3 h-100">
+
+                            <div class="text-muted mb-2">
+                                Hàng lỗi
+                            </div>
+
+                            <div class="fs-4 fw-bold text-danger">
+                                ${item.defectiveQuantity}
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    <div class="col-12 col-md-4">
+
+                        <div class="border rounded-3 p-3 h-100">
+
+                            <div class="text-muted mb-2">
+                                Khả dụng
+                            </div>
+
+                            <div class="fs-4 fw-bold text-success">
+                                ${item.availableQuantity}
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <%-- SECURITY AND STOCK VERSION --%>
+                <input type="hidden"
+                       name="csrfToken"
+                       value="${fn:escapeXml(csrfToken)}">
+
+                <input type="hidden"
+                       name="stockVersion"
+                       value="${item.stockVersion}">
+
+                <input type="hidden"
+                       name="variantId"
+                       value="${item.variantId}">
+
+                <%-- ADJUSTMENT FORM --%>
+                <div class="row g-3">
+
+                    <div class="col-12 col-md-8">
+
+                        <label for="inventoryAction"
+                               class="form-label fw-semibold">
+
+                            Thao tác
+
+                        </label>
+
+                        <select id="inventoryAction"
+                                class="form-select"
+                                name="action"
+                                required>
+
+                            <option value="IN">
+                                Nhập thêm
+                            </option>
+
+                            <option value="OUT">
+                                Xuất kho
+                            </option>
+
+                            <option value="SET">
+                                Kiểm kê
+                            </option>
+
+                            <option value="MARK_DEFECTIVE">
+                                Chuyển sang hàng lỗi
+                            </option>
+
+                            <option value="RESTORE_DEFECTIVE">
+                                Khôi phục hàng lỗi
+                            </option>
+
+                            <option value="SUPPLIER_RETURN">
+                                Trả nhà cung cấp
+                            </option>
+
+                        </select>
+
+                    </div>
+
+                    <div class="col-12 col-md-4">
+
+                        <label for="inventoryQuantity"
+                               class="form-label fw-semibold">
+
+                            Số lượng
+
+                        </label>
+
+                        <input id="inventoryQuantity"
+                               class="form-control"
+                               name="quantity"
+                               type="number"
+                               min="0"
+                               max="2147483647"
+                               step="1"
+                               value="1"
+                               required>
+
+                    </div>
+
+                    <div class="col-12">
+
+                        <label for="inventoryNote"
+                               class="form-label fw-semibold">
+
+                            Lý do điều chỉnh
+
+                        </label>
+
+                        <input id="inventoryNote"
+                               class="form-control"
+                               name="note"
+                               type="text"
+                               maxlength="500"
+                               placeholder="Nhập lý do điều chỉnh tồn kho"
+                               required>
+
+                        <div class="form-text">
+
+                            Tối đa 500 ký tự.
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <%-- INSTRUCTIONS --%>
+                <div class="alert alert-info mt-4 mb-4">
+
+                    <i class="bi bi-info-circle me-1"></i>
+
+                    Kiểm kê sẽ đặt lại tổng tồn thực tế.
+                    Chỉ hàng lỗi mới được trả nhà cung cấp.
+
+                </div>
+
+                <%-- ACTION BUTTONS --%>
+                <div class="line justify-content-end">
+
+                    <a class="btn btn-outline-secondary px-4"
+                       href="${back}&amp;focus=${item.variantId}">
+
+                        <i class="bi bi-x-lg me-1"></i>
+                        Hủy
+
+                    </a>
+
+                    <button class="btn btn-primary px-4"
+                            type="submit">
+
+                        <i class="bi bi-check-lg me-1"></i>
+                        Lưu điều chỉnh
+
+                    </button>
+
+                </div>
+
+            </form>
+
+        </c:when>
+
+        <c:otherwise>
+
+            <div class="alert alert-warning">
+
+                <i class="bi bi-exclamation-triangle me-1"></i>
+
+                Phiên bản không tồn tại hoặc không thể điều chỉnh tồn kho.
+
+            </div>
+
+            <a href="${back}"
+               class="btn btn-outline-secondary">
+
+                <i class="bi bi-arrow-left me-1"></i>
+                Quay lại kho
+
+            </a>
+
+        </c:otherwise>
+
+    </c:choose>
+
+</div>

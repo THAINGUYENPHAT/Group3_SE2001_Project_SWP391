@@ -3,6 +3,7 @@
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<div class="management-screen">
 
 <style>
     .delete-page {
@@ -217,9 +218,11 @@
                 </a>
             </div>
         </form>
-        
+
     </div>
 
 </div>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp" %>

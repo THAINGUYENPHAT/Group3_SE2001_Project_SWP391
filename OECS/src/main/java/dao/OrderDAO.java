@@ -274,7 +274,7 @@ public class OrderDAO {
                 + "h.actor_type, h.updated_at "
                 + "FROM dbo.ORDER_STATUS_HISTORY h, dbo.[ORDER] o, dbo.CUSTOMER c "
                 + "WHERE h.order_id = o.order_id AND o.customer_id = c.customer_id "
-                + "AND c.account_id = ? AND o.order_id = ? "
+                + "AND c.account_id = ? AND o.order_id = ? AND h.delivery_event IS NULL "
                 + "ORDER BY h.updated_at, h.status_id";
 
         List<Map<String, Object>> history = new ArrayList<>();
@@ -342,7 +342,7 @@ public class OrderDAO {
      * nor currently locked.
      */
     public int requireActiveCustomer(Connection conn, int userId) throws SQLException {
-        String sql = "SELECT c.customer_id FROM dbo.CUSTOMER c, dbo.ACCOUNT a "
+        String sql = "SELECT c.customer_id FROM dbo.CUSTOMER c, dbo.IDENTITY_DIRECTORY a "
                 + "WHERE c.account_id = a.account_id AND a.account_id = ? "
                 + "AND a.account_type = 'CUSTOMER' AND a.is_active = 1 AND a.deleted_at IS NULL "
                 + "AND (a.locked_until IS NULL OR a.locked_until <= SYSDATETIME())";
@@ -387,7 +387,7 @@ public class OrderDAO {
         boolean selectedMode = selectedIds != null;
         List<CartLine> lines = new ArrayList<>();
         StringBuilder itemsSql = new StringBuilder("SELECT ci.CART_PRODUCT_id, ci.variant_id, "
-                + "ci.quantity, v.price, v.stock_quantity, v.reserved_quantity, v.defective_quantity, "
+                + "ci.quantity, v.price, v.stock_quantity, v.defective_quantity, "
                 + "v.is_active AS variant_active, p.is_active AS product_active, p.is_archived, "
                 + "c.is_active AS category_active, b.is_active AS brand_active, k.sku_id "
                 + "FROM dbo.CART_PRODUCT ci WITH (UPDLOCK, HOLDLOCK), "
@@ -418,7 +418,7 @@ public class OrderDAO {
                     int quantity = rs.getInt("quantity");
                     BigDecimal price = rs.getBigDecimal("price");
                     int available = rs.getInt("stock_quantity")
-                            - rs.getInt("reserved_quantity") - rs.getInt("defective_quantity");
+                            - rs.getInt("defective_quantity");
                     if (!rs.getBoolean("variant_active") || !rs.getBoolean("product_active")
                             || rs.getBoolean("is_archived") || !rs.getBoolean("category_active")
                             || !rs.getBoolean("brand_active")) {
@@ -452,7 +452,8 @@ public class OrderDAO {
             BigDecimal subtotal) throws SQLException {
         String sql = "SELECT voucher_id, discount_type, discount_value, "
                 + "max_discount, usage_limit, per_user_limit FROM dbo.VOUCHER WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE UPPER(code) = UPPER(?) AND SYSDATETIME() BETWEEN valid_from AND valid_to "
+                + "WHERE UPPER(code) = UPPER(?) "
+                + "AND DATEADD(HOUR, 7, SYSUTCDATETIME()) BETWEEN valid_from AND valid_to "
                 + "AND min_order_value <= ?";
         int voucherId;
         String discountType;
@@ -528,7 +529,8 @@ public class OrderDAO {
      * reservation succeeds.
      */
     public void recordVoucherUsage(Connection conn, int voucherId, int orderId) throws SQLException {
-        String sql = "INSERT INTO dbo.VOUCHER_USAGE (voucher_id, order_id) VALUES (?, ?)";
+        String sql = "INSERT INTO dbo.VOUCHER_USAGE (voucher_id, order_id, used_at) "
+                + "VALUES (?, ?, DATEADD(HOUR, 7, SYSUTCDATETIME()))";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, voucherId);
             ps.setInt(2, orderId);

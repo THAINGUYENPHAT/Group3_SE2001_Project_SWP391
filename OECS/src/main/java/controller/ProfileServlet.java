@@ -58,7 +58,7 @@ public class ProfileServlet extends HttpServlet {
                     request.setAttribute("defaultAddress", defaultAddress);
                 } catch (SQLException ex) {
                     LOGGER.log(Level.SEVERE, "Lỗi lấy địa chỉ mặc định", ex);
-                    throw new ServletException("Không thể tải địa chỉ mặc định.", ex);
+                    request.setAttribute("profileError", "Không thể tải địa chỉ mặc định.");
                 }
             }
 
@@ -111,10 +111,12 @@ public class ProfileServlet extends HttpServlet {
                     request.setAttribute("defaultAddress", defaultAddress);
                 } catch (SQLException ex) {
                     LOGGER.log(Level.SEVERE, "Lỗi lấy địa chỉ mặc định", ex);
-                    throw new ServletException("Không thể tải địa chỉ mặc định.", ex);
+
+                    if (request.getAttribute("profileError") == null) {
+                        request.setAttribute("profileError", "Không thể tải địa chỉ mặc định.");
+                    }
                 }
             }
-
             request.getRequestDispatcher("/WEB-INF/profile.jsp").forward(request, response);
         }
     }

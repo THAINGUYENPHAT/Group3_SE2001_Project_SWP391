@@ -3,15 +3,20 @@
 <%@taglib prefix="fn" uri="jakarta.tags.functions" %>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<div class="management-screen">
 
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
+<div class="brand-management">
+<div class="brand-page-heading management-page-heading">
     <div>
-        <h3 class="fw-bold text-dark mb-1">Quản lý Thương Hiệu</h3>
-        <p class="text-muted fs-7 mb-0">Hiển thị danh sách các nhãn hàng và đối tác kinh doanh trong hệ thống.</p>
+        <h1>Quản lý thương hiệu</h1>
+        <p>Danh sách thương hiệu và các sản phẩm liên kết trong hệ thống.</p>
     </div>
-
+    <c:if test="${sessionScope.loggedInUser.admin}">
+        <a class="btn btn-primary brand-create" href="${pageContext.request.contextPath}/brand?view=create">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>Thêm thương hiệu
+        </a>
+    </c:if>
 </div>
-
 
 <c:if test="${not empty param.success}">
     <div class="alert alert-success alert-dismissible fade show" role="alert">
@@ -85,71 +90,37 @@
         </div>
     </c:when>
     <c:otherwise>
-<div class="row g-3 mb-4">
-    <div class="col-12 col-sm-6 col-lg-4">
-        <div class="stat-card">
-            <div class="d-flex align-items-center justify-content-between">
-                <span class="text-muted fs-7 fw-medium">${empty keyword ? 'Tổng thương hiệu' : 'Thương hiệu tìm thấy'}</span>
-                <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2"><i class="bi bi-tags-fill"></i></span>
-            </div>
-            <div class="mt-2">
-                <span class="fs-3 fw-bold text-dark">${totalBrands}</span>
-            </div>
+<div class="brand-summary" aria-label="Tổng quan thương hiệu">
+    <div class="stat-card">
+        <div class="d-flex align-items-center justify-content-between">
+            <span class="text-muted">${empty keyword ? 'Tổng thương hiệu' : 'Kết quả tìm kiếm'}</span>
+            <span class="badge bg-primary-subtle text-primary rounded-pill"><i class="bi bi-tags" aria-hidden="true"></i></span>
         </div>
+        <div class="brand-stat-value"><strong>${totalBrands}</strong><span>Thương hiệu</span></div>
     </div>
-
-
+    <div class="stat-card">
+        <div class="d-flex align-items-center justify-content-between">
+            <span class="text-muted">Đang kinh doanh</span>
+            <span class="badge bg-success-subtle text-success rounded-pill"><i class="bi bi-check-circle" aria-hidden="true"></i></span>
+        </div>
+        <div class="brand-stat-value"><strong>${tradingBrandCount}</strong><span>Thương hiệu có sản phẩm</span></div>
+    </div>
 </div>
 
-<div class="card-custom overflow-hidden">
-
-    <div class="p-3 border-bottom d-flex flex-column flex-sm-row justify-content-between align-items-center gap-3 bg-white">
-        <form action="${pageContext.request.contextPath}/brand"
-              method="get"
-              class="search-box w-100 w-sm-auto d-flex align-items-center gap-2"
-              style="min-width: 300px;">
-
-            <input type="hidden" name="view" value="list">
-
-            <i class="bi bi-search"></i>
-
-            <input type="text"
-                   name="keyword"
-                   class="form-control"
-                   placeholder="Tìm kiếm thương hiệu..."
-                   value="<c:out value='${keyword}'/>">
-
-            <button type="submit"
-                    class="btn btn-primary"
-                    title="Tìm kiếm">
-                Tìm
-            </button>
-
-            <c:if test="${not empty keyword}">
-                <a href="${pageContext.request.contextPath}/brand?view=list"
-                   class="btn btn-outline-secondary"
-                   title="Xóa tìm kiếm">
-                    <i class="bi bi-x-lg"></i>
-                </a>
-            </c:if>
-        </form>
-        <div class="d-flex align-items-center gap-2 w-100 w-sm-auto justify-content-end">
-            <c:if test="${sessionScope.loggedInUser.admin}"><a class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3 d-inline-flex align-items-center gap-2"
-               href="${pageContext.request.contextPath}/brand?view=create">
-                    <i class="bi bi-plus-lg fs-6"></i>
-                    <span>Thêm thương hiệu</span>
-                </a></c:if>
-            </div>
-        </div>
+<div class="card-custom brand-list-card">
+    <form action="${pageContext.request.contextPath}/brand" method="get" class="management-filters">
+<input type="hidden" name="view" value="list">
+<label class="management-filter-field management-filter-search"><span>Từ khóa</span><span class="management-filter-input"><i class="bi bi-search" aria-hidden="true"></i><input id="brand-keyword" type="search" name="keyword" class="form-control" placeholder="Nhập tên thương hiệu..." value="<c:out value='${keyword}'/>"></span></label><div class="management-filter-actions"><button type="submit" class="btn btn-primary management-filter-apply"><i class="bi bi-funnel" aria-hidden="true"></i>Lọc</button><a class="btn btn-outline-secondary management-filter-reset" href="${pageContext.request.contextPath}/brand?view=list"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Đặt lại</a></div>
+</form>
 
         <div class="table-responsive">
-            <table class="table table-custom align-middle">
+            <table class="table table-custom align-middle mb-0">
                 <thead>
                     <tr>
-                        <th style="width: 90px;">MÃ ID</th>
+                        <th style="width: 100px;">Mã</th>
                         <th>THƯƠNG HIỆU</th>
                         <th>TRẠNG THÁI</th>
-                        <th style="width: 140px;" class="text-end">THAO TÁC</th>
+                        <c:if test="${sessionScope.loggedInUser.admin}"><th style="width: 140px;" class="text-end">Thao tác</th></c:if>
                     </tr>
                 </thead>
                 <tbody>
@@ -190,61 +161,49 @@
 
                                         <div>
                                             <div class="fw-bold text-dark fs-6"><c:out value="${brand.brandName}"/></div>
-                                            <div class="text-muted fs-7">Hệ thống phân phối chính hãng</div>
+                                            <div class="text-muted small">${empty productCounts[brand.brandId] ? 0 : productCounts[brand.brandId]} sản phẩm liên kết</div>
                                         </div>
                                     </div>
                                 </td>
                                 <td>
                                     <c:choose>
-                                        <c:when test="${not brand.active}">
-                                            <span class="badge bg-secondary text-white">Đã ngừng hoạt động</span>
-                                        </c:when>
-                                        <c:when test="${productCounts[brand.brandId] > 0}">
+                                        <c:when test="${brand.active}">
                                             <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">
                                                 <i class="bi bi-check-circle-fill me-1"></i>
                                                 Đang kinh doanh
                                             </span>
+                                            <c:if test="${productCounts[brand.brandId] == 0}">
+                                                <div class="small text-muted mt-1">Chưa có sản phẩm</div>
+                                            </c:if>
                                         </c:when>
                                         <c:otherwise>
                                             <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1">
-                                                <i class="bi bi-box-seam me-1"></i>
-                                                Chưa có sản phẩm
+                                                <i class="bi bi-pause-circle-fill me-1"></i>
+                                                Ngừng kinh doanh
                                             </span>
                                         </c:otherwise>
                                     </c:choose>
                                 </td>
-                                <td class="text-end">
-                                    <div class="d-inline-flex gap-1">
-                                        <c:if test="${sessionScope.loggedInUser.admin}"><a href="${pageContext.request.contextPath}/brand?view=edit&id=${brand.brandId}"
-                                           class="btn btn-sm btn-light text-primary border rounded-2 px-2 py-1"
-                                           title="Chỉnh sửa">
-                                                <i class="bi bi-pencil-square"></i>
-                                            </a></c:if>
-                                        <c:if test="${sessionScope.loggedInUser.admin and brand.active}">
-
-                                            <a href="${pageContext.request.contextPath}/brand?view=delete&id=${brand.brandId}"
-                                               class="btn btn-sm btn-light text-danger border rounded-2 px-2 py-1"
-                                               title="Xóa">
-
-                                                <i class="bi bi-trash"></i>
-
-                                            </a>
-
-                                        </c:if>
-                                    </div>
-                                </td>
+                                <c:if test="${sessionScope.loggedInUser.admin}">
+                                    <td class="text-end">
+                                        <div class="brand-actions">
+                                            <a href="${pageContext.request.contextPath}/brand?view=edit&amp;id=${brand.brandId}" class="brand-action" title="Chỉnh sửa thương hiệu" aria-label="Chỉnh sửa thương hiệu <c:out value='${brand.brandName}'/>"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
+                                            <c:if test="${brand.active}">
+                                            <a href="${pageContext.request.contextPath}/brand?view=delete&amp;id=${brand.brandId}" class="brand-action brand-action-danger" title="Xóa thương hiệu" aria-label="Xóa thương hiệu <c:out value='${brand.brandName}'/>"><i class="bi bi-trash" aria-hidden="true"></i></a>
+                                            </c:if>
+                                        </div>
+                                    </td>
+                                </c:if>
                             </tr>
                         </c:forEach>
                     </c:when>
                     <c:otherwise>
                         <tr>
-                            <td colspan="4" class="text-center py-5">
+                            <td colspan="${sessionScope.loggedInUser.admin ? 4 : 3}" class="text-center py-5">
                                 <div class="text-muted py-3">
                                     <i class="bi bi-inbox fs-1 d-block mb-2 text-secondary"></i>
                                     <p class="mb-0 fw-medium">${empty keyword ? 'Chưa có thương hiệu nào' : 'Không tìm thấy thương hiệu phù hợp'}</p>
-                                    <c:if test="${empty keyword and sessionScope.loggedInUser.admin}">
-                                        <small class="text-muted">Nhấn "Thêm thương hiệu" để bắt đầu nhập dữ liệu.</small>
-                                    </c:if>
+                                    <small class="text-muted">${not empty keyword ? 'Thử tìm kiếm bằng tên thương hiệu khác.' : sessionScope.loggedInUser.admin ? 'Chọn Thêm thương hiệu để tạo mới.' : 'Chưa có dữ liệu thương hiệu.'}</small>
                                 </div>
                             </td>
                         </tr>
@@ -322,4 +281,8 @@
     </c:otherwise>
 </c:choose>
 
+</div>
+
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp" %>

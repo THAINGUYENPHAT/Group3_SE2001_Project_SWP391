@@ -18,12 +18,17 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET ARITHABORT ON;
+SET NUMERIC_ROUNDABORT OFF;
 GO
 
 /* =========================================================
    1. IDENTITY & ACCESS
-   ACCOUNT stores authentication data.
-   CUSTOMER and EMPLOYEE store role-specific profiles.
+   CUSTOMER and EMPLOYEE store inherited authentication data.
+   IDENTITY_DIRECTORY is a read-only union of the two profiles.
    ROLE is assigned to EMPLOYEE only.
    ========================================================= */
 
@@ -33,51 +38,58 @@ CREATE TABLE dbo.[ROLE] (
     description NVARCHAR(MAX) NULL
 );
 
-CREATE TABLE dbo.ACCOUNT (
-    account_id INT IDENTITY(1,1) CONSTRAINT PK_ACCOUNT PRIMARY KEY,
-    username VARCHAR(50) NOT NULL CONSTRAINT UQ_ACCOUNT_Username UNIQUE,
-    email VARCHAR(100) NOT NULL CONSTRAINT UQ_ACCOUNT_Email UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
-    account_type VARCHAR(20) NOT NULL,
-    created_at DATETIME2 NOT NULL CONSTRAINT DF_ACCOUNT_CreatedAt DEFAULT (SYSDATETIME()),
-    is_active BIT NOT NULL CONSTRAINT DF_ACCOUNT_IsActive DEFAULT (1),
-    failed_login_attempts INT NOT NULL CONSTRAINT DF_ACCOUNT_FailedLogin DEFAULT (0),
-    locked_until DATETIME2 NULL,
-    deleted_at DATETIME2 NULL,
-    CONSTRAINT UQ_ACCOUNT_Id_Type UNIQUE (account_id, account_type),
-    CONSTRAINT CK_ACCOUNT_Type CHECK (account_type IN ('CUSTOMER', 'EMPLOYEE')),
-    CONSTRAINT CK_ACCOUNT_FailedLogin CHECK (failed_login_attempts >= 0),
-    CONSTRAINT CK_ACCOUNT_Email CHECK (email LIKE '%_@_%._%')
-);
+CREATE SEQUENCE dbo.ACCOUNT_ID_SEQUENCE AS INT START WITH 5 INCREMENT BY 1;
+GO
 
 CREATE TABLE dbo.CUSTOMER (
     customer_id INT IDENTITY(1,1) CONSTRAINT PK_CUSTOMER PRIMARY KEY,
-    account_id INT NOT NULL CONSTRAINT UQ_CUSTOMER_Account UNIQUE,
+    account_id INT NOT NULL CONSTRAINT DF_CUSTOMER_AccountId DEFAULT (NEXT VALUE FOR dbo.ACCOUNT_ID_SEQUENCE)
+        CONSTRAINT UQ_CUSTOMER_Account UNIQUE,
+    username VARCHAR(50) NOT NULL CONSTRAINT UQ_CUSTOMER_Username UNIQUE,
+    email VARCHAR(100) NOT NULL CONSTRAINT UQ_CUSTOMER_Email UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_CUSTOMER_CreatedAt DEFAULT (SYSDATETIME()),
+    is_active BIT NOT NULL CONSTRAINT DF_CUSTOMER_IsActive DEFAULT (1),
+    failed_login_attempts INT NOT NULL CONSTRAINT DF_CUSTOMER_FailedLogin DEFAULT (0),
+    locked_until DATETIME2 NULL,
+    deleted_at DATETIME2 NULL,
     account_type VARCHAR(20) NOT NULL CONSTRAINT DF_CUSTOMER_AccountType DEFAULT ('CUSTOMER'),
     full_name NVARCHAR(100) NOT NULL,
     phone VARCHAR(20) NULL,
     CONSTRAINT CK_CUSTOMER_AccountType CHECK (account_type = 'CUSTOMER'),
-    CONSTRAINT FK_CUSTOMER_ACCOUNT FOREIGN KEY (account_id, account_type)
-        REFERENCES dbo.ACCOUNT(account_id, account_type)
+    CONSTRAINT CK_CUSTOMER_Login CHECK (failed_login_attempts >= 0 AND email LIKE '%_@_%._%')
 );
 
 CREATE TABLE dbo.EMPLOYEE (
     employee_id INT IDENTITY(1,1) CONSTRAINT PK_EMPLOYEE PRIMARY KEY,
-    account_id INT NOT NULL CONSTRAINT UQ_EMPLOYEE_Account UNIQUE,
+    account_id INT NOT NULL CONSTRAINT DF_EMPLOYEE_AccountId DEFAULT (NEXT VALUE FOR dbo.ACCOUNT_ID_SEQUENCE)
+        CONSTRAINT UQ_EMPLOYEE_Account UNIQUE,
+    username VARCHAR(50) NOT NULL,
+    email VARCHAR(100) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_EMPLOYEE_CreatedAt DEFAULT (SYSDATETIME()),
+    is_active BIT NOT NULL CONSTRAINT DF_EMPLOYEE_IsActive DEFAULT (1),
+    failed_login_attempts INT NOT NULL CONSTRAINT DF_EMPLOYEE_FailedLogin DEFAULT (0),
+    locked_until DATETIME2 NULL,
+    deleted_at DATETIME2 NULL,
     account_type VARCHAR(20) NOT NULL CONSTRAINT DF_EMPLOYEE_AccountType DEFAULT ('EMPLOYEE'),
     role_id INT NOT NULL,
     full_name NVARCHAR(100) NOT NULL,
     phone VARCHAR(20) NULL,
     identity_number VARCHAR(12) NULL,
     CONSTRAINT CK_EMPLOYEE_AccountType CHECK (account_type = 'EMPLOYEE'),
+    CONSTRAINT CK_EMPLOYEE_Login CHECK (failed_login_attempts >= 0 AND (email IS NULL OR email LIKE '%_@_%._%')),
     CONSTRAINT CK_EMPLOYEE_IdentityNumber
-    CHECK (identity_number IS NULL 
-    OR (LEN(identity_number) = 12 AND identity_number NOT LIKE '%[^0-9]%')),
-    CONSTRAINT FK_EMPLOYEE_ACCOUNT FOREIGN KEY (account_id, account_type)
-        REFERENCES dbo.ACCOUNT(account_id, account_type),
+    CHECK ((identity_number IS NULL AND role_id <> 2)
+        OR (identity_number IS NOT NULL AND LEN(identity_number) = 12
+            AND identity_number COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%')),
+
     CONSTRAINT FK_EMPLOYEE_ROLE FOREIGN KEY (role_id)
         REFERENCES dbo.[ROLE](role_id)
 );
+
+CREATE UNIQUE INDEX UX_EMPLOYEE_Username ON dbo.EMPLOYEE(username) WHERE username IS NOT NULL;
+CREATE UNIQUE INDEX UX_EMPLOYEE_Email ON dbo.EMPLOYEE(email) WHERE email IS NOT NULL;
 
 CREATE TABLE dbo.CUSTOMER_ADDRESS (
     address_id INT IDENTITY(1,1) CONSTRAINT PK_CUSTOMER_ADDRESS PRIMARY KEY,
@@ -173,7 +185,6 @@ CREATE TABLE dbo.PRODUCT_VARIANT (
     price DECIMAL(18,2) NOT NULL,
     original_price DECIMAL(18,2) NULL,
     stock_quantity INT NOT NULL CONSTRAINT DF_PRODUCT_VARIANT_Stock DEFAULT (0),
-    reserved_quantity INT NOT NULL CONSTRAINT DF_PRODUCT_VARIANT_Reserved DEFAULT (0),
     defective_quantity INT NOT NULL
     CONSTRAINT DF_PRODUCT_VARIANT_Defective DEFAULT (0),
     created_at DATETIME2 NOT NULL CONSTRAINT DF_PRODUCT_VARIANT_CreatedAt DEFAULT (SYSDATETIME()),
@@ -185,14 +196,11 @@ CREATE TABLE dbo.PRODUCT_VARIANT (
     CONSTRAINT CK_PRODUCT_VARIANT_Price CHECK (price >= 0),
     CONSTRAINT CK_PRODUCT_VARIANT_OriginalPrice CHECK (original_price IS NULL OR original_price >= 0),
     CONSTRAINT CK_PRODUCT_VARIANT_Stock CHECK (stock_quantity >= 0),
-    CONSTRAINT CK_PRODUCT_VARIANT_Reserved CHECK (
-    reserved_quantity >= 0
-),
 CONSTRAINT CK_PRODUCT_VARIANT_Defective CHECK (
     defective_quantity >= 0
 ),
 CONSTRAINT CK_PRODUCT_VARIANT_StockBalance CHECK (
-    reserved_quantity <= stock_quantity - defective_quantity
+    defective_quantity <= stock_quantity
 )
 );
 
@@ -333,7 +341,7 @@ CREATE TABLE dbo.[ORDER] (
     CONSTRAINT CK_ORDER_Status CHECK (order_status IN
         ('PENDING_CONFIRMATION','PENDING_PAYMENT','CONFIRMED','PACKING','SHIPPING',
          'COMPLETED','CANCELLED','EXPIRED','RETURNED')),
-    CONSTRAINT CK_ORDER_PaymentMethod CHECK (payment_method IN ('COD','VNPAY','MOMO')),
+    CONSTRAINT CK_ORDER_PaymentMethod CHECK (payment_method IN ('COD','VNPAY')),
     CONSTRAINT CK_ORDER_PaymentStatus CHECK (
         payment_status IN ('UNPAID','PENDING','PAID','FAILED','CANCELLED','EXPIRED')
     )
@@ -366,10 +374,14 @@ CREATE TABLE dbo.ORDER_STATUS_HISTORY (
     actor_type VARCHAR(20) NULL,
     changed_by_account_id INT NULL,
     reason NVARCHAR(500) NULL,
+    delivery_event VARCHAR(20) NULL,
+    failure_category VARCHAR(24) NULL,
+    CONSTRAINT CK_ORDER_DELIVERY_EVENT CHECK (delivery_event IS NULL OR
+        (status = 'SHIPPING' AND delivery_event IN ('IN_TRANSIT','FAILED','DELIVERED','RECEIVED_BACK'))),
+    CONSTRAINT CK_ORDER_DELIVERY_FAILURE CHECK (failure_category IS NULL OR
+        failure_category IN ('CUSTOMER_REFUSED','UNREACHABLE','SHOP_ERROR','OTHER')),
     CONSTRAINT FK_ORDER_STATUS_HISTORY_ORDER FOREIGN KEY (order_id)
         REFERENCES dbo.[ORDER](order_id),
-    CONSTRAINT FK_ORDER_STATUS_HISTORY_ACCOUNT FOREIGN KEY (changed_by_account_id)
-        REFERENCES dbo.ACCOUNT(account_id),
     CONSTRAINT CK_ORDER_STATUS_HISTORY_Actor CHECK (
         actor_type IS NULL OR actor_type IN ('CUSTOMER', 'STAFF', 'SYSTEM')
     ),
@@ -419,17 +431,33 @@ CREATE TABLE dbo.VOUCHER_USAGE (
 
 CREATE TABLE dbo.NOTIFICATION (
     notification_id INT IDENTITY(1,1) CONSTRAINT PK_NOTIFICATION PRIMARY KEY,
-    customer_id INT NOT NULL,
+    customer_id INT NULL,
+    employee_id INT NULL,
+    variant_id INT NULL,
+    requested_by_employee_id INT NULL,
     order_id INT NULL,
     title NVARCHAR(200) NOT NULL,
     message NVARCHAR(500) NOT NULL,
     is_read BIT NOT NULL CONSTRAINT DF_NOTIFICATION_IsRead DEFAULT (0),
     created_at DATETIME2 NOT NULL CONSTRAINT DF_NOTIFICATION_CreatedAt DEFAULT (SYSDATETIME()),
+    CONSTRAINT CK_NOTIFICATION_RECIPIENT CHECK (
+        (customer_id IS NOT NULL AND employee_id IS NULL) OR
+        (customer_id IS NULL AND employee_id IS NOT NULL)),
+    CONSTRAINT CK_NOTIFICATION_STOCK_REQUEST CHECK (
+        (variant_id IS NULL AND requested_by_employee_id IS NULL) OR
+        (variant_id IS NOT NULL AND requested_by_employee_id IS NOT NULL AND employee_id IS NOT NULL AND order_id IS NOT NULL)),
+    CONSTRAINT FK_NOTIFICATION_EMPLOYEE FOREIGN KEY (employee_id) REFERENCES dbo.EMPLOYEE(employee_id),
+    CONSTRAINT FK_NOTIFICATION_VARIANT FOREIGN KEY (variant_id) REFERENCES dbo.PRODUCT_VARIANT(variant_id),
+    CONSTRAINT FK_NOTIFICATION_REQUESTER FOREIGN KEY (requested_by_employee_id) REFERENCES dbo.EMPLOYEE(employee_id),
     CONSTRAINT FK_NOTIFICATION_CUSTOMER FOREIGN KEY (customer_id)
         REFERENCES dbo.CUSTOMER(customer_id) ON DELETE CASCADE,
     CONSTRAINT FK_NOTIFICATION_ORDER FOREIGN KEY (order_id)
         REFERENCES dbo.[ORDER](order_id) ON DELETE SET NULL
 );
+
+CREATE UNIQUE INDEX UX_NOTIFICATION_STOCK_REQUEST
+    ON dbo.NOTIFICATION(employee_id, order_id, variant_id) WHERE variant_id IS NOT NULL;
+GO
 
 CREATE TABLE dbo.PAYMENT_TRANSACTION (
     transaction_id BIGINT IDENTITY(1,1) CONSTRAINT PK_PAYMENT_TRANSACTION PRIMARY KEY,
@@ -446,7 +474,7 @@ CREATE TABLE dbo.PAYMENT_TRANSACTION (
     CONSTRAINT FK_PAYMENT_TRANSACTION_ORDER FOREIGN KEY (order_id)
         REFERENCES dbo.[ORDER](order_id),
     CONSTRAINT UQ_PAYMENT_TRANSACTION_Code UNIQUE (transaction_code),
-    CONSTRAINT CK_PAYMENT_TRANSACTION_Method CHECK (payment_method IN ('VNPAY', 'MOMO')),
+    CONSTRAINT CK_PAYMENT_TRANSACTION_Method CHECK (payment_method = 'VNPAY'),
     CONSTRAINT CK_PAYMENT_TRANSACTION_Amount CHECK (amount >= 0),
     CONSTRAINT CK_PAYMENT_TRANSACTION_Status CHECK (
         status IN ('PENDING', 'SUCCESS', 'FAILED', 'CANCELLED', 'EXPIRED')
@@ -472,9 +500,7 @@ CREATE TABLE dbo.PASSWORD_RESET_TOKEN (
     token_hash VARCHAR(64) NOT NULL CONSTRAINT UQ_PASSWORD_RESET_TOKEN_Hash UNIQUE,
     expires_at DATETIME2 NOT NULL,
     used_at DATETIME2 NULL,
-    created_at DATETIME2 NOT NULL CONSTRAINT DF_PASSWORD_RESET_TOKEN_CreatedAt DEFAULT (SYSDATETIME()),
-    CONSTRAINT FK_PASSWORD_RESET_TOKEN_ACCOUNT FOREIGN KEY (account_id)
-        REFERENCES dbo.ACCOUNT(account_id) ON DELETE CASCADE
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_PASSWORD_RESET_TOKEN_CreatedAt DEFAULT (SYSDATETIME())
 );
 
 CREATE TABLE dbo.AUDIT_LOG (
@@ -486,9 +512,7 @@ CREATE TABLE dbo.AUDIT_LOG (
     entity_id BIGINT NULL,
     description NVARCHAR(500) NULL,
     ip_address VARCHAR(45) NULL,
-    created_at DATETIME2 NOT NULL CONSTRAINT DF_AUDIT_LOG_CreatedAt DEFAULT (SYSDATETIME()),
-    CONSTRAINT FK_AUDIT_LOG_ACCOUNT FOREIGN KEY (actor_account_id)
-        REFERENCES dbo.ACCOUNT(account_id) ON DELETE SET NULL
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_AUDIT_LOG_CreatedAt DEFAULT (SYSDATETIME())
 );
 
 /* =========================================================
@@ -574,6 +598,9 @@ CREATE TABLE dbo.RETURN_REQUEST_HISTORY (
     status VARCHAR(30) NOT NULL,
     updated_by_employee_id INT NULL,
     note NVARCHAR(1000) NULL,
+    delivery_event VARCHAR(20) NULL,
+    CONSTRAINT CK_RETURN_DELIVERY_EVENT CHECK (delivery_event IS NULL OR
+        (status = 'QC_FAILED' AND delivery_event IN ('IN_TRANSIT','FAILED','DELIVERED'))),
 
     updated_at DATETIME2 NOT NULL
         CONSTRAINT DF_RETURN_REQUEST_HISTORY_UpdatedAt
@@ -769,8 +796,6 @@ defective_after INT NULL,
         'OUT',
         'SET',
         'SYSTEM',
-        'RESERVE',
-        'RELEASE',
         'SHIPPING',
         'RETURN_GOOD',
         'RETURN_DEFECTIVE',
@@ -873,6 +898,73 @@ CREATE INDEX IX_PRODUCT_VARIANT_Product_Active
     ON dbo.PRODUCT_VARIANT(product_id, is_active);
 GO
 
+GO
+CREATE VIEW dbo.IDENTITY_DIRECTORY AS
+    SELECT account_id, username, email, password_hash, account_type, created_at,
+           is_active, failed_login_attempts, locked_until, deleted_at FROM dbo.CUSTOMER
+    UNION ALL
+    SELECT account_id, username, email, password_hash, account_type, created_at,
+           is_active, failed_login_attempts, locked_until, deleted_at FROM dbo.EMPLOYEE
+GO
+CREATE TRIGGER dbo.TR_CUSTOMER_Identity ON dbo.CUSTOMER
+AFTER INSERT, UPDATE, DELETE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted i JOIN dbo.EMPLOYEE o WITH (UPDLOCK, HOLDLOCK)
+               ON i.account_id=o.account_id OR i.username=o.username OR i.email=o.email)
+        THROW 51001, 'Account ID, username or email already exists.', 1;
+    IF EXISTS (SELECT 1 FROM deleted d WHERE NOT EXISTS
+               (SELECT 1 FROM dbo.IDENTITY_DIRECTORY a WHERE a.account_id=d.account_id)
+               AND (EXISTS (SELECT 1 FROM dbo.ORDER_STATUS_HISTORY h WHERE h.changed_by_account_id=d.account_id)
+                 OR EXISTS (SELECT 1 FROM dbo.PASSWORD_RESET_TOKEN t WHERE t.account_id=d.account_id)
+                 OR EXISTS (SELECT 1 FROM dbo.AUDIT_LOG l WHERE l.actor_account_id=d.account_id)))
+        THROW 51002, 'Account is referenced by history, reset tokens or audit logs.', 1;
+END
+GO
+CREATE TRIGGER dbo.TR_EMPLOYEE_Identity ON dbo.EMPLOYEE
+AFTER INSERT, UPDATE, DELETE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted i JOIN dbo.CUSTOMER o WITH (UPDLOCK, HOLDLOCK)
+               ON i.account_id=o.account_id OR i.username=o.username OR i.email=o.email)
+        THROW 51001, 'Account ID, username or email already exists.', 1;
+    IF EXISTS (SELECT 1 FROM deleted d WHERE NOT EXISTS
+               (SELECT 1 FROM dbo.IDENTITY_DIRECTORY a WHERE a.account_id=d.account_id)
+               AND (EXISTS (SELECT 1 FROM dbo.ORDER_STATUS_HISTORY h WHERE h.changed_by_account_id=d.account_id)
+                 OR EXISTS (SELECT 1 FROM dbo.PASSWORD_RESET_TOKEN t WHERE t.account_id=d.account_id)
+                 OR EXISTS (SELECT 1 FROM dbo.AUDIT_LOG l WHERE l.actor_account_id=d.account_id)))
+        THROW 51002, 'Account is referenced by history, reset tokens or audit logs.', 1;
+END
+GO
+CREATE TRIGGER dbo.TR_ORDER_STATUS_HISTORY_Identity ON dbo.ORDER_STATUS_HISTORY
+AFTER INSERT, UPDATE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted i WHERE i.changed_by_account_id IS NOT NULL AND NOT EXISTS
+               (SELECT 1 FROM dbo.IDENTITY_DIRECTORY a WITH (HOLDLOCK) WHERE a.account_id=i.changed_by_account_id))
+        THROW 51003, 'Unknown account ID.', 1;
+END
+GO
+CREATE TRIGGER dbo.TR_PASSWORD_RESET_TOKEN_Identity ON dbo.PASSWORD_RESET_TOKEN
+AFTER INSERT, UPDATE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted i WHERE i.account_id IS NOT NULL AND NOT EXISTS
+               (SELECT 1 FROM dbo.IDENTITY_DIRECTORY a WITH (HOLDLOCK) WHERE a.account_id=i.account_id))
+        THROW 51003, 'Unknown account ID.', 1;
+END
+GO
+CREATE TRIGGER dbo.TR_AUDIT_LOG_Identity ON dbo.AUDIT_LOG
+AFTER INSERT, UPDATE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted i WHERE i.actor_account_id IS NOT NULL AND NOT EXISTS
+               (SELECT 1 FROM dbo.IDENTITY_DIRECTORY a WITH (HOLDLOCK) WHERE a.account_id=i.actor_account_id))
+        THROW 51003, 'Unknown account ID.', 1;
+END
+GO
+
+
 USE OECS;
 GO
 
@@ -882,7 +974,6 @@ SET CONTEXT_INFO 0x00;
 GO
 
 IF EXISTS (SELECT 1 FROM dbo.[ROLE])
- OR EXISTS (SELECT 1 FROM dbo.ACCOUNT)
  OR EXISTS (SELECT 1 FROM dbo.CUSTOMER)
  OR EXISTS (SELECT 1 FROM dbo.EMPLOYEE)
  OR EXISTS (SELECT 1 FROM dbo.CUSTOMER_ADDRESS)
@@ -927,26 +1018,17 @@ VALUES
 (N'ADMIN', N'Quản trị viên hệ thống - Toàn quyền'),
 (N'STAFF', N'Nhân viên vận hành và xử lý đơn hàng');
 
-INSERT INTO dbo.ACCOUNT (
-    username, email, password_hash, account_type
-)
-VALUES
-('admin', 'admin@oecs.com', 'e10adc3949ba59abbe56e057f20f883e', 'EMPLOYEE'),
-('staff', 'khang.staff@oecs.com', 'e10adc3949ba59abbe56e057f20f883e', 'EMPLOYEE'),
-('user', 'phat.user@gmail.com', 'e10adc3949ba59abbe56e057f20f883e', 'CUSTOMER'),
-('customer', 'lan.nguyen@gmail.com', 'e10adc3949ba59abbe56e057f20f883e', 'CUSTOMER');
-
 INSERT INTO dbo.EMPLOYEE
-    (account_id, role_id, full_name, phone, identity_number)
+    (account_id, username, email, password_hash, role_id, full_name, phone, identity_number)
 VALUES
-    (1, 1, N'Admin OECS', '0901111111', '000000000001'),
+    (1, 'admin', 'admin@oecs.com', 'e10adc3949ba59abbe56e057f20f883e', 1, N'Admin OECS', '0901111111', '000000000001'),
+    (2, 'staff', 'khang.staff@oecs.com', 'e10adc3949ba59abbe56e057f20f883e', 2, N'Nguyen Van Khang', '0902222222', '000000000002');
 
-    (2, 2, N'Nguyen Van Khang', '0902222222', '000000000002');
 
-INSERT INTO dbo.CUSTOMER (account_id, full_name, phone)
+INSERT INTO dbo.CUSTOMER (account_id, username, email, password_hash, full_name, phone)
 VALUES
-(3, N'Trần Phát', '0903333333'),
-(4, N'Nguyễn Thị Lan', '0904444444');
+    (3, 'user', 'phat.user@gmail.com', 'e10adc3949ba59abbe56e057f20f883e', N'Trần Phát', '0903333333'),
+    (4, 'customer', 'lan.nguyen@gmail.com', 'e10adc3949ba59abbe56e057f20f883e', N'Nguyễn Thị Lan', '0904444444');
 
 INSERT INTO dbo.CUSTOMER_ADDRESS
     (customer_id, recipient_name, phone_number, address_line, is_default)
@@ -956,7 +1038,7 @@ VALUES
 (1, N'Trần Phát (Văn phòng)', '0903333333',
  N'456 Nguyễn Văn Cừ, Phường An Khánh, Ninh Kiều, Cần Thơ', 0),
 (2, N'Nguyễn Thị Lan', '0904444444',
- N'789 Lê Duẩn, Quận 1, TP. Hồ Chí Minh', 1);
+ N'789 Đường 30 Tháng 4, Ninh Kiều, Cần Thơ', 1);
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
@@ -1350,15 +1432,10 @@ FROM (VALUES
 ) v(order_id,status,old_status)
 JOIN dbo.[ORDER] o ON o.order_id=v.order_id
 JOIN dbo.CUSTOMER customer ON customer.customer_id=o.customer_id
-CROSS JOIN (SELECT account_id FROM dbo.ACCOUNT WHERE username='staff') staff;
+CROSS JOIN (SELECT account_id FROM dbo.IDENTITY_DIRECTORY WHERE username='staff') staff;
 
 INSERT INTO dbo.VOUCHER_USAGE (voucher_id, order_id)
 VALUES (1, 1);
-
-INSERT INTO dbo.PRODUCT_REVIEW (customer_id, order_product_id, sku_id, rating, comment)
-VALUES
-(1, 1, 1, 5, N'Hàng giao cực nhanh tại Cần Thơ, đóng gói cẩn thận, máy chuẩn mới 100%!'),
-(2, 2, 3, 4, N'Điện thoại mượt, camera chụp đêm rất nét nhưng pin hơi nhanh tụt.');
 
 INSERT INTO [ORDER]
 (
@@ -1396,12 +1473,12 @@ SELECT
 FROM (VALUES
     (3, 1, 1, 63510000.00, 40000.00, '2026-10-08T11:30:00', 'COMPLETED', 'COD', 'PAID', NULL, 500000.00),
     (4, 2, 3, 21870000.00, 0.00, '2026-08-12T14:20:00', 'COMPLETED', 'VNPAY', 'PAID', NULL, 1000000.00),
-    (5, 1, 2, 3520000.00, 30000.00, '2026-08-20T10:15:00', 'COMPLETED', 'MOMO', 'PAID', NULL, 0.00),
+    (5, 1, 2, 3520000.00, 30000.00, '2026-08-20T10:15:00', 'COMPLETED', 'VNPAY', 'PAID', NULL, 0.00),
     (6, 2, 3, 30030000.00, 40000.00, '2026-08-25T16:40:00', 'CANCELLED', 'COD', 'CANCELLED', NULL, 0.00),
     (7, 1, 1, 17020000.00, 30000.00, '2026-09-01T08:10:00', 'PENDING_CONFIRMATION', 'COD', 'UNPAID', NULL, 0.00),
     (8, 2, 3, 30030000.00, 40000.00, '2026-09-03T11:25:00', 'CONFIRMED', 'COD', 'UNPAID', NULL, 0.00),
     (9, 1, 2, 21520000.00, 30000.00, '2026-09-05T13:45:00', 'PACKING', 'VNPAY', 'PAID', NULL, 0.00),
-    (10, 2, 3, 15480000.00, 0.00, '2026-09-10T15:00:00', 'SHIPPING', 'MOMO', 'PAID', NULL, 500000.00),
+    (10, 2, 3, 15480000.00, 0.00, '2026-09-10T15:00:00', 'SHIPPING', 'VNPAY', 'PAID', NULL, 500000.00),
     (11, 1, 1, 46520000.00, 40000.00, '2026-09-15T09:05:00', 'COMPLETED', 'VNPAY', 'PAID', NULL, 1000000.00),
     (12, 2, 3, 8320000.00, 30000.00, '2026-09-20T18:30:00', 'COMPLETED', 'COD', 'PAID', NULL, 0.00),
     (13, 1, 2, 6020000.00, 30000.00, '2026-09-25T12:15:00', 'CANCELLED', 'COD', 'CANCELLED', NULL, 0.00),
@@ -1512,7 +1589,7 @@ FROM (VALUES
 ) v(order_id,status,updated_at,seq)
 JOIN dbo.[ORDER] o ON o.order_id=v.order_id
 JOIN dbo.CUSTOMER customer ON customer.customer_id=o.customer_id
-CROSS JOIN (SELECT account_id FROM dbo.ACCOUNT WHERE username='staff') staff;
+CROSS JOIN (SELECT account_id FROM dbo.IDENTITY_DIRECTORY WHERE username='staff') staff;
 
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
@@ -1530,6 +1607,24 @@ JOIN dbo.CUSTOMER customer ON customer.customer_id=o.customer_id;
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
+
+-- Demo payments only. No gateway requests are made.
+INSERT INTO dbo.PAYMENT_TRANSACTION
+    (order_id, payment_method, amount, transaction_code, provider_transaction_id,
+     status, provider_response_code, created_at, completed_at)
+SELECT order_id, payment_method, total_amount, CONCAT('DEMO-VNPAY-', order_id),
+       CONCAT('DEMO-TXN-', order_id), 'SUCCESS', '00', created_at, created_at
+FROM dbo.[ORDER]
+WHERE payment_method = 'VNPAY' AND payment_status = 'PAID' AND total_amount > 0;
+
+INSERT INTO dbo.ORDER_STATUS_HISTORY
+    (order_id, old_status, status, actor_type, reason, updated_at, delivery_event)
+SELECT o.order_id, 'SHIPPING', 'SHIPPING', 'SYSTEM', N'Bắt đầu giao hàng.',
+       MAX(h.updated_at), 'IN_TRANSIT'
+FROM dbo.[ORDER] o
+JOIN dbo.ORDER_STATUS_HISTORY h ON h.order_id = o.order_id AND h.status = 'SHIPPING'
+WHERE o.order_status = 'SHIPPING' AND h.delivery_event IS NULL
+GROUP BY o.order_id;
 
 INSERT INTO BRAND (brand_name, logo_url)
 SELECT v.brand_name, v.logo_url
@@ -3222,20 +3317,41 @@ BEGIN TRY
     CLOSE physical_stock;
     DEALLOCATE physical_stock;
 
-    UPDATE v SET reserved_quantity=ISNULL(q.units,0)
-    FROM dbo.PRODUCT_VARIANT v
-    OUTER APPLY (SELECT SUM(op.quantity) AS units FROM dbo.ORDER_PRODUCT op
-        JOIN dbo.PRODUCT_SKU s ON s.sku_id=op.sku_id
-        JOIN dbo.[ORDER] o ON o.order_id=op.order_id
-        WHERE s.variant_id=v.variant_id
-AND o.order_status IN (
-    'PENDING_PAYMENT',
-    'PENDING_CONFIRMATION',
-    'CONFIRMED',
-    'PACKING'
-)) q;
-    IF EXISTS (SELECT 1 FROM dbo.PRODUCT_VARIANT WHERE reserved_quantity>stock_quantity)
-        THROW 58120, N'OECS bootstrap: pending reservations exceed stock.', 1;
+    -- Seed fulfilled orders with the same stock movements used by confirmation.
+    -- The variant balances above already represent current physical stock.
+    DECLARE @SeedDeductions TABLE (
+        order_id INT NOT NULL, variant_id INT NOT NULL, qty INT NOT NULL,
+        PRIMARY KEY (order_id, variant_id)
+    );
+    INSERT INTO @SeedDeductions (order_id, variant_id, qty)
+    SELECT op.order_id, s.variant_id, SUM(op.quantity)
+    FROM dbo.ORDER_PRODUCT op
+    JOIN dbo.PRODUCT_SKU s ON s.sku_id=op.sku_id
+    JOIN dbo.[ORDER] o ON o.order_id=op.order_id
+    WHERE o.order_status IN ('CONFIRMED','PACKING','SHIPPING','COMPLETED','RETURNED')
+    GROUP BY op.order_id,s.variant_id;
+
+    ;WITH totals AS (
+        SELECT variant_id,SUM(qty) AS qty FROM @SeedDeductions GROUP BY variant_id
+    )
+    UPDATE m SET quantity_before=0, quantity_after=v.stock_quantity+t.qty,
+        quantity_delta=v.stock_quantity+t.qty
+    FROM dbo.INVENTORY_MOVEMENT m
+    JOIN dbo.PRODUCT_VARIANT v ON v.variant_id=m.variant_id
+    JOIN totals t ON t.variant_id=v.variant_id
+    WHERE m.movement_type='OPENING';
+
+    ;WITH balances AS (
+        SELECT d.*, SUM(qty) OVER (PARTITION BY variant_id) AS total_qty,
+            SUM(qty) OVER (PARTITION BY variant_id ORDER BY order_id ROWS UNBOUNDED PRECEDING) AS running_qty
+        FROM @SeedDeductions d
+    )
+    INSERT INTO dbo.INVENTORY_MOVEMENT
+        (variant_id,movement_type,quantity_delta,quantity_before,quantity_after,note)
+    SELECT b.variant_id,'OUT',-b.qty,v.stock_quantity+b.total_qty-b.running_qty+b.qty,
+        v.stock_quantity+b.total_qty-b.running_qty,CONCAT(N'ORDER#',b.order_id)
+    FROM balances b JOIN dbo.PRODUCT_VARIANT v ON v.variant_id=b.variant_id;
+
     COMMIT;
 END TRY
 BEGIN CATCH
@@ -3492,11 +3608,44 @@ AND NOT EXISTS (
 GO
 
 
+/* Demo reviews are attached to completed purchases after SKU normalization. */
+IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
+
+;WITH purchased AS (
+    SELECT op.order_product_id, op.sku_id, o.customer_id, o.order_id,
+           COALESCE(o.delivered_at, DATEADD(DAY, 1, o.created_at)) AS delivered_at,
+           ROW_NUMBER() OVER (PARTITION BY o.order_id ORDER BY op.order_product_id) AS line_no
+    FROM dbo.ORDER_PRODUCT op, dbo.[ORDER] o
+    WHERE op.order_id = o.order_id AND o.order_status = 'COMPLETED'
+      AND o.payment_status = 'PAID'
+),
+samples AS (
+    SELECT * FROM (VALUES
+      (1,1,5,N'Hàng đúng mô tả, đóng gói cẩn thận.'),
+      (3,2,5,N'Máy hoạt động ổn định, màn hình đẹp.'),
+      (3,3,4,N'Đúng phiên bản đã chọn, sử dụng khá tốt.'),
+      (4,1,5,N'Hiệu năng tốt, dùng làm việc rất mượt.'),
+      (4,2,4,N'Kết nối nhanh, kích thước phù hợp.'),
+      (5,1,5,N'Chất lượng âm thanh tốt, dễ sử dụng.'),
+      (11,1,5,N'Chạy ổn định, thiết kế đẹp.'),
+      (11,2,4,N'Đúng mẫu đã đặt, nhận hàng nguyên vẹn.'),
+      (12,1,4,N'Sử dụng hằng ngày tốt, giao hàng cẩn thận.'),
+      (14,1,5,N'Đúng cấu hình, hài lòng với sản phẩm.')
+    ) v(order_id,line_no,rating,comment)
+)
+INSERT INTO dbo.PRODUCT_REVIEW
+    (customer_id, order_product_id, sku_id, rating, comment, created_at)
+SELECT p.customer_id, p.order_product_id, p.sku_id, s.rating, s.comment,
+       DATEADD(HOUR, 12, p.delivered_at)
+FROM purchased p, samples s
+WHERE p.order_id = s.order_id AND p.line_no = s.line_no
+  AND NOT EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW r WHERE r.order_product_id = p.order_product_id);
+GO
+
 /* =========================================================
    FINAL ROW COUNTS
    ========================================================= */
 SELECT N'ROLE' AS table_name, COUNT_BIG(*) AS row_count FROM dbo.[ROLE]
-UNION ALL SELECT N'ACCOUNT', COUNT_BIG(*) FROM dbo.ACCOUNT
 UNION ALL SELECT N'CUSTOMER', COUNT_BIG(*) FROM dbo.CUSTOMER
 UNION ALL SELECT N'EMPLOYEE', COUNT_BIG(*) FROM dbo.EMPLOYEE
 UNION ALL SELECT N'CUSTOMER_ADDRESS', COUNT_BIG(*) FROM dbo.CUSTOMER_ADDRESS

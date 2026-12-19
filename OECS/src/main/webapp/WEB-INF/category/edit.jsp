@@ -4,34 +4,18 @@
 <%@taglib prefix="fn" uri="jakarta.tags.functions" %>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<div class="management-screen management-form-page">
+<div class="management-page-heading"><div><h1>Chỉnh sửa danh mục</h1><p>Cập nhật danh mục và cấu hình liên quan.</p></div></div>
+
 
 <div class="row justify-content-center">
     <div class="col-md-9 col-lg-7">
-        <div class="mb-3">
-            <a href="${pageContext.request.contextPath}/category?view=list"
-               class="text-decoration-none text-muted fw-medium">
-                <i class="bi bi-arrow-left me-1"></i>
-                Quay lại danh sách
-            </a>
-        </div>
 
         <div class="card shadow-sm border-0 rounded-4">
             <div class="card-body p-4 p-md-5">
 
                 <!-- Header -->
-                <div class="d-flex align-items-center mb-4 pb-3 border-bottom">
-                    <div class="bg-primary bg-opacity-10 text-primary rounded d-flex align-items-center justify-content-center me-3"
-                         style="width: 48px; height: 48px;">
-                        <i class="bi bi-pencil-square fs-4"></i>
-                    </div>
 
-                    <div>
-                        <h4 class="fw-bold mb-0">Chỉnh Sửa Danh Mục</h4>
-                        <span class="text-muted fs-7">
-                            Cập nhật thông tin danh mục
-                        </span>
-                    </div>
-                </div>
 
                 <c:if test="${not empty errorMessage}">
                     <div class="alert alert-danger" role="alert">
@@ -117,7 +101,7 @@
                         </div>
                     </div>
 
-                    <div class="d-flex gap-2 pt-3 mt-4 border-top">
+                    <div class="d-flex gap-2 pt-3 mt-4 border-top management-form-actions">
                         <button type="submit"
                                 class="btn btn-primary btn-lg fs-6 px-4">
                             <i class="bi bi-check-lg me-1"></i>
@@ -187,7 +171,6 @@
                                         <th>Thuộc tính</th>
                                         <th>Nhóm hiển thị</th>
                                         <th>Bắt buộc</th>
-                                        <th>Lọc</th>
                                         <th>Thứ tự</th>
                                     </tr>
                                 </thead>
@@ -206,7 +189,6 @@
                                         <c:set var="groupText" value="${empty config ? 'Thông số khác' : config.groupName}"/>
                                         <c:set var="orderValue" value="${empty config ? 0 : config.displayOrder}"/>
                                         <c:set var="isRequired" value="${not empty config and config.required}"/>
-                                        <c:set var="isFilterable" value="${not empty config and config.filterable}"/>
                                         <c:if test="${specFormSubmitted and not hasSkuVariant}">
                                             <c:if test="${submittedSpecGroups.containsKey(attr.attributeId)}">
                                                 <c:set var="groupText" value="${submittedSpecGroups[attr.attributeId]}"/>
@@ -216,8 +198,6 @@
                                             </c:if>
                                             <c:set var="isRequired"
                                                    value="${submittedSpecRequired[attr.attributeId] eq true}"/>
-                                            <c:set var="isFilterable"
-                                                   value="${submittedSpecFilterable[attr.attributeId] eq true}"/>
                                         </c:if>
                                         <tr class="oecs-spec-row" data-locked="${hasSkuVariant}">
                                             <td>
@@ -262,13 +242,6 @@
                                                        ${isRequired ? 'checked' : ''}
                                                        ${hasSkuVariant or not isSpecChecked ? 'disabled' : ''}/>
                                             </td>
-                                            <td class="text-center">
-                                                <input type="checkbox"
-                                                       name="specFilterable_${attr.attributeId}"
-                                                       class="form-check-input oecs-spec-field"
-                                                       ${isFilterable ? 'checked' : ''}
-                                                       ${hasSkuVariant or not isSpecChecked ? 'disabled' : ''}/>
-                                            </td>
                                             <td style="min-width:90px;">
                                                 <input type="number"
                                                        name="specOrder_${attr.attributeId}"
@@ -280,14 +253,14 @@
                                         </tr>
                                     </c:forEach>
                                     <c:if test="${empty specAttributeList}">
-                                        <tr><td colspan="6" class="text-center text-muted py-4">
+                                        <tr><td colspan="5" class="text-center text-muted py-4">
                                                 Chưa có thuộc tính đang hoạt động trong ATTRIBUTE.
                                             </td></tr>
                                         </c:if>
                                 </tbody>
                             </table>
                         </div>
-                        <div class="d-flex flex-wrap gap-2 align-items-center pt-3 border-top">
+                        <div class="d-flex flex-wrap gap-2 align-items-center pt-3 border-top management-form-actions">
                             <button type="submit" class="btn btn-primary">
                                 <i class="bi bi-check-lg me-1"></i>
                                 Lưu cấu hình thông số
@@ -322,4 +295,6 @@
     </div>
 </div>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp" %>

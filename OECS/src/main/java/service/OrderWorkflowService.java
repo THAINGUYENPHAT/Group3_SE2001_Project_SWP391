@@ -103,6 +103,12 @@ public final class OrderWorkflowService {
                     }
                 }
 
+                if ("SHIPPING".equals(next)) {
+                    new dao.DeliveryDAO().dispatchOrder(connection, orderId, staffId);
+                } else if ("COMPLETED".equals(next)) {
+                    new dao.DeliveryDAO().completeOrder(connection, orderId, staffId);
+                }
+
                 // BR-24: Record the transition and notify the customer.
                 workflow.advance(connection, order, next);
 
@@ -136,7 +142,7 @@ public final class OrderWorkflowService {
                 );
             }
 
-        } else if ("VNPAY".equals(method) || "MOMO".equals(method)) {
+        } else if ("VNPAY".equals(method)) {
 
             if (!"PAID".equals(status)) {
                 throw new IllegalArgumentException(
@@ -470,13 +476,12 @@ public final class OrderWorkflowService {
         boolean deducted = ("CONFIRMED".equals(order.getOrderStatus())
                 || "PACKING".equals(order.getOrderStatus()))
                 && inventory.wasDeducted(connection, orderId);
-        workflow.cancel(connection, order, customerSource, deducted);
+        boolean inspectBeforeRestock = deducted && "PACKING".equals(order.getOrderStatus());
+        workflow.cancel(connection, order, customerSource, deducted && !inspectBeforeRestock);
 
-        if (deducted) {
+        if (deducted && !inspectBeforeRestock) {
             int employeeId = workflow.requireOrderEmployeeId(connection, actorId);
             inventory.restore(connection, orderId, employeeId);
-        } else {
-            inventory.releaseReservation(connection, orderId);
         }
 
         // BR-32: Create the refund obligation atomically with cancellation.
@@ -509,7 +514,7 @@ public final class OrderWorkflowService {
     public static boolean isPaidOnline(String method,
             String status, BigDecimal totalAmount) {
 
-        return ("VNPAY".equals(method) || "MOMO".equals(method))
+        return "VNPAY".equals(method)
                 && "PAID".equals(status)
                 && totalAmount.signum() > 0;
     }

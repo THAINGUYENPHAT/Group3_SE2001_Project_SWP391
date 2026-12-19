@@ -4,11 +4,10 @@ export function payment(signal) {
     if (form) {
         form.addEventListener('submit', function (event) {
             const action = event.submitter && event.submitter.value;
-            if (action === 'cancel' && !window.confirm('Bạn chắc chắn muốn hủy đơn hàng này?')) {
-                event.preventDefault();
-            }
-            if (action === 'cod' && !window.confirm('Chuyển đơn sang thanh toán khi nhận hàng?')) {
-                event.preventDefault();
+            if (action === 'cancel') {
+                OECSDialog.confirmSubmit(event, 'Bạn chắc chắn muốn hủy đơn hàng này?', {title: 'Hủy đơn hàng'});
+            } else if (action === 'cod') {
+                OECSDialog.confirmSubmit(event, 'Chuyển đơn sang thanh toán khi nhận hàng?', {title: 'Đổi phương thức thanh toán'});
             }
         });
     }

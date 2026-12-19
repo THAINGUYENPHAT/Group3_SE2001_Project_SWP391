@@ -129,8 +129,7 @@ public class ProductSkuServlet extends HttpServlet {
         List<CategoryAttribute> variantAttributes;
         Map<Integer, List<ProductImage>> skuImagesBySkuId = new HashMap<>();
         List<ProductSku> skuList;
-        boolean availableOnly = !"all".equals(request.getParameter("scope"))
-                && (!user.isAdmin() || "available".equals(request.getParameter("scope")));
+        String statusFilter = readSkuStatusFilter(request);
         try {
             skuList = new ArrayList<>(skuDAO.getByProductId(productId));
             Map<Integer, String> states = skuDAO.getOrderStates(productId);
@@ -148,17 +147,16 @@ public class ProductSkuServlet extends HttpServlet {
             String search = trimToNull(request.getParameter("q"));
             if (search != null && search.length() > 100) search = search.substring(0, 100);
             final String query = search == null ? "" : search.toLowerCase(Locale.ROOT);
-            if (availableOnly) {
-                skuList.removeIf(sku -> !"AVAILABLE".equals(states.get(sku.getSkuId())));
-            }
             skuList.removeIf(sku -> (selectedVariant > 0 && sku.getVariantId() != selectedVariant)
+                    || ("active".equals(statusFilter) && !sku.isActive())
+                    || ("inactive".equals(statusFilter) && sku.isActive())
                     || (!query.isEmpty() && !sku.getSkuCode().toLowerCase(Locale.ROOT).contains(query)));
             skuList = paginateSkus(request, skuList);
             request.setAttribute("selectedVariantId", selectedVariant);
             request.setAttribute("skuSearch", search);
             request.setAttribute("skuStates", states);
             request.setAttribute("skuReferenced", skuDAO.getReferencedSkus(productId));
-            request.setAttribute("availableOnly", availableOnly);
+
             request.setAttribute("canManageSku", user.isAdmin());
             variantAttributes = user.isAdmin()
                     ? new CategoryAttributeDAO().getVariantAttributes(product.getCategoryId())
@@ -184,7 +182,7 @@ public class ProductSkuServlet extends HttpServlet {
             LOGGER.log(Level.SEVERE, "Không thể tải SKU", ex);
             request.setAttribute("skuLoadError", true);
             request.setAttribute("product", product);
-            request.setAttribute("availableOnly", availableOnly);
+
             request.getRequestDispatcher("/WEB-INF/sku/list.jsp").forward(request, response);
             return;
         }
@@ -275,9 +273,8 @@ public class ProductSkuServlet extends HttpServlet {
     private void showSkuIndex(HttpServletRequest request, HttpServletResponse response, Employee user)
             throws ServletException, IOException {
         request.setAttribute("canManageSku", user.isAdmin());
-        boolean availableOnly = !"all".equals(request.getParameter("scope"))
-                && (!user.isAdmin() || "available".equals(request.getParameter("scope")));
-        request.setAttribute("availableOnly", availableOnly);
+        String statusFilter = readSkuStatusFilter(request);
+
         try {
             List<Product> products = new ProductDAO().getList();
             Map<Integer, Product> productMap = new HashMap<>();
@@ -292,19 +289,15 @@ public class ProductSkuServlet extends HttpServlet {
             request.setAttribute("skuTotalCount", skus.size());
             request.setAttribute("skuAvailableCount", skus.stream()
                     .filter(sku -> "AVAILABLE".equals(states.get(sku.getSkuId()))).count());
-            Integer productFilter = parsePositiveInt(request.getParameter("filterProductId"));
-            int selected = productFilter != null && productMap.containsKey(productFilter) ? productFilter : 0;
             String search = trimToNull(request.getParameter("q"));
             if (search != null && search.length() > 100) search = search.substring(0, 100);
             final String query = search == null ? "" : search.toLowerCase(Locale.ROOT);
-            skus.removeIf(sku -> (selected > 0 && sku.getProductId() != selected)
-                    || (availableOnly && !"AVAILABLE".equals(states.get(sku.getSkuId())))
+            skus.removeIf(sku -> ("active".equals(statusFilter) && !sku.isActive())
+                    || ("inactive".equals(statusFilter) && sku.isActive())
                     || (!query.isEmpty() && !sku.getSkuCode().toLowerCase(Locale.ROOT).contains(query)
                     && (productMap.get(sku.getProductId()) == null
                     || !productMap.get(sku.getProductId()).getProductName().toLowerCase(Locale.ROOT).contains(query))));
-            request.setAttribute("skuProducts", products);
             request.setAttribute("skuProductMap", productMap);
-            request.setAttribute("selectedProductId", selected);
             request.setAttribute("skuSearch", search);
             request.setAttribute("skuStates", states);
             request.setAttribute("skuReferenced", dao.getReferencedSkus(0));
@@ -314,6 +307,15 @@ public class ProductSkuServlet extends HttpServlet {
             request.setAttribute("skuLoadError", true);
         }
         request.getRequestDispatcher("/WEB-INF/sku/index.jsp").forward(request, response);
+    }
+
+    private String readSkuStatusFilter(HttpServletRequest request) {
+        String status = request.getParameter("scope");
+        if (!"active".equals(status) && !"inactive".equals(status)) {
+            status = "all";
+        }
+        request.setAttribute("skuStatusFilter", status);
+        return status;
     }
 
     private List<ProductSku> paginateSkus(HttpServletRequest request, List<ProductSku> skus) {
@@ -466,8 +468,7 @@ public class ProductSkuServlet extends HttpServlet {
                                 product.getCategoryId()
                         );
 
-        int result;
-        Long createdSkuId = null;
+        int createdSkuId;
 
         if (hasVariantInput(request)) {
 
@@ -485,17 +486,7 @@ public class ProductSkuServlet extends HttpServlet {
              * và usp_OECS_RefreshSkuVariantKey
              * trong một transaction.
              */
-            int newSkuId
-                    = skuDAO.insertWithAttributes(
-                            sku,
-                            values
-                    );
-
-            result = newSkuId;
-
-            if (newSkuId > 0) {
-                createdSkuId = (long) newSkuId;
-            }
+            createdSkuId = skuDAO.insertWithAttributes(sku, values);
 
         } else {
 
@@ -513,10 +504,10 @@ public class ProductSkuServlet extends HttpServlet {
             }
 
             // Tương thích danh mục không có biến thể.
-            result = skuDAO.insert(sku);
+            createdSkuId = skuDAO.insertWithAttributes(sku, List.of());
         }
 
-        if (result <= 0) {
+        if (createdSkuId <= 0) {
 
             throw new IllegalStateException(
                     "Không thể thêm SKU."
@@ -531,7 +522,7 @@ public class ProductSkuServlet extends HttpServlet {
         writeAuditLog(
                 request,
                 "CREATE_SKU",
-                createdSkuId,
+                (long) createdSkuId,
                 "Created SKU: " + sku.getSkuCode()
         );
     }

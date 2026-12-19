@@ -45,7 +45,9 @@ public class CategoryServlet extends HttpServlet {
             String view = request.getParameter("view");
             CategoryDAO dao = new CategoryDAO();
 
-            if ("variantAttributes".equals(view) || "specificationAttributes".equals(view)) {
+            if ("manageAttributes".equals(view)) {
+                showRoleAttributes(request, response, dao, "SPECIFICATION");
+            } else if ("variantAttributes".equals(view) || "specificationAttributes".equals(view)) {
                 showRoleAttributes(request, response, dao,
                         "variantAttributes".equals(view) ? "VARIANT" : "SPECIFICATION");
             } else if ("attributes".equals(view) || "attributeForm".equals(view)) {
@@ -319,7 +321,7 @@ public class CategoryServlet extends HttpServlet {
 
                         if (result > 0) {
                             Account loggedInUser = (Account) request.getSession().getAttribute("loggedInUser");
-                            auditLogService.log(loggedInUser, "CREATE_CATEGORY", "CATEGORY", null,
+                            auditLogService.log(loggedInUser, "CREATE_CATEGORY", "CATEGORY", (long) category.getCategoryId(),
                                     "Created category: " + name, request);
                             response.sendRedirect(contextPath + "/category?view=list");
                         } else {
@@ -378,7 +380,7 @@ public class CategoryServlet extends HttpServlet {
 
                         if (result > 0) {
                             Account loggedInUser = (Account) request.getSession().getAttribute("loggedInUser");
-                            auditLogService.log(loggedInUser, "UPDATE_CATEGORY", "CATEGORY", null,
+                            auditLogService.log(loggedInUser, "UPDATE_CATEGORY", "CATEGORY", (long) id,
                                     "Updated category: " + name, request);
                             response.sendRedirect(contextPath + "/category?view=list");
                         } else {
@@ -440,7 +442,7 @@ public class CategoryServlet extends HttpServlet {
 
                         if (result == 1) {
                             Account loggedInUser = (Account) request.getSession().getAttribute("loggedInUser");
-                            auditLogService.log(loggedInUser, "DELETE_CATEGORY", "CATEGORY", null,
+                            auditLogService.log(loggedInUser, "DELETE_CATEGORY", "CATEGORY", (long) id,
                                     "Deleted category: " + existing.getCategoryName(), request);
                             response.sendRedirect(contextPath + "/category?view=list&success=delete");
                         } else {
@@ -580,9 +582,7 @@ public class CategoryServlet extends HttpServlet {
                     Map<Integer, String> draftGroups = new HashMap<>();
                     Map<Integer, String> draftOrders = new HashMap<>();
                     Set<Integer> draftRequired = new HashSet<>();
-                    Set<Integer> draftFilterable = new HashSet<>();
                     Map<Integer, Boolean> draftRequiredMap = new HashMap<>();
-                    Map<Integer, Boolean> draftFilterableMap = new HashMap<>();
                     List<CategoryAttributeDAO.SpecificationSelection> selections = new ArrayList<>();
 
                     for (Attribute attr : active) {
@@ -599,15 +599,10 @@ public class CategoryServlet extends HttpServlet {
                             draftRequired.add(id);
                             draftRequiredMap.put(id, Boolean.TRUE);
                         }
-                        if (request.getParameter("specFilterable_" + id) != null) {
-                            draftFilterable.add(id);
-                            draftFilterableMap.put(id, Boolean.TRUE);
-                        }
                     }
                     request.setAttribute("submittedSpecGroups", draftGroups);
                     request.setAttribute("submittedSpecOrders", draftOrders);
                     request.setAttribute("submittedSpecRequired", draftRequiredMap);
-                    request.setAttribute("submittedSpecFilterable", draftFilterableMap);
 
                     for (Integer id : selected) {
                         String group = request.getParameter("specGroup_" + id);
@@ -633,7 +628,7 @@ public class CategoryServlet extends HttpServlet {
                                 new CategoryAttributeDAO.SpecificationSelection(
                                         id, group,
                                         draftRequired.contains(id),
-                                        draftFilterable.contains(id), order));
+                                        false, order));
                     }
 
                     new CategoryAttributeDAO()
@@ -645,7 +640,7 @@ public class CategoryServlet extends HttpServlet {
                         Account loggedInUser = (Account) session.getAttribute("loggedInUser");
                         auditLogService.log(
                                 loggedInUser, "UPDATE_CATEGORY_SPECIFICATIONS",
-                                "CATEGORY", null,
+                                "CATEGORY", (long) category.getCategoryId(),
                                 "Updated specifications for category: "
                                 + category.getCategoryName(), request);
                     } catch (RuntimeException auditEx) {
@@ -721,6 +716,14 @@ public class CategoryServlet extends HttpServlet {
             Integer categoryId;
             try {
                 String requestedId = request.getParameter("categoryId");
+                boolean unifiedView = "manageAttributes".equals(request.getParameter("view"));
+                if (unifiedView && (requestedId == null || requestedId.isBlank())) {
+                    Object remembered = request.getSession().getAttribute("lastAttributeCategoryId");
+                    if (remembered instanceof Integer && children.stream()
+                            .anyMatch(cat -> cat.getCategoryId() == (Integer) remembered)) {
+                        requestedId = remembered.toString();
+                    }
+                }
                 categoryId = (requestedId == null || requestedId.trim().isEmpty())
                         ? (children.isEmpty() ? 0 : children.get(0).getCategoryId())
                         : parseRoleInt(requestedId, "Mã danh mục", false);
@@ -730,6 +733,9 @@ public class CategoryServlet extends HttpServlet {
                     if (!allowed) {
                         throw new IllegalArgumentException(
                                 "Danh mục không tồn tại hoặc không phải danh mục con.");
+                    }
+                    if (unifiedView) {
+                        request.getSession().setAttribute("lastAttributeCategoryId", categoryId);
                     }
                 }
             } catch (IllegalArgumentException ex) {
@@ -764,6 +770,19 @@ public class CategoryServlet extends HttpServlet {
                         .thenComparing(Attribute::getAttributeName,
                                 Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)));
                 Map<Integer, String> signatures = new HashMap<>();
+                Set<String> groups = new java.util.LinkedHashSet<>();
+                groups.add("Thông số kỹ thuật");
+                groups.add("Biến thể");
+                int highestOrder = -1;
+                for (CategoryAttribute mapping : byId.values()) {
+                    if (mapping.getGroupName() != null && !mapping.getGroupName().isBlank()) {
+                        groups.add(mapping.getGroupName());
+                    }
+                    highestOrder = Math.max(highestOrder, mapping.getDisplayOrder());
+                }
+                request.setAttribute("attributeGroups", groups);
+                request.setAttribute("nextAttributeOrder",
+                        highestOrder == Integer.MAX_VALUE ? highestOrder : highestOrder + 1);
                 for (Attribute attr : attrs) {
                     signatures.put(attr.getAttributeId(),
                             CategoryRoleConfigDAO.signature(byId.get(attr.getAttributeId())));
@@ -778,6 +797,23 @@ public class CategoryServlet extends HttpServlet {
                 request.setAttribute("roleSignatureById", signatures);
                 request.setAttribute("roleKeyword", keyword);
                 request.setAttribute("roleCsrfToken", roleCsrfToken(request));
+                request.setAttribute("unifiedAttributes", "manageAttributes".equals(request.getParameter("view"))
+                        || ("POST".equals(request.getMethod()) && "1".equals(request.getParameter("unified"))));
+                if ("manageAttributes".equals(request.getParameter("view"))) {
+                    String editId = request.getParameter("editId");
+                    String editRole = request.getParameter("role");
+                    if (CategoryRoleConfigDAO.validRole(editRole)) {
+                        for (Attribute attr : attrs) {
+                            CategoryAttribute mapping = byId.get(attr.getAttributeId());
+                            if (Integer.toString(attr.getAttributeId()).equals(editId) && mapping != null
+                                    && CategoryRoleConfigDAO.includesRole(mapping.getAttributeType(), editRole)) {
+                                request.setAttribute("editingAttribute", attr);
+                                request.setAttribute("editingMapping", mapping);
+                                request.setAttribute("editingRole", editRole);
+                            }
+                        }
+                    }
+                }
                 request.getRequestDispatcher("/WEB-INF/category/role-attributes.jsp")
                         .forward(request, response);
             }
@@ -846,7 +882,7 @@ public class CategoryServlet extends HttpServlet {
                 input.unit = request.getParameter("unit");
                 input.groupName = request.getParameter("groupName");
                 input.required = "1".equals(request.getParameter("isRequired"));
-                input.filterable = "1".equals(request.getParameter("isFilterable"));
+                input.editShared = "1".equals(request.getParameter("editShared"));
                 input.displayOrder = parseRoleInt(request.getParameter("displayOrder"),
                         "Thứ tự hiển thị", true);
                 input.expectedSignature = request.getParameter("expectedSignature");
@@ -871,8 +907,9 @@ public class CategoryServlet extends HttpServlet {
                 try {
                     auditLogService.log((Account) session.getAttribute("loggedInUser"),
                             action,
-                            "hardDeleteAttribute".equals(action) ? "ATTRIBUTE" : "CATEGORY_ATTRIBUTE",
-                            null,
+                            "hardDeleteAttribute".equals(action) || "updateRoleDefinition".equals(action)
+                                    || "definitionOnly".equals(request.getParameter("saveMode")) ? "ATTRIBUTE" : "CATEGORY_ATTRIBUTE",
+                            (long) id,
                             "Category #" + categoryId + ", Attribute #" + id
                             + ", Role " + role, request);
                 } catch (RuntimeException auditEx) {
@@ -880,7 +917,7 @@ public class CategoryServlet extends HttpServlet {
                             "Đã lưu cấu hình nhưng chưa ghi được Audit Log.", auditEx);
                 }
                 response.sendRedirect(request.getContextPath()
-                        + "/category?view=" + view + "&categoryId=" + categoryId
+                        + "/category?view=" + ("1".equals(request.getParameter("unified")) ? "manageAttributes" : view) + "&categoryId=" + categoryId
                         + "&roleSaved=1"
                         + ("hardDeleteAttribute".equals(action) ? "&hardDeleted=1" : "")
                         + ("saveRoleMapping".equals(action)

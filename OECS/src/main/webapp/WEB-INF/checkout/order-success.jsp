@@ -72,12 +72,12 @@
                             </div>
                             <div>
                                 <dt>Phí vận chuyển</dt>
-                                <dd><fmt:formatNumber value="${shipping}" maxFractionDigits="0"/> ₫</dd>
+                                <dd><c:choose><c:when test="${shipping eq 0}">Miễn phí</c:when><c:otherwise><fmt:formatNumber value="${shipping}" maxFractionDigits="0"/> ₫</c:otherwise></c:choose></dd>
                             </div>
-                            <div>
+                            <c:if test="${discount gt 0}"><div>
                                 <dt>Giảm giá</dt>
                                 <dd class="discount"><c:if test="${discount gt 0}">−</c:if><fmt:formatNumber value="${discount}" maxFractionDigits="0"/> ₫</dd>
-                                </div>
+                                </div></c:if>
                                 <div class="grand-total">
                                     <dt>Tổng thanh toán</dt>
                                     <dd><fmt:formatNumber value="${order.totalAmount}" maxFractionDigits="0"/> ₫</dd>

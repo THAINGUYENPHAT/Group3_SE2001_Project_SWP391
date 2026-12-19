@@ -140,6 +140,14 @@
         line-height: 1.3;
     }
 
+    .product-variant-title {
+        display: block;
+        margin-top: 3px;
+        font-size: .78em;
+        font-weight: 600;
+        color: #475569;
+    }
+
     .product-subtitle {
         color: #667085;
         font-size: 14px;
@@ -760,7 +768,7 @@
 
                 </li>
 
-                <li class="breadcrumb-item active"
+                <li id="productBreadcrumbName" class="breadcrumb-item active"
                     aria-current="page">
 
                     <c:out value="${product.productName}"/>
@@ -783,6 +791,15 @@
 
                     <div class="gallery-main mb-2">
 
+                        <c:choose>
+                            <c:when test="${not empty initialImageUrl}">
+                                <img id="mainProductImage"
+                                     src="${fn:escapeXml(initialImageUrl)}"
+                                     alt="${fn:escapeXml(product.productName)}"
+                                     fetchpriority="high" decoding="async"
+                                     role="button" tabindex="0" aria-haspopup="dialog">
+                            </c:when>
+                            <c:otherwise>
                         <img id="mainProductImage"
                              alt="Ảnh sản phẩm"
                              role="button"
@@ -790,6 +807,8 @@
                              aria-label="Phóng to ảnh sản phẩm"
                              aria-haspopup="dialog"
                              hidden>
+                            </c:otherwise>
+                        </c:choose>
 
                         <i id="galleryPlaceholder"
                            class="bi bi-image gallery-placeholder-icon">
@@ -868,10 +887,9 @@
 
                 </div>
 
-                <h1 class="product-title mb-3">
-
-                    <c:out value="${product.productName}"/>
-
+                <h1 id="productTitle" class="product-title mb-3">
+                    <span id="productTitleBase"><c:out value="${product.productName}"/></span>
+                    <span id="productVariantTitle" class="product-variant-title" hidden></span>
                 </h1>
 
                 <div class="d-flex flex-wrap align-items-center
@@ -1226,6 +1244,15 @@
                      6. ADD TO CART
                      ================================= --%>
 
+
+                <section class="spec-featured" id="featuredSpecifications" ${empty featuredSpecs ? 'hidden' : ''}>
+  <h3>Th&#244;ng s&#7889; n&#7893;i b&#7853;t</h3>
+  <dl id="featuredSpecsContent">
+    <c:forEach items="${featuredSpecs}" var="row">
+      <div class="spec-row"><dt><c:out value="${row.name}"/></dt><dd><c:out value="${row.value}"/></dd></div>
+    </c:forEach>
+  </dl>
+</section>
 
                 <form id="addToCartForm"
                       method="post"
@@ -1891,6 +1918,8 @@
             <span class="gallery-data-item"
 
                   data-url="<c:out value='${product.imageUrl}'/>"
+                  data-display-url="<c:out value='${displayImages[product.imageUrl]}'/>"
+                  data-thumb-url="<c:out value='${thumbnailImages[product.imageUrl]}'/>"
 
                   data-alt="<c:out value='${product.productName}'/>">
 
@@ -1904,6 +1933,8 @@
             <span class="gallery-data-item"
 
                   data-url="<c:out value='${img.imageUrl}'/>"
+                  data-display-url="<c:out value='${displayImages[img.imageUrl]}'/>"
+                  data-thumb-url="<c:out value='${thumbnailImages[img.imageUrl]}'/>"
 
                   data-alt="<c:out value='${img.altText}'/>">
 
@@ -1932,6 +1963,8 @@
                     <span class="gallery-data-item"
 
                           data-url="<c:out value='${img.imageUrl}'/>"
+                          data-display-url="<c:out value='${displayImages[img.imageUrl]}'/>"
+                          data-thumb-url="<c:out value='${thumbnailImages[img.imageUrl]}'/>"
 
                           data-alt="<c:out value='${img.altText}'/>">
 
@@ -1964,6 +1997,9 @@
                     <span class="variant-attribute-record"
 
                           data-attribute-id="${attr.attributeId}"
+                          data-spec-group="<c:out value='${specDefinitions[attr.attributeId].group}'/>"
+                          data-spec-order="${specDefinitions[attr.attributeId].order}"
+                          data-spec-rank="${specDefinitions[attr.attributeId].rank}"
 
                           data-name="<c:out value='${attr.attributeName}'/>"
 
@@ -2312,6 +2348,8 @@
                         images.push({
 
                             url: url,
+                            displayUrl: resolveImageUrl(item.dataset.displayUrl) || url,
+                            thumbUrl: resolveImageUrl(item.dataset.thumbUrl) || url,
 
                             alt: item.dataset.alt
                                     || "Ảnh sản phẩm"
@@ -2415,7 +2453,10 @@
 
             galleryPlaceholder.hidden = true;
 
-            mainImage.src = image.url;
+            const displayUrl = image.displayUrl || image.url;
+            if (mainImage.getAttribute("src") !== displayUrl) {
+                mainImage.src = displayUrl;
+            }
 
             mainImage.alt = image.alt;
 
@@ -2493,7 +2534,9 @@
                 const img =
                         document.createElement("img");
 
-                img.src = image.url;
+                img.loading = "lazy";
+                img.decoding = "async";
+                img.src = image.thumbUrl || image.url;
 
                 img.alt = image.alt;
 
@@ -2860,6 +2903,71 @@
         // 9. CHỌN VARIANT
         // =========================================
 
+        function updateSpecifications(variantId) {
+            const base = document.getElementById("baseSpecData");
+            const featured = document.getElementById("featuredSpecsContent");
+            const section = document.getElementById("featuredSpecifications");
+            const groups = document.getElementById("specGroupsContent");
+            if (!base || !featured || !section || !groups) return;
+            const rows = new Map();
+            base.querySelectorAll(".spec-data-row").forEach(function (el) {
+                rows.set(el.dataset.id, {
+                    id: Number(el.dataset.id), name: el.dataset.name, value: el.dataset.value,
+                    group: el.dataset.group, order: Number(el.dataset.order), rank: Number(el.dataset.rank)
+                });
+            });
+            document.querySelectorAll("#variantData .variant-record").forEach(function (record) {
+                if (record.dataset.variantId !== String(variantId)) return;
+                record.querySelectorAll(".variant-attribute-record").forEach(function (el) {
+                    if (!el.dataset.value || !el.dataset.value.trim()) return;
+                    rows.set(el.dataset.attributeId, {
+                        id: Number(el.dataset.attributeId), name: el.dataset.name, value: el.dataset.value,
+                        group: el.dataset.specGroup, order: Number(el.dataset.specOrder),
+                        rank: Number(el.dataset.specRank)
+                    });
+                });
+            });
+            const ordered = Array.from(rows.values()).sort(function (a, b) {
+                return a.order - b.order || a.id - b.id;
+            });
+            function makeRow(row) {
+                const line = document.createElement("div");
+                line.className = "spec-row";
+                const name = document.createElement("dt");
+                const value = document.createElement("dd");
+                name.textContent = row.name;
+                value.textContent = row.value;
+                line.append(name, value);
+                return line;
+            }
+            featured.replaceChildren();
+            ordered.slice().sort(function (a, b) {
+                return a.rank - b.rank || a.order - b.order || a.id - b.id;
+            }).slice(0, 6).forEach(function (row) { featured.appendChild(makeRow(row)); });
+            section.hidden = ordered.length === 0;
+            groups.replaceChildren();
+            const byGroup = new Map();
+            ordered.forEach(function (row) {
+                if (!byGroup.has(row.group)) {
+                    const group = document.createElement("section");
+                    group.className = "spec-group";
+                    const title = document.createElement("h3");
+                    title.textContent = row.group;
+                    const list = document.createElement("dl");
+                    group.append(title, list);
+                    groups.appendChild(group);
+                    byGroup.set(row.group, list);
+                }
+                byGroup.get(row.group).appendChild(makeRow(row));
+            });
+            if (!ordered.length) {
+                const empty = document.createElement("p");
+                empty.className = "text-muted";
+                empty.textContent = "Ch\u01b0a c\u00f3 th\u00f4ng s\u1ed1 k\u1ef9 thu\u1eadt.";
+                groups.appendChild(empty);
+            }
+        }
+
         function selectVariantRadio(radio) {
 
             if (!radio) {
@@ -2873,6 +2981,76 @@
             updateVariantInfo(radio);
 
             updateVariantGallery(currentVariantId);
+            updateSpecifications(currentVariantId);
+
+            updateVariantPageIdentity(currentVariantId);
+        }
+
+        function updateVariantPageIdentity(variantId) {
+
+            const title = document.getElementById("productTitle");
+            const baseTitle = document.getElementById("productTitleBase");
+            const variantTitle = document.getElementById("productVariantTitle");
+            const breadcrumb = document.getElementById(
+                    "productBreadcrumbName");
+            const record = Array.from(document.querySelectorAll(
+                    "#variantData .variant-record"))
+                    .find(function (item) {
+                        return item.dataset.variantId === String(variantId);
+                    });
+
+            if (!title) {
+                return;
+            }
+
+            const baseName = baseTitle
+                    ? baseTitle.textContent.trim()
+                    : "";
+            const attributes = record
+                    ? Array.from(record.querySelectorAll(
+                            ".variant-attribute-record"))
+                    : [];
+            const normalizeName = function (name) {
+                return String(name || "")
+                        .normalize("NFD")
+                        .replace(/[\u0300-\u036f]/g, "")
+                        .replace(/đ/gi, "d")
+                        .toLowerCase();
+            };
+            const isColor = function (attribute) {
+                const name = normalizeName(attribute.dataset.name);
+                return name.includes("mau") || name.includes("color");
+            };
+            const capacities = attributes
+                    .filter(function (attribute) {
+                        return !isColor(attribute) && attribute.dataset.value;
+                    })
+                    .map(function (attribute) {
+                        return attribute.dataset.value.trim();
+                    })
+                    .slice(0, 3);
+            const colors = attributes
+                    .filter(function (attribute) {
+                        return isColor(attribute) && attribute.dataset.value;
+                    })
+                    .map(function (attribute) {
+                        return attribute.dataset.value.trim();
+                    });
+            const variantName = capacities.join("/")
+                    + (colors.length ? " " + colors.join(" ") : "");
+
+            if (variantTitle) {
+                variantTitle.textContent = variantName;
+                variantTitle.hidden = !variantName;
+            }
+            if (breadcrumb) {
+                breadcrumb.textContent = baseName
+                        + (variantName ? " · " + variantName : "");
+            }
+
+            const url = new URL(window.location.href);
+            url.searchParams.set("variantId", String(variantId));
+            window.history.replaceState({}, "", url);
         }
 
         variantRadios.forEach(function (radio) {

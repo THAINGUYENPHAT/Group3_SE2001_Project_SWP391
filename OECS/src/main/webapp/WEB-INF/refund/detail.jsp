@@ -5,20 +5,19 @@
 <c:set var="orderPage" value="refund-detail"/>
 <c:set var="orderTitle" value="Chi tiết hoàn tiền #RF${refundCase.refundId}"/>
 <%@ include file="/WEB-INF/include/order-header.jspf" %>
+<div class="management-screen">
 
 <fmt:setLocale value="vi_VN"/>
 
-<div class="dashboard-heading">
+<div class="dashboard-heading management-page-heading">
     <div>
         <h1>Chi tiết hoàn tiền #RF${refundCase.refundId}</h1>
         <p class="dashboard-subtitle">Thông tin hồ sơ và tiến độ xử lý hoàn tiền</p>
     </div>
 
     <div class="d-flex gap-2 flex-wrap">
-        <a class="btn btn-outline-secondary btn-sm"
-           data-order-back href="${pageContext.request.contextPath}/staff/refunds">Về danh sách</a>
 
-        <c:if test="${sessionScope.loggedInUser.staff}">
+        <c:if test="${sessionScope.loggedInUser.adminOrStaff}">
             <a class="btn btn-outline-primary btn-sm"
                href="${pageContext.request.contextPath}/admin/orders/detail?id=${refundCase.orderId}">Xem đơn hàng</a>
         </c:if>
@@ -109,6 +108,53 @@
     </div>
 </div>
 
+<!-- Thông tin đơn hàng -->
+<section class="dashboard-panel">
+    <div class="dashboard-panel-heading">
+        <h2>Thông tin đơn hàng</h2>
+    </div>
+
+    <div class="dashboard-panel-body">
+        <c:choose>
+            <c:when test="${not empty order}">
+                <dl class="row g-0 rounded bg-light px-3 pt-3 mb-0">
+                    <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Mã đơn hàng</dt>
+                    <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break">#DH${order.orderId}</dd>
+
+                    <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Người nhận hàng</dt>
+                    <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break"><c:out value="${order.recipientName}"/></dd>
+
+                    <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Điện thoại</dt>
+                    <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break"><c:out value="${order.recipientPhone}"/></dd>
+
+                    <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Địa chỉ giao hàng</dt>
+                    <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break"><c:out value="${order.shippingAddress}"/></dd>
+
+                    <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Ngày đặt hàng</dt>
+                    <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break">
+                        <fmt:formatDate value="${order.createdAt}" pattern="dd/MM/yyyy HH:mm"/>
+                    </dd>
+
+                    <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Trạng thái đơn</dt>
+                    <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break">
+                        <c:out value="${empty statusLabels[order.orderStatus] ? order.orderStatus : statusLabels[order.orderStatus]}"/>
+                    </dd>
+
+                    <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Phương thức thanh toán</dt>
+                    <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break"><c:out value="${order.paymentMethod}"/></dd>
+
+                    <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Trạng thái thanh toán</dt>
+                    <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break"><c:out value="${order.paymentStatus}"/></dd>
+                </dl>
+            </c:when>
+
+            <c:otherwise>
+                <p class="text-muted mb-0">Không tìm thấy thông tin đơn hàng.</p>
+            </c:otherwise>
+        </c:choose>
+    </div>
+</section>
+
 <!-- Sản phẩm hoàn trả: chỉ áp dụng cho hồ sơ RETURN -->
 <c:if test="${refundCase.refundReason eq 'RETURN'}">
     <section class="dashboard-panel">
@@ -118,21 +164,22 @@
         <div class="dashboard-panel-body">
             <c:choose>
                 <c:when test="${not empty refundProduct}">
-                    <dl class="row mb-3">
-                        <dt class="col-sm-3">Mã yêu cầu trả hàng</dt>
-                        <dd class="col-sm-9">#<c:out value="${refundProduct.requestId}"/></dd>
+                    <dl class="row g-0 rounded-top bg-light px-3 pt-3 mb-0">
+                        <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Mã yêu cầu trả hàng</dt>
+                        <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break">#<c:out value="${refundProduct.requestId}"/></dd>
 
-                        <dt class="col-sm-3">Sản phẩm</dt>
-                        <dd class="col-sm-9"><c:out value="${refundProduct.productName}" default="—"/></dd>
+                        <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Sản phẩm</dt>
+                        <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break"><c:out value="${refundProduct.productName}" default="—"/></dd>
 
-                        <dt class="col-sm-3">Mã SKU</dt>
-                        <dd class="col-sm-9"><c:out value="${refundProduct.skuCode}" default="—"/></dd>
+                        <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Mã SKU</dt>
+                        <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break"><c:out value="${refundProduct.skuCode}" default="—"/></dd>
 
-                        <dt class="col-sm-3">Số lượng trả</dt>
-                        <dd class="col-sm-9"><c:out value="${refundProduct.quantity}"/></dd>
-
-                        <dt class="col-sm-3">Đơn giá mua ban đầu</dt>
-                        <dd class="col-sm-9">
+                        <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Số lượng trả</dt>
+                        <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break"><c:out value="${refundProduct.quantity}"/></dd>
+                    </dl>
+                    <dl class="row g-0 mb-3 bg-light rounded-bottom border-top p-3 align-items-center">
+                        <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-bold">Đơn giá mua ban đầu</dt>
+                        <dd class="col-sm-6 col-lg-7 col-xl-8 fw-bold text-primary fs-5 mb-0">
                             <fmt:formatNumber value="${refundProduct.purchasePrice}" pattern="#,##0.##"/> đ
                         </dd>
                     </dl>
@@ -144,31 +191,33 @@
                             Vui lòng đối soát trước khi thực hiện hoàn tiền.
                         </div>
                     </c:if>
-                    <dl class="row mb-0">
-                        <dt class="col-sm-6">Giá trị SKU trả lại trước giảm giá</dt>
-                        <dd class="col-sm-6 text-sm-end">
+                    <dl class="row g-0 mb-0 rounded-top bg-light px-3 pt-3">
+                        <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Giá trị SKU trả lại trước giảm giá</dt>
+                        <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3">
                             <fmt:formatNumber value="${refundProduct.returnGross}" pattern="#,##0.##"/> đ
                         </dd>
 
                         <c:if test="${empty refundProduct.refundCalculationError}">
-                            <dt class="col-sm-6">Voucher phân bổ</dt>
-                            <dd class="col-sm-6 text-sm-end">
+                            <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Voucher phân bổ</dt>
+                            <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3">
                                 <c:if test="${refundProduct.allocatedDiscount gt 0}">−</c:if><fmt:formatNumber value="${refundProduct.allocatedDiscount}" pattern="#,##0.##"/> đ
                             </dd>
 
-                            <dt class="col-sm-6">Tiền hoàn hàng hóa sau giảm giá</dt>
-                            <dd class="col-sm-6 text-sm-end">
+                            <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Tiền hoàn hàng hóa sau giảm giá</dt>
+                            <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3">
                                 <fmt:formatNumber value="${refundProduct.merchandiseRefund}" pattern="#,##0.##"/> đ
                             </dd>
 
-                            <dt class="col-sm-6">Phí vận chuyển được hoàn</dt>
-                            <dd class="col-sm-6 text-sm-end">
+                            <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Phí vận chuyển được hoàn</dt>
+                            <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3">
                                 <fmt:formatNumber value="${refundProduct.shippingRefund}" pattern="#,##0.##"/> đ
                             </dd>
                         </c:if>
 
-                        <dt class="col-sm-6 border-top pt-3 mt-2">Tổng tiền hoàn của hồ sơ này</dt>
-                        <dd class="col-sm-6 border-top pt-3 mt-2 text-sm-end fw-bold money">
+                    </dl>
+                    <dl class="row g-0 mb-0 bg-light rounded-bottom border-top p-3 align-items-center">
+                        <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-bold">Tổng tiền hoàn của hồ sơ này</dt>
+                        <dd class="col-sm-6 col-lg-7 col-xl-8 fw-bold text-primary fs-5 mb-0">
                             <fmt:formatNumber value="${refundCase.refundAmount}" pattern="#,##0.##"/> đ
                         </dd>
                     </dl>
@@ -183,58 +232,6 @@
         </div>
     </section>
 </c:if>
-
-<!-- Thông tin đơn hàng -->
-<section class="dashboard-panel">
-    <div class="dashboard-panel-heading">
-        <h2>Thông tin đơn hàng</h2>
-    </div>
-
-    <div class="dashboard-panel-body">
-        <c:choose>
-            <c:when test="${not empty order}">
-                <dl class="row mb-0">
-                    <dt class="col-sm-3">Mã đơn hàng</dt>
-                    <dd class="col-sm-9">#DH${order.orderId}</dd>
-
-                    <dt class="col-sm-3">Người nhận hàng</dt>
-                    <dd class="col-sm-9"><c:out value="${order.recipientName}"/></dd>
-
-                    <dt class="col-sm-3">Điện thoại</dt>
-                    <dd class="col-sm-9"><c:out value="${order.recipientPhone}"/></dd>
-
-                    <dt class="col-sm-3">Địa chỉ giao hàng</dt>
-                    <dd class="col-sm-9"><c:out value="${order.shippingAddress}"/></dd>
-
-                    <dt class="col-sm-3">Ngày đặt hàng</dt>
-                    <dd class="col-sm-9">
-                        <fmt:formatDate value="${order.createdAt}" pattern="dd/MM/yyyy HH:mm"/>
-                    </dd>
-
-                    <dt class="col-sm-3">Trạng thái đơn</dt>
-                    <dd class="col-sm-9">
-                        <c:out value="${empty statusLabels[order.orderStatus] ? order.orderStatus : statusLabels[order.orderStatus]}"/>
-                    </dd>
-
-                    <dt class="col-sm-3">Phương thức thanh toán</dt>
-                    <dd class="col-sm-9"><c:out value="${order.paymentMethod}"/></dd>
-
-                    <dt class="col-sm-3">Trạng thái thanh toán</dt>
-                    <dd class="col-sm-9"><c:out value="${order.paymentStatus}"/></dd>
-
-                    <dt class="col-sm-3">Tổng tiền đơn hàng<c:if test="${refundCase.refundReason eq 'RETURN'}"> (tham khảo)</c:if></dt>
-                    <dd class="col-sm-9">
-                        <fmt:formatNumber value="${order.totalAmount}" pattern="#,##0.##"/> đ
-                    </dd>
-                </dl>
-            </c:when>
-
-            <c:otherwise>
-                <p class="text-muted mb-0">Không tìm thấy thông tin đơn hàng.</p>
-            </c:otherwise>
-        </c:choose>
-    </div>
-</section>
 
 <c:if test="${refundCase.refundReason eq 'ORDER_CANCELLED'
         or refundCase.refundReason eq 'PAYMENT_EXCEPTION'}">
@@ -258,12 +255,12 @@
     </div>
 
     <div class="dashboard-panel-body">
-        <dl class="row mb-0">
-            <dt class="col-sm-3">Mã hoàn tiền</dt>
-            <dd class="col-sm-9">#RF${refundCase.refundId}</dd>
+        <dl class="row g-0 rounded-top bg-light px-3 pt-3 mb-0">
+            <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Mã hoàn tiền</dt>
+            <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break">#RF${refundCase.refundId}</dd>
 
-            <dt class="col-sm-3">Lý do hoàn tiền</dt>
-            <dd class="col-sm-9">
+            <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Lý do hoàn tiền</dt>
+            <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break">
                 <c:choose>
                     <c:when test="${refundCase.refundReason eq 'RETURN'}">Trả hàng</c:when>
                     <c:when test="${refundCase.refundReason eq 'ORDER_CANCELLED'}">Hủy đơn hàng</c:when>
@@ -273,22 +270,17 @@
             </dd>
 
             <c:if test="${not empty refundCase.requestProductId}">
-                <dt class="col-sm-3">Mã chi tiết sản phẩm trả lại</dt>
-                <dd class="col-sm-9">${refundCase.requestProductId}</dd>
+                <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Mã chi tiết sản phẩm trả lại</dt>
+                <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break">${refundCase.requestProductId}</dd>
             </c:if>
 
-            <dt class="col-sm-3">Giao dịch thanh toán gốc</dt>
-            <dd class="col-sm-9">
+            <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Giao dịch thanh toán gốc</dt>
+            <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break">
                 <c:out value="${refundCase.transactionId}" default="—"/>
             </dd>
 
-            <dt class="col-sm-3">Số tiền hoàn</dt>
-            <dd class="col-sm-9 fw-bold">
-                <fmt:formatNumber value="${refundCase.refundAmount}" pattern="#,##0.##"/> đ
-            </dd>
-
-            <dt class="col-sm-3">Trạng thái</dt>
-            <dd class="col-sm-9">
+            <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Trạng thái</dt>
+            <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break">
                 <c:choose>
                     <c:when test="${refundCase.refundStatus eq 'PENDING'}">
                         <span class="badge bg-warning text-dark">Chờ xử lý</span>
@@ -303,13 +295,13 @@
                 </c:choose>
             </dd>
 
-            <dt class="col-sm-3">Mã giao dịch hoàn tiền</dt>
-            <dd class="col-sm-9">
+            <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Mã giao dịch hoàn tiền</dt>
+            <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break">
                 <c:out value="${refundCase.referenceCode}" default="Chưa có"/>
             </dd>
 
-            <dt class="col-sm-3">Người tạo hồ sơ</dt>
-            <dd class="col-sm-9">
+            <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Người tạo hồ sơ</dt>
+            <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break">
                 <c:choose>
                     <c:when test="${not empty refundCase.createdByEmployeeId}">
                         EMP<fmt:formatNumber value="${refundCase.createdByEmployeeId}" pattern="0000" groupingUsed="false"/>
@@ -318,13 +310,13 @@
                 </c:choose>
             </dd>
 
-            <dt class="col-sm-3">Ngày tạo</dt>
-            <dd class="col-sm-9">
+            <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Ngày tạo</dt>
+            <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break">
                 <fmt:formatDate value="${refundCase.createdAt}" pattern="dd/MM/yyyy HH:mm"/>
             </dd>
 
-            <dt class="col-sm-3">Nhân viên xử lý</dt>
-            <dd class="col-sm-9">
+            <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Nhân viên xử lý</dt>
+            <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break">
                 <c:choose>
                     <c:when test="${not empty refundCase.processedByEmployeeId}">
                         EMP<fmt:formatNumber value="${refundCase.processedByEmployeeId}" pattern="0000" groupingUsed="false"/>
@@ -333,8 +325,8 @@
                 </c:choose>
             </dd>
 
-            <dt class="col-sm-3">Thời gian xử lý gần nhất</dt>
-            <dd class="col-sm-9">
+            <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Thời gian xử lý gần nhất</dt>
+            <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break">
                 <c:choose>
                     <c:when test="${not empty refundCase.processedAt}">
                         <fmt:formatDate value="${refundCase.processedAt}" pattern="dd/MM/yyyy HH:mm"/>
@@ -343,14 +335,20 @@
                 </c:choose>
             </dd>
 
-            <dt class="col-sm-3">Ghi chú</dt>
-            <dd class="col-sm-9" style="white-space: pre-wrap;"><c:out value="${refundCase.note}" default="—"/></dd>
+            <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Ghi chú</dt>
+            <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3 text-break" style="white-space: pre-wrap;"><c:out value="${refundCase.note}" default="—"/></dd>
+        </dl>
+        <dl class="row g-0 mb-0 bg-light rounded-bottom border-top p-3 align-items-center">
+            <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-bold">Số tiền hoàn</dt>
+            <dd class="col-sm-6 col-lg-7 col-xl-8 fw-bold text-primary fs-5 mb-0">
+                <fmt:formatNumber value="${refundCase.refundAmount}" pattern="#,##0.##"/> đ
+            </dd>
         </dl>
     </div>
 </section>
 
 <!-- Cập nhật trạng thái hoàn tiền -->
-<c:if test="${sessionScope.loggedInUser.staff}">
+<c:if test="${sessionScope.loggedInUser.adminOrStaff}">
     <section class="dashboard-panel">
         <div class="dashboard-panel-heading">
             <h2>Cập nhật trạng thái hoàn tiền</h2>
@@ -424,4 +422,6 @@
     </section>
 </c:if>
 
+
+</div>
 <%@include file="/WEB-INF/include/order-footer.jspf"%>

@@ -65,13 +65,13 @@ public class SkuHardDeleteDAO extends DBContext {
 
     private void lockAndVerify(Connection conn, Target t) throws SQLException {
         // Lock in the same order as savePhysicalSku.
-        String variant = "SELECT stock_quantity,reserved_quantity FROM dbo.PRODUCT_VARIANT "
+        String variant = "SELECT stock_quantity FROM dbo.PRODUCT_VARIANT "
                 + "WITH (UPDLOCK,HOLDLOCK) WHERE product_id=? AND variant_id=?";
         try (PreparedStatement ps = conn.prepareStatement(variant)) {
             ps.setInt(1, t.productId);
             ps.setInt(2, t.variantId);
             try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next() || rs.getInt(1) != t.stock || rs.getInt(2) != t.reserved) {
+                if (!rs.next() || rs.getInt(1) != t.stock) {
                     throw new IllegalArgumentException("Biến thể hoặc tồn kho đã thay đổi. Hãy xác nhận lại.");
                 }
             }
@@ -96,9 +96,6 @@ public class SkuHardDeleteDAO extends DBContext {
                 || exists(conn, "SELECT 1 FROM dbo.RETURN_REQUEST_PRODUCT WITH (HOLDLOCK) WHERE sku_id=?", t.skuId)) {
             throw new IllegalArgumentException("Không thể xóa SKU có lịch sử đơn hàng, đánh giá hoặc trả hàng.");
         }
-        if (t.active) {
-            ProductSkuDAO.requireReservationCoverage(conn, t.variantId, t.skuId, t.reserved);
-        }
         if (ProductSkuDAO.countSkus(conn, t.variantId) == 1
                 && exists(conn, "SELECT 1 FROM dbo.CART_PRODUCT WITH (HOLDLOCK) WHERE variant_id=?", t.variantId)) {
             throw new IllegalArgumentException("Không thể xóa SKU cuối của biến thể còn trong giỏ hàng.");
@@ -108,7 +105,6 @@ public class SkuHardDeleteDAO extends DBContext {
     private void checkDeactivation(Connection conn, Target t) throws SQLException {
         if (!t.active) throw new IllegalArgumentException("SKU đã ngừng bán.");
         ProductSkuDAO.checkOrderProtection(conn, t.skuId);
-        ProductSkuDAO.requireReservationCoverage(conn, t.variantId, t.skuId, t.reserved);
     }
 
     private boolean exists(Connection conn, String sql, int id) throws SQLException {

@@ -2,13 +2,267 @@
 <%@taglib prefix="c" uri="jakarta.tags.core" %>
 <%@taglib prefix="fn" uri="jakarta.tags.functions" %>
 <%@include file="/WEB-INF/include/header.jsp" %>
+<c:choose>
+<c:when test="${unifiedAttributes}">
+<div class="management-screen"><div class="management-list-page">
+    <div class="management-page-heading mb-4">
+        <div><h3 class="fw-bold mb-1">Thuộc tính theo danh mục</h3>
+        <p class="text-muted mb-0">Quản lý biến thể và thông số kỹ thuật theo từng danh mục.</p></div>
+        <a class="btn btn-outline-secondary" href="${pageContext.request.contextPath}/category?view=list">Danh sách danh mục</a>
+    </div>
+    <c:if test="${param.roleSaved eq '1'}"><div class="alert alert-success">Đã lưu thay đổi.</div></c:if>
+    <c:if test="${not empty roleErrorMessage}"><div class="alert alert-danger"><c:out value="${roleErrorMessage}"/></div></c:if>
+    <form class="card-custom p-3 mb-3" method="get" action="${pageContext.request.contextPath}/category">
+        <input type="hidden" name="view" value="manageAttributes"/>
+        <label for="attributeCategory" class="form-label fw-semibold">Danh mục</label>
+        <select id="attributeCategory" class="form-select" name="categoryId" onchange="this.form.submit()">
+            <c:forEach items="${roleCategoryList}" var="cat">
+                <option value="${cat.categoryId}" ${cat.categoryId eq selectedCategoryId ? 'selected' : ''}><c:out value="${cat.categoryName}"/></option>
+            </c:forEach>
+        </select>
+        <noscript><button class="btn btn-primary mt-2" type="submit">Xem</button></noscript>
+    </form>
+    <c:choose><c:when test="${selectedCategoryId eq 0}">
+        <div class="alert alert-warning">Hãy tạo danh mục con trước khi cấu hình thuộc tính.</div>
+    </c:when><c:otherwise>
+        <c:if test="${not empty editingAttribute}">
+        <section class="card-custom p-3 mb-3">
+            <h4>Cấu hình <c:out value="${editingAttribute.attributeName}"/></h4>
+            <form class="row g-3" method="post" action="${pageContext.request.contextPath}/category">
+                <input type="hidden" name="action" value="saveRoleMapping"/>
+                <input type="hidden" name="unified" value="1"/>
+                <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
+                <input type="hidden" name="attributeId" value="${editingAttribute.attributeId}"/>
+                <input type="hidden" name="role" value="${editingRole}"/>
+                <input type="hidden" name="expectedSignature" value="${roleSignatureById[editingAttribute.attributeId]}"/>
+                <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
+                <c:if test="${editingMapping.attributeType eq 'BOTH'}">
+                    <input type="hidden" name="editShared" value="1"/>
+                    <p class="text-muted mb-0">Cấu hình này dùng chung cho cả hai vai trò.</p>
+                </c:if>
+                <div class="col-md-6" data-group-picker data-current="${fn:escapeXml(editingMapping.groupName)}">
+                    <label class="form-label">Nhóm hiển thị</label>
+                    <input type="hidden" name="groupName" data-picker-value value="${fn:escapeXml(editingMapping.groupName)}"/>
+                    <select class="form-select" data-picker-select>
+                        <c:forEach items="${attributeGroups}" var="group"><option value="${fn:escapeXml(group)}"><c:out value="${group}"/></option></c:forEach>
+                        <option value="__custom__">+ Nhóm khác</option>
+                    </select>
+                    <input class="form-control mt-2" data-picker-custom maxlength="100" placeholder="Nhập tên nhóm" hidden/>
+                </div>
+                <div class="col-md-3"><label class="form-label">Thứ tự</label><input class="form-control" name="displayOrder" type="number" min="0" required value="${editingMapping.displayOrder}"/></div>
+                <div class="col-md-3 d-flex flex-column justify-content-end">
+                    <label><input class="form-check-input me-1" type="checkbox" name="isRequired" value="1" ${editingMapping.required ? 'checked' : ''}/> Bắt buộc</label>
+                </div>
+                <div class="col-12"><button class="btn btn-primary">Lưu cấu hình</button>
+                    <a class="btn btn-outline-secondary" href="${pageContext.request.contextPath}/category?view=manageAttributes&amp;categoryId=${selectedCategoryId}">Hủy</a></div>
+            </form>
+            <c:if test="${editingMapping.attributeType ne 'BOTH'}">
+            <details class="mt-3"><summary>Sửa tên, kiểu dữ liệu hoặc đơn vị</summary>
+                <p class="text-muted small">Định nghĩa được dùng chung giữa các danh mục.</p>
+                <form class="row g-3" method="post" action="${pageContext.request.contextPath}/category">
+                    <input type="hidden" name="action" value="updateRoleDefinition"/>
+                    <input type="hidden" name="unified" value="1"/>
+                    <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
+                    <input type="hidden" name="attributeId" value="${editingAttribute.attributeId}"/>
+                    <input type="hidden" name="role" value="${editingRole}"/>
+                    <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
+                    <div class="col-md-5"><label class="form-label">Tên</label><input class="form-control" name="attributeName" required maxlength="100" value="${fn:escapeXml(editingAttribute.attributeName)}"/></div>
+                    <div class="col-md-3"><label class="form-label">Kiểu dữ liệu</label><select class="form-select" name="dataType">
+                        <c:forEach items="${fn:split('TEXT,NUMBER,BOOLEAN', ',')}" var="type"><option value="${type}" ${editingAttribute.dataType eq type ? 'selected' : ''}>${type eq 'TEXT' ? 'Văn bản' : type eq 'NUMBER' ? 'Số' : 'Có / Không'}</option></c:forEach>
+                    </select></div>
+                    <div class="col-md-4" data-unit-picker data-current="${fn:escapeXml(editingAttribute.unit)}">
+                        <label class="form-label">Đơn vị</label><input type="hidden" name="unit" data-picker-value value="${fn:escapeXml(editingAttribute.unit)}"/>
+                        <select class="form-select" data-picker-select></select>
+                        <input class="form-control mt-2" data-picker-custom maxlength="30" placeholder="Nhập đơn vị" hidden/>
+                    </div>
+                    <div class="col-12"><button class="btn btn-outline-primary">Lưu định nghĩa</button></div>
+                </form>
+            </details>
+            </c:if>
+        </section>
+        </c:if>
+        <details class="card-custom p-3 mb-3">
+            <summary class="fw-semibold text-primary" style="cursor:pointer">Thêm thuộc tính vào danh mục</summary>
+            <form id="unifiedAttributeForm" class="row g-3 mt-1" method="post" action="${pageContext.request.contextPath}/category">
+                <input type="hidden" name="action" value="saveRoleMapping"/>
+                <input type="hidden" name="unified" value="1"/>
+                <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
+                <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
+                <input type="hidden" name="expectedSignature" value="NONE"/>
+                <div class="col-md-4"><label class="form-label">Vai trò</label>
+                    <select class="form-select" name="role"><option value="SPECIFICATION">Thông số kỹ thuật</option><option value="VARIANT">Biến thể</option></select></div>
+                <div class="col-md-8"><label class="form-label" for="attributeSearch">Tìm thuộc tính có sẵn</label>
+                    <input id="attributeSearch" type="search" class="form-control" placeholder="Nhập tên, ví dụ RAM, Màu sắc"/>
+                </div>
+                <div class="col-12"><label class="form-label">Thuộc tính</label>
+                    <select class="form-select" name="attributeId" required>
+                        <option value="" selected>Chọn thuộc tính</option>
+                        <c:forEach items="${roleAttributeList}" var="attr">
+                            <c:if test="${attr.active}">
+                                <c:set var="mapping" value="${roleMappingById[attr.attributeId]}"/>
+                                <option value="${attr.attributeId}" data-role="${fn:escapeXml(mapping.attributeType)}"
+                                    data-signature="${roleSignatureById[attr.attributeId]}" data-group="${fn:escapeXml(mapping.groupName)}"
+                                       data-order="${mapping.displayOrder}" data-required="${mapping.required}"
+                                    data-type="${fn:escapeXml(attr.dataType)}" data-unit="${fn:escapeXml(attr.unit)}"><c:out value="${attr.attributeName}"/></option>
+                            </c:if>
+                        </c:forEach>
+                        <option value="0">+ Tạo thuộc tính mới</option>
+                    </select>
+                    <p id="attributeInfo" class="form-text mb-0" hidden></p>
+                </div>
+                <div class="col-12" id="newAttributeFields" hidden>
+                    <div class="row g-3">
+                        <div class="col-md-5"><label class="form-label">Tên thuộc tính mới</label><input class="form-control" name="attributeName" maxlength="100" required/></div>
+                        <div class="col-md-3"><label class="form-label">Kiểu dữ liệu</label><select class="form-select" name="dataType"><option value="TEXT">Văn bản</option><option value="NUMBER">Số</option><option value="BOOLEAN">Có / Không</option></select></div>
+                        <div class="col-md-4" data-unit-picker data-current="">
+                            <label class="form-label">Đơn vị</label><input type="hidden" name="unit" data-picker-value value=""/>
+                            <select class="form-select" data-picker-select></select>
+                            <input class="form-control mt-2" data-picker-custom maxlength="30" placeholder="Nhập đơn vị" hidden/>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6" data-group-picker data-current="Thông số kỹ thuật">
+                    <label class="form-label">Nhóm hiển thị</label><input type="hidden" name="groupName" data-picker-value value="Thông số kỹ thuật"/>
+                    <select class="form-select" data-picker-select>
+                        <c:forEach items="${attributeGroups}" var="group"><option value="${fn:escapeXml(group)}"><c:out value="${group}"/></option></c:forEach>
+                        <option value="__custom__">+ Nhóm khác</option>
+                    </select>
+                    <input class="form-control mt-2" data-picker-custom maxlength="100" placeholder="Nhập tên nhóm" hidden/>
+                </div>
+                <div class="col-md-3"><label class="form-label">Thứ tự</label><input class="form-control" type="number" min="0" name="displayOrder" value="${nextAttributeOrder}" required/></div>
+                <div class="col-md-3 d-flex flex-column justify-content-end">
+                    <label><input class="form-check-input me-1" type="checkbox" name="isRequired" value="1"/> Bắt buộc</label>
+                </div>
+                <div class="col-12"><button class="btn btn-primary" type="submit">Lưu thuộc tính</button></div>
+            </form>
+        </details>
+        <div class="card-custom overflow-hidden"><div class="table-responsive">
+            <table class="table table-custom align-middle mb-0">
+                <thead><tr><th>Thuộc tính</th><th>Vai trò</th><th>Nhóm</th><th>Kiểu / Đơn vị</th><th>Thiết lập</th><th>Thao tác</th></tr></thead>
+                <tbody><c:set var="mappedCount" value="${0}"/>
+                <c:forEach items="${roleAttributeList}" var="attr">
+                    <c:set var="mapping" value="${roleMappingById[attr.attributeId]}"/>
+                    <c:if test="${not empty mapping}">
+                        <c:set var="mappedCount" value="${mappedCount + 1}"/>
+                        <tr>
+                            <td class="fw-semibold"><c:out value="${attr.attributeName}"/></td>
+                            <td><c:if test="${mapping.attributeType eq 'VARIANT' or mapping.attributeType eq 'BOTH'}"><span class="badge bg-primary-subtle text-primary">Biến thể</span></c:if>
+                                <c:if test="${mapping.attributeType eq 'SPECIFICATION' or mapping.attributeType eq 'BOTH'}"><span class="badge bg-success-subtle text-success">Thông số</span></c:if></td>
+                            <td><c:out value="${mapping.groupName}"/></td>
+                            <td><c:out value="${attr.dataType}"/> / <c:out value="${attr.unit}" default="—"/></td>
+                            <td><c:if test="${mapping.required}"><span class="badge bg-warning-subtle text-dark">Bắt buộc</span></c:if>
+                            </td>
+                            <td><a class="btn btn-sm btn-outline-primary mb-1" href="${pageContext.request.contextPath}/category?view=manageAttributes&amp;categoryId=${selectedCategoryId}&amp;editId=${attr.attributeId}&amp;role=${mapping.attributeType eq 'VARIANT' ? 'VARIANT' : 'SPECIFICATION'}">Chỉnh sửa</a>
+                                <c:forEach items="${fn:split('VARIANT,SPECIFICATION', ',')}" var="role">
+                                    <c:if test="${mapping.attributeType eq role or mapping.attributeType eq 'BOTH'}">
+                                    <form class="mb-1" method="post" action="${pageContext.request.contextPath}/category" onsubmit="return OECSDialog.confirmSubmit(event, 'Gỡ vai trò này khỏi danh mục?', {title: 'Gỡ thuộc tính'});">
+                                        <input type="hidden" name="action" value="removeRoleMapping"/>
+                                        <input type="hidden" name="unified" value="1"/>
+                                        <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
+                                        <input type="hidden" name="attributeId" value="${attr.attributeId}"/>
+                                        <input type="hidden" name="role" value="${role}"/>
+                                        <input type="hidden" name="expectedSignature" value="${roleSignatureById[attr.attributeId]}"/>
+                                        <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
+                                        <button class="btn btn-sm btn-outline-danger">Gỡ ${role eq 'VARIANT' ? 'biến thể' : 'thông số'}</button>
+                                    </form></c:if>
+                                </c:forEach>
+                            </td>
+                        </tr>
+                    </c:if>
+                </c:forEach>
+                <c:if test="${mappedCount eq 0}"><tr><td colspan="6" class="text-center text-muted py-4">Danh mục chưa có thuộc tính.</td></tr></c:if>
+                </tbody>
+            </table>
+        </div></div>
+        <p class="text-muted small mt-2">Biến thể dùng để tạo phiên bản/SKU. Thông số kỹ thuật mô tả sản phẩm.</p>
+    </c:otherwise></c:choose>
+</div></div>
+<script>
+(function () {
+    function picker(root, units) {
+        const select = root.querySelector('[data-picker-select]');
+        const value = root.querySelector('[data-picker-value]');
+        const custom = root.querySelector('[data-picker-custom]');
+        if (units) {
+            ['', 'GB', 'TB', 'Hz', 'mAh', 'W', 'V', 'mm', 'cm', 'kg', 'g', 'inch', 'MP', 'Mbps'].forEach(function (unit) {
+                select.add(new Option(unit || 'Không có', unit));
+            });
+            select.add(new Option('+ Đơn vị khác', '__custom__'));
+        }
+        function set(next) {
+            next = next || '';
+            const found = Array.from(select.options).some(function (o) { return o.value === next && o.value !== '__custom__'; });
+            select.value = found ? next : '__custom__';
+            custom.value = found ? '' : next;
+            sync();
+        }
+        function sync() {
+            const other = select.value === '__custom__';
+            custom.hidden = !other;
+            custom.required = other;
+            value.value = other ? custom.value.trim() : select.value;
+        }
+        select.addEventListener('change', sync);
+        custom.addEventListener('input', sync);
+        set(root.dataset.current);
+        return {set: set, disable: function (disabled) {
+            select.disabled = disabled; custom.disabled = disabled;
+        }};
+    }
+    const groups = new Map();
+    document.querySelectorAll('[data-group-picker]').forEach(function (root) { groups.set(root, picker(root, false)); });
+    document.querySelectorAll('[data-unit-picker]').forEach(function (root) { picker(root, true); });
+    const form = document.getElementById('unifiedAttributeForm');
+    if (!form) return;
+    const role = form.elements.role, attr = form.elements.attributeId;
+    const search = document.getElementById('attributeSearch');
+    const fields = document.getElementById('newAttributeFields');
+    const info = document.getElementById('attributeInfo');
+    const group = groups.get(form.querySelector('[data-group-picker]'));
+    const nextOrder = form.elements.displayOrder.value;
+    let previous = '';
+    function normalize(s) { return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase(); }
+    function update() {
+        const query = normalize(search.value.trim());
+        Array.from(attr.options).forEach(function (option) {
+            const type = option.dataset.role;
+            option.disabled = !!type && (type === role.value || type === 'BOTH');
+            option.hidden = !!option.value && option.value !== '0' && !!query && !normalize(option.textContent).includes(query);
+        });
+        if (attr.selectedOptions[0] && (attr.selectedOptions[0].disabled || attr.selectedOptions[0].hidden)) attr.value = '';
+        const option = attr.selectedOptions[0], isNew = attr.value === '0';
+        fields.hidden = !isNew;
+        fields.querySelectorAll('input, select').forEach(function (el) { el.disabled = !isNew; });
+        form.elements.expectedSignature.value = option && option.dataset.signature || 'NONE';
+        const key = attr.value + ':' + role.value;
+        if (key !== previous) {
+            const mapped = !!(option && option.dataset.role);
+            group.set(mapped ? option.dataset.group : (role.value === 'VARIANT' ? 'Biến thể' : 'Thông số kỹ thuật'));
+            group.disable(mapped);
+            form.elements.displayOrder.value = mapped ? option.dataset.order : nextOrder;
+            form.elements.displayOrder.readOnly = mapped;
+            form.elements.isRequired.checked = mapped && option.dataset.required === 'true';
+            form.elements.isRequired.disabled = mapped;
+            previous = key;
+        }
+        info.hidden = !option || isNew || !attr.value;
+        if (!info.hidden) info.textContent = 'Kiểu: ' + (option.dataset.type || '—') + ' · Đơn vị: ' + (option.dataset.unit || 'Không có');
+    }
+    role.addEventListener('change', update);
+    attr.addEventListener('change', update);
+    search.addEventListener('input', update);
+    update();
+}());
+</script>
+</c:when>
+<c:otherwise>
+<div class="management-screen">
+<div class="management-list-page">
 
 <c:set var="variantMode" value="${managedRole == 'VARIANT'}" />
-<div class="d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3 mb-4">
+<c:choose><c:when test="${param.screen eq 'create' or param.screen eq 'edit'}"><%@include file="/WEB-INF/category/attribute-form.jspf"%></c:when><c:otherwise>
+<div class="d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3 mb-4 management-page-heading">
     <div>
-        <a class="text-decoration-none text-muted small" href="${pageContext.request.contextPath}/category?view=list">
-            <i class="bi bi-arrow-left"></i> Quay lại danh mục
-        </a>
         <h3 class="fw-bold text-dark mt-2 mb-1">
             <c:choose>
                 <c:when test="${variantMode}">Quản lý thuộc tính biến thể</c:when>
@@ -22,16 +276,8 @@
             </c:choose>
         </p>
     </div>
-    <div class="btn-group flex-wrap" role="group" aria-label="Loại thuộc tính">
-        <a class="btn text-nowrap ${variantMode ? 'btn-primary' : 'btn-outline-primary'}" aria-current="${variantMode ? 'page' : 'false'}"
-           href="${pageContext.request.contextPath}/category?view=variantAttributes&amp;categoryId=${selectedCategoryId}">
-            <i class="bi bi-layers"></i> Biến thể SKU
-        </a>
-        <a class="btn text-nowrap ${variantMode ? 'btn-outline-primary' : 'btn-primary'}" aria-current="${variantMode ? 'false' : 'page'}"
-           href="${pageContext.request.contextPath}/category?view=specificationAttributes&amp;categoryId=${selectedCategoryId}">
-            <i class="bi bi-clipboard-data"></i> Thông số kỹ thuật
-        </a>
-    </div>
+
+    <c:if test="${selectedCategoryId ne 0}"><a class="btn btn-primary management-create" href="${pageContext.request.contextPath}/category?view=${variantMode ? 'variantAttributes' : 'specificationAttributes'}&amp;categoryId=${selectedCategoryId}&amp;screen=create"><i class="bi bi-plus-lg" aria-hidden="true"></i>Tạo thuộc tính mới</a></c:if>
 </div>
 <%-- Thống kê thuộc tính --%>
 <c:set var="assignedAttributeCount" value="${0}" />
@@ -47,7 +293,7 @@
     </c:if>
 </c:forEach>
 
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4 management-summary">
     <div class="col-12 col-md-4">
         <div class="stat-card h-100">
             <div class="d-flex justify-content-between align-items-center">
@@ -78,20 +324,7 @@
         </div>
     </div>
 
-    <div class="col-12 col-md-4">
-        <div class="stat-card h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <span class="text-muted fs-7 fw-medium">Quản lý</span>
-                <span class="badge bg-info-subtle text-info rounded-pill">
-                    <i class="bi bi-shield-lock"></i>
-                </span>
-            </div>
-            <div class="mt-2">
-                <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
-                <span class="text-muted fs-7 ms-2">${sessionScope.loggedInUser.admin ? 'Quản lý thuộc tính' : 'Chỉ xem thông tin'}</span>
-            </div>
-        </div>
-    </div>
+
 </div>
 <c:if test="${param.roleSaved == '1'}">
     <div class="alert alert-success">
@@ -120,32 +353,19 @@
 <div class="card-custom overflow-hidden mb-3">
     <div class="p-3">
         <form method="get" action="${pageContext.request.contextPath}/category"
-              class="row g-2 align-items-end mb-0">
-            <input type="hidden" name="view" value="${managedRoleView}"/>
-            <div class="col-12 col-md">
-                <label for="role-category" class="form-label fw-semibold fs-7 mb-1">Danh mục con</label>
-                <select class="form-select" name="categoryId" id="role-category" required>
+              class="management-filters">
+<input type="hidden" name="view" value="${managedRoleView}"/>
+<label class="management-filter-field management-filter-search"><span>Từ khóa</span><span class="management-filter-input"><i class="bi bi-search" aria-hidden="true"></i><input type="search" class="form-control" id="role-keyword" name="keyword"
+                           maxlength="100" placeholder="RAM, Màu sắc, Pin..."
+                           value="${fn:escapeXml(roleKeyword)}"/></span></label><label class="management-filter-field"><span>Danh mục</span><select class="form-select" name="categoryId" id="role-category" required>
                     <c:forEach items="${roleCategoryList}" var="cat">
                         <option value="${cat.categoryId}"
                                 ${cat.categoryId == selectedCategoryId ? 'selected' : ''}>
                             <c:out value="${cat.categoryName}"/>
                         </option>
                     </c:forEach>
-                </select>
-            </div>
-            <div class="col-12 col-md">
-                <label for="role-keyword" class="form-label fw-semibold fs-7 mb-1">Tìm thuộc tính</label>
-                <div class="position-relative">
-                    <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted" aria-hidden="true"></i>
-                    <input type="search" class="form-control ps-5" id="role-keyword" name="keyword"
-                           maxlength="100" placeholder="RAM, Màu sắc, Pin..."
-                           value="${fn:escapeXml(roleKeyword)}"/>
-                </div>
-            </div>
-            <div class="col-12 col-md-auto">
-                <button type="submit" class="btn btn-primary w-100 text-nowrap">Xem thuộc tính</button>
-            </div>
-        </form>
+                </select></label><div class="management-filter-actions"><button type="submit" class="btn btn-primary management-filter-apply"><i class="bi bi-funnel" aria-hidden="true"></i>Lọc</button><a class="btn btn-outline-secondary management-filter-reset" href="${pageContext.request.contextPath}/category?view=${managedRoleView}&amp;categoryId=${selectedCategoryId}"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Đặt lại</a></div>
+</form>
     </div>
 </div>
 
@@ -155,121 +375,9 @@
     </c:when>
     <c:otherwise>
 
-        <div class="card-custom overflow-hidden mb-3">
-            <details>
-                <summary class="p-3 fw-semibold text-primary" style="cursor:pointer;">
-                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Tạo thuộc tính mới
-                </summary>
-                <div class="p-3 border-top">
-                    <p class="text-muted small mb-2">
-                        Nếu thuộc tính đã có trong ATTRIBUTE, hãy chọn <strong>Gán</strong> ở danh sách bên dưới,
-                        không tạo thêm một bản ghi trùng tên.
-                    </p>
-                    <form method="post" action="${pageContext.request.contextPath}/category" class="row g-3 mt-1">
-                        <input type="hidden" name="action" value="saveRoleMapping"/>
-                        <input type="hidden" name="attributeId" value="0"/>
-                        <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
-                        <input type="hidden" name="role" value="${managedRole}"/>
-                        <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
-                        <div class="col-md-5">
-                            <label class="form-label">Tên thuộc tính *</label>
-                            <input class="form-control" name="attributeName" required maxlength="100"
-                                   placeholder="VD: Tần số quét"/>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Kiểu dữ liệu *</label>
-                            <select class="form-select" name="dataType" required>
-                                <option value="TEXT">TEXT</option>
-                                <option value="NUMBER">NUMBER</option>
-                                <option value="BOOLEAN">BOOLEAN</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label">Đơn vị (có thể trống)</label>
-                            <input class="form-control" name="unit" maxlength="30" placeholder="GB, Hz, mAh..."/>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label">Nhóm hiển thị *</label>
-                            <input class="form-control" name="groupName" maxlength="100" required
-                                   value="${variantMode ? 'Biến thể' : 'Thông số khác'}"/>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Thứ tự hiển thị</label>
-                            <input class="form-control" type="number" name="displayOrder" min="0" value="0" required/>
-                        </div>
-                        <div class="col-md-3 d-flex flex-column justify-content-end gap-2">
-                            <label><input class="form-check-input me-1" type="checkbox" name="isRequired" value="1"/> Bắt buộc</label>
-                            <small class="text-muted">
-                                Áp dụng khi lưu SKU/Product về sau; không yêu cầu tự động cập nhật dữ liệu cũ.
-                            </small>
-                            <label><input class="form-check-input me-1" type="checkbox" name="isFilterable" value="1"/> Cho lọc</label>
-                        </div>
-                        <div class="col-12">
-                            <div class="d-flex flex-wrap gap-2">
-                                <button class="btn btn-primary" type="submit">
-                                    <i class="bi bi-check-lg"></i> Tạo và gán thuộc tính
-                                </button>
-                                <button class="btn btn-outline-primary" type="submit"
-                                        name="saveMode" value="definitionOnly">
-                                    <i class="bi bi-archive"></i> Chỉ tạo, chưa gán
-                                </button>
-                            </div>
-                            <div class="form-text mt-2">
-                                <c:choose>
-                                    <c:when test="${variantMode}">
-                                        <strong>Được tạo và gán thuộc tính biến thể ngay cả khi danh mục đã có SKU.</strong>
-                                        Bạn có thể bật hoặc tắt <strong>Bắt buộc</strong> khi lưu cấu hình.
-                                        Cờ này được áp dụng khi <strong>tạo hoặc sửa SKU sau đó</strong>;
-                                        SKU cũ chưa có giá trị vẫn được giữ nguyên. Nếu chỉnh sửa SKU cũ,
-                                        bạn cần nhập đủ các thuộc tính đang được đánh dấu Bắt buộc.
-                                        Hệ thống không tạo giá trị hoặc thay đổi khóa biến thể SKU cũ tự động.
-                                        Chọn “Chỉ tạo, chưa gán” nếu chưa muốn gán thuộc tính vào danh mục.
-                                    </c:when>
-                                    <c:otherwise>
-                                        <strong>Chỉ tạo, chưa gán</strong> sẽ lưu định nghĩa ATTRIBUTE;
-                                        bạn có thể gán cho danh mục sau.
-                                    </c:otherwise>
-                                </c:choose>
-                            </div>
-                        </div>
-                    </form>
-                </div>
-            </details>
-        </div>
 
-        <details class="card-custom overflow-hidden mb-3">
-            <summary class="p-3 fw-semibold text-secondary" style="cursor:pointer;">
-                <i class="bi bi-info-circle me-1" aria-hidden="true"></i> Hướng dẫn cấu hình thuộc tính
-            </summary>
-            <div class="p-3 border-top">
-                <div class="alert alert-warning small mb-2">
-                    <i class="bi bi-exclamation-triangle"></i>
-                    <strong>Lưu ý về “Bắt buộc”:</strong> Cấu hình này sẽ được kiểm tra khi tạo/sửa
-                    SKU hoặc sản phẩm. Những SKU/sản phẩm cũ thiếu giá trị không bị sửa tự động;
-                    khi mở chỉnh sửa chúng, bạn cần nhập đủ giá trị đang bắt buộc.
-                </div>
-
-                <div class="alert alert-info small mb-0">
-                    <i class="bi bi-info-circle"></i>
-                    <strong>Phân biệt vai trò:</strong> VARIANT dành cho SKU, SPECIFICATION dành cho thông số Product.
-                    Nếu thuộc tính được dùng ở cả hai, DB6 lưu vai trò <code>BOTH</code>.
-                    Khi là BOTH, nhóm/thứ tự/bắt buộc là trường <strong>dùng chung</strong> nên không được sửa riêng một phía.
-                    Các giá trị Product và SKU vẫn lưu ở hai bảng độc lập.
-                </div>
-            </div>
-        </details>
 
         <div class="card-custom overflow-hidden">
-            <div class="p-3 border-bottom">
-                <div class="fw-bold text-dark">Danh sách thuộc tính</div>
-                <small class="text-muted">Thuộc tính đã gán cho vai trò này được xếp lên đầu.</small>
-                <div class="alert alert-warning small mt-2 mb-0 py-2">
-                    <strong>Xóa vĩnh viễn</strong> là xóa định nghĩa ATTRIBUTE trên <strong>toàn hệ thống</strong>
-                    và tất cả liên kết CATEGORY_ATTRIBUTE của thuộc tính đó (không chỉ danh mục đang chọn).
-                    Chỉ được xóa khi chưa có giá trị Product/SKU; hệ thống sẽ từ chối nếu đã sử dụng.
-                    Nếu chỉ muốn bỏ thuộc tính khỏi một danh mục, hãy dùng <strong>Gỡ vai trò này</strong>.
-                </div>
-            </div>
             <div class="table-responsive">
                 <table class="table table-custom align-middle mb-0">
                     <thead>
@@ -280,7 +388,6 @@
                             <th scope="col" class="text-nowrap">ĐƠN VỊ</th>
                             <th scope="col" class="text-nowrap">VAI TRÒ</th>
                             <th scope="col" style="min-width: 130px;">NHÓM / THỨ TỰ</th>
-                            <th scope="col" style="min-width: 210px;">CẤU HÌNH</th>
                             <th scope="col" class="text-end text-nowrap">THAO TÁC</th>
                         </tr>
                     </thead>
@@ -324,141 +431,50 @@
                                     </c:if>
                                     <c:if test="${empty mapping}">—</c:if>
                                     </td>
-                                    <td>
-                                    <c:choose>
-                                        <c:when test="${not attr.active}">
-                                            <small class="text-muted">Không thể gán khi đã ngừng sử dụng</small>
-                                        </c:when>
-                                        <c:otherwise>
-                                            <details class="mb-2">
-                                                <summary class="btn btn-sm btn-light border text-primary text-start" style="cursor:pointer;">
-                                                    <c:choose>
-                                                        <c:when test="${roleShared}">Đang dùng chung</c:when>
-                                                        <c:when test="${rolePresent}">Sửa cấu hình</c:when>
-                                                        <c:when test="${not empty mapping}">Dùng thêm vai trò này</c:when>
-                                                        <c:otherwise>Gán vào danh mục</c:otherwise>
-                                                    </c:choose>
-                                                </summary>
-                                                <c:choose>
-                                                    <c:when test="${roleShared}">
-                                                        <p class="text-muted small mt-2 mb-1">Không sửa nhóm/thứ tự khi dùng chung hai vai trò.</p>
-                                                    </c:when>
-                                                    <c:otherwise>
-                                                        <form method="post" action="${pageContext.request.contextPath}/category"
-                                                              class="border rounded-3 p-2 mt-2" style="min-width:235px;">
-                                                            <input type="hidden" name="action" value="saveRoleMapping"/>
-                                                            <input type="hidden" name="role" value="${managedRole}"/>
-                                                            <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
-                                                            <input type="hidden" name="attributeId" value="${attr.attributeId}"/>
-                                                            <input type="hidden" name="expectedSignature"
-                                                                   value="${roleSignatureById[attr.attributeId]}"/>
-                                                            <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
-                                                            <c:if test="${not empty mapping and not rolePresent}">
-                                                                <p class="small text-muted">Sẽ chuyển thành <strong>BOTH</strong> và giữ nguyên cấu hình phía trước.</p>
-                                                            </c:if>
-                                                            <label class="form-label small mb-1">Nhóm hiển thị</label>
-                                                            <input class="form-control form-control-sm mb-2" name="groupName"
-                                                                   maxlength="100" required
-                                                                   value="${not empty mapping ? fn:escapeXml(mapping.groupName) : (variantMode ? 'Biến thể' : 'Thông số khác')}"/>
-                                                            <label class="form-label small mb-1">Thứ tự</label>
-                                                            <input type="number" min="0" name="displayOrder" required
-                                                                   class="form-control form-control-sm mb-2"
-                                                                   value="${not empty mapping ? mapping.displayOrder : 0}"/>
-                                                            <label class="d-block small mb-1">
-                                                                <input class="form-check-input me-1" type="checkbox" name="isRequired" value="1"
-                                                                       ${not empty mapping and mapping.required ? 'checked' : ''}/>
-                                                                Bắt buộc
-                                                            </label>
-                                                            <small class="text-muted d-block mb-2">
-                                                                Bật/tắt Bắt buộc không sửa dữ liệu cũ.
-                                                                <c:choose>
-                                                                    <c:when test="${variantMode}">
-                                                                        SKU tạo mới hoặc được chỉnh sửa sau đó phải có giá trị nếu Bắt buộc đang bật.
-                                                                    </c:when>
-                                                                    <c:otherwise>
-                                                                        Sản phẩm tạo mới hoặc được chỉnh sửa sau đó phải có giá trị nếu Bắt buộc đang bật.
-                                                                    </c:otherwise>
-                                                                </c:choose>
-                                                            </small>
-                                                            <label class="d-block small mb-2">
-                                                                <input class="form-check-input me-1" type="checkbox" name="isFilterable" value="1"
-                                                                       ${not empty mapping and mapping.filterable ? 'checked' : ''}/>
-                                                                Cho lọc
-                                                            </label>
-                                                            <button type="submit" class="btn btn-primary btn-sm w-100">
-                                                                <c:choose>
-                                                                    <c:when test="${rolePresent}">Lưu cấu hình</c:when>
-                                                                    <c:otherwise>Gán thuộc tính</c:otherwise>
-                                                                </c:choose>
-                                                            </button>
-                                                        </form>
-                                                    </c:otherwise>
-                                                </c:choose>
-                                            </details>
-                                            <c:if test="${rolePresent}">
-                                                <form method="post" action="${pageContext.request.contextPath}/category"
-                                                      onsubmit="return confirm('Gỡ vai trò này khỏi danh mục? Dữ liệu đã dùng sẽ được bảo vệ.');">
-                                                    <input type="hidden" name="action" value="removeRoleMapping"/>
-                                                    <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
-                                                    <input type="hidden" name="attributeId" value="${attr.attributeId}"/>
-                                                    <input type="hidden" name="role" value="${managedRole}"/>
-                                                    <input type="hidden" name="expectedSignature"
-                                                           value="${roleSignatureById[attr.attributeId]}"/>
-                                                    <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
-                                                    <button class="btn btn-sm btn-light border text-danger" type="submit">Gỡ vai trò này</button>
-                                                </form>
-                                                <c:if test="${not roleShared}">
-                                                    <details class="mt-2">
-                                                        <summary class="btn btn-sm btn-light border text-secondary text-start" style="cursor:pointer;">Sửa định nghĩa</summary>
-                                                        <form method="post" action="${pageContext.request.contextPath}/category"
-                                                              class="border rounded-3 p-2 mt-2" style="min-width:235px;">
-                                                            <input type="hidden" name="action" value="updateRoleDefinition"/>
-                                                            <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
-                                                            <input type="hidden" name="attributeId" value="${attr.attributeId}"/>
-                                                            <input type="hidden" name="role" value="${managedRole}"/>
-                                                            <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
-                                                            <label class="form-label small mb-1">Tên thuộc tính</label>
-                                                            <input name="attributeName" maxlength="100" required
-                                                                   class="form-control form-control-sm mb-2"
-                                                                   value="${fn:escapeXml(attr.attributeName)}"/>
-                                                            <label class="form-label small mb-1">Kiểu dữ liệu</label>
-                                                            <select name="dataType" class="form-select form-select-sm mb-2">
-                                                                <option value="TEXT" ${attr.dataType == 'TEXT' ? 'selected' : ''}>TEXT</option>
-                                                                <option value="NUMBER" ${attr.dataType == 'NUMBER' ? 'selected' : ''}>NUMBER</option>
-                                                                <option value="BOOLEAN" ${attr.dataType == 'BOOLEAN' ? 'selected' : ''}>BOOLEAN</option>
-                                                            </select>
-                                                            <label class="form-label small mb-1">Đơn vị</label>
-                                                            <input name="unit" maxlength="30" class="form-control form-control-sm mb-2"
-                                                                   value="${fn:escapeXml(attr.unit)}"/>
-                                                            <p class="small text-muted">Chỉ lưu khi thuộc tính không phục vụ vai trò kia ở bất kỳ danh mục nào. Đổi kiểu bị chặn nếu đã có giá trị.</p>
-                                                            <button class="btn btn-outline-primary btn-sm w-100" type="submit">Lưu định nghĩa</button>
-                                                        </form>
-                                                    </details>
+                                    <td class="text-end">
+                                    <div class="d-flex justify-content-end align-items-center gap-2">
+                                        <c:choose>
+                                            <c:when test="${not attr.active}">
+                                                <small class="text-muted">Không thể gán khi đã ngừng sử dụng</small>
+                                            </c:when>
+                                            <c:otherwise>
+                                                <a class="management-action" href="${pageContext.request.contextPath}/category?view=${variantMode ? 'variantAttributes' : 'specificationAttributes'}&amp;categoryId=${selectedCategoryId}&amp;screen=edit&amp;itemId=${attr.attributeId}" title="Chỉnh sửa thuộc tính" aria-label="Chỉnh sửa thuộc tính" ><i class="bi bi-pencil-square" aria-hidden="true"></i><span class="visually-hidden">Chỉnh sửa thuộc tính</span></a>
+                                                <c:if test="${rolePresent}">
+                                                    <form class="m-0" method="post" action="${pageContext.request.contextPath}/category"
+                                                          onsubmit="return OECSDialog.confirmSubmit(event, 'Gỡ vai trò này khỏi danh mục? Dữ liệu đã dùng sẽ được bảo vệ.', {title: 'Gỡ vai trò'});">
+                                                        <c:if test="${param.unified eq '1'}"><input type="hidden" name="unified" value="1"/></c:if>
+<input type="hidden" name="action" value="removeRoleMapping"/>
+                                                        <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
+                                                        <input type="hidden" name="attributeId" value="${attr.attributeId}"/>
+                                                        <input type="hidden" name="role" value="${managedRole}"/>
+                                                        <input type="hidden" name="expectedSignature"
+                                                               value="${roleSignatureById[attr.attributeId]}"/>
+                                                        <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
+                                                        <button class="btn btn-sm btn-light border text-danger management-action management-action-danger" type="submit" title="Gỡ vai trò này" aria-label="Gỡ vai trò này"><i class="bi bi-link-45deg" aria-hidden="true"></i><span class="visually-hidden">Gỡ vai trò này</span></button>
+                                                    </form>
+
                                                 </c:if>
-                                            </c:if>
-                                        </c:otherwise>
-                                    </c:choose>
-                                </td>
-                                <td class="text-end text-nowrap">
-                                    <form method="post" action="${pageContext.request.contextPath}/category"
-                                          data-attribute-name="<c:out value='${attr.attributeName}'/>"
-                                          onsubmit="return confirmAttributeHardDelete(this);">
-                                        <input type="hidden" name="action" value="hardDeleteAttribute"/>
-                                        <input type="hidden" name="role" value="${managedRole}"/>
-                                        <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
-                                        <input type="hidden" name="attributeId" value="${attr.attributeId}"/>
-                                        <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
-                                        <input type="hidden" name="confirmedAttributeName" value=""/>
-                                        <button type="submit" class="btn btn-sm btn-light text-danger border rounded-2"
-                                                title="Xóa vĩnh viễn thuộc tính" aria-label="Xóa vĩnh viễn thuộc tính">
-                                            <i class="bi bi-trash" aria-hidden="true"></i> Xóa vĩnh viễn
-                                        </button>
-                                    </form>
+                                            </c:otherwise>
+                                        </c:choose>
+                                        <form class="m-0" method="post" action="${pageContext.request.contextPath}/category"
+                                              data-attribute-name="<c:out value='${attr.attributeName}'/>"
+                                              onsubmit="return confirmAttributeHardDelete(this, event);">
+                                            <c:if test="${param.unified eq '1'}"><input type="hidden" name="unified" value="1"/></c:if>
+<input type="hidden" name="action" value="hardDeleteAttribute"/>
+                                            <input type="hidden" name="role" value="${managedRole}"/>
+                                            <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
+                                            <input type="hidden" name="attributeId" value="${attr.attributeId}"/>
+                                            <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
+                                            <input type="hidden" name="confirmedAttributeName" value=""/>
+                                            <button type="submit" class="btn btn-sm btn-light text-danger border rounded-2 management-action management-action-danger"
+                                                    title="Xóa vĩnh viễn thuộc tính" aria-label="Xóa vĩnh viễn thuộc tính"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">Xóa vĩnh viễn thuộc tính</span></button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         </c:forEach>
                         <c:if test="${empty roleAttributeList}">
-                            <tr><td colspan="8" class="text-center text-muted py-5">
+                            <tr><td colspan="7" class="text-center text-muted py-5">
                                     Không tìm thấy thuộc tính. Hãy tạo thuộc tính mới ở phía trên.
                                 </td></tr>
                             </c:if>
@@ -470,22 +486,17 @@
     </c:otherwise>
 </c:choose>
 
+
+</c:otherwise></c:choose>
 <script>
-    function confirmAttributeHardDelete(form) {
-        var name = form.getAttribute('data-attribute-name');
-        var answer = window.prompt(
-                'XÓA VĨNH VIỄN thuộc tính "' + name + '" khỏi toàn hệ thống?\n'
-                + 'Mọi liên kết của nó với danh mục sẽ bị gỡ.\n'
-                + 'Nếu đã có giá trị Product/SKU, hệ thống sẽ không cho xóa.\n\n'
-                + 'Để xác nhận, nhập chính xác tên thuộc tính:');
-        if (answer === null || answer !== name) {
-            if (answer !== null)
-                window.alert('Tên xác nhận không khớp. Đã hủy thao tác.');
-            return false;
-        }
-        form.elements['confirmedAttributeName'].value = answer;
-        return true;
-    }
+function confirmAttributeHardDelete(form, event) {
+    return OECSDialog.typedSubmit(event, form, form.dataset.attributeName);
+}
 </script>
 
+</div>
+
+</div>
+</c:otherwise>
+</c:choose>
 <%@include file="/WEB-INF/include/footer.jsp" %>

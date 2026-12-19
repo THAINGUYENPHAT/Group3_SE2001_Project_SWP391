@@ -4,8 +4,10 @@
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
 
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen">
+<div class="management-list-page">
 
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4 management-page-heading">
     <div>
         <h3 class="fw-bold text-dark mb-1">
             Quản lý nhân viên
@@ -17,7 +19,7 @@
     </div>
 
     <a href="${pageContext.request.contextPath}/user?view=create"
-       class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3">
+       class="btn btn-primary btn-md fw-semibold px-3 py-2 shadow-sm rounded-3 management-create">
         <i class="bi bi-person-plus me-1"></i>
         Thêm nhân viên
     </a>
@@ -39,7 +41,7 @@
     </c:choose>
 </c:forEach>
 
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4 management-summary">
     <div class="col-12 col-md-4">
         <div class="stat-card h-100">
             <div class="d-flex justify-content-between align-items-center">
@@ -117,59 +119,23 @@
 
         <form action="${pageContext.request.contextPath}/user"
               method="get"
-              class="row g-2 align-items-end">
-
-            <input type="hidden" name="view" value="list">
-
-            <!-- Search -->
-            <div class="col-12 col-md-6">
-                <label class="form-label small fw-semibold">
-                    Tìm kiếm
-                </label>
-
-                <div class="input-group">
-                    <span class="input-group-text bg-light">
-                        <i class="bi bi-search"></i>
-                    </span>
-
-                    <input type="text"
+              class="management-filters">
+<input type="hidden" name="view" value="list">
+<label class="management-filter-field management-filter-search"><span>Từ khóa</span><span class="management-filter-input"><i class="bi bi-search" aria-hidden="true"></i><input type="search"
                            name="keyword"
                            value="<c:out value='${keyword}'/>"
                            class="form-control"
-                           placeholder="Username, họ tên, email, SĐT...">
-                </div>
-            </div>
-
-            <!-- Status -->
-            <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold">
-                    Trạng thái
-                </label>
-
-                <select name="status" class="form-select">
+                           placeholder="Username, họ tên, email, SĐT..."></span></label><label class="management-filter-field"><span>Trạng thái</span><select name="status" class="form-select">
 
                     <option value="">Tất cả</option>
 
                     <option value="active"
-                            ${status eq 'active' ? 'selected' : ''}>
-                        Active
-                    </option>
+                            ${status eq 'active' ? 'selected' : ''}>Hoạt động</option>
 
                     <option value="locked"
-                            ${status eq 'locked' ? 'selected' : ''}>
-                        Locked
-                    </option>
+                            ${status eq 'locked' ? 'selected' : ''}>Đã khóa</option>
 
-                </select>
-            </div>
-
-            <!-- Sort -->
-            <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold">
-                    Sắp xếp
-                </label>
-
-                <select name="sort" class="form-select">
+                </select></label><label class="management-filter-field"><span>Sắp xếp</span><select name="sort" class="form-select">
 
                     <option value="newest"
                             ${sort eq 'newest' ? 'selected' : ''}>
@@ -191,29 +157,8 @@
                         Username Z-A
                     </option>
 
-                </select>
-            </div>
-
-            <!-- Buttons -->
-            <div class="col-6 col-md-2">
-                <div class="d-flex gap-2">
-
-                    <button type="submit"
-                            class="btn btn-primary flex-fill">
-                        <i class="bi bi-funnel me-1"></i>
-                        Lọc
-                    </button>
-
-                    <a href="${pageContext.request.contextPath}/user?view=list"
-                       class="btn btn-outline-secondary"
-                       title="Xóa bộ lọc">
-                        <i class="bi bi-arrow-counterclockwise"></i>
-                    </a>
-
-                </div>
-            </div>
-
-        </form>
+                </select></label><div class="management-filter-actions"><button type="submit" class="btn btn-primary management-filter-apply"><i class="bi bi-funnel" aria-hidden="true"></i>Lọc</button><a class="btn btn-outline-secondary management-filter-reset" href="${pageContext.request.contextPath}/user?view=list"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Đặt lại</a></div>
+</form>
 
     </div>
 
@@ -224,9 +169,10 @@
             <thead>
                 <tr>
                     <th style="width: 50px;">#</th>
-                    <th>TÀI KHOẢN</th>
+                    <th>NHÂN VIÊN</th>
                     <th>EMAIL</th>
                     <th>SỐ ĐIỆN THOẠI</th>
+                    <th>CCCD</th>
                     <th>VAI TRÒ</th>
                     <th>TRẠNG THÁI</th>
                     <th>NGÀY TẠO</th>
@@ -290,6 +236,15 @@
                                     </c:choose>
                                 </td>
 
+                                <td>
+                                    <c:choose>
+                                        <c:when test="${not empty user.maskedIdentityNumber}">
+                                            <span><c:out value="${user.maskedIdentityNumber}"/></span>
+                                        </c:when>
+                                        <c:otherwise><span class="text-muted">Chưa cập nhật</span></c:otherwise>
+                                    </c:choose>
+                                </td>
+
                                 <!-- Role -->
                                 <td>
                                     <span class="badge bg-info-subtle text-info border border-info-subtle">
@@ -330,8 +285,8 @@
                                     <form action="${pageContext.request.contextPath}/user"
                                           method="post"
                                           class="d-inline"
-                                          data-confirm="Bạn có chắc muốn ${user.active ? 'khóa' : 'mở khóa'} tài khoản ${fn:escapeXml(user.username)}?"
-                                          onsubmit="return window.confirm(this.dataset.confirm)">
+                                          data-confirm="Bạn có chắc muốn ${user.active ? 'ngừng hoạt động' : 'kích hoạt'} tài khoản ${fn:escapeXml(user.username)}?"
+                                          onsubmit="return OECSDialog.confirmSubmit(event, this.dataset.confirm, {title: 'Cập nhật tài khoản'})">
 
                                         <input type="hidden"
                                                name="action"
@@ -350,10 +305,8 @@
                                                        value="false">
 
                                                 <button type="submit"
-                                                        class="btn btn-sm btn-light text-danger border rounded-2"
-                                                        title="Khóa tài khoản">
-                                                    <i class="bi bi-lock"></i>
-                                                </button>
+                                                        class="btn btn-sm btn-light text-danger border rounded-2 management-action management-action-danger"
+                                                        title="Ngừng hoạt động" aria-label="Ngừng hoạt động"><i class="bi bi-lock" aria-hidden="true"></i><span class="visually-hidden">Ngừng hoạt động</span></button>
 
                                             </c:when>
 
@@ -364,10 +317,8 @@
                                                        value="true">
 
                                                 <button type="submit"
-                                                        class="btn btn-sm btn-light text-success border rounded-2"
-                                                        title="Mở khóa tài khoản">
-                                                    <i class="bi bi-unlock"></i>
-                                                </button>
+                                                        class="btn btn-sm btn-light text-success border rounded-2 management-action"
+                                                        title="Kích hoạt" aria-label="Kích hoạt"><i class="bi bi-unlock" aria-hidden="true"></i><span class="visually-hidden">Kích hoạt</span></button>
 
                                             </c:otherwise>
 
@@ -421,4 +372,7 @@
 
 </div>
 
+</div>
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

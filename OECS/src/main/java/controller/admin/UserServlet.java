@@ -24,6 +24,8 @@ import service.PasswordResetService;
 public class UserServlet extends HttpServlet {
 
     private static final Logger LOGGER = Logger.getLogger(UserServlet.class.getName());
+    private static final String DUPLICATE_IDENTITY =
+            "Số CCCD đã được sử dụng. Vui lòng kiểm tra cả nhân viên đã ngừng hoạt động.";
 
     private final AuditLogService auditLogService = new AuditLogService();
     private final EmailService emailService = new EmailService();
@@ -77,7 +79,20 @@ public class UserServlet extends HttpServlet {
         String action = request.getParameter("action");
 
         if ("create".equals(action)) {
-            createStaff(request, response);
+            try {
+                createStaff(request, response);
+            } catch (java.sql.SQLException ex) {
+                // A concurrent insert may have won the race after the availability check.
+                boolean duplicate = ex.getErrorCode() == 2601 || ex.getErrorCode() == 2627;
+                String error = "Không thể tạo nhân viên. Vui lòng thử lại.";
+                if (duplicate) {
+                    error = ex.getMessage() != null && ex.getMessage().contains("UX_EMPLOYEE_IdentityNumber")
+                            ? DUPLICATE_IDENTITY : "Tên đăng nhập hoặc email đã được sử dụng.";
+                }
+                LOGGER.log(Level.WARNING, "Employee creation failed, SQL error code: {0}", ex.getErrorCode());
+                request.getSession().setAttribute("error", error);
+                response.sendRedirect(request.getContextPath() + "/user?view=create");
+            }
         } else if ("toggleStatus".equals(action)) {
             toggleStatus(request, response);
         } else {
@@ -87,7 +102,7 @@ public class UserServlet extends HttpServlet {
     }
 
     private void createStaff(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
+            throws IOException, java.sql.SQLException {
 
         HttpSession session = request.getSession();
 
@@ -95,6 +110,23 @@ public class UserServlet extends HttpServlet {
         String fullName = trim(request.getParameter("fullName"));
         String email = trim(request.getParameter("email"));
         String phone = trim(request.getParameter("phone"));
+        String identity = request.getParameter("identityNumber");
+        String role = request.getParameter("employeeRole");
+        String error = null;
+        if (!"STAFF".equals(role)) {
+            error = "Vai trò nhân viên không hợp lệ.";
+        } else if (identity == null || !identity.matches("[0-9]{12}")) {
+            error = "Số CCCD phải gồm đúng 12 chữ số.";
+        } else if (!"true".equals(request.getParameter("confirmed"))) {
+            error = "Vui lòng xác nhận thông tin trước khi tạo nhân viên.";
+        } else if (new AccountDAO().identityNumberExists(identity)) {
+            error = DUPLICATE_IDENTITY;
+        }
+        if (error != null) {
+            session.setAttribute("error", error);
+            response.sendRedirect(request.getContextPath() + "/user?view=create");
+            return;
+        }
 
         boolean created = false;
 
@@ -119,7 +151,9 @@ public class UserServlet extends HttpServlet {
                     staff.setFullName(fullName);
                     staff.setEmail(email);
                     staff.setPhone(phone.isEmpty() ? null : phone);
+
                     staff.setRoleId(2);
+                    staff.setIdentityNumber(identity);
 
                     String temporaryPassword = UUID.randomUUID().toString() + UUID.randomUUID().toString();
                     created = dao.createStaff(staff, temporaryPassword);
@@ -128,7 +162,7 @@ public class UserServlet extends HttpServlet {
                         session.setAttribute("error", "Tạo tài khoản thất bại!");
                     }
                 }
-            } catch (Exception ex) {
+            } catch (RuntimeException ex) {
                 LOGGER.log(Level.SEVERE, "Lỗi khi tạo tài khoản nhân viên", ex);
                 session.setAttribute("error", "Lỗi khi tạo tài khoản!");
             }
@@ -162,7 +196,7 @@ public class UserServlet extends HttpServlet {
                 Account loggedInUser = (Account) session.getAttribute("loggedInUser");
                 Long createdAccountId = createdUser != null ? (long) createdUser.getAccountId() : null;
 
-                auditLogService.log(loggedInUser, "CREATE_USER", "ACCOUNT", createdAccountId,
+                auditLogService.log(loggedInUser, "CREATE_STAFF", "ACCOUNT", createdAccountId,
                         "Created new employee account: " + username, request);
             } catch (Exception ex) {
                 LOGGER.log(Level.WARNING, "Không thể ghi Audit Log tạo tài khoản", ex);
@@ -198,8 +232,9 @@ public class UserServlet extends HttpServlet {
 
                     if (selectedUser == null) {
                         session.setAttribute("error", "Không tìm thấy tài khoản!");
-                    } else if (!(selectedUser instanceof Employee) || !((Employee) selectedUser).isStaff()) {
-                        session.setAttribute("error", "Chỉ được phép khóa hoặc mở khóa tài khoản Staff.");
+                    } else if (!(selectedUser instanceof Employee)
+                            || !((Employee) selectedUser).isStaff()) {
+                        session.setAttribute("error", "Chỉ được phép cập nhật nhân viên vận hành.");
                     } else if (selectedUser.isActive() == active) {
                         session.setAttribute("error", active
                                 ? "Tài khoản này đang hoạt động."
@@ -208,8 +243,8 @@ public class UserServlet extends HttpServlet {
                         boolean success = dao.updateAccountStatus(accountId, active);
 
                         if (success) {
-                            session.setAttribute("message", active ? "Mở khóa tài khoản thành công!"
-                                    : "Khóa tài khoản thành công!");
+                            session.setAttribute("message", active ? "Đã kích hoạt nhân viên!"
+                                    : "Đã ngừng hoạt động nhân viên!");
 
                             try {
                                 auditLogService.log(loggedInUser, active ? "UNLOCK_USER" : "LOCK_USER",

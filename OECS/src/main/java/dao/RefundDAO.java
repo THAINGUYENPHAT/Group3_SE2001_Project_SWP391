@@ -606,7 +606,7 @@ public class RefundDAO extends DBContext {
                         + "entity_id, description, ip_address) "
                         + "SELECT a.account_id, COALESCE(NULLIF(a.email, ''), a.username), "
                         + "'UPDATE_REFUND_STATUS', 'REFUND', ?, ?, ? "
-                        + "FROM dbo.EMPLOYEE e, dbo.ACCOUNT a "
+                        + "FROM dbo.EMPLOYEE e, dbo.IDENTITY_DIRECTORY a "
                         + "WHERE a.account_id = e.account_id AND e.employee_id = ?";
                 try (PreparedStatement ps = prepare(conn, auditSql, refundId,
                         "Refund status changed: " + oldStatus + " -> " + newStatus, ipAddress, employeeId)) {
@@ -811,19 +811,32 @@ public class RefundDAO extends DBContext {
             throw new IllegalArgumentException("Tổng số tiền hoàn vượt quá số tiền đã thanh toán.");
         }
 
+        insertPendingRefund(conn, orderId, null, transactionId, reason, refundAmount, "VNPAY", employeeId);
+        return true;
+    }
+
+    static void insertPendingRefund(Connection conn, int orderId, Integer requestProductId,
+            Long transactionId, String reason, BigDecimal refundAmount, String method,
+            Integer employeeId) throws SQLException {
         String insertSql = "INSERT INTO dbo.REFUND "
                 + "(order_id, request_product_id, transaction_id, refund_reason, refund_amount, "
                 + "refund_method, refund_status, created_by_employee_id) "
-                + "VALUES (?, NULL, ?, ?, ?, 'VNPAY', 'PENDING', ?)";
-
-        try (PreparedStatement ps = prepare(conn, insertSql, orderId,
-                transactionId, reason, refundAmount, employeeId)) {
-
-            if (ps.executeUpdate() != 1) {
-                throw new SQLException("Không tạo được hồ sơ hoàn tiền.");
-            }
-
-            return true;
+                + "OUTPUT INSERTED.refund_id VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?)";
+        long refundId;
+        try (PreparedStatement ps = prepare(conn, insertSql, orderId, requestProductId,
+                transactionId, reason, refundAmount, method, employeeId); ResultSet rs = ps.executeQuery()) {
+            if (!rs.next()) throw new SQLException("Không tạo được hồ sơ hoàn tiền.");
+            refundId = rs.getLong(1);
         }
+        Integer accountId = null;
+        if (employeeId != null) {
+            try (PreparedStatement ps = prepare(conn, "SELECT account_id FROM dbo.EMPLOYEE WHERE employee_id=?", employeeId);
+                    ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) throw new SQLException("Unknown refund employee");
+                accountId = rs.getInt(1);
+            }
+        }
+        AuditLogDAO.record(conn, accountId, "CREATE_REFUND", "REFUND", refundId,
+                "Order #" + orderId + ": " + reason + ", PENDING, " + refundAmount.toPlainString() + " VND");
     }
 }

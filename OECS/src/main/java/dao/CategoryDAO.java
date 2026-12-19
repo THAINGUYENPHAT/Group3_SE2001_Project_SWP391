@@ -142,7 +142,7 @@ public class CategoryDAO extends DBContext {
 
             try (Connection conn = getConnection()) {
                 if (isValidParent(conn, category.getParentId(), null)) {
-                    try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    try (PreparedStatement ps = conn.prepareStatement(sql, java.sql.Statement.RETURN_GENERATED_KEYS)) {
                         ps.setNString(1, category.getCategoryName().trim());
 
                         setParentId(ps, 2, category.getParentId());
@@ -152,6 +152,9 @@ public class CategoryDAO extends DBContext {
                         ps.setBoolean(4, category.isActive());
 
                         result = ps.executeUpdate();
+                        try (ResultSet keys = ps.getGeneratedKeys()) {
+                            if (keys.next()) category.setCategoryId(keys.getInt(1));
+                        }
                     }
                 }
             } catch (SQLException ex) {

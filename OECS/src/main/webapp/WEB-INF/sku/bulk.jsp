@@ -4,6 +4,9 @@
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
 
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen management-form-page">
+<div class="management-page-heading"><div><h1>Tạo biến thể hàng loạt</h1><p>Sản phẩm: <c:out value="${product.productName}"/></p></div></div>
+
 
 <div class="row justify-content-center">
     <div class="col-12 col-xl-11">
@@ -11,14 +14,6 @@
         <%-- ========================================
              1. ĐIỀU HƯỚNG
              ======================================== --%>
-
-        <div class="mb-3">
-            <a href="${pageContext.request.contextPath}/product-sku?productId=${product.productId}"
-               class="text-decoration-none text-muted fw-medium">
-                <i class="bi bi-arrow-left me-1"></i>
-                Quay lại quản lý SKU
-            </a>
-        </div>
 
         <%-- ========================================
              2. THÔNG BÁO
@@ -62,48 +57,7 @@
              3. TIÊU ĐỀ
              ======================================== --%>
 
-        <div class="card shadow-sm border-0 rounded-4 mb-4">
-            <div class="card-body p-4">
 
-                <div class="d-flex flex-wrap gap-3
-                     justify-content-between align-items-center">
-
-                    <div class="d-flex align-items-center">
-
-                        <div class="bg-primary bg-opacity-10 text-primary
-                             rounded d-flex align-items-center
-                             justify-content-center me-3"
-                             style="width:48px;height:48px;">
-                            <i class="bi bi-grid-3x3-gap fs-4"></i>
-                        </div>
-
-                        <div>
-                            <h4 class="fw-bold mb-1">
-                                Tạo Biến Thể Hàng Loạt
-                            </h4>
-
-                            <div class="text-muted">
-                                Sản phẩm:
-                                <strong class="text-dark">
-                                    <c:out value="${product.productName}"/>
-                                </strong>
-                            </div>
-
-                            <div class="small text-muted mt-1">
-                                Product ID:
-                                #<c:out value="${product.productId}"/>
-                            </div>
-                        </div>
-                    </div>
-
-                    <span class="badge bg-primary-subtle
-                          text-primary border p-2">
-                        <i class="bi bi-boxes me-1"></i>
-                        OECS V2
-                    </span>
-                </div>
-            </div>
-        </div>
 
         <%-- ========================================
              4. HƯỚNG DẪN
@@ -775,7 +729,7 @@
 
             <form action="${pageContext.request.contextPath}/sku-bulk"
                   method="POST"
-                  class="text-end mb-4">
+                  class="text-end mb-4" onsubmit="return OECSDialog.confirmSubmit(event, 'Xóa bản xem trước hiện tại?', {title: 'Xóa bản xem trước'});">
 
                 <input type="hidden"
                        name="action"
@@ -786,8 +740,7 @@
                        value="${product.productId}">
 
                 <button type="submit"
-                        class="btn btn-outline-danger"
-                        onclick="return confirm('Xóa bản xem trước hiện tại?');">
+                        class="btn btn-outline-danger">
 
                     <i class="bi bi-trash me-1"></i>
                     Xóa Bản Xem Trước
@@ -804,6 +757,8 @@
      7. JAVASCRIPT
      ========================================= --%>
 
-<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-forms.js?v=1" data-oecs-form="skuBulk" defer></script>
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-forms.js?v=2" data-oecs-form="skuBulk" defer></script>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

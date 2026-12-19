@@ -253,19 +253,76 @@
         }
     }
 
-    .return-form-page .device-group { border:1px solid #dfe7f1; border-radius:12px; padding:16px; margin:12px 0; }
-    .return-form-page .device-header { display:flex; align-items:center; gap:14px; }
-    .return-form-page .device-image { width:68px; height:68px; object-fit:contain; border:1px solid #e5eaf1; border-radius:10px; padding:4px; flex:none; }
-    .return-form-page .device-info { flex:1; min-width:0; overflow-wrap:anywhere; }
-    .return-form-page .device-price { text-align:right; font-weight:700; white-space:nowrap; }
-    .return-form-page .device-option { display:flex; align-items:center; gap:12px; padding:12px; margin-top:8px; border:1px solid #dfe7f1; border-radius:9px; cursor:pointer; overflow-wrap:anywhere; }
-    .return-form-page .device-option:hover, .return-form-page .device-option:has(:checked) { border-color:#2563eb; background:#eff6ff; }
-    .return-form-page .device-option:focus-within { outline:2px solid #2563eb; outline-offset:2px; }
-    .return-form-page .device-code { font-size:14px; font-weight:600; color:#334155; }
-    .return-form-page .device-code-help { font-size:13px; color:#526784; background:#f5f8fc; border-radius:8px; padding:12px; margin:12px 0; }
+    .return-form-page .device-group {
+        border:1px solid #dfe7f1;
+        border-radius:12px;
+        padding:16px;
+        margin:12px 0;
+    }
+    .return-form-page .device-header {
+        display:flex;
+        align-items:center;
+        gap:14px;
+    }
+    .return-form-page .device-image {
+        width:68px;
+        height:68px;
+        object-fit:contain;
+        border:1px solid #e5eaf1;
+        border-radius:10px;
+        padding:4px;
+        flex:none;
+    }
+    .return-form-page .device-info {
+        flex:1;
+        min-width:0;
+        overflow-wrap:anywhere;
+    }
+    .return-form-page .device-price {
+        text-align:right;
+        font-weight:700;
+        white-space:nowrap;
+    }
+    .return-form-page .device-option {
+        display:flex;
+        align-items:center;
+        gap:12px;
+        padding:12px;
+        margin-top:8px;
+        border:1px solid #dfe7f1;
+        border-radius:9px;
+        cursor:pointer;
+        overflow-wrap:anywhere;
+    }
+    .return-form-page .device-option:hover, .return-form-page .device-option:has(:checked) {
+        border-color:#2563eb;
+        background:#eff6ff;
+    }
+    .return-form-page .device-option:focus-within {
+        outline:2px solid #2563eb;
+        outline-offset:2px;
+    }
+    .return-form-page .device-code {
+        font-size:14px;
+        font-weight:600;
+        color:#334155;
+    }
+    .return-form-page .device-code-help {
+        font-size:13px;
+        color:#526784;
+        background:#f5f8fc;
+        border-radius:8px;
+        padding:12px;
+        margin:12px 0;
+    }
     @media (max-width:576px) {
-        .return-form-page .device-header { flex-wrap:wrap; }
-        .return-form-page .device-price { flex-basis:100%; text-align:right; }
+        .return-form-page .device-header {
+            flex-wrap:wrap;
+        }
+        .return-form-page .device-price {
+            flex-basis:100%;
+            text-align:right;
+        }
     }
 </style>
 
@@ -404,13 +461,13 @@
                                 Tối đa 5 sản phẩm hoặc trả toàn bộ đơn hàng
                             </span>
                             <c:if test="${orderItems.size() eq totalOrderSkuCount or orderItems.size() le 5}">
-                            <button type="button" id="selectAllSkuButton"
-                                    class="btn btn-outline-primary btn-sm">
-                                <c:choose>
-                                    <c:when test="${orderItems.size() eq totalOrderSkuCount}">Chọn toàn bộ đơn hàng</c:when>
-                                    <c:otherwise>Chọn tất cả còn đủ điều kiện</c:otherwise>
-                                </c:choose>
-                            </button>
+                                <button type="button" id="selectAllSkuButton"
+                                        class="btn btn-outline-primary btn-sm">
+                                    <c:choose>
+                                        <c:when test="${orderItems.size() eq totalOrderSkuCount}">Chọn toàn bộ đơn hàng</c:when>
+                                        <c:otherwise>Chọn tất cả còn đủ điều kiện</c:otherwise>
+                                    </c:choose>
+                                </button>
                             </c:if>
                             <button type="button" id="clearSkuButton"
                                     class="btn btn-outline-secondary btn-sm">Bỏ chọn</button>
@@ -434,8 +491,8 @@
                                     </c:when>
                                     <c:otherwise>
                                         <div class="device-image d-flex align-items-center justify-content-center"><i class="bi bi-box-seam fs-4"></i></div>
-                                    </c:otherwise>
-                                </c:choose>
+                                        </c:otherwise>
+                                    </c:choose>
                                 <div class="device-info">
                                     <div class="product-name"><c:out value="${group.productName}"/></div>
                                     <div class="small text-muted"><c:out value="${group.variantLabel}" default=""/></div>
@@ -519,22 +576,11 @@
                                 Gửi yêu cầu trả hàng
 
                             </button>
-
-                            <a class="btn btn-outline-secondary
-                               rounded-3 px-4 py-2"
-                               href="${pageContext.request.contextPath}/my-orders">
-
-                            <i class="bi bi-arrow-left me-1"></i>
-
-                            Quay lại đơn hàng
-
-                        </a>
+                        </div>
 
                     </div>
 
-                </div>
-
-            </form>
+                </form>
 
         </c:otherwise>
 
@@ -642,11 +688,13 @@
         }
         async function updateRefundPreview(count, full) {
             const sequence = ++previewSequence;
-            if (previewAbort) previewAbort.abort();
+            if (previewAbort)
+                previewAbort.abort();
             previewAbort = null;
             previewReady = false;
             previewSubmit.disabled = true;
-            for (const id of ["previewDiscount", "previewShipping", "previewTotal"]) setPreviewMoney(id, count === 0 ? 0 : null, false);
+            for (const id of ["previewDiscount", "previewShipping", "previewTotal"])
+                setPreviewMoney(id, count === 0 ? 0 : null, false);
             previewStatus.classList.remove("text-danger");
             if (!count || (count > 5 && !full)) {
                 previewStatus.textContent = !count ? "Chọn sản phẩm để tính tiền hoàn." : "Vượt giới hạn số lượng trả một phần.";
@@ -665,7 +713,8 @@
                     throw new Error("Phiên đăng nhập hoặc kết nối không còn hợp lệ. Vui lòng tải lại trang.");
                 }
                 const data = await response.json();
-                if (sequence !== previewSequence) return;
+                if (sequence !== previewSequence)
+                    return;
                 if (!response.ok || data.error || ![data.gross, data.discount, data.shipping, data.total].every(v => typeof v === "number" && Number.isFinite(v))) {
                     throw new Error(data.error || "Chưa tính được tiền hoàn. Vui lòng thử lại.");
                 }
@@ -677,7 +726,8 @@
                 previewReady = true;
                 previewSubmit.disabled = false;
             } catch (error) {
-                if (sequence !== previewSequence || error.name === "AbortError") return;
+                if (sequence !== previewSequence || error.name === "AbortError")
+                    return;
                 previewStatus.classList.add("text-danger");
                 previewStatus.textContent = "Không tính được tiền hoàn: " + (error.message || "Vui lòng thử lại.");
             }
@@ -696,15 +746,17 @@
                 return sum + (checkbox.checked ? Number(checkbox.dataset.price || 0) : 0);
             }, 0);
             const valueLabel = document.getElementById("selectedReturnValue");
-            if (valueLabel) valueLabel.textContent = new Intl.NumberFormat("vi-VN").format(value) + " ₫";
+            if (valueLabel)
+                valueLabel.textContent = new Intl.NumberFormat("vi-VN").format(value) + " ₫";
             updateRefundPreview(count, full);
-            if (!summary) return;
+            if (!summary)
+                return;
             summary.classList.toggle("text-danger", count > 5 && !full);
             summary.classList.toggle("text-muted", !(count > 5 && !full));
             summary.textContent = "Đã chọn " + count + "/" + totalOrderSkus
                     + " sản phẩm trong đơn hàng."
                     + (full ? " Trả toàn bộ đơn hàng."
-                    : count > 5 ? " Trả một phần chỉ được chọn tối đa 5 sản phẩm." : "");
+                            : count > 5 ? " Trả một phần chỉ được chọn tối đa 5 sản phẩm." : "");
         }
 
         allCheckboxes.forEach(function (checkbox) {

@@ -1,6 +1,7 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
+<%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 
 <c:set var="orderLayout" value="${not empty sessionScope.loggedInUser and not sessionScope.loggedInUser.customer ? 'management' : 'store'}"/>
 <c:set var="orderPage" value="home"/>
@@ -387,6 +388,79 @@
         -webkit-box-orient: vertical;
 
         overflow: hidden;
+    }
+    .product-model {
+        margin-top: 5px;
+        color: #718096;
+        font-size: 11px;
+    }
+
+    .product-price {
+        margin-top: 8px;
+        color: #1769e0;
+        font-size: 15px;
+        font-weight: 750;
+    }
+
+    .product-rating {
+        margin-top: 8px;
+        color: #52647c;
+        font-size: 12px;
+    }
+
+    .product-discount {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: #64748b;
+        font-size: 12px;
+    }
+
+    .product-discount span {
+        color: #b42318;
+        background: #fff0ed;
+        border-radius: 4px;
+        padding: 2px 5px;
+        font-weight: 700;
+    }
+
+    .product-rating span {
+        color: #e6a400;
+    }
+
+    .product-sold {
+        margin-top: 3px;
+        color: #52647c;
+        font-size: 12px;
+    }
+
+    .product-config {
+        margin-top: 8px;
+        padding-top: 7px;
+        border-top: 1px solid #e7edf5;
+    }
+
+    .product-config-label {
+        margin-bottom: 4px;
+        color: #54739e;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    .product-config-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .product-config-item {
+        padding: 3px 6px;
+        border-radius: 5px;
+        background: #f1f5fb;
+        color: #334155;
+        font-size: 10px;
+        line-height: 1.3;
     }
 
     /* SERVICE BAR */
@@ -810,9 +884,18 @@
 
                             <c:if test="${product.visibleInShop}">
 
+                                <c:set var="featuredSku" value="${empty product.skus ? null : product.skus[0]}"/>
+                                <c:url var="featuredProductUrl" value="/shop">
+                                    <c:param name="action" value="detail"/>
+                                    <c:param name="id" value="${product.productId}"/>
+                                    <c:if test="${not empty featuredSku}">
+                                        <c:param name="variantId" value="${featuredSku.variantId}"/>
+                                    </c:if>
+                                </c:url>
+
                                 <div class="col-6 col-md-4 col-lg-3">
 
-                                    <a href="${pageContext.request.contextPath}/shop?action=detail&id=${product.productId}"
+                                    <a href="${fn:escapeXml(featuredProductUrl)}"
                                        class="product-card">
 
                                         <div class="product-image">
@@ -854,15 +937,49 @@
                                             </div>
 
                                             <div class="product-name">
-
                                                 <c:out value="${product.productName}"/>
-
                                             </div>
-
+                                            <c:if test="${not empty product.modelCode}">
+                                                <div class="product-model">Mã model: <c:out value="${product.modelCode}"/></div>
+                                            </c:if>
+                                            <c:if test="${not empty featuredSku}">
+                                                <div class="product-price">
+                                                    <fmt:formatNumber value="${featuredSku.price}" type="number" groupingUsed="true" maxFractionDigits="0"/> đ
+                                                </div>
+                                                <c:if test="${not empty featuredSku.originalPrice and featuredSku.originalPrice gt featuredSku.price and featuredSku.originalPrice gt 0}">
+                                                    <div class="product-discount">
+                                                        <del><fmt:formatNumber value="${featuredSku.originalPrice}" type="number" groupingUsed="true" maxFractionDigits="0"/> đ</del>
+                                                        <span>-<fmt:formatNumber value="${(featuredSku.originalPrice - featuredSku.price) * 100 / featuredSku.originalPrice}" maxFractionDigits="0"/>%</span>
+                                                    </div>
+                                                </c:if>
+                                                <c:if test="${not empty featuredSku.attributeValues}">
+                                                    <div class="product-config">
+                                                        <div class="product-config-label">Cấu hình</div>
+                                                        <div class="product-config-list">
+                                                            <c:forEach var="attribute" items="${featuredSku.attributeValues}" begin="0" end="3">
+                                                                <c:if test="${not empty attribute.displayValue}">
+                                                                    <span class="product-config-item"><c:out value="${attribute.attributeName}"/>: <c:out value="${attribute.displayValue}"/></span>
+                                                                </c:if>
+                                                            </c:forEach>
+                                                        </div>
+                                                    </div>
+                                                </c:if>
+                                            </c:if>
+                                            <div class="product-rating">
+                                                <c:choose>
+                                                    <c:when test="${product.reviewCount gt 0}">
+                                                        <span aria-hidden="true">★</span>
+                                                        <fmt:formatNumber value="${product.averageRating}" minFractionDigits="1" maxFractionDigits="1"/>
+                                                        (<c:out value="${product.reviewCount}"/> đánh giá)
+                                                    </c:when>
+                                                    <c:otherwise>Chưa có đánh giá</c:otherwise>
+                                                </c:choose>
+                                            </div>
+                                            <c:if test="${product.soldQuantity gt 0}">
+                                                <div class="product-sold">Đã bán <c:out value="${product.soldQuantity}"/></div>
+                                            </c:if>
                                         </div>
-
                                     </a>
-
                                 </div>
 
                             </c:if>

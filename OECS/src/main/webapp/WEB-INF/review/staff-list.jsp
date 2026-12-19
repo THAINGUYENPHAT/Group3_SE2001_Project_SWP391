@@ -3,6 +3,8 @@
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen">
+<div class="management-list-page">
 
 <style>
     .staff-review-page {
@@ -189,6 +191,10 @@
         color: #0f172a;
     }
 </style>
+<c:choose>
+<c:when test="${param.screen eq 'detail' or param.screen eq 'report'}"><%@include file="/WEB-INF/review/staff-detail.jspf"%></c:when>
+<c:otherwise>
+
 
 <link rel="stylesheet"
       href="${pageContext.request.contextPath}/assets/css/oecs-list-standard.css?v=1">
@@ -197,7 +203,7 @@
 
     <!-- TIÊU ĐỀ -->
 
-    <div class="oe-heading">
+    <div class="oe-heading management-page-heading">
         <div>
             <h1>Quản lý đánh giá &amp; bình luận</h1>
 
@@ -206,13 +212,6 @@
                 Chỉ Admin được ẩn hoặc hiện đánh giá.
             </p>
         </div>
-
-        <span class="oe-result-count">
-            <strong>
-                <c:out value="${reviews.size()}" default="0"/>
-            </strong>
-            đánh giá phù hợp
-        </span>
     </div>
 
     <!-- THÔNG BÁO -->
@@ -312,59 +311,36 @@
 
         <!-- BỘ LỌC -->
 
-        <form class="review-filter-bar oe-filter-form"
+        <form class="management-filters"
               method="get"
-              action="${pageContext.request.contextPath}/staff/reviews#reviews">
-
-            <input type="hidden"
+              action="${pageContext.request.contextPath}/staff/reviews">
+<input type="hidden"
                    name="reportStatus"
                    value="${reportStatusFilter}">
-
-            <div class="oe-filter-field">
-
-                <label for="reviewsStatusFilter">
-                    Trạng thái
-                </label>
-
-                <select id="reviewsStatusFilter"
+<label class="management-filter-field management-filter-search"><span>Từ khóa</span><span class="management-filter-input"><i class="bi bi-search" aria-hidden="true"></i><input type="search" name="q" class="form-control" maxlength="150" value="<c:out value='${param.q}'/>" placeholder="Tìm sản phẩm, khách hàng, nội dung..." data-local-search="reviews"></span></label><label class="management-filter-field"><span>Trạng thái</span><select id="reviewsStatusFilter"
                         name="reviewStatus"
                         class="form-select">
 
                     <option value="all"
                             ${reviewStatusFilter eq 'all' ? 'selected' : ''}>
 
-                        Tất cả (<c:out value="${allReviewCount}" default="0"/>)
+                        Tất cả
                     </option>
 
-                    <option value="visible"
+                    <option data-option-count="${visibleReviewCount}" value="visible"
                             ${reviewStatusFilter eq 'visible' ? 'selected' : ''}>
 
-                        Đang hiển thị (<c:out value="${visibleReviewCount}" default="0"/>)
+                        Đang hiển thị
                     </option>
 
-                    <option value="hidden"
+                    <option data-option-count="${hiddenReviewCount}" value="hidden"
                             ${reviewStatusFilter eq 'hidden' ? 'selected' : ''}>
 
-                        Đã ẩn (<c:out value="${hiddenReviewCount}" default="0"/>)
+                        Đã ẩn
                     </option>
 
-                </select>
-            </div>
-
-            <button type="submit" class="btn oe-filter-submit">
-                <i class="bi bi-funnel" aria-hidden="true"></i>
-                Lọc
-            </button>
-
-            <a class="btn oe-filter-reset"
-               href="${pageContext.request.contextPath}/staff/reviews?reportStatus=${reportStatusFilter}&amp;reviewStatus=all#reviews"
-               title="Đặt lại bộ lọc"
-               aria-label="Đặt lại bộ lọc">
-
-                <i class="bi bi-arrow-counterclockwise"
-                   aria-hidden="true"></i>
-            </a>
-        </form>
+                </select></label><div class="management-filter-actions"><button type="submit" class="btn btn-primary management-filter-apply"><i class="bi bi-funnel" aria-hidden="true"></i>Lọc</button><a class="btn btn-outline-secondary management-filter-reset" href="${pageContext.request.contextPath}/staff/reviews"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Đặt lại</a></div>
+</form>
 
         <!-- BẢNG ĐÁNH GIÁ -->
 
@@ -387,7 +363,7 @@
 
                     <c:forEach items="${reviews}" var="review">
 
-                        <tr>
+                        <tr data-filter-row="reviews" data-filter-text="<c:out value='${review.reviewId} ${review.productName} ${review.reviewerName} ${review.comment} ${review.skuCode}'/>">
                             <td>
                                 #<c:out value="${review.reviewId}"/>
                             </td>
@@ -431,16 +407,7 @@
 
                                     <!-- XEM CHI TIẾT -->
 
-                                    <button class="review-icon-button"
-                                            type="button"
-                                            title="Xem chi tiết"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#reviewDetail${review.reviewId}">
-
-                                        <i class="bi bi-eye"
-                                           aria-hidden="true"></i>
-
-                                    </button>
+                                    <a class="management-action" href="${pageContext.request.contextPath}/staff/reviews?reviewStatus=${reviewStatusFilter}&amp;reportStatus=${reportStatusFilter}&amp;screen=detail&amp;itemId=${review.reviewId}" title="Chi tiết đánh giá" aria-label="Chi tiết đánh giá" ><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Chi tiết đánh giá</span></a>
 
                                     <!-- ADMIN ẨN HOẶC HIỆN ĐÁNH GIÁ -->
 
@@ -479,19 +446,13 @@
                                                 <c:when test="${review.isHidden}">
                                                     <button type="submit"
                                                             title="Hiện lại"
-                                                            class="review-icon-button success">
-
-                                                        <i class="bi bi-eye-fill"></i>
-                                                    </button>
+                                                            class="review-icon-button success management-action" aria-label="Hiện lại"><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Hiện lại</span></button>
                                                 </c:when>
 
                                                 <c:otherwise>
                                                     <button type="submit"
                                                             title="Ẩn đánh giá"
-                                                            class="review-icon-button danger">
-
-                                                        <i class="bi bi-eye-slash"></i>
-                                                    </button>
+                                                            class="review-icon-button danger management-action management-action-danger" aria-label="Ẩn đánh giá"><i class="bi bi-eye-slash" aria-hidden="true"></i><span class="visually-hidden">Ẩn đánh giá</span></button>
                                                 </c:otherwise>
 
                                             </c:choose>
@@ -525,200 +486,7 @@
 
     <!-- MODAL CHI TIẾT ĐÁNH GIÁ -->
 
-    <c:forEach items="${reviews}" var="review">
 
-        <div class="modal fade"
-             id="reviewDetail${review.reviewId}"
-             tabindex="-1"
-             aria-labelledby="reviewTitle${review.reviewId}"
-             aria-hidden="true">
-
-            <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-
-                <div class="modal-content">
-
-                    <div class="modal-header">
-
-                        <h5 class="modal-title fw-bold"
-                            id="reviewTitle${review.reviewId}">
-
-                            Đánh giá #<c:out value="${review.reviewId}"/>
-                            –
-                            <c:out value="${review.productName}"/>
-                        </h5>
-
-                        <button type="button"
-                                class="btn-close"
-                                data-bs-dismiss="modal"
-                                aria-label="Đóng">
-                        </button>
-
-                    </div>
-
-                    <div class="modal-body">
-
-                        <div class="row g-3 mb-3">
-
-                            <div class="col-md-6">
-                                <div class="review-detail-box">
-
-                                    <small>Người đánh giá</small>
-
-                                    <strong>
-                                        <c:out value="${review.reviewerName}"/>
-                                    </strong>
-                                </div>
-                            </div>
-
-                            <div class="col-md-6">
-                                <div class="review-detail-box">
-
-                                    <small>SKU / Mục hàng</small>
-
-                                    <strong>
-                                        <c:out value="${review.skuCode}"/>
-                                        /
-                                        #<c:out value="${review.orderItemId}"/>
-                                    </strong>
-                                </div>
-                            </div>
-
-                            <div class="col-md-6">
-                                <div class="review-detail-box">
-
-                                    <small>Rating</small>
-
-                                    <strong class="text-warning">
-                                        <c:out value="${review.rating}"/>/5 sao
-                                    </strong>
-                                </div>
-                            </div>
-
-                            <div class="col-md-6">
-                                <div class="review-detail-box">
-
-                                    <small>Ngày tạo</small>
-
-                                    <strong>
-                                        <fmt:formatDate
-                                            value="${review.createdAt}"
-                                            pattern="dd/MM/yyyy HH:mm"/>
-                                    </strong>
-                                </div>
-                            </div>
-
-                        </div>
-
-                        <h6 class="fw-bold">
-                            Nội dung đánh giá
-                        </h6>
-
-                        <div class="review-detail-box review-description mb-3">
-                            <c:out value="${review.comment}"
-                                   default="Không có bình luận."/>
-                        </div>
-
-                        <c:if test="${not empty review.images}">
-
-                            <h6 class="fw-bold">
-                                Ảnh đánh giá
-                            </h6>
-
-                            <div class="d-flex flex-wrap gap-2">
-
-                                <c:forEach var="photo" items="${review.images}">
-
-                                    <c:url var="photoUrl" value="${photo}"/>
-
-                                    <a href="${photoUrl}"
-                                       target="_blank"
-                                       rel="noopener noreferrer">
-
-                                        <img class="review-photo"
-                                             src="${photoUrl}"
-                                             alt="Ảnh đánh giá"
-                                             loading="lazy"/>
-
-                                    </a>
-
-                                </c:forEach>
-
-                            </div>
-
-                        </c:if>
-
-                    </div>
-
-                    <div class="modal-footer">
-
-                        <button type="button"
-                                class="btn btn-outline-secondary"
-                                data-bs-dismiss="modal">
-                            Đóng
-                        </button>
-
-                        <c:if test="${sessionScope.loggedInUser.admin}">
-
-                            <form method="post"
-                                  action="${pageContext.request.contextPath}/staff/reviews"
-                                  class="m-0">
-
-                                <input type="hidden"
-                                       name="csrfToken"
-                                       value="${sessionScope.reviewCsrfToken}">
-
-                                <input type="hidden"
-                                       name="action"
-                                       value="visibility">
-
-                                <input type="hidden"
-                                       name="reviewId"
-                                       value="${review.reviewId}">
-
-                                <input type="hidden"
-                                       name="hidden"
-                                       value="${not review.isHidden}">
-
-                                <input type="hidden"
-                                       name="reviewStatus"
-                                       value="${reviewStatusFilter}">
-
-                                <input type="hidden"
-                                       name="reportStatus"
-                                       value="${reportStatusFilter}">
-
-                                <c:choose>
-
-                                    <c:when test="${review.isHidden}">
-                                        <button class="btn btn-outline-success"
-                                                type="submit">
-
-                                            Hiện lại
-                                        </button>
-                                    </c:when>
-
-                                    <c:otherwise>
-                                        <button class="btn btn-outline-danger"
-                                                type="submit">
-
-                                            Ẩn đánh giá
-                                        </button>
-                                    </c:otherwise>
-
-                                </c:choose>
-                            </form>
-
-                        </c:if>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-        </div>
-
-    </c:forEach>
 
     <!-- DANH SÁCH BÁO CÁO ĐÁNH GIÁ -->
 
@@ -762,25 +530,25 @@
                         <option value="all"
                                 ${reportStatusFilter eq 'all' ? 'selected' : ''}>
 
-                            Tất cả (<c:out value="${allReportCount}" default="0"/>)
+                            Tất cả
                         </option>
 
                         <option value="pending"
                                 ${reportStatusFilter eq 'pending' ? 'selected' : ''}>
 
-                            Đang chờ (<c:out value="${pendingReportCount}" default="0"/>)
+                            Đang chờ
                         </option>
 
                         <option value="resolved"
                                 ${reportStatusFilter eq 'resolved' ? 'selected' : ''}>
 
-                            Đã xử lý (<c:out value="${resolvedReportCount}" default="0"/>)
+                            Đã xử lý
                         </option>
 
                         <option value="rejected"
                                 ${reportStatusFilter eq 'rejected' ? 'selected' : ''}>
 
-                            Đã từ chối (<c:out value="${rejectedReportCount}" default="0"/>)
+                            Đã từ chối
                         </option>
 
                     </select>
@@ -870,17 +638,7 @@
                                 <td>
                                     <div class="review-actions">
 
-                                        <button type="button"
-                                                title="Xem chi tiết báo cáo"
-                                                class="review-icon-button"
-                                                data-bs-toggle="modal"
-                                                data-bs-target="#reportDetail${report.reportId}">
-
-                                            <i class="bi bi-eye"
-                                               aria-hidden="true"></i>
-
-                                            Chi tiết
-                                        </button>
+                                        <a class="management-action" href="${pageContext.request.contextPath}/staff/reviews?reviewStatus=${reviewStatusFilter}&amp;reportStatus=${reportStatusFilter}&amp;screen=report&amp;itemId=${report.reportId}" title="Chi tiết báo cáo đánh giá" aria-label="Chi tiết báo cáo đánh giá" ><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Chi tiết báo cáo đánh giá</span></a>
 
                                         <c:if test="${report.status eq 'PENDING'
                                                       and sessionScope.loggedInUser.admin}">
@@ -913,19 +671,13 @@
                                                         name="decision"
                                                         value="HIDE"
                                                         title="Chấp nhận và ẩn"
-                                                        class="review-icon-button danger">
-
-                                                    <i class="bi bi-eye-slash"></i>
-                                                </button>
+                                                        class="review-icon-button danger management-action management-action-danger" aria-label="Chấp nhận và ẩn"><i class="bi bi-eye-slash" aria-hidden="true"></i><span class="visually-hidden">Chấp nhận và ẩn</span></button>
 
                                                 <button type="submit"
                                                         name="decision"
                                                         value="DISMISS"
                                                         title="Từ chối báo cáo"
-                                                        class="review-icon-button">
-
-                                                    <i class="bi bi-x-lg"></i>
-                                                </button>
+                                                        class="review-icon-button management-action management-action-danger" aria-label="Từ chối báo cáo"><i class="bi bi-x-lg" aria-hidden="true"></i><span class="visually-hidden">Từ chối báo cáo</span></button>
 
                                             </form>
 
@@ -962,195 +714,14 @@
 
     <!-- MODAL CHI TIẾT BÁO CÁO -->
 
-    <c:forEach items="${reports}" var="report">
 
-        <div class="modal fade"
-             id="reportDetail${report.reportId}"
-             tabindex="-1"
-             aria-labelledby="reportTitle${report.reportId}"
-             aria-hidden="true">
-
-            <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-
-                <div class="modal-content">
-
-                    <div class="modal-header">
-
-                        <h5 class="modal-title fw-bold"
-                            id="reportTitle${report.reportId}">
-
-                            Báo cáo #<c:out value="${report.reportId}"/>
-                            –
-                            <c:out value="${report.productName}"/>
-
-                        </h5>
-
-                        <button type="button"
-                                class="btn-close"
-                                data-bs-dismiss="modal"
-                                aria-label="Đóng">
-                        </button>
-
-                    </div>
-
-                    <div class="modal-body">
-
-                        <div class="row g-3 mb-3">
-
-                            <div class="col-md-6">
-                                <div class="review-detail-box">
-
-                                    <small>Người báo cáo</small>
-
-                                    <strong>
-                                        <c:out value="${report.reporterName}"/>
-                                    </strong>
-
-                                </div>
-                            </div>
-
-                            <div class="col-md-6">
-                                <div class="review-detail-box">
-
-                                    <small>Người đánh giá</small>
-
-                                    <strong>
-                                        <c:out value="${report.reviewAuthor}"/>
-                                    </strong>
-
-                                </div>
-                            </div>
-
-                            <div class="col-md-6">
-                                <div class="review-detail-box">
-
-                                    <small>Rating / SKU</small>
-
-                                    <strong>
-                                        <c:out value="${report.rating}"/>/5
-                                        –
-                                        <c:out value="${report.skuCode}"/>
-                                    </strong>
-
-                                </div>
-                            </div>
-
-                            <div class="col-md-6">
-                                <div class="review-detail-box">
-
-                                    <small>Ngày báo cáo</small>
-
-                                    <strong>
-                                        <fmt:formatDate
-                                            value="${report.createdAt}"
-                                            pattern="dd/MM/yyyy HH:mm"/>
-                                    </strong>
-
-                                </div>
-                            </div>
-
-                        </div>
-
-                        <h6 class="fw-bold">
-                            Lý do báo cáo
-                        </h6>
-
-                        <div class="review-detail-box review-description mb-3">
-                            <c:out value="${report.reason}"/>
-                        </div>
-
-                        <h6 class="fw-bold">
-                            Nội dung đánh giá bị báo cáo
-                        </h6>
-
-                        <div class="review-detail-box review-description mb-3">
-                            <c:out value="${report.comment}"/>
-                        </div>
-
-                        <c:if test="${not empty report.resolverName}">
-
-                            <p class="text-muted small">
-
-                                Người xử lý:
-                                <c:out value="${report.resolverName}"/>
-                                –
-
-                                <fmt:formatDate
-                                    value="${report.resolvedAt}"
-                                    pattern="dd/MM/yyyy HH:mm"/>
-
-                            </p>
-
-                        </c:if>
-
-                    </div>
-
-                    <div class="modal-footer">
-
-                        <button type="button"
-                                class="btn btn-outline-secondary"
-                                data-bs-dismiss="modal">
-
-                            Đóng
-                        </button>
-
-                        <c:if test="${report.status eq 'PENDING'
-                                      and sessionScope.loggedInUser.admin}">
-
-                            <form method="post"
-                                  action="${pageContext.request.contextPath}/staff/reviews"
-                                  class="d-flex gap-2 m-0">
-
-                                <input type="hidden"
-                                       name="csrfToken"
-                                       value="${sessionScope.reviewCsrfToken}">
-
-                                <input type="hidden"
-                                       name="action"
-                                       value="resolveReport">
-
-                                <input type="hidden"
-                                       name="reportId"
-                                       value="${report.reportId}">
-
-                                <input type="hidden"
-                                       name="reviewStatus"
-                                       value="${reviewStatusFilter}">
-
-                                <input type="hidden"
-                                       name="reportStatus"
-                                       value="${reportStatusFilter}">
-
-                                <button type="submit"
-                                        name="decision"
-                                        value="HIDE"
-                                        class="btn btn-danger">
-
-                                    Chấp nhận &amp; ẩn
-                                </button>
-
-                                <button type="submit"
-                                        name="decision"
-                                        value="DISMISS"
-                                        class="btn btn-outline-secondary">
-
-                                    Từ chối
-                                </button>
-
-                            </form>
-
-                        </c:if>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-        </div>
-
-    </c:forEach>
 
 </div>
 
+</c:otherwise>
+</c:choose>
+
+</div>
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

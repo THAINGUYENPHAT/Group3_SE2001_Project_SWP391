@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.logging.Level;
@@ -64,18 +65,24 @@ public class StaffCustomerServlet extends HttpServlet {
         List<Customer> allCustomers = keyword.isEmpty() && status.isEmpty()
                 ? customerList : dao.getAllCustomers("", "", "newest");
 
-        int totalCustomers = allCustomers.size();
-        int activeCustomers = 0;
+        LocalDate today = LocalDate.now();
+        LocalDate monthStart = today.withDayOfMonth(1);
+        int registeredToday = 0;
+        int registeredThisMonth = 0;
 
         for (Customer customer : allCustomers) {
-            if (customer.isActive()) {
-                activeCustomers++;
+            LocalDate registered = customer.getCreatedAt().toLocalDateTime().toLocalDate();
+            if (!registered.isBefore(monthStart) && !registered.isAfter(today)) {
+                registeredThisMonth++;
+                if (registered.equals(today)) {
+                    registeredToday++;
+                }
             }
         }
 
-        request.setAttribute("totalCustomers", totalCustomers);
-        request.setAttribute("activeCustomers", activeCustomers);
-        request.setAttribute("lockedCustomers", totalCustomers - activeCustomers);
+        request.setAttribute("totalCustomers", allCustomers.size());
+        request.setAttribute("registeredToday", registeredToday);
+        request.setAttribute("registeredThisMonth", registeredThisMonth);
 
         request.setAttribute("customerList", customerList);
         request.setAttribute("keyword", keyword);

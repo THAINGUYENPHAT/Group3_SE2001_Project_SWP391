@@ -93,6 +93,16 @@ public class StaffReturnExchangeServlet extends HttpServlet {
 
                         Map<String, Object> staffReturnDetail = returnExchangeService.getStaffRequestDetail(requestId);
                         request.setAttribute("requestItems", staffReturnDetail.get("items"));
+                        dao.DeliveryDAO delivery = new dao.DeliveryDAO();
+                        @SuppressWarnings("unchecked")
+                        List<Map<String,Object>> lines = (List<Map<String,Object>>) staffReturnDetail.get("items");
+                        for (Map<String,Object> line : lines) {
+                            if ("QC_FAILED".equals(line.get("itemStatus"))) {
+                                int itemId = ((Number) line.get("requestProductId")).intValue();
+                                line.put("delivery", delivery.latest(true, itemId));
+                                line.put("deliveryHistory", delivery.history(true, itemId));
+                            }
+                        }
                         request.setAttribute("staffRefundSummary", staffReturnDetail);
 
                         HttpSession session = request.getSession(false);
@@ -130,10 +140,9 @@ public class StaffReturnExchangeServlet extends HttpServlet {
         Employee staff = getLoggedInStaff(request, response);
 
         if (staff != null) {
-            // BR-19 / BR-22: Admin chỉ được xem Return.
-            if (!staff.isStaff()) {
+            if (!staff.isAdminOrStaff()) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN,
-                        "Chỉ Staff được phép xử lý yêu cầu trả hàng.");
+                        "Chỉ Staff hoặc Admin được phép xử lý yêu cầu trả hàng.");
             } else {
                 Object expected = request.getSession().getAttribute("returnCsrfToken");
                 String actual = request.getParameter("csrfToken");
@@ -153,6 +162,20 @@ public class StaffReturnExchangeServlet extends HttpServlet {
 
                     if (requestId <= 0) {
                         response.sendRedirect(contextPath + "/staff/return-exchange?error=invalidId");
+                    } else if (java.util.Set.of("sendBack","backFailed","backDelivered").contains(action == null ? "" : action)) {
+                        try {
+                            int itemId = Integer.parseInt(request.getParameter("requestProductId"));
+                            new dao.DeliveryDAO().returnAction(staff.getAccountId(), requestId, itemId, action,
+                                    request.getParameter("reason"));
+                            response.sendRedirect(detailUrl(contextPath, requestId) + "&message=deliveryUpdated");
+                        } catch (IllegalArgumentException ex) {
+                            request.getSession().setAttribute("returnValidationError", ex.getMessage());
+                            request.getSession().setAttribute("returnValidationRequestId", requestId);
+                            response.sendRedirect(detailUrl(contextPath, requestId) + "&error=invalid");
+                        } catch (SQLException ex) {
+                            LOGGER.log(Level.SEVERE, "Cannot update return delivery", ex);
+                            response.sendRedirect(detailUrl(contextPath, requestId) + "&error=system");
+                        }
                     } else if ("receive".equals(action)) {
                         receiveProduct(request, response, staff, requestId);
                     } else if ("qcPass".equals(action) || "qcFail".equals(action)) {
@@ -263,7 +286,7 @@ public class StaffReturnExchangeServlet extends HttpServlet {
             if (passed && !"GOOD".equals(destination) && !"DEFECTIVE".equals(destination)) {
                 throw new IllegalArgumentException("Chọn kho bán hoặc kho lỗi trước khi xác nhận đạt QC.");
             }
-            if (!passed && destination != null && !destination.isBlank()) {
+            if (!passed && !"REJECT".equals(destination)) {
                 throw new IllegalArgumentException("Chọn không nhập kho khi từ chối hàng trả.");
             }
 

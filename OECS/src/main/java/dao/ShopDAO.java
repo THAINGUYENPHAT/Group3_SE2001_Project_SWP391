@@ -137,7 +137,7 @@ public class ShopDAO extends DBContext {
                 + "price, "
                 + "original_price, "
                 + "stock_quantity, "
-                + "reserved_quantity, "
+                
                 + "defective_quantity, "
                 + activeColumn
                 + "FROM dbo.PRODUCT_VARIANT v "
@@ -185,7 +185,7 @@ public class ShopDAO extends DBContext {
                     );
 
                     variant.setReservedQuantity(
-                            rs.getInt("reserved_quantity")
+                            0
                     );
                     variant.setDefectiveQuantity(
                             rs.getInt("defective_quantity")
@@ -316,6 +316,55 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 5. GET PRODUCT SPECIFICATIONS
     // =====================================================
+    public Map<Integer, ProductSpec> getCategorySpecDefinitions(int categoryId) {
+        Map<Integer, ProductSpec> definitions = new LinkedHashMap<>();
+        String sql = "SELECT a.attribute_id, a.attribute_name, a.unit, "
+                + "ca.group_name, ca.display_order "
+                + "FROM dbo.CATEGORY_ATTRIBUTE ca, dbo.ATTRIBUTE a "
+                + "WHERE ca.attribute_id = a.attribute_id AND ca.category_id = ? "
+                + "ORDER BY ca.display_order, a.attribute_id";
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, categoryId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    int id = rs.getInt("attribute_id");
+                    definitions.put(id, new ProductSpec(0, id, rs.getString("attribute_name"),
+                            null, null, null, rs.getString("group_name"),
+                            rs.getString("unit"), rs.getInt("display_order")));
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Cannot load specification definitions", ex);
+        }
+        return definitions;
+    }
+
+    /** Loads specifications for the visible catalog page in one query. */
+    public Map<Integer, List<ProductSpec>> getCatalogSpecs(List<Product> products) {
+        Map<Integer, List<ProductSpec>> specs = new LinkedHashMap<>();
+        if (products.isEmpty()) return specs;
+        String placeholders = String.join(",", java.util.Collections.nCopies(products.size(), "?"));
+        String sql = "SELECT ps.product_id, a.attribute_id, a.attribute_name, ps.value "
+                + "FROM dbo.PRODUCT_SPECIFICATION ps, dbo.ATTRIBUTE a "
+                + "WHERE ps.attribute_id = a.attribute_id AND ps.product_id IN (" + placeholders + ") "
+                + "ORDER BY ps.product_id, a.attribute_id";
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int i = 0; i < products.size(); i++) ps.setInt(i + 1, products.get(i).getProductId());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    int productId = rs.getInt("product_id");
+                    specs.computeIfAbsent(productId, key -> new ArrayList<>()).add(
+                            new ProductSpec(rs.getInt("attribute_id"), rs.getString("attribute_name"),
+                                    rs.getString("value")));
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Cannot load catalog specifications", ex);
+        }
+        return specs;
+    }
+
     public List<ProductSpec> getProductSpecs(
             int productId) {
 
@@ -323,7 +372,7 @@ public class ShopDAO extends DBContext {
 
         String sql
                 = "SELECT "
-                + "a.attribute_name, "
+                + "a.attribute_id, a.attribute_name, "
                 + "ps.value "
                 + "FROM PRODUCT_SPECIFICATION ps, ATTRIBUTE a "
                 + "WHERE ps.attribute_id = a.attribute_id "
@@ -340,6 +389,7 @@ public class ShopDAO extends DBContext {
 
                     specs.add(
                             new ProductSpec(
+                                    rs.getInt("attribute_id"),
                                     rs.getString("attribute_name"),
                                     rs.getString("value")
                             )
@@ -364,6 +414,27 @@ public class ShopDAO extends DBContext {
     // =====================================================
     // 6. GET PRODUCT IMAGES
     // =====================================================
+    public Map<Integer, List<ProductImage>> getAllProductImages(int productId) {
+        Map<Integer, List<ProductImage>> images = new LinkedHashMap<>();
+        String sql = "SELECT image_id, product_id, variant_id, image_url, "
+                + "is_primary, display_order, alt_text FROM dbo.PRODUCT_IMAGES "
+                + "WHERE product_id = ? ORDER BY variant_id, is_primary DESC, display_order, image_id";
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, productId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Integer variantId = (Integer) rs.getObject("variant_id");
+                    images.computeIfAbsent(variantId, key -> new ArrayList<>())
+                            .add(mapProductImage(rs));
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Cannot load product images", ex);
+        }
+        return images;
+    }
+
     public List<ProductImage> getProductImages(
             int productId) {
 
@@ -1044,14 +1115,14 @@ public class ShopDAO extends DBContext {
                 + "                CASE "
                 + "                    WHEN "
                 + "                    stock_quantity "
-                + "                    - reserved_quantity - defective_quantity > 0 "
+                + "                    - defective_quantity > 0 "
                 + "                    THEN price "
                 + "                END "
                 + "            ), "
                 + "            MIN(price) "
                 + "        ) AS min_price, "
                 + "        SUM(CAST(stock_quantity AS BIGINT) "
-                + "            - reserved_quantity - defective_quantity) AS total_stock "
+                + "            - defective_quantity) AS total_stock "
                 + "    FROM dbo.PRODUCT_VARIANT "
                 + "    WHERE is_active = 1 "
                 + "    GROUP BY product_id "

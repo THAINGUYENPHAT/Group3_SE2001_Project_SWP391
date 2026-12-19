@@ -4,6 +4,7 @@ import dao.AdminOrderDAO;
 import dao.OrderWorkflowDAO;
 import dao.OrderWorkflowDAO.OrderNotFoundException;
 import dao.SkuAssignmentDAO;
+import dao.StockRequestDAO;
 import db.DBContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -83,6 +84,22 @@ public class AdminOrderServlet extends HttpServlet {
                 request.setAttribute("history", orders.getHistory(orderId));
                 ensureStaffToken(request.getSession());
                 setOrderActions(request, staff, order, status);
+                if (java.util.Set.of("PACKING","SHIPPING","COMPLETED","CANCELLED").contains(status)) {
+                    dao.DeliveryDAO delivery = new dao.DeliveryDAO();
+                    if ("CANCELLED".equals(status) && delivery.pendingCancelledInspection(orderId)) {
+                        request.setAttribute("pendingStockInspection", true);
+                        request.setAttribute("deliveryLines", delivery.orderLines(orderId));
+                    }
+                    java.util.Map<String,Object> latest = delivery.latest(false, orderId);
+                    request.setAttribute("delivery", latest);
+                    if (!"PACKING".equals(status))
+                        request.setAttribute("deliveryHistory", delivery.history(false, orderId));
+                    if ("SHIPPING".equals(status) && !"IN_TRANSIT".equals(latest.get("status"))) {
+                        request.setAttribute("canAdvanceOrder", false);
+                        if ("FAILED".equals(latest.get("status")))
+                            request.setAttribute("deliveryLines", delivery.orderLines(orderId));
+                    }
+                }
                 loadPaymentReview(request, orders, order, status);
                 request.getRequestDispatcher("/WEB-INF/admin/order-detail.jsp").forward(request, response);
             }
@@ -168,7 +185,45 @@ public class AdminOrderServlet extends HttpServlet {
                 String action = request.getParameter("action");
                 session.removeAttribute("successMessage");
                 session.removeAttribute("errorMessage");
-                if ("confirm".equals(action) || "nextStep".equals(action)
+                if ("requestStock".equals(action)) {
+                    try {
+                        int variantId = positiveId(request.getParameter("variantId"));
+                        if (variantId < 1) throw new IllegalArgumentException("Biến thể không hợp lệ.");
+                        boolean sent = new StockRequestDAO().request(staff.getAccountId(), orderId, variantId);
+                        session.setAttribute("successMessage", sent
+                                ? "Đã gửi yêu cầu nhập kho cho Admin."
+                                : "Yêu cầu nhập kho đang chờ Admin tiếp nhận.");
+                    } catch (IllegalArgumentException ex) {
+                        session.setAttribute("errorMessage", ex.getMessage());
+                    } catch (SQLException ex) {
+                        LOGGER.log(Level.SEVERE, "Cannot request stock for order #" + orderId, ex);
+                        session.setAttribute("errorMessage", "Không gửi được yêu cầu nhập kho. Vui lòng thử lại.");
+                    }
+                    response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+                    response.setHeader("Location", response.encodeRedirectURL(
+                            request.getContextPath() + "/admin/orders/detail?id=" + orderId));
+                } else if (java.util.Set.of("registerDelivery","failDelivery","retryDelivery","receiveFailedDelivery","receiveCancelled").contains(action == null ? "" : action)) {
+                    try {
+                        if (("receiveFailedDelivery".equals(action) || "receiveCancelled".equals(action)) && !"yes".equals(request.getParameter("skuVerified")))
+                            throw new IllegalArgumentException("Vui lòng xác nhận đã nhận đủ và đối chiếu SKU.");
+                        java.util.Map<Integer,Integer> good = new java.util.HashMap<>();
+                        for (String key : request.getParameterMap().keySet()) {
+                            if (key.startsWith("goodQuantity_")) {
+                                good.put(Integer.parseInt(key.substring(13)), Integer.parseInt(request.getParameter(key)));
+                            }
+                        }
+                        new dao.DeliveryDAO().orderAction(staff.getAccountId(), orderId, action,
+                                request.getParameter("reason"), good, request.getParameter("failureCategory"), "yes".equals(request.getParameter("customerResponsible")));
+                        session.setAttribute("successMessage", "Đã cập nhật lượt giao hàng.");
+                    } catch (IllegalArgumentException ex) {
+                        session.setAttribute("errorMessage", ex.getMessage());
+                    } catch (SQLException ex) {
+                        LOGGER.log(Level.SEVERE, "Cannot update delivery", ex);
+                        session.setAttribute("errorMessage", "Không cập nhật được lượt giao. Vui lòng tải lại.");
+                    }
+                    response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+                    response.setHeader("Location", request.getContextPath() + "/admin/orders/detail?id=" + orderId);
+                } else if ("confirm".equals(action) || "nextStep".equals(action)
                         || "cancel".equals(action) || "approveCancel".equals(action)
                         || "rejectCancel".equals(action)) {
                     processOrderAction(request, response, staff, orderId, action);
@@ -197,7 +252,7 @@ public class AdminOrderServlet extends HttpServlet {
             } else {
                 result = workflow.review(staff.getAccountId(), orderId, "approveCancel".equals(action),
                         request.getParameter("reason"), request.getParameter("cancelRequestVersion"));
-                auditAction = "CANCEL_ORDER";
+                auditAction = "approveCancel".equals(action) ? "APPROVE_CANCEL_REQUEST" : "REJECT_CANCEL_REQUEST";
             }
             auditStaffAction(staff, orderId, auditAction, action + " -> " + result, request);
             session.setAttribute("successMessage", resultMessage(result));
@@ -217,6 +272,7 @@ public class AdminOrderServlet extends HttpServlet {
             response.setHeader("Location", response.encodeRedirectURL(url));
         }
     }
+
 
     private String resultMessage(String result) {
         String message;

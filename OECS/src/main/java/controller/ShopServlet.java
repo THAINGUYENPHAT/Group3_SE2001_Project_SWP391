@@ -8,10 +8,13 @@ import model.Category;
 import model.Product;
 import model.ProductVariant;
 import model.ProductSpec;
+import model.SkuAttributeValue;
 import model.ProductReview;
 import model.ProductImage;
 
 import service.ProductDescriptionFormatter;
+
+
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -26,8 +29,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-import java.text.Normalizer;
 
+
+import java.text.Normalizer;
+import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -56,7 +61,7 @@ public class ShopServlet extends HttpServlet {
 
     private static final int PAGE_SIZE = 12;
 
-    private static final int MAX_FEATURED_SPECS = 6;
+
 
     // =========================================
     // 1. ĐIỀU HƯỚNG
@@ -160,7 +165,26 @@ public class ShopServlet extends HttpServlet {
             int page = requested == null ? 1 : Math.min(requested, pages);
             int start = (page - 1) * PAGE_SIZE;
             int end = start + Math.min(PAGE_SIZE, total - start);
-            request.setAttribute("catalog", catalog.subList(start, end));
+            List<Product> pageProducts = catalog.subList(start, end);
+            Map<Integer, List<ProductSpec>> specs = shopDAO.getCatalogSpecs(pageProducts);
+            Map<Integer, List<SpecificationPresenter.Row>> cardSpecs = new LinkedHashMap<>();
+            Map<Integer, String> cardImages = new LinkedHashMap<>();
+            for (Product product : pageProducts) {
+                String category = product.getCategory() == null ? "" : product.getCategory().getCategoryName();
+                List<SpecificationPresenter.Row> rows = SpecificationPresenter.baseRows(
+                        specs.getOrDefault(product.getProductId(), Collections.emptyList()),
+                        Collections.emptyMap(), category);
+                List<SpecificationPresenter.Row> ranked = SpecificationPresenter.featured(rows);
+                cardSpecs.put(product.getProductId(), new ArrayList<>(ranked.subList(0, Math.min(3, ranked.size()))));
+                String image = product.getImageUrl();
+                if (image != null && !image.startsWith("http://") && !image.startsWith("https://")) {
+                    image = optimizedImagePath(image.replaceFirst("^/+", ""), true);
+                }
+                cardImages.put(product.getProductId(), image);
+            }
+            request.setAttribute("catalog", pageProducts);
+            request.setAttribute("catalogSpecs", cardSpecs);
+            request.setAttribute("catalogImages", cardImages);
             request.setAttribute("catalogTotal", total);
             request.setAttribute("catalogPage", page);
             request.setAttribute("catalogPages", pages);
@@ -207,6 +231,36 @@ public class ShopServlet extends HttpServlet {
     // =========================================
     // 3. PRODUCT DETAIL
     // =========================================
+    private String initialImageUrl(String contextPath, Integer variantId,
+            Map<Integer, List<ProductImage>> variants, Product product,
+            List<ProductImage> common) {
+        List<String> candidates = new ArrayList<>();
+        if (variantId != null) {
+            for (ProductImage image : variants.getOrDefault(variantId, Collections.emptyList())) {
+                candidates.add(image.getImageUrl());
+            }
+        }
+        candidates.add(product.getImageUrl());
+        for (ProductImage image : common) candidates.add(image.getImageUrl());
+        for (String candidate : candidates) {
+            if (candidate == null) continue;
+            String path = candidate.trim();
+            if (path.isEmpty() || path.startsWith("//") || path.indexOf(92) >= 0) continue;
+            if (path.matches("(?i)^https?://.+")) {
+                try {
+                    java.net.URI uri = java.net.URI.create(path);
+                    if (uri.getHost() != null) return path;
+                } catch (IllegalArgumentException ignored) {
+                    // Try the next image.
+                }
+            } else if (!path.matches("(?i)^[a-z][a-z0-9+.-]*:.*")) {
+                return contextPath + "/" + optimizedImagePath(
+                        path.replaceFirst("^/+", ""), false);
+            }
+        }
+        return null;
+    }
+
     private void showProductDetail(
             HttpServletRequest request,
             HttpServletResponse response)
@@ -236,8 +290,10 @@ public class ShopServlet extends HttpServlet {
                 // -------------------------------------
                 // 3.2. ẢNH CHUNG CỦA PRODUCT
                 // -------------------------------------
+                Map<Integer, List<ProductImage>> variantImagesByVariantId
+                        = shopDAO.getAllProductImages(productId);
                 List<ProductImage> galleryImages
-                        = shopDAO.getProductImages(productId);
+                        = variantImagesByVariantId.get(null);
 
                 if (galleryImages == null) {
 
@@ -257,7 +313,7 @@ public class ShopServlet extends HttpServlet {
                     variants = Collections.emptyList();
                 }
 
-              
+
                 ProductVariant selectedVariant
                         = chooseDefaultVariant(variants);
 
@@ -287,16 +343,27 @@ public class ShopServlet extends HttpServlet {
                 // -------------------------------------
                 // 3.5. ẢNH RIÊNG THEO VARIANT
                 // -------------------------------------
-                Map<Integer, List<ProductImage>> variantImagesByVariantId
-                        = shopDAO.getVariantImagesByProduct(
-                                productId
-                        );
-
-                if (variantImagesByVariantId == null) {
-
-                    variantImagesByVariantId
-                            = Collections.emptyMap();
+                variantImagesByVariantId.remove(null);
+                Map<String, String> displayImages = new LinkedHashMap<>();
+                Map<String, String> thumbnailImages = new LinkedHashMap<>();
+                List<ProductImage> allImages = new ArrayList<>(galleryImages);
+                for (List<ProductImage> group : variantImagesByVariantId.values()) {
+                    allImages.addAll(group);
                 }
+                List<String> imagePaths = new ArrayList<>();
+                imagePaths.add(product.getImageUrl());
+                for (ProductImage image : allImages) imagePaths.add(image.getImageUrl());
+                for (String path : imagePaths) {
+                    if (path != null) {
+                        displayImages.put(path, optimizedImagePath(path, false));
+                        thumbnailImages.put(path, optimizedImagePath(path, true));
+                    }
+                }
+                request.setAttribute("displayImages", displayImages);
+                request.setAttribute("thumbnailImages", thumbnailImages);
+                request.setAttribute("initialImageUrl", initialImageUrl(
+                        request.getContextPath(), selectedVariantId,
+                        variantImagesByVariantId, product, galleryImages));
 
                 // -------------------------------------
                 // 3.6. THÔNG SỐ KỸ THUẬT
@@ -309,17 +376,21 @@ public class ShopServlet extends HttpServlet {
                     specs = Collections.emptyList();
                 }
 
-                Map<String, List<ProductSpec>> specGroups
-                        = buildSpecGroups(
-                                product.getCategoryId(),
-                                specs
-                        );
-
-                List<ProductSpec> featuredSpecs
-                        = buildFeaturedSpecs(
-                                product,
-                                specs
-                        );
+                String categoryName = product.getCategory().getCategoryName();
+                Map<Integer, SpecificationPresenter.Row> specDefinitions
+                        = SpecificationPresenter.definitions(categoryName,
+                                shopDAO.getCategorySpecDefinitions(product.getCategoryId()));
+                SpecificationPresenter.includeUnmapped(specDefinitions, specs, variants, categoryName);
+                List<SpecificationPresenter.Row> baseSpecRows
+                        = SpecificationPresenter.baseRows(specs, specDefinitions, categoryName);
+                List<SpecificationPresenter.Row> currentSpecRows
+                        = SpecificationPresenter.merge(baseSpecRows, selectedVariant, specDefinitions, categoryName);
+                Map<String, List<SpecificationPresenter.Row>> specGroups
+                        = SpecificationPresenter.groups(currentSpecRows);
+                List<SpecificationPresenter.Row> featuredSpecs
+                        = SpecificationPresenter.featured(currentSpecRows);
+                request.setAttribute("baseSpecRows", baseSpecRows);
+                request.setAttribute("specDefinitions", specDefinitions);
 
                 // Mô tả HTML đã được xử lý an toàn.
                 request.setAttribute(
@@ -477,419 +548,6 @@ public class ShopServlet extends HttpServlet {
     // =========================================
     // 4. CHIA NHÓM THÔNG SỐ KỸ THUẬT
     // =========================================
-    private Map<String, List<ProductSpec>>
-            buildSpecGroups(
-                    int categoryId,
-                    List<ProductSpec> specs) {
-
-        Map<String, List<ProductSpec>> groups
-                = new LinkedHashMap<>();
-
-        if (specs == null || specs.isEmpty()) {
-
-            return groups;
-        }
-
-        Map<String, String> groupNames
-                = Collections.emptyMap();
-
-        try {
-
-            groupNames
-                    = new SpecGroupReader()
-                            .getGroupNames(categoryId);
-
-        } catch (SQLException ex) {
-
-            LOGGER.log(
-                    Level.WARNING,
-                    "Không thể tải nhóm thông số",
-                    ex
-            );
-            throw new IllegalStateException("Không thể tải nhóm thông số", ex);
-        }
-
-        for (ProductSpec spec : specs) {
-
-            if (spec != null) {
-                String attributeName
-                        = spec.getAttributeName();
-
-                String value
-                        = spec.getValue();
-
-                if (attributeName != null
-                        && !attributeName.trim().isEmpty()
-                        && value != null
-                        && !value.trim().isEmpty()) {
-                    String groupName
-                            = groupNames.get(
-                                    normalizeText(attributeName)
-                            );
-
-                    if (groupName == null
-                            || groupName.trim().isEmpty()) {
-
-                        groupName
-                                = guessSpecGroup(attributeName);
-                    }
-
-                    groups.computeIfAbsent(
-                            groupName,
-                            key -> new ArrayList<>()
-                    ).add(spec);
-                }
-            }
-        }
-
-        return groups;
-    }
-
-    // =========================================
-    // 5. TỰ PHÂN NHÓM THÔNG SỐ
-    // =========================================
-    private String guessSpecGroup(
-            String attributeName) {
-
-        String name
-                = normalizeText(attributeName);
-
-        if (containsAny(
-                name,
-                "man hinh",
-                "do phan giai man",
-                "tan so quet",
-                "kich thuoc man",
-                "loai tam nen",
-                "oled",
-                "ips")) {
-
-            return "Màn hình";
-        }
-
-        if (containsAny(
-                name,
-                "cpu",
-                "chip xu ly",
-                "bo xu ly",
-                "gpu",
-                "card do hoa",
-                "ram",
-                "o cung",
-                "ssd",
-                "bo nho",
-                "luu tru",
-                "hieu nang")) {
-
-            return "Hiệu năng và bộ nhớ";
-        }
-
-        if (containsAny(
-                name,
-                "camera",
-                "cam bien",
-                "lay net",
-                "khau do",
-                "ong kinh",
-                "chup anh",
-                "quay video",
-                "chong rung")) {
-
-            return "Camera và hình ảnh";
-        }
-
-        if (containsAny(
-                name,
-                "pin",
-                "sac",
-                "thoi luong",
-                "cong suat",
-                "mah",
-                "wh")) {
-
-            return "Pin và sạc";
-        }
-
-        if (containsAny(
-                name,
-                "am thanh",
-                "chong on",
-                "micro",
-                "loa",
-                "tan so dap ung",
-                "driver")) {
-
-            return "Âm thanh";
-        }
-
-        if (containsAny(
-                name,
-                "bluetooth",
-                "wifi",
-                "wi-fi",
-                "ket noi",
-                "nfc",
-                "usb",
-                "hdmi",
-                "cong giao tiep",
-                "gps",
-                "sim",
-                "mang di dong")) {
-
-            return "Kết nối";
-        }
-
-        if (containsAny(
-                name,
-                "trong luong",
-                "kich thuoc",
-                "chat lieu",
-                "mau sac",
-                "thiet ke",
-                "chong nuoc",
-                "khang nuoc")) {
-
-            return "Thiết kế và trọng lượng";
-        }
-
-        if (containsAny(
-                name,
-                "he dieu hanh",
-                "bao mat",
-                "van tay",
-                "face id",
-                "nhan dien",
-                "phan mem")) {
-
-            return "Phần mềm và bảo mật";
-        }
-
-        return "Thông số khác";
-    }
-
-    // =========================================
-    // 6. CHỌN THÔNG SỐ NỔI BẬT
-    // =========================================
-    private List<ProductSpec> buildFeaturedSpecs(
-            Product product,
-            List<ProductSpec> specs) {
-
-        List<ProductSpec> featured
-                = new ArrayList<>();
-
-        if (product == null
-                || specs == null
-                || specs.isEmpty()) {
-
-            return featured;
-        }
-
-        String categoryName = "";
-
-        if (product.getCategory() != null) {
-
-            categoryName
-                    = normalizeText(
-                            product.getCategory()
-                                    .getCategoryName()
-                    );
-        }
-
-        List<String> preferred;
-
-        // Smartphone
-        if (categoryName.contains("smartphone")
-                || categoryName.contains("dien thoai")) {
-
-            preferred = Arrays.asList(
-                    "Chip xử lý (CPU)",
-                    "Kích thước màn hình",
-                    "Màn hình",
-                    "Tần số quét",
-                    "Camera sau",
-                    "Camera chính",
-                    "Dung lượng pin",
-                    "Công suất sạc",
-                    "Kết nối NFC"
-            );
-
-            // Laptop
-        } else if (categoryName.contains("laptop")) {
-
-            preferred = Arrays.asList(
-                    "Chip xử lý (CPU)",
-                    "Card đồ họa (GPU)",
-                    "Kích thước màn hình",
-                    "Màn hình",
-                    "Tần số quét",
-                    "Trọng lượng",
-                    "Kết nối không dây",
-                    "Cổng kết nối"
-            );
-
-            // Tai nghe
-        } else if (categoryName.contains("tai nghe")) {
-
-            preferred = Arrays.asList(
-                    "Chống ồn chủ động",
-                    "Chống ồn",
-                    "Bluetooth",
-                    "Kiểu tai nghe",
-                    "Thời lượng pin",
-                    "Thời gian sử dụng",
-                    "Công nghệ âm thanh",
-                    "Chuẩn kháng nước"
-            );
-
-            // Đồng hồ
-        } else if (categoryName.contains("dong ho")) {
-
-            preferred = Arrays.asList(
-                    "Kích thước màn hình",
-                    "Công nghệ màn hình",
-                    "Màn hình",
-                    "GPS",
-                    "Cảm biến sức khỏe",
-                    "Thời lượng pin",
-                    "Chống nước",
-                    "Bluetooth"
-            );
-
-            // Máy ảnh
-        } else if (categoryName.contains("may anh")
-                || categoryName.contains("camera")) {
-
-            preferred = Arrays.asList(
-                    "Độ phân giải hữu dụng",
-                    "Cảm biến máy ảnh",
-                    "Kích thước cảm biến",
-                    "Độ phân giải video",
-                    "Chống rung",
-                    "Lấy nét tự động",
-                    "Màn hình",
-                    "Trọng lượng"
-            );
-
-            // Sạc, cáp
-        } else if (categoryName.contains("sac")
-                || categoryName.contains("cap")) {
-
-            preferred = Arrays.asList(
-                    "Công suất tối đa",
-                    "Công suất sạc",
-                    "Cổng kết nối",
-                    "Chuẩn sạc",
-                    "Chiều dài",
-                    "Khả năng tương thích"
-            );
-
-            // Chuột, bàn phím
-        } else if (categoryName.contains("chuot")
-                || categoryName.contains("ban phim")) {
-
-            preferred = Arrays.asList(
-                    "Kiểu kết nối",
-                    "Công nghệ kết nối",
-                    "DPI",
-                    "Loại switch",
-                    "Số phím",
-                    "Đèn nền",
-                    "Trọng lượng",
-                    "Tương thích"
-            );
-
-        } else {
-
-            preferred = Arrays.asList(
-                    "Màn hình",
-                    "Độ phân giải",
-                    "Công suất",
-                    "Kết nối",
-                    "Chất liệu",
-                    "Kích thước",
-                    "Trọng lượng",
-                    "Tính năng"
-            );
-        }
-
-        // Ưu tiên thông số theo danh mục
-        for (int i = 0; i < preferred.size() && featured.size() < MAX_FEATURED_SPECS; i++) {
-            String expected = normalizeText(preferred.get(i));
-            boolean found = false;
-            for (int j = 0; j < specs.size() && !found; j++) {
-                ProductSpec spec = specs.get(j);
-                if (spec != null && spec.getAttributeName() != null
-                        && spec.getValue() != null && !spec.getValue().trim().isEmpty()
-                        && !featured.contains(spec)
-                        && normalizeText(spec.getAttributeName()).equals(expected)) {
-                    featured.add(spec);
-                    found = true;
-                }
-            }
-        }
-
-        // Bổ sung nếu chưa đủ 6 thông số
-        for (int i = 0; i < specs.size() && featured.size() < MAX_FEATURED_SPECS; i++) {
-            ProductSpec spec = specs.get(i);
-            if (spec != null && spec.getAttributeName() != null
-                    && spec.getValue() != null && !spec.getValue().trim().isEmpty()
-                    && !featured.contains(spec)) {
-                featured.add(spec);
-            }
-        }
-
-        return featured;
-    }
-
-    // =========================================
-    // 7. CHUẨN HÓA VĂN BẢN
-    // =========================================
-    private static String normalizeText(
-            String input) {
-
-        if (input == null) {
-
-            return "";
-        }
-
-        return Normalizer.normalize(
-                input.trim(),
-                Normalizer.Form.NFD
-        )
-                .replaceAll("\\p{M}", "")
-                .replace('đ', 'd')
-                .replace('Đ', 'D')
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("\\s+", " ")
-                .trim();
-    }
-
-    // =========================================
-    // 8. KIỂM TRA CỤM TỪ
-    // =========================================
-    private static boolean containsAny(
-            String text,
-            String... keywords) {
-
-        if (text == null) {
-
-            return false;
-        }
-
-        for (String keyword : keywords) {
-
-            if (text.contains(keyword)) {
-
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // =========================================
-    // 9. CHỌN VARIANT MẶC ĐỊNH
-    // =========================================
     private static List<Product> visibleProducts(List<Product> products) {
         List<Product> visible = new ArrayList<>();
         if (products != null) {
@@ -1045,59 +703,149 @@ public class ShopServlet extends HttpServlet {
     // =========================================
     // 14. ĐỌC GROUP_NAME TỪ DATABASE
     // =========================================
-    private static class SpecGroupReader
-            extends DBContext {
 
-        public Map<String, String> getGroupNames(
-                int categoryId)
-                throws SQLException {
+public static final class SpecificationPresenter {
+    private SpecificationPresenter() {}
 
-            Map<String, String> names
-                    = new LinkedHashMap<>();
+    public static final class Row {
+        private final int id, order, rank;
+        private final String name, value, group;
+        Row(int id, String name, String value, String group, int order, int rank) {
+            this.id = id;
+            this.name = name;
+            this.value = value;
+            this.group = group;
+            this.order = order;
+            this.rank = rank;
+        }
+        public int getId() { return id; }
+        public String getName() { return name; }
+        public String getValue() { return value; }
+        public String getGroup() { return group; }
+        public int getOrder() { return order; }
+        public int getRank() { return rank; }
+        Row withValue(String next) { return new Row(id, name, next, group, order, rank); }
+    }
 
-            String sql
-                    = "SELECT "
-                    + "a.attribute_name, "
-                    + "ca.group_name "
-                    + "FROM dbo.CATEGORY_ATTRIBUTE ca, dbo.ATTRIBUTE a "
-                    + "WHERE a.attribute_id = ca.attribute_id "
-                    + "AND ca.category_id = ? "
-                    + "ORDER BY ca.display_order ASC, "
-                    + "a.attribute_name ASC";
+    private static String normalize(String value) {
+        if (value == null) return "";
+        return Normalizer.normalize(value, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "").replace('đ', 'd').replace('Đ', 'D')
+                .toLowerCase(Locale.ROOT).trim();
+    }
 
-            try (Connection conn = getConnection(); PreparedStatement ps
-                    = conn.prepareStatement(sql)) {
-
-                ps.setInt(1, categoryId);
-
-                try (ResultSet rs = ps.executeQuery()) {
-
-                    while (rs.next()) {
-
-                        String attributeName
-                                = rs.getString("attribute_name");
-
-                        String groupName
-                                = rs.getString("group_name");
-
-                        if (attributeName != null
-                                && !attributeName.trim().isEmpty()) {
-                            if (groupName == null
-                                    || groupName.trim().isEmpty()) {
-
-                                groupName = "Thông số khác";
-                            }
-
-                            names.put(
-                                    normalizeText(attributeName),
-                                    groupName
-                            );
-                        }
-                    }
-                }
+    private static int rank(String category, String name) {
+        String c = normalize(category), n = normalize(name);
+        String[] priorities;
+        if (c.contains("laptop")) {
+            priorities = new String[]{"cpu|chip xu ly|bo xu ly", "ram", "ssd|luu tru|o cung|rom",
+                "man hinh", "gpu|do hoa", "pin", "trong luong"};
+        } else if (c.contains("dien thoai") || c.contains("smartphone")) {
+            priorities = new String[]{"cpu|chip xu ly|bo xu ly", "ram", "luu tru|bo nho trong|rom",
+                "man hinh", "camera sau|camera chinh", "pin", "sac"};
+        } else if (c.contains("tai nghe")) {
+            priorities = new String[]{"kieu tai nghe", "ket noi|bluetooth", "driver", "pin|thoi luong",
+                "chong on", "khang nuoc"};
+        } else if (c.contains("may anh") || c.contains("camera")) {
+            priorities = new String[]{"cam bien", "do phan giai", "ong kinh", "video", "chong rung", "man hinh"};
+        } else if (c.contains("dong ho")) {
+            priorities = new String[]{"man hinh", "gps", "pin", "cam bien", "bluetooth", "chong nuoc"};
+        } else {
+            priorities = new String[]{"cong suat", "ket noi", "tuong thich", "kich thuoc",
+                "chat lieu", "trong luong", "tinh nang"};
+        }
+        for (int i = 0; i < priorities.length; i++) {
+            for (String alias : priorities[i].split("\\|")) {
+                if (n.contains(alias)) return i;
             }
+        }
+        return 1000;
+    }
 
-            return names;
+    public static Map<Integer, Row> definitions(String category, Map<Integer, ProductSpec> specs) {
+        Map<Integer, Row> result = new LinkedHashMap<>();
+        for (ProductSpec spec : specs.values()) {
+            String group = spec.getGroupName();
+            if (group == null || group.trim().isEmpty()) group = "Th\u00f4ng s\u1ed1 kh\u00e1c";
+            result.put(spec.getAttributeId(), new Row(spec.getAttributeId(), spec.getAttributeName(),
+                    null, group, spec.getDisplayOrder(), rank(category, spec.getAttributeName())));
+        }
+        return result;
+    }
+
+    private static Row row(Map<Integer, Row> definitions, int id, String name, String value, String category) {
+        Row definition = definitions.get(id);
+        if (definition == null) {
+            definition = new Row(id, name, null, "Th\u00f4ng s\u1ed1 kh\u00e1c", 9999, rank(category, name));
+        }
+        return definition.withValue(value);
+    }
+
+    public static List<Row> baseRows(List<ProductSpec> specs, Map<Integer, Row> definitions, String category) {
+        List<Row> rows = new ArrayList<>();
+        for (ProductSpec spec : specs) {
+            if (spec.getValue() != null && !spec.getValue().trim().isEmpty()) {
+                rows.add(row(definitions, spec.getAttributeId(), spec.getAttributeName(), spec.getValue(), category));
+            }
+        }
+        return rows;
+    }
+
+    public static void includeUnmapped(Map<Integer, Row> definitions, List<ProductSpec> specs,
+            List<ProductVariant> variants, String category) {
+        for (ProductSpec spec : specs) {
+            definitions.putIfAbsent(spec.getAttributeId(), row(definitions, spec.getAttributeId(),
+                    spec.getAttributeName(), null, category));
+        }
+        for (ProductVariant variant : variants) {
+            for (SkuAttributeValue attr : variant.getAttributeValues()) {
+                definitions.putIfAbsent(attr.getAttributeId(), row(definitions, attr.getAttributeId(),
+                        attr.getAttributeName(), null, category));
+            }
         }
     }
+
+    public static List<Row> merge(List<Row> base, ProductVariant variant,
+            Map<Integer, Row> definitions, String category) {
+        Map<Integer, Row> rows = new LinkedHashMap<>();
+        for (Row row : base) rows.put(row.getId(), row);
+        if (variant != null) {
+            for (SkuAttributeValue attr : variant.getAttributeValues()) {
+                String value = attr.getDisplayValue();
+                if (value != null && !value.trim().isEmpty()) {
+                    rows.put(attr.getAttributeId(), row(definitions, attr.getAttributeId(),
+                            attr.getAttributeName(), value, category));
+                }
+            }
+        }
+        List<Row> sorted = new ArrayList<>(rows.values());
+        sorted.sort(Comparator.comparingInt(Row::getOrder).thenComparingInt(Row::getId));
+        return sorted;
+    }
+
+    public static List<Row> featured(List<Row> rows) {
+        List<Row> sorted = new ArrayList<>(rows);
+        sorted.sort(Comparator.comparingInt(Row::getRank)
+                .thenComparingInt(Row::getOrder).thenComparingInt(Row::getId));
+        return new ArrayList<>(sorted.subList(0, Math.min(6, sorted.size())));
+    }
+
+    public static Map<String, List<Row>> groups(List<Row> rows) {
+        Map<String, List<Row>> groups = new LinkedHashMap<>();
+        for (Row row : rows) groups.computeIfAbsent(row.getGroup(), key -> new ArrayList<>()).add(row);
+        return groups;
+    }
+}
+
+private String optimizedImagePath(String original, boolean thumbnail) {
+    if (original == null || !original.startsWith("assets/images/")
+            || original.contains("..") || original.indexOf(92) >= 0) return original;
+    String candidate = "assets/images/optimized/" + original.substring("assets/images/".length())
+            + (thumbnail ? ".thumb.jpg" : ".display.jpg");
+    try {
+        return getServletContext().getResource("/" + candidate) != null ? candidate : original;
+    } catch (java.net.MalformedURLException ex) {
+        return original;
+    }
+}
 }

@@ -1,516 +1,981 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@taglib prefix="c" uri="jakarta.tags.core"%>
-<%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
-
+<%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 <%@include file="/WEB-INF/include/header.jsp"%>
-
-<c:url var="prevPageUrl" value="/inventory">
-    <c:param name="keyword" value="${keyword}"/>
-    <c:param name="status" value="${status}"/>
-    <c:param name="page" value="${pageNumber - 1}"/>
-</c:url>
-
-<c:url var="nextPageUrl" value="/inventory">
-    <c:param name="keyword" value="${keyword}"/>
-    <c:param name="status" value="${status}"/>
-    <c:param name="page" value="${pageNumber + 1}"/>
-</c:url>
 
 <c:url var="stockListUrl" value="/inventory">
     <c:param name="keyword" value="${keyword}"/>
     <c:param name="status" value="${status}"/>
-    <c:param name="page" value="${pageNumber}"/>
 </c:url>
 
+<c:set var="baseUrl" value="${fn:escapeXml(stockListUrl)}"/>
+<c:set var="stockListUrl" value="${stockListUrl}&page=${pageNumber}"/>
+<c:set var="back" value="${fn:escapeXml(stockListUrl)}"/>
+
 <style>
-    .inventory-list {
-        container-type: inline-size;
-    }
-    .inventory-list .table-custom tr :is(th, td) {
-        padding: 1rem .55rem;
-        white-space: normal !important;
-        overflow-wrap: anywhere;
-    }
-    .inventory-list .badge {
-        white-space: normal;
-        line-height: 1.3;
-    }
-    .inventory-list .stock-actions {
-        display: grid;
-        gap: .4rem;
-    }
-    .inventory-list .stock-edit {
-        width: 21rem;
-    }
-    .inventory-list .stock-edit :is(input, select) {
+    #inv {
+        --blue: #4465df;
+        color: #172033;
         min-width: 0;
     }
-    @container (max-width: 62rem) {
-        .inventory-list :is(table, tbody) {
-            display: block;
+
+    #inv .line {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    #inv .box {
+        background: #fff;
+        border: 1px solid #dce2ec;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+
+    #inv .gridrow {
+        display: grid;
+        grid-template-columns: minmax(260px, 2.7fr)
+            repeat(4, minmax(0, 1fr));
+        align-items: center;
+        text-align: center;
+        padding: 13px 20px;
+        gap: 8px;
+    }
+
+    #inv .head {
+        font-weight: 600;
+        background: #f6f8fc;
+    }
+
+    #inv details {
+        border-top: 1px solid #e3e7ee;
+    }
+
+    #inv summary {
+        cursor: pointer;
+        list-style: none;
+        font-size: 1.05rem;
+        transition: background-color .2s ease;
+    }
+
+    #inv summary::-webkit-details-marker {
+        display: none;
+    }
+
+    #inv summary:hover {
+        background: #f8faff;
+    }
+
+    #inv .name {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        text-align: left;
+        overflow-wrap: anywhere;
+    }
+
+    #inv summary .name::before {
+        content: "";
+        width: 10px;
+        height: 10px;
+        border-right: 2px solid;
+        border-bottom: 2px solid;
+        transform: rotate(-45deg);
+        transition: transform .2s ease;
+        flex: none;
+    }
+
+    #inv details[open] summary .name::before {
+        transform: rotate(45deg);
+    }
+
+    #inv img {
+        width: 46px;
+        height: 58px;
+        object-fit: contain;
+        flex: none;
+    }
+
+    #inv .panel {
+        margin: 0 16px 16px;
+        background: #eaf2ff;
+        border-left: 4px solid var(--blue);
+        padding: 16px;
+        border-radius: 9px;
+    }
+
+    #inv .filters label {
+        flex: 1 1 150px;
+        min-width: 0;
+    }
+
+    #inv .filters select {
+        background-color: white;
+        min-height: 40px;
+    }
+
+    #inv .result {
+        background: white;
+        border-radius: 8px;
+        padding: 12px 16px;
+        margin-top: 10px;
+        overflow-wrap: anywhere;
+    }
+
+    #inv .result:hover {
+        box-shadow: 0 2px 8px rgba(30, 65, 130, .08);
+    }
+
+    #inv [hidden] {
+        display: none !important;
+    }
+
+    #inv .qty {
+        color: #168344;
+        font-weight: 700;
+    }
+
+    #inv .btn {
+        white-space: nowrap;
+    }
+
+    #inv .heading {
+        font-size: clamp(24px, 3vw, 32px);
+        font-weight: 700;
+        margin: 0;
+    }
+
+    #inv .reset {
+        text-decoration: none;
+    }
+
+    #inv .reset:hover {
+        text-decoration: underline;
+    }
+
+    @media (max-width: 1050px) {
+
+        #inv .head {
+            display: none;
         }
-        .inventory-list thead {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            overflow: hidden;
-            clip-path: inset(50%);
+
+        #inv summary.gridrow {
+            grid-template-columns: repeat(4, 1fr);
+            padding: 12px;
+            font-size: .95rem;
         }
-        .inventory-list tbody tr {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: .85rem;
-            padding: 1.25rem;
-            border-bottom: 1px solid var(--bs-border-color);
-        }
-        .inventory-list .table-custom tbody td {
-            width: auto;
-            padding: 0;
-            border: 0;
+
+        #inv .name {
             grid-column: 1 / -1;
         }
-        .inventory-list .table-custom tbody td[data-label] {
-            grid-column: auto;
-            text-align: left !important;
-        }
-        .inventory-list td[data-label]::before {
-            content: attr(data-label);
+
+        #inv summary [data-title]::before {
+            content: attr(data-title);
             display: block;
-            color: var(--bs-secondary-color);
-            font-size: .85rem;
+            font-size: .76rem;
+            font-weight: 400;
+            color: #627085;
         }
-        .inventory-list .table-custom tbody td:first-child:not([colspan]) {
-            grid-column: 1 / 4;
+
+        #inv .panel {
+            padding: 10px;
+            margin: 0 6px 10px;
         }
-        .inventory-list .table-custom tbody td:nth-child(6) {
-            grid-area: 1 / 4;
-            text-align: right;
-        }
-        .inventory-list .stock-actions {
-            display: flex;
-            flex-wrap: wrap;
-        }
-    }
-    @container (min-width: 42rem) and (max-width: 62rem) {
-        .inventory-list .table-custom tbody td.stock-edit {
-            grid-column: 1 / 4;
-        }
-        .inventory-list .table-custom tbody td.stock-edit + td {
-            grid-column: 4;
-        }
-        .inventory-list .stock-edit + td .stock-actions {
-            display: grid;
-        }
-    }
-    @container (max-width: 30rem) {
-        .inventory-list .table-custom tbody td[data-label] {
-            grid-column: span 2;
-        }
-        .inventory-list .stock-edit form > div {
-            flex-wrap: wrap;
-        }
-        .inventory-list .stock-edit form input[name="note"] {
-            flex: 1;
+
+        #inv .result {
+            padding: 10px;
         }
     }
 </style>
 
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
-    <div>
-        <h3 class="fw-bold text-dark mb-1">Quản lý tồn kho</h3>
-        <p class="text-muted fs-7 mb-0">
-            ${canAdjustStock ? 'Nhập, xuất, kiểm kê, xử lý hàng lỗi và xem lịch sử kho.' : 'Xem tồn kho và lịch sử biến động theo từng phiên bản.'}
-        </p>
-    </div>
-    <a href="#stockHistory" class="btn btn-primary rounded-3 fw-semibold px-3 py-2 shadow-sm">
-        <i class="bi bi-clock-history me-1" aria-hidden="true"></i> Lịch sử kho
-    </a>
-</div>
-
-<c:if test="${not empty sessionScope.inventorySuccess}">
-    <div class="alert alert-success" role="status">
-        <c:out value="${sessionScope.inventorySuccess}"/>
-    </div>
-    <c:remove var="inventorySuccess" scope="session"/>
-</c:if>
-
-<c:if test="${not empty sessionScope.inventoryError}">
-    <div class="alert alert-danger" role="alert">
-        <c:out value="${sessionScope.inventoryError}"/>
-    </div>
-    <c:remove var="inventoryError" scope="session"/>
-</c:if>
-
-<%-- items contains only the current page of filtered variants. --%>
-<c:set var="pageStock" value="${0}"/>
-<c:set var="pageAvailable" value="${0}"/>
-<c:forEach items="${items}" var="stockRow">
-    <c:set var="pageStock" value="${pageStock + stockRow.stockQuantity}"/>
-    <c:set var="pageAvailable" value="${pageAvailable + stockRow.availableQuantity}"/>
-</c:forEach>
-
-<section class="row g-3 mb-4" aria-label="Tổng quan tồn kho">
-    <div class="col-12 col-md-4">
-        <div class="stat-card h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <span class="text-muted fs-7 fw-medium">Tổng tồn thực tế</span>
-                <span class="badge bg-primary-subtle text-primary rounded-pill">
-                    <i class="bi bi-box-seam" aria-hidden="true"></i>
-                </span>
-            </div>
-            <div class="mt-2 d-flex flex-wrap align-items-baseline gap-2">
-                <span class="fs-3 fw-bold text-dark"><fmt:formatNumber value="${pageStock}" pattern="#,##0"/></span>
-                <span class="text-muted fs-7">đơn vị trên trang này</span>
-            </div>
-        </div>
-    </div>
-    <div class="col-12 col-md-4">
-        <div class="stat-card h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <span class="text-muted fs-7 fw-medium">Tồn khả dụng</span>
-                <span class="badge bg-success-subtle text-success rounded-pill">
-                    <i class="bi bi-box2-check" aria-hidden="true"></i>
-                </span>
-            </div>
-            <div class="mt-2 d-flex flex-wrap align-items-baseline gap-2">
-                <span class="fs-3 fw-bold text-dark"><fmt:formatNumber value="${pageAvailable}" pattern="#,##0"/></span>
-                <span class="text-success fs-7">đơn vị trên trang này</span>
-            </div>
-        </div>
-    </div>
-    <div class="col-12 col-md-4">
-        <div class="stat-card h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <span class="text-muted fs-7 fw-medium">Quản lý</span>
-                <span class="badge bg-info-subtle text-info rounded-pill">
-                    <i class="bi bi-shield-lock" aria-hidden="true"></i>
-                </span>
-            </div>
-            <div class="mt-2 d-flex flex-wrap align-items-baseline gap-2">
-                <span class="fs-3 fw-bold text-dark">${sessionScope.loggedInUser.admin ? 'Admin' : 'Staff'}</span>
-                <span class="text-muted fs-7">${canAdjustStock ? 'Điều chỉnh kho' : 'Chỉ xem thông tin'}</span>
-            </div>
-        </div>
-    </div>
-</section>
-
-<section class="inventory-list card-custom overflow-hidden mb-4" aria-label="Danh sách tồn kho">
-    <div class="p-3 p-lg-4 border-bottom">
-        <form method="GET" action="${pageContext.request.contextPath}/inventory"
-              class="row g-3 align-items-end mb-0">
-            <div class="col-12 col-md">
-                <label for="inventoryKeyword" class="form-label fw-semibold fs-7 mb-1">Tìm sản phẩm hoặc SKU</label>
-                <div class="position-relative">
-                    <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted" aria-hidden="true"></i>
-                    <input type="search" id="inventoryKeyword" class="form-control ps-5"
-                           name="keyword" maxlength="100" placeholder="Tên sản phẩm hoặc mã SKU"
-                           value="${fn:escapeXml(keyword)}">
-                </div>
-            </div>
-            <div class="col-12 col-sm col-md-3">
-                <label for="inventoryStatus" class="form-label fw-semibold fs-7 mb-1">Trạng thái kho</label>
-                <select id="inventoryStatus" class="form-select" name="status">
-                    <option value="ALL" ${status eq 'ALL' ? 'selected' : ''}>Tất cả</option>
-                    <option value="LOW" ${status eq 'LOW' ? 'selected' : ''}>Sắp hết (1–5)</option>
-                    <option value="OUT" ${status eq 'OUT' ? 'selected' : ''}>Hết hàng (0)</option>
-                    <option value="DEFECTIVE" ${status eq 'DEFECTIVE' ? 'selected' : ''}>Có hàng lỗi</option>
-                </select>
-            </div>
-            <div class="col-auto">
-                <button type="submit" class="btn btn-primary fw-semibold px-3">Lọc danh sách</button>
-                <c:if test="${not empty keyword or (not empty status and status ne 'ALL')}">
-                    <a class="btn btn-light border" href="${pageContext.request.contextPath}/inventory"
-                       title="Đặt lại bộ lọc" aria-label="Đặt lại bộ lọc">
-                        <i class="bi bi-x-lg" aria-hidden="true"></i>
-                    </a>
-                </c:if>
-            </div>
-        </form>
-    </div>
-
-    <div class="table-responsive">
-        <table class="table table-custom align-middle mb-0">
-            <thead>
-                <tr>
-                    <th scope="col">SẢN PHẨM / PHIÊN BẢN</th>
-                    <th scope="col" class="text-end text-nowrap">TỒN THỰC TẾ</th>
-                    <th scope="col" class="text-end text-nowrap">GIỮ CHỖ</th>
-                    <th scope="col" class="text-end text-nowrap">HÀNG LỖI</th>
-                    <th scope="col" class="text-end text-nowrap">KHẢ DỤNG</th>
-                    <th scope="col" class="text-nowrap">TRẠNG THÁI</th>
-                        <c:if test="${canAdjustStock}">
-                        <th scope="col" class="stock-edit">ĐIỀU CHỈNH KHO</th>
-                        </c:if>
-                    <th scope="col" class="text-end text-nowrap">THAO TÁC</th>
-                </tr>
-            </thead>
-            <tbody>
-                <c:choose>
-                    <c:when test="${not empty items}">
-                        <c:forEach items="${items}" var="item">
-                            <tr>
-                                <td>
-                                    <div class="fw-bold text-dark"><c:out value="${item.productName}"/></div>
-                                    <div class="small text-muted" style="max-width: 340px; overflow-wrap: anywhere;">
-                                        <c:out value="${item.variantLabel}"/>
-                                    </div>
-                                    <small class="text-muted">Variant #${item.variantId}</small>
-                                </td>
-                                <td data-label="Tồn thực tế" class="text-end">
-                                    <strong class="text-dark">
-                                        <fmt:formatNumber value="${item.stockQuantity}" pattern="#,##0"/>
-                                    </strong>
-                                </td>
-                                <td data-label="Giữ chỗ" class="text-end">
-                                    <span class="fw-semibold ${item.reservedQuantity gt 0 ? 'text-warning-emphasis' : 'text-muted'}">
-                                        <fmt:formatNumber value="${item.reservedQuantity}" pattern="#,##0"/>
-                                    </span>
-                                </td>
-                                <td data-label="Hàng lỗi" class="text-end">
-                                    <strong class="${item.defectiveQuantity gt 0 ? 'text-danger' : 'text-muted'}">
-                                        <fmt:formatNumber value="${item.defectiveQuantity}" pattern="#,##0"/>
-                                    </strong>
-                                </td>
-                                <td data-label="Khả dụng" class="text-end">
-                                    <strong class="${item.availableQuantity eq 0 ? 'text-danger' : 'text-success'}">
-                                        <fmt:formatNumber value="${item.availableQuantity}" pattern="#,##0"/>
-                                    </strong>
-                                </td>
-                                <td class="text-nowrap">
-                                    <c:choose>
-                                        <c:when test="${not item.editable}">
-                                            <span class="badge rounded-pill bg-secondary-subtle text-secondary border border-secondary-subtle">
-                                                Ngừng kinh doanh
-                                            </span>
-                                        </c:when>
-                                        <c:when test="${item.availableQuantity eq 0}">
-                                            <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle">
-                                                Hết hàng
-                                            </span>
-                                        </c:when>
-                                        <c:when test="${item.availableQuantity le 5}">
-                                            <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle">
-                                                Sắp hết
-                                            </span>
-                                        </c:when>
-                                        <c:otherwise>
-                                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle">
-                                                Còn hàng
-                                            </span>
-                                        </c:otherwise>
-                                    </c:choose>
-                                </td>
-                                <c:if test="${canAdjustStock}">
-                                    <td class="stock-edit">
-                                        <c:choose>
-                                            <c:when test="${item.editable and sessionScope.loggedInUser.admin}">
-                                                <form method="POST" action="${fn:escapeXml(stockListUrl)}" class="mb-0">
-                                                    <input type="hidden" name="csrfToken" value="${fn:escapeXml(csrfToken)}">
-                                                    <input type="hidden" name="variantId" value="${item.variantId}">
-                                                    <input type="hidden" name="stockVersion" value="${item.stockVersion}">
-                                                    <div class="d-flex gap-2 mb-2">
-                                                        <select name="action" class="form-select form-select-sm"
-                                                                aria-label="Thao tác tồn kho" required>
-                                                            <option value="IN">Nhập thêm</option>
-                                                            <option value="OUT">Xuất kho</option>
-                                                            <option value="SET">Kiểm kê</option>
-                                                            <option value="MARK_DEFECTIVE">Chuyển sang hàng lỗi</option>
-                                                            <option value="RESTORE_DEFECTIVE">Khôi phục hàng lỗi</option>
-                                                            <option value="SUPPLIER_RETURN">Trả nhà cung cấp</option>
-                                                        </select>
-                                                        <input name="quantity" type="number" class="form-control form-control-sm"
-                                                               style="width: 90px; flex-shrink: 0;"
-                                                               min="0" max="2147483647" step="1" value="1"
-                                                               aria-label="Số lượng" required>
-                                                    </div>
-                                                    <div class="d-flex gap-2">
-                                                        <input name="note" type="text" class="form-control form-control-sm"
-                                                               maxlength="500" placeholder="Nhập lý do" aria-label="Lý do" required>
-                                                        <button type="submit"
-                                                                class="btn btn-sm btn-primary text-nowrap flex-shrink-0 px-3 fw-semibold">
-                                                            Lưu
-                                                        </button>
-                                                    </div>
-                                                </form>
-                                                <small class="text-muted d-block mt-1">Kiểm kê đặt lại tổng tồn thực tế. Chỉ hàng lỗi được trả nhà cung cấp.</small>
-                                            </c:when>
-                                            <c:otherwise>
-                                                <small class="text-muted">
-                                                    ${sessionScope.loggedInUser.admin ? 'Không thể chỉnh khi ngừng bán.' : 'Chỉ xem — liên hệ Admin để điều chỉnh.'}
-                                                </small>
-                                            </c:otherwise>
-                                        </c:choose>
-                                    </td>
-                                </c:if>
-                                <td class="text-end text-nowrap">
-                                    <div class="stock-actions">
-                                        <a class="btn btn-sm btn-light text-primary border rounded-2"
-                                           href="${pageContext.request.contextPath}/product-sku?productId=${item.productId}"
-                                           title="Xem quản lý SKU">
-                                            <i class="bi bi-upc me-1" aria-hidden="true"></i>
-                                        </a>
-                                        <a class="btn btn-sm btn-light text-secondary border rounded-2"
-                                           href="${fn:escapeXml(stockListUrl)}&amp;historyVariantId=${item.variantId}#stockHistory"
-                                           title="Xem lịch sử kho">
-                                            <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
-                                        </a>
-                                    </div>
-                                </td>
-                            </tr>
-                        </c:forEach>
-                    </c:when>
-                    <c:otherwise>
-                        <tr>
-                            <td colspan="${canAdjustStock ? 8 : 7}" class="text-center py-5">
-                                <i class="bi bi-box-seam fs-1 text-secondary" aria-hidden="true"></i>
-                                <p class="fw-medium mt-2 mb-0">Không tìm thấy phiên bản phù hợp.</p>
-                            </td>
-                        </tr>
-                    </c:otherwise>
-                </c:choose>
-            </tbody>
-        </table>
-    </div>
-
-    <div class="p-3 border-top bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <span class="text-muted fs-7">
-            Tìm thấy <strong><fmt:formatNumber value="${totalItems}" pattern="#,##0"/></strong> phiên bản
-        </span>
-        <nav class="d-flex align-items-center gap-2" aria-label="Trang danh sách tồn kho">
-            <c:if test="${pageNumber gt 1}">
-                <a class="btn btn-sm btn-light border" href="${fn:escapeXml(prevPageUrl)}">
-                    <i class="bi bi-chevron-left" aria-hidden="true"></i> Trang trước
-                </a>
-            </c:if>
-            <span class="text-muted small">Trang ${pageNumber} / ${totalPages}</span>
-            <c:if test="${pageNumber lt totalPages}">
-                <a class="btn btn-sm btn-light border" href="${fn:escapeXml(nextPageUrl)}">
-                    Trang sau <i class="bi bi-chevron-right" aria-hidden="true"></i>
-                </a>
-            </c:if>
-        </nav>
-    </div>
-</section>
-
-<section class="card-custom overflow-hidden" id="stockHistory" style="scroll-margin-top: 6rem;">
-    <div class="p-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div>
-            <c:choose>
-                <c:when test="${not empty historyVariantId}">
-                    <h2 class="h5 fw-bold text-dark mb-1">Lịch sử kho · Variant #${historyVariantId}</h2>
-                    <p class="text-muted small mb-0"><c:out value="${historyProduct}"/></p>
-                </c:when>
-                <c:otherwise>
-                    <h2 class="h5 fw-bold text-dark mb-0">Lịch sử biến động kho gần đây</h2>
-                </c:otherwise>
-            </c:choose>
-        </div>
-        <c:if test="${not empty historyVariantId or historyUnavailable or historyFailed}">
-            <a class="btn btn-sm btn-light border" href="${fn:escapeXml(stockListUrl)}">
-                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i> Trở về danh sách tồn kho
-            </a>
-        </c:if>
-    </div>
+<div id="inv" class="management-screen" data-turbo="false">
 
     <c:choose>
-        <c:when test="${historyFailed}">
-            <div class="alert alert-danger m-3" role="alert">
-                Không thể tải lịch sử kho. Vui lòng tải lại trang để thử lại.
-            </div>
-        </c:when>
-        <c:when test="${historyUnavailable}">
-            <div class="alert alert-warning m-3" role="alert">
-                Phiên bản không tồn tại. Vui lòng chọn lại trong danh sách.
-            </div>
-        </c:when>
-        <c:otherwise>
-            <div class="table-responsive">
-                <table class="table table-custom align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th scope="col" class="text-nowrap">THỜI GIAN</th>
-                            <th scope="col">PHIÊN BẢN</th>
-                            <th scope="col" class="text-nowrap">LOẠI</th>
-                            <th scope="col" class="text-end text-nowrap">THAY ĐỔI TỒN THỰC TẾ</th>
-                            <th scope="col" class="text-end text-nowrap">SỐ LƯỢNG TRƯỚC → SAU</th>
-                            <th scope="col">THỰC HIỆN BỞI</th>
-                            <th scope="col">GHI CHÚ</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <c:choose>
-                            <c:when test="${not empty movements}">
-                                <c:forEach items="${movements}" var="m">
-                                    <tr>
-                                        <td class="text-nowrap">
-                                            <fmt:formatDate value="${m.createdAt}" pattern="dd/MM/yyyy HH:mm:ss"/>
-                                        </td>
-                                        <td>
-                                            <strong class="text-dark">Variant #${m.variantId}</strong>
-                                            <div class="small text-muted"><c:out value="${m.productName}"/></div>
-                                        </td>
-                                        <td>
-                                            <span class="badge bg-light text-secondary border text-wrap text-start">
-                                                <c:out value="${m.movementTypeName}"/>
-                                            </span>
-                                        </td>
-                                        <td class="text-end">
-                                            <span class="fw-semibold ${m.quantityDelta ge 0 ? 'text-success' : 'text-danger'}">
-                                                <c:if test="${m.quantityDelta gt 0}">+</c:if><c:out value="${m.quantityDelta}"/>
-                                                </span>
-                                            </td>
-                                            <td class="text-end text-nowrap">
-                                                <div class="fw-semibold text-dark">Thực tế ${m.quantityBefore} → ${m.quantityAfter}</div>
-                                            <c:if test="${m.reservedBefore ne null and m.reservedAfter ne null}">
-                                                <div class="small text-muted">Giữ chỗ ${m.reservedBefore} → ${m.reservedAfter}</div>
-                                            </c:if>
-                                            <c:if test="${m.defectiveBefore ne null and m.defectiveAfter ne null}">
-                                                <div class="small text-muted">Hàng lỗi ${m.defectiveBefore} → ${m.defectiveAfter}</div>
-                                            </c:if>
-                                            <c:if test="${m.availableBefore ne null and m.availableAfter ne null}">
-                                                <div class="small text-muted">Khả dụng ${m.availableBefore} → ${m.availableAfter}</div>
-                                            </c:if>
-                                        </td>
-                                        <td><c:out value="${m.actorName}" default="Không ghi nhận"/></td>
-                                        <td style="max-width: 280px; overflow-wrap: anywhere;">
-                                            <c:out value="${m.note}"/>
-                                        </td>
-                                    </tr>
-                                </c:forEach>
-                            </c:when>
-                            <c:otherwise>
-                                <tr>
-                                    <td colspan="7" class="text-center py-4 text-muted">
-                                        ${historyPage gt 1 ? 'Không còn biến động trên trang này.' : 'Chưa có lịch sử biến động tồn kho.'}
-                                    </td>
-                                </tr>
-                            </c:otherwise>
-                        </c:choose>
-                    </tbody>
-                </table>
+
+        <%-- LOAD ERROR --%>
+        <c:when test="${loadFailed}">
+
+            <div class="alert alert-danger">
+
+                Không thể tải dữ liệu kho.
+
+                <button type="button"
+                        class="btn btn-light ms-2"
+                        onclick="location.reload()">
+
+                    <i class="bi bi-arrow-clockwise"></i>
+                    Thử lại
+
+                </button>
+
             </div>
 
-            <c:if test="${not empty historyVariantId and (historyPage gt 1 or moreHistory)}">
-                <nav class="p-3 border-top bg-white d-flex align-items-center justify-content-end flex-wrap gap-2"
-                     aria-label="Trang lịch sử kho">
-                    <c:if test="${historyPage gt 1}">
-                        <a class="btn btn-sm btn-light border"
-                           href="${fn:escapeXml(stockListUrl)}&amp;historyVariantId=${historyVariantId}&amp;historyPage=${historyPage - 1}#stockHistory">
-                            <i class="bi bi-chevron-left" aria-hidden="true"></i> Trang trước
-                        </a>
-                    </c:if>
-                    <span class="text-muted small">Trang ${historyPage}</span>
-                    <c:if test="${moreHistory}">
-                        <a class="btn btn-sm btn-light border"
-                           href="${fn:escapeXml(stockListUrl)}&amp;historyVariantId=${historyVariantId}&amp;historyPage=${historyPage + 1}#stockHistory">
-                            Trang sau <i class="bi bi-chevron-right" aria-hidden="true"></i>
-                        </a>
-                    </c:if>
-                </nav>
+        </c:when>
+
+        <%-- STOCK HISTORY --%>
+        <c:when test="${param.screen eq 'history'}">
+
+            <a href="${back}"
+               class="btn btn-outline-secondary mb-3">
+
+                <i class="bi bi-arrow-left"></i>
+                Quay lại kho
+
+            </a>
+
+            <%@include file="/WEB-INF/inventory/history.jspf"%>
+
+        </c:when>
+
+        <%-- STOCK ADJUSTMENT --%>
+        <c:when test="${param.screen eq 'adjust'}">
+
+            <%@include file="/WEB-INF/inventory/adjust.jspf"%>
+
+        </c:when>
+
+        <%-- INVENTORY LIST --%>
+        <c:otherwise>
+
+            <%-- PAGE HEADER --%>
+            <div class="line justify-content-between mb-4">
+
+                <h1 class="heading">
+                    Quản lý tồn kho
+                </h1>
+
+                <a class="btn btn-primary rounded-3 px-3 py-2"
+                   href="${back}&amp;screen=history">
+
+                    <i class="bi bi-clock-history me-1"></i>
+                    Lịch sử kho
+
+                </a>
+
+            </div>
+
+            <%-- SUCCESS MESSAGE --%>
+            <c:if test="${not empty sessionScope.inventorySuccess}">
+
+                <div class="alert alert-success" role="status">
+
+                    <i class="bi bi-check-circle me-1"></i>
+
+                    <c:out value="${sessionScope.inventorySuccess}"/>
+
+                </div>
+
+                <c:remove var="inventorySuccess" scope="session"/>
+
             </c:if>
+
+            <%-- ERROR MESSAGE --%>
+            <c:if test="${not empty sessionScope.inventoryError}">
+
+                <div class="alert alert-danger" role="alert">
+
+                    <i class="bi bi-exclamation-circle me-1"></i>
+
+                    <c:out value="${sessionScope.inventoryError}"/>
+
+                </div>
+
+                <c:remove var="inventoryError" scope="session"/>
+
+            </c:if>
+
+            <%-- INVENTORY SUMMARY --%>
+            <section class="row g-3 mb-4 management-summary"
+                     aria-label="Tổng quan toàn kho">
+
+                <%-- TOTAL STOCK --%>
+                <div class="col-12 col-md-4">
+
+                    <div class="stat-card h-100">
+
+                        <div class="d-flex justify-content-between align-items-center">
+
+                            <span class="text-muted fs-7 fw-medium">
+                                Tổng kho
+                            </span>
+
+                            <span class="badge bg-primary-subtle text-primary rounded-pill">
+
+                                <i class="bi bi-box-seam"
+                                   aria-hidden="true"></i>
+
+                            </span>
+
+                        </div>
+
+                        <div class="mt-2">
+
+                            <span class="fs-3 fw-bold text-dark">
+
+                                <fmt:formatNumber value="${warehouse.stock}"
+                                                  pattern="#,##0"/>
+
+                            </span>
+
+                            <span class="text-muted fs-7 ms-2">
+                                đơn vị trong kho
+                            </span>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <%-- DEFECTIVE STOCK --%>
+                <div class="col-12 col-md-4">
+
+                    <div class="stat-card h-100">
+
+                        <div class="d-flex justify-content-between align-items-center">
+
+                            <span class="text-muted fs-7 fw-medium">
+                                Hàng lỗi
+                            </span>
+
+                            <span class="badge bg-danger-subtle text-danger rounded-pill">
+
+                                <i class="bi bi-exclamation-triangle"
+                                   aria-hidden="true"></i>
+
+                            </span>
+
+                        </div>
+
+                        <div class="mt-2">
+
+                            <span class="fs-3 fw-bold text-dark">
+
+                                <fmt:formatNumber value="${warehouse.defective}"
+                                                  pattern="#,##0"/>
+
+                            </span>
+
+                            <span class="text-danger fs-7 ms-2">
+                                đơn vị bị lỗi
+                            </span>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <%-- AVAILABLE STOCK --%>
+                <div class="col-12 col-md-4">
+
+                    <div class="stat-card h-100">
+
+                        <div class="d-flex justify-content-between align-items-center">
+
+                            <span class="text-muted fs-7 fw-medium">
+                                Khả dụng
+                            </span>
+
+                            <span class="badge bg-success-subtle text-success rounded-pill">
+
+                                <i class="bi bi-check-circle"
+                                   aria-hidden="true"></i>
+
+                            </span>
+
+                        </div>
+
+                        <div class="mt-2">
+
+                            <span class="fs-3 fw-bold text-dark">
+
+                                <fmt:formatNumber value="${warehouse.available}"
+                                                  pattern="#,##0"/>
+
+                            </span>
+
+                            <span class="text-success fs-7 ms-2">
+                                đơn vị khả dụng
+                            </span>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+            <%-- SEARCH AND FILTER --%>
+            <form class="line mb-4"
+                  method="get"
+                  action="${pageContext.request.contextPath}/inventory">
+
+                <input class="form-control"
+                       type="search"
+                       name="keyword"
+                       maxlength="100"
+                       style="flex: 1 1 260px; max-width: 480px;"
+                       placeholder="Tên sản phẩm hoặc mã SKU"
+                       aria-label="Tên sản phẩm hoặc mã SKU"
+                       value="${fn:escapeXml(keyword)}">
+
+                <select class="form-select w-auto"
+                        name="status"
+                        aria-label="Trạng thái kho">
+
+                    <option value="ALL">
+                        Tất cả trạng thái
+                    </option>
+
+                    <option value="LOW"
+                            ${status eq 'LOW' ? 'selected' : ''}>
+                        Sắp hết (1–5)
+                    </option>
+
+                    <option value="OUT"
+                            ${status eq 'OUT' ? 'selected' : ''}>
+                        Hết hàng
+                    </option>
+
+                    <option value="DEFECTIVE"
+                            ${status eq 'DEFECTIVE' ? 'selected' : ''}>
+                        Có hàng lỗi
+                    </option>
+
+                </select>
+
+                <button type="submit"
+                        class="btn btn-primary px-4">
+
+                    <i class="bi bi-funnel me-1"></i>
+                    Lọc
+
+                </button>
+
+                <c:if test="${not empty keyword or status ne 'ALL'}">
+
+                    <a href="${pageContext.request.contextPath}/inventory"
+                       class="text-decoration-none">
+
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                        Xóa bộ lọc
+
+                    </a>
+
+                    <small class="text-muted">
+                        Bảng bên dưới chỉ hiển thị các phiên bản khớp bộ lọc.
+                    </small>
+
+                </c:if>
+
+            </form>
+
+            <%-- PRODUCT INVENTORY TABLE --%>
+            <div class="box">
+
+                <div class="gridrow head">
+
+                    <span class="text-start ps-4">
+                        Sản phẩm
+                    </span>
+
+                    <span>Phiên bản</span>
+
+                    <span>Tồn thực tế</span>
+
+                    <span>Hàng lỗi</span>
+
+                    <span>Khả dụng</span>
+
+                </div>
+
+                <%-- EMPTY RESULT --%>
+                <c:if test="${empty groups}">
+
+                    <div class="p-5 text-center text-muted">
+
+                        <i class="bi bi-box-seam fs-2"></i>
+
+                        <p class="mt-3 mb-0">
+                            Không tìm thấy sản phẩm phù hợp.
+                        </p>
+
+                    </div>
+
+                </c:if>
+
+                <%-- GROUP BY PRODUCT --%>
+                <c:forEach items="${groups}" var="g">
+
+                    <c:set var="stock" value="${0}"/>
+                    <c:set var="bad" value="${0}"/>
+                    <c:set var="avail" value="${0}"/>
+
+                    <%-- CALCULATE PRODUCT TOTALS --%>
+                    <c:forEach items="${g.value}" var="v">
+
+                        <c:set var="stock"
+                               value="${stock + v.stockQuantity}"/>
+
+                        <c:set var="bad"
+                               value="${bad + v.defectiveQuantity}"/>
+
+                        <c:set var="avail"
+                               value="${avail + v.availableQuantity}"/>
+
+                    </c:forEach>
+
+                    <c:set var="pic" value="${images[g.key]}"/>
+
+                    <details ${autoOpen ? 'open' : ''}>
+
+                        <%-- PRODUCT ROW --%>
+                        <summary class="gridrow">
+
+                            <strong class="name">
+
+                                <c:if test="${not empty pic}">
+
+                                    <img loading="lazy"
+                                         alt=""
+                                         src="${pageContext.request.contextPath}/${fn:escapeXml(pic)}"
+                                         onerror="this.hidden=true">
+
+                                </c:if>
+
+                                <c:out value="${g.value[0].productName}"/>
+
+                            </strong>
+
+                            <span data-title="Phiên bản">
+                                ${fn:length(g.value)}
+                            </span>
+
+                            <span data-title="Thực tế">
+                                ${stock}
+                            </span>
+
+                            <span data-title="Hàng lỗi"
+                                  class="${bad gt 0 ? 'text-danger fw-semibold' : ''}">
+                                ${bad}
+                            </span>
+
+                            <span data-title="Khả dụng"
+                                  class="qty">
+                                ${avail}
+                            </span>
+
+                        </summary>
+
+                        <%-- EXPANDED VARIANT PANEL --%>
+                        <div class="panel">
+
+                            <div class="line justify-content-between">
+
+                                <strong>Lọc phiên bản</strong>
+
+                                <span class="count"
+                                      aria-live="polite">
+                                </span>
+
+                            </div>
+
+                            <%-- DYNAMIC ATTRIBUTE FILTERS --%>
+                            <div class="filters line align-items-end mt-2">
+
+                                <button type="button"
+                                        class="btn btn-link reset">
+
+                                    Đặt lại
+
+                                </button>
+
+                            </div>
+
+                            <%-- VARIANT RESULTS --%>
+                            <c:forEach items="${g.value}" var="v">
+
+                                <div class="result line"
+                                     data-id="${v.variantId}">
+
+                                    <div class="flex-grow-1">
+
+                                        <%-- ATTRIBUTES --%>
+                                        <strong>
+
+                                            <c:forEach items="${attrs[v.variantId]}"
+                                                       var="a"
+                                                       varStatus="loop">
+
+                                                ${loop.first ? '' : ' · '}
+
+                                                <span data-attr="${fn:escapeXml(a.key)}"
+                                                      data-val="${fn:escapeXml(a.value)}">
+
+                                                    <c:out value="${a.key}"/>
+                                                    <c:out value="${a.value}"/>
+
+                                                </span>
+
+                                            </c:forEach>
+
+                                            <c:if test="${empty attrs[v.variantId]}">
+
+                                                Phiên bản tiêu chuẩn
+
+                                            </c:if>
+
+                                        </strong>
+
+                                        <small class="text-muted ms-1">
+
+                                            #${v.variantId}
+
+                                        </small>
+
+                                        <%-- STOCK INFORMATION --%>
+                                        <div class="mt-1">
+
+                                            Thực tế
+
+                                            <strong>
+                                                ${v.stockQuantity}
+                                            </strong>
+
+                                            · Hàng lỗi
+
+                                            <strong class="${v.defectiveQuantity gt 0
+                                                             ? 'text-danger' : ''}">
+
+                                                ${v.defectiveQuantity}
+
+                                            </strong>
+
+                                            · Khả dụng
+
+                                            <strong class="qty">
+                                                ${v.availableQuantity}
+                                            </strong>
+
+                                        </div>
+
+                                        <%-- VARIANT STATUS --%>
+                                        <c:choose>
+
+                                            <c:when test="${not v.editable}">
+
+                                                <small class="text-muted">
+                                                    Chỉ xem
+                                                </small>
+
+                                            </c:when>
+
+                                            <c:when test="${v.outOfStock}">
+
+                                                <small class="text-danger fw-semibold">
+                                                    Hết hàng
+                                                </small>
+
+                                            </c:when>
+
+                                            <c:when test="${v.lowStock}">
+
+                                                <small class="text-warning-emphasis fw-semibold">
+                                                    Sắp hết
+                                                </small>
+
+                                            </c:when>
+
+                                        </c:choose>
+
+                                    </div>
+
+                                    <%-- HISTORY BUTTON --%>
+                                    <a class="btn btn-outline-primary"
+                                       href="${back}&amp;screen=history&amp;historyVariantId=${v.variantId}">
+
+                                        Lịch sử
+
+                                    </a>
+
+                                    <%-- ADMIN ADJUSTMENT BUTTON --%>
+                                    <c:if test="${canAdjustStock
+                                                  and v.editable
+                                                  and sessionScope.loggedInUser.admin}">
+
+                                          <a class="btn btn-primary"
+                                             href="${back}&amp;screen=adjust&amp;itemId=${v.variantId}">
+
+                                              Điều chỉnh
+
+                                          </a>
+
+                                    </c:if>
+
+                                </div>
+
+                            </c:forEach>
+
+                            <%-- SHOW MORE VARIANTS --%>
+                            <button class="btn btn-light mt-2 more"
+                                    type="button"
+                                    hidden>
+
+                                Xem thêm
+
+                            </button>
+
+                        </div>
+
+                    </details>
+
+                </c:forEach>
+
+                <%-- PAGINATION --%>
+                <div class="line justify-content-between p-3 border-top">
+
+                    <span>
+
+                        Tìm thấy
+
+                        <strong>${totalItems}</strong>
+
+                        sản phẩm
+
+                    </span>
+
+                    <nav class="line"
+                         aria-label="Phân trang tồn kho">
+
+                        <c:if test="${pageNumber gt 1}">
+
+                            <a class="btn btn-sm btn-light border"
+                               href="${baseUrl}&amp;page=${pageNumber - 1}">
+
+                                <i class="bi bi-chevron-left"></i>
+                                Trang trước
+
+                            </a>
+
+                        </c:if>
+
+                        <span>
+                            Trang ${pageNumber} / ${totalPages}
+                        </span>
+
+                        <c:if test="${pageNumber lt totalPages}">
+
+                            <a class="btn btn-sm btn-light border"
+                               href="${baseUrl}&amp;page=${pageNumber + 1}">
+
+                                Trang sau
+                                <i class="bi bi-chevron-right"></i>
+
+                            </a>
+
+                        </c:if>
+
+                    </nav>
+
+                </div>
+
+            </div>
+
+            <%-- DYNAMIC VARIANT FILTERING --%>
+            <script>
+                (() => {
+
+                    const focus = new URLSearchParams(
+                            window.location.search
+                            ).get("focus");
+
+                    const groups = document.querySelectorAll(
+                            "#inv details"
+                            );
+
+                    for (const group of groups) {
+
+                        const reset = group.querySelector(".reset");
+                        const more = group.querySelector(".more");
+
+                        const fields = new Map();
+
+                        const options = new Map();
+
+                        // Collect variant attributes.
+                        const rows = Array.from(
+                                group.querySelectorAll(".result"),
+                                element => {
+
+                                    const values = new Map();
+
+                                    element.querySelectorAll("[data-attr]")
+                                            .forEach(node => {
+
+                                                const attr = node.dataset.attr;
+
+                                                const value = node.dataset.val;
+
+                                                values.set(attr, value);
+
+                                                if (!options.has(attr)) {
+
+                                                    options.set(
+                                                            attr,
+                                                            new Set()
+                                                            );
+                                                }
+
+                                                options.get(attr).add(value);
+                                            });
+
+                                    return {
+                                        element: element,
+                                        values: values
+                                    };
+                                });
+
+                        // Show four variants by default.
+                        let limit = 4;
+
+                        // Filter matching variants.
+                        function render() {
+
+                            let count = 0;
+
+                            for (const row of rows) {
+
+                                const matched = [...fields].every(
+                                        ([key, select]) => {
+
+                                    return !select.value
+                                            || select.value
+                                            === row.values.get(key);
+                                });
+
+                                if (matched) {
+
+                                    count++;
+
+                                    row.element.hidden = count > limit;
+
+                                } else {
+
+                                    row.element.hidden = true;
+                                }
+                            }
+
+                            group.querySelector(".count").textContent
+                                    = count
+                                    + " / "
+                                    + rows.length
+                                    + " phiên bản";
+
+                            more.hidden = count <= limit;
+                        }
+
+                        // Generate dropdowns dynamically.
+                        for (const [key, values] of options) {
+
+                            const label = document.createElement(
+                                    "label"
+                                    );
+                            label.textContent = key;
+
+                            const select = document.createElement(
+                                    "select"
+                                    );
+
+                            select.className = "form-select mt-1";
+
+                            select.add(
+                                    new Option("Tất cả", "")
+                                    );
+
+                            const sortedValues = [...values].sort(
+                                    (a, b) => a.localeCompare(
+                                        b,
+                                        "vi",
+                                        {numeric: true}
+                                )
+                            );
+
+                            for (const value of sortedValues) {
+
+                                select.add(
+                                        new Option(value, value)
+                                        );
+                            }
+
+                            select.onchange = () => {
+
+                                limit = 4;
+
+                                render();
+                            };
+
+                            fields.set(key, select);
+
+                            label.append(select);
+
+                            reset.before(label);
+                        }
+
+                        // Hide reset when no attributes exist.
+                        reset.hidden = !fields.size;
+
+                        // Reset all filters.
+                        reset.onclick = () => {
+
+                            fields.forEach(select => {
+
+                                select.value = "";
+                            });
+
+                            limit = 4;
+
+                            render();
+                        };
+
+                        // Load more variants.
+                        more.onclick = () => {
+
+                            limit += 4;
+
+                            render();
+                        };
+
+                        // Reopen previously adjusted variant.
+                        const selected = rows.find(
+                                row => row.element.dataset.id === focus
+                        );
+
+                        if (selected) {
+
+                            group.open = true;
+
+                            fields.forEach((select, key) => {
+
+                                select.value
+                                        = selected.values.get(key) || "";
+                            });
+
+                            limit = rows.length;
+                        }
+
+                        render();
+                    }
+                })();
+            </script>
+
         </c:otherwise>
+
     </c:choose>
-</section>
+
+</div>
 
 <%@include file="/WEB-INF/include/footer.jsp"%>

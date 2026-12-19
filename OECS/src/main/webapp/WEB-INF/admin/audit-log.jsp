@@ -3,18 +3,17 @@
 <%@taglib prefix="fn" uri="jakarta.tags.functions"%>
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 <%@include file="/WEB-INF/include/header.jsp"%>
+<div class="management-screen">
+<div class="management-list-page">
 
 <c:url var="listUrl" value="/admin/audit-log"/>
 <fmt:setLocale value="vi_VN"/>
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 management-page-heading">
     <div>
         <h3 class="fw-bold text-dark mb-1">Nhật ký hoạt động</h3>
         <p class="text-muted mb-0">Tra cứu thời gian, tài khoản và các thao tác đã được ghi nhận trong hệ thống.</p>
     </div>
-    <span class="text-muted small text-nowrap">
-        <i class="bi bi-sort-down me-1" aria-hidden="true"></i>Mới nhất trước
-    </span>
 </div>
 
 <c:choose>
@@ -25,7 +24,7 @@
         </div>
     </c:when>
     <c:otherwise>
-        <div class="row g-3 mb-4">
+        <div class="row g-3 mb-4 management-summary">
             <div class="col-12 col-md-4">
                 <div class="stat-card h-100">
                     <div class="d-flex justify-content-between align-items-center">
@@ -74,48 +73,26 @@
 
         <section class="card-custom overflow-hidden" aria-label="Danh sách nhật ký hoạt động">
             <div class="p-3 border-bottom">
-                <form method="get" action="<c:out value='${listUrl}'/>" class="row g-3 align-items-end">
-                    <div class="col-12 col-xl-5">
-                        <label for="auditKeyword" class="form-label small fw-semibold">Tìm kiếm</label>
-                        <div class="input-group">
-                            <span class="input-group-text bg-light"><i class="bi bi-search" aria-hidden="true"></i></span>
-                            <input id="auditKeyword" name="keyword" type="search" maxlength="150"
+                <form method="get" action="<c:out value='${listUrl}'/>" class="management-filters">
+
+<label class="management-filter-field management-filter-search"><span>Từ khóa</span><span class="management-filter-input"><i class="bi bi-search" aria-hidden="true"></i><input id="auditKeyword" name="keyword" type="search" maxlength="150"
                                    value="<c:out value='${keyword}'/>" class="form-control"
-                                   placeholder="Tài khoản, mã, nội dung, IP...">
-                        </div>
-                    </div>
-                    <div class="col-6 col-xl-3">
-                        <label for="auditAction" class="form-label small fw-semibold">Hành động</label>
-                        <select id="auditAction" name="action" class="form-select">
+                                   placeholder="Tài khoản, mã, nội dung, IP..."></span></label><label class="management-filter-field"><span>Hành động</span><select id="auditAction" name="action" class="form-select">
                             <option value="">Tất cả hành động</option>
                             <c:forEach var="action" items="${availableActions}">
                                 <option value="<c:out value='${action}'/>" ${selectedAction eq action ? 'selected' : ''}>
                                     <c:out value="${action}"/>
                                 </option>
                             </c:forEach>
-                        </select>
-                    </div>
-                    <div class="col-6 col-xl-2">
-                        <label for="auditEntityType" class="form-label small fw-semibold">Đối tượng</label>
-                        <select id="auditEntityType" name="entityType" class="form-select">
+                        </select></label><label class="management-filter-field"><span>Đối tượng</span><select id="auditEntityType" name="entityType" class="form-select">
                             <option value="">Tất cả đối tượng</option>
                             <c:forEach var="entityType" items="${availableEntityTypes}">
                                 <option value="<c:out value='${entityType}'/>" ${selectedEntityType eq entityType ? 'selected' : ''}>
                                     <c:out value="${entityType}"/>
                                 </option>
                             </c:forEach>
-                        </select>
-                    </div>
-                    <div class="col-12 col-xl-2 d-flex gap-2">
-                        <button type="submit" class="btn btn-primary flex-fill text-nowrap">
-                            <i class="bi bi-funnel me-1" aria-hidden="true"></i>Lọc
-                        </button>
-                        <a href="<c:out value='${listUrl}'/>" class="btn btn-outline-secondary"
-                           title="Xóa bộ lọc" aria-label="Xóa bộ lọc">
-                            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
-                        </a>
-                    </div>
-                </form>
+                        </select></label><div class="management-filter-actions"><button type="submit" class="btn btn-primary management-filter-apply"><i class="bi bi-funnel" aria-hidden="true"></i>Lọc</button><a class="btn btn-outline-secondary management-filter-reset" href="${listUrl}"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Đặt lại</a></div>
+</form>
             </div>
 
             <div class="table-responsive">
@@ -250,4 +227,7 @@
     </c:otherwise>
 </c:choose>
 
+</div>
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp"%>

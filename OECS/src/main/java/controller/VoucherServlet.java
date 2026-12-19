@@ -312,7 +312,7 @@ public class VoucherServlet extends HttpServlet {
                             loggedInUser,
                             "CREATE_VOUCHER",
                             "VOUCHER",
-                            null,
+                            (long) voucher.getVoucherId(),
                             "Created voucher: " + voucher.getCode(),
                             request
                     );
@@ -353,6 +353,12 @@ public class VoucherServlet extends HttpServlet {
 
                 setErrorMessage(request, "Không tìm thấy Voucher.");
 
+                redirectList(request, response);
+
+            } else if (voucherDAO.countUsageByVoucherId(voucherId) > 0) {
+
+                setErrorMessage(request,
+                        "Voucher đã được sử dụng nên không thể chỉnh sửa.");
                 redirectList(request, response);
 
             } else {
@@ -410,6 +416,12 @@ public class VoucherServlet extends HttpServlet {
 
                 redirectList(request, response);
 
+            } else if (voucherDAO.countUsageByVoucherId(voucherId) > 0) {
+
+                setErrorMessage(request,
+                        "Voucher đã được sử dụng nên không thể chỉnh sửa.");
+                redirectList(request, response);
+
             } else {
 
                 Voucher voucher = getVoucherFromRequest(request);
@@ -442,7 +454,7 @@ public class VoucherServlet extends HttpServlet {
                                 loggedInUser,
                                 "UPDATE_VOUCHER",
                                 "VOUCHER",
-                                null,
+                                (long) voucherId,
                                 "Updated voucher: " + voucher.getCode(),
                                 request
                         );
@@ -542,7 +554,7 @@ public class VoucherServlet extends HttpServlet {
                             loggedInUser,
                             "DELETE_VOUCHER",
                             "VOUCHER",
-                            null,
+                            (long) voucherId,
                             "Deleted voucher: " + voucher.getCode(),
                             request
                     );
@@ -645,6 +657,10 @@ public class VoucherServlet extends HttpServlet {
                 || voucher.getCode().trim().isEmpty()) {
 
             error = "Mã Voucher không được để trống.";
+
+        } else if (voucher.getCode().length() > 50) {
+
+            error = "Mã Voucher không được dài quá 50 ký tự.";
 
         } else {
 

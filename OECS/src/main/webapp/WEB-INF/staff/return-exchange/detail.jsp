@@ -3,6 +3,7 @@
 <%@taglib prefix="fmt" uri="jakarta.tags.fmt"%>
 
 <%@include file="/WEB-INF/include/header.jsp" %>
+<div class="management-screen">
 <fmt:setLocale value="vi_VN"/>
 
 <style>
@@ -561,7 +562,7 @@
 
     <div class="d-flex flex-column flex-md-row
          justify-content-between align-items-start
-         align-items-md-center gap-3 mb-4">
+         align-items-md-center gap-3 mb-4 management-page-heading">
 
         <div>
 
@@ -582,15 +583,6 @@
             </p>
 
         </div>
-
-        <a href="${pageContext.request.contextPath}/staff/return-exchange"
-           class="btn btn-outline-secondary rounded-3 px-3 py-2">
-
-            <i class="bi bi-arrow-left me-1"></i>
-
-            Quay lại danh sách
-
-        </a>
 
     </div>
 
@@ -633,7 +625,7 @@
                     <c:choose>
 
                         <c:when test="${selectedRequest.requestStatus eq 'PENDING'
-                                        and sessionScope.loggedInUser.staff}">
+                                        and sessionScope.loggedInUser.adminOrStaff}">
 
                                 <span class="status-badge status-pending">
 
@@ -1210,14 +1202,14 @@
                                              ================================= --%>
 
                                         <c:if test="${selectedRequest.requestStatus eq 'APPROVED'
-                                                      and sessionScope.loggedInUser.staff
+                                                      and sessionScope.loggedInUser.adminOrStaff
                                                       and (item.itemStatus eq 'APPROVED'
                                                       or item.itemStatus eq 'WAITING_CUSTOMER_SHIP')}">
 
                                               <form method="post"
                                                     action="${pageContext.request.contextPath}/staff/return-exchange"
                                                     class="mt-3"
-                                                    onsubmit="return confirmReceiveProduct(this);">
+                                                    onsubmit="return confirmReceiveProduct(event, this);">
 
                                                   <input type="hidden"
                                                          name="action"
@@ -1253,7 +1245,7 @@
                                              ================================= --%>
 
                                         <c:if test="${selectedRequest.requestStatus eq 'APPROVED'
-                                                      and sessionScope.loggedInUser.staff
+                                                      and sessionScope.loggedInUser.adminOrStaff
                                                       and item.itemStatus eq 'RECEIVED_PENDING_QC'}">
 
                                               <form method="post"
@@ -1288,11 +1280,12 @@
 
                                                   <div class="mb-3">
                                                       <label for="restock-${item.requestProductId}" class="form-label">Phân loại sau kiểm tra</label>
-                                                      <select name="stockDestination" id="restock-${item.requestProductId}" class="form-select qc-destination">
-                                                          <option value="">Không nhập kho (từ chối)</option>
-                                                          <option value="GOOD">Nhập kho bán</option>
-                                                          <option value="DEFECTIVE">Nhập kho lỗi</option>
-                                                      </select>
+                                                      <select name="stockDestination" id="restock-${item.requestProductId}" class="form-select qc-destination" required>
+    <option value="" selected disabled>Chọn kết quả kiểm tra</option>
+    <option value="GOOD">Đạt QC · Nhập kho bán</option>
+    <option value="DEFECTIVE">Đạt điều kiện hoàn tiền · Nhập kho lỗi</option>
+    <option value="REJECT">Từ chối trả hàng · Không nhập kho</option>
+</select>
                                                       <div class="form-text">Nếu đủ điều kiện hoàn tiền, hãy chọn kho theo tình trạng thực tế của SKU.</div>
                                                   </div>
 
@@ -1304,9 +1297,9 @@
                                                       <textarea name="qcNote"
                                                                 id="qcNote-${item.requestProductId}"
                                                                 class="form-control qc-note"
-                                                                rows="3" maxlength="900" required
+                                                                rows="3" maxlength="900"
                                                                 placeholder="Ghi kết quả kiểm tra SKU, tình trạng sản phẩm và lý do chấp nhận hoặc từ chối."></textarea>
-                                                      <div class="form-text">Bắt buộc, tối đa 900 ký tự.</div>
+                                                      <div class="form-text">Không bắt buộc, tối đa 900 ký tự.</div>
                                                   </div>
 
                                                   <div class="validation-error qc-error"
@@ -1319,28 +1312,8 @@
                                                   </div>
 
                                                   <div class="d-flex gap-2 flex-wrap mt-3">
-
-                                                      <button type="submit"
-                                                              data-qc-action="qcPass"
-                                                              class="btn btn-success btn-sm">
-
-                                                          <i class="bi bi-check-circle me-1"></i>
-
-                                                          QC Pass
-
-                                                      </button>
-
-                                                      <button type="submit"
-                                                              data-qc-action="qcFail"
-                                                              class="btn btn-outline-danger btn-sm">
-
-                                                          <i class="bi bi-x-circle me-1"></i>
-
-                                                          QC Fail
-
-                                                      </button>
-
-                                                  </div>
+    <button type="submit" class="btn btn-secondary btn-sm qc-submit" disabled>Xác nhận kết quả</button>
+</div>
 
                                               </form>
 
@@ -1397,9 +1370,9 @@
                                                         <c:when test="${not empty item.refundCalculationError}">
                                                             <div class="text-danger small"><c:out value="${item.refundCalculationError}"/></div>
                                                         </c:when>
-                                                        <c:when test="${sessionScope.loggedInUser.staff}">
+                                                        <c:when test="${sessionScope.loggedInUser.adminOrStaff}">
                                                             <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange"
-                                                                  onsubmit="return confirm('Xác nhận tạo bổ sung hồ sơ hoàn tiền?');">
+                                                                  onsubmit="return OECSDialog.confirmSubmit(event, 'Xác nhận tạo bổ sung hồ sơ hoàn tiền?', {title: 'Tạo hồ sơ hoàn tiền'});">
                                                                 <input type="hidden" name="action" value="createRefund">
                                                                 <input type="hidden" name="id" value="${selectedRequest.requestId}">
                                                                 <input type="hidden" name="requestProductId" value="${item.requestProductId}">
@@ -1415,6 +1388,61 @@
                                             </c:when>
                                         </c:choose>
 
+<c:if test="${item.itemStatus eq 'QC_FAILED' and sessionScope.loggedInUser.adminOrStaff}">
+    <div class="qc-card mt-3">
+        <div class="qc-title mb-2">Gửi lại hàng cho khách</div>
+        <c:if test="${not empty item.deliveryHistory}">
+            <details class="mb-2"><summary>Lịch sử gửi lại</summary>
+                <c:forEach var="attempt" items="${item.deliveryHistory}">
+                    <p class="small mb-1">Lượt #GH${attempt.deliveryId} ·
+                        <fmt:formatDate value="${attempt.startedAt}" pattern="dd/MM/yyyy HH:mm"/> ·
+                        <c:choose>
+                            <c:when test="${attempt.status eq 'IN_TRANSIT'}">Đang gửi lại</c:when>
+                            <c:when test="${attempt.status eq 'FAILED'}">Giao thất bại</c:when>
+                            <c:when test="${attempt.status eq 'DELIVERED'}">Đã giao lại</c:when>
+                            <c:otherwise><c:out value="${attempt.status}"/></c:otherwise>
+                        </c:choose>
+                        <c:if test="${not empty attempt.reason}"> · <c:out value="${attempt.reason}"/></c:if>
+                    </p>
+                </c:forEach>
+            </details>
+        </c:if>
+        <c:if test="${not empty item.delivery.status}">
+            <p>Lượt #GH${item.delivery.deliveryId} · <fmt:formatDate value="${item.delivery.startedAt}" pattern="dd/MM/yyyy HH:mm"/></p>
+        </c:if>
+        <c:choose>
+            <c:when test="${empty item.delivery.status or item.delivery.status eq 'FAILED'}">
+                <c:if test="${item.delivery.status eq 'FAILED'}"><p class="text-danger">Giao lại thất bại · <c:out value="${item.delivery.reason}"/></p></c:if>
+                <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange">
+                    <input type="hidden" name="csrfToken" value="${sessionScope.returnCsrfToken}">
+                    <input type="hidden" name="id" value="${selectedRequest.requestId}">
+                    <input type="hidden" name="requestProductId" value="${item.requestProductId}">
+                    <input type="hidden" name="action" value="sendBack">
+                    <button class="btn btn-primary" type="submit">Bàn giao cho đơn vị vận chuyển</button>
+                </form>
+            </c:when>
+            <c:when test="${item.delivery.status eq 'IN_TRANSIT'}">
+                <p>Đang gửi lại khách.</p>
+                <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange" class="mb-2">
+                    <input type="hidden" name="csrfToken" value="${sessionScope.returnCsrfToken}">
+                    <input type="hidden" name="id" value="${selectedRequest.requestId}">
+                    <input type="hidden" name="requestProductId" value="${item.requestProductId}">
+                    <input type="hidden" name="action" value="backDelivered">
+                    <button class="btn btn-success" type="submit">Xác nhận khách đã nhận</button>
+                </form>
+                <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange">
+                    <input type="hidden" name="csrfToken" value="${sessionScope.returnCsrfToken}">
+                    <input type="hidden" name="id" value="${selectedRequest.requestId}">
+                    <input type="hidden" name="requestProductId" value="${item.requestProductId}">
+                    <input type="hidden" name="action" value="backFailed">
+                    <input class="form-control mb-2" name="reason" maxlength="500" placeholder="Lý do giao thất bại" required>
+                    <button class="btn btn-outline-danger" type="submit">Ghi nhận giao thất bại</button>
+                </form>
+            </c:when>
+            <c:when test="${item.delivery.status eq 'DELIVERED'}"><p class="text-success">Khách đã nhận lại hàng.</p></c:when>
+        </c:choose>
+    </div>
+</c:if>
                                         <%-- QC Failed Information --%>
 
                                         <c:if test="${item.itemStatus eq 'QC_FAILED'}">
@@ -1569,7 +1597,7 @@
 
                 <c:choose>
 
-                    <c:when test="${selectedRequest.requestStatus eq 'PENDING' and sessionScope.loggedInUser.staff}">
+                    <c:when test="${selectedRequest.requestStatus eq 'PENDING' and sessionScope.loggedInUser.adminOrStaff}">
                         <form method="post"
                               action="${pageContext.request.contextPath}/staff/return-exchange"
                               id="reviewForm">
@@ -1642,16 +1670,6 @@
                                     Từ chối
 
                                 </button>
-
-                                <a class="btn btn-outline-secondary
-                                   rounded-3 px-4 py-2"
-                                   href="${pageContext.request.contextPath}/staff/return-exchange">
-
-                                    <i class="bi bi-arrow-left me-1"></i>
-
-                                    Quay lại danh sách
-
-                                </a>
 
                             </div>
 
@@ -1741,16 +1759,6 @@
 
                         </c:choose>
 
-                        <a class="btn btn-outline-secondary
-                           rounded-3 px-4 py-2"
-                           href="${pageContext.request.contextPath}/staff/return-exchange">
-
-                            <i class="bi bi-arrow-left me-1"></i>
-
-                            Quay lại danh sách
-
-                        </a>
-
                     </c:otherwise>
 
                 </c:choose>
@@ -1783,15 +1791,6 @@
                     không thể truy cập.
 
                 </p>
-
-                <a class="btn btn-primary rounded-3 px-4"
-                   href="${pageContext.request.contextPath}/staff/return-exchange">
-
-                    <i class="bi bi-arrow-left me-1"></i>
-
-                    Quay lại danh sách
-
-                </a>
 
             </div>
 
@@ -1859,7 +1858,9 @@
 
 </div>
 
-<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=6"
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=9"
         data-oecs-detail="returnDetail"></script>
 
+
+</div>
 <%@include file="/WEB-INF/include/footer.jsp" %>

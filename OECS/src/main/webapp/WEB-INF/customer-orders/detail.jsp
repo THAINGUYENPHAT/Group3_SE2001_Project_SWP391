@@ -387,6 +387,9 @@
 
     </c:if>
 
+    <c:if test="${delivery.status eq 'FAILED'}">
+        <div class="alert alert-warning" role="status">Giao hàng chưa thành công. Cửa hàng sẽ liên hệ để xử lý lượt giao tiếp theo.</div>
+    </c:if>
     <%-- 3. OrderService.trackingSteps builds the delivery timeline. --%>
 
     <c:if test="${not empty trackingSteps}">
@@ -484,13 +487,9 @@
 
                                 Số lượng ${item.quantity}
 
-                                <c:if test="${item.quantity gt 1}">
-
-                                    × <fmt:formatNumber
+                                × <fmt:formatNumber
                                         value="${item.price}"
                                         pattern="#,##0"/> ₫
-
-                                </c:if>
 
                             </small>
 
@@ -834,48 +833,16 @@
                 <c:otherwise><p class="small text-muted mb-2">Hiện không có thêm sản phẩm đủ điều kiện gửi yêu cầu trả hàng.</p></c:otherwise>
             </c:choose>
             <c:forEach var="r" items="${returnExchangeRequests}">
-                <article class="return-request-card">
+                <article class="return-request-card d-flex flex-wrap justify-content-between align-items-center gap-3">
                     <c:url var="returnDetailUrl" value="/return-exchange"><c:param name="view" value="detail"/><c:param name="id" value="${r.requestId}"/></c:url>
-                    <div class="bar">
-                        <a class="fw-bold text-decoration-none" href="<c:out value='${returnDetailUrl}'/>">Yêu cầu trả hàng #${r.requestId}</a>
+                    <div>
+                        <strong>Yêu cầu trả hàng #${r.requestId}</strong>
+                        <div class="small text-muted mt-1">Gửi lúc <fmt:formatDate value="${r.createdAt}" pattern="dd/MM/yyyy HH:mm"/></div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-3">
                         <span class="return-chip ${r.requestStatus eq 'APPROVED' ? 'return-chip-ok' : (r.requestStatus eq 'REJECTED' ? 'return-chip-fail' : 'return-chip-wait')}"><c:choose><c:when test="${r.requestStatus eq 'APPROVED'}">Đã chấp nhận</c:when><c:when test="${r.requestStatus eq 'REJECTED'}">Đã từ chối</c:when><c:when test="${r.requestStatus eq 'PENDING'}">Chờ duyệt</c:when><c:otherwise>Đang xác minh</c:otherwise></c:choose></span>
+                        <a class="btn btn-outline-primary" href="<c:out value='${returnDetailUrl}'/>">Chi tiết yêu cầu <i class="bi bi-chevron-right ms-1" aria-hidden="true"></i></a>
                     </div>
-                    <div class="small text-muted mt-1 mb-3">Gửi lúc <fmt:formatDate value="${r.createdAt}" pattern="dd/MM/yyyy · HH:mm"/></div>
-                    <div class="return-reason"><strong>Lý do trả hàng:</strong> <c:out value="${r.reason}"/></div>
-                    <c:if test="${not empty r.staffNote}"><div class="return-reason mt-2"><strong>Ghi chú của cửa hàng:</strong> <c:out value="${r.staffNote}"/></div></c:if>
-                    <c:if test="${not empty r.reviewedAt}"><div class="small text-muted mt-2">Xử lý lúc <fmt:formatDate value="${r.reviewedAt}" pattern="dd/MM/yyyy HH:mm"/></div></c:if>
-                    <div class="mt-3">
-                        <c:forEach var="line" items="${r.items}">
-                            <article class="return-device">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
-        <div>
-            <strong><c:out value="${line.productName}"/> × <c:out value="${line.quantity}"/></strong>
-            <c:if test="${not empty line.skuCode}"><span class="return-device-code">Mã định danh: <c:out value="${line.skuCode}"/></span></c:if>
-        </div>
-        <div class="text-end">
-            <c:if test="${line.purchaseGross ne null}"><div class="fw-bold mb-1"><fmt:formatNumber value="${line.purchaseGross}" pattern="#,##0"/> ₫</div></c:if>
-            <span class="return-chip ${line.refundStatus eq 'SUCCESS' ? 'return-chip-ok' : (line.refundStatus eq 'FAILED' or line.itemStatus eq 'QC_FAILED' or line.itemStatus eq 'REJECTED' ? 'return-chip-fail' : 'return-chip-wait')}"><c:out value="${line.displayStatus}" default="Đang xác minh"/></span>
-        </div>
-    </div>
-    <c:if test="${not empty line.updatedAt}"><div class="small text-muted mt-1">Cập nhật: <fmt:formatDate value="${line.updatedAt}" pattern="dd/MM/yyyy HH:mm"/></div></c:if>
-    <c:if test="${line.allocatedRefundAmount ne null}"><div class="small mt-2 ${line.refundStatus eq 'SUCCESS' ? 'text-success' : 'text-secondary'}"><strong>${line.refundStatus eq 'SUCCESS' ? 'Đã hoàn:' : 'Khoản hoàn đã ghi nhận:'}</strong> <fmt:formatNumber value="${line.allocatedRefundAmount}" pattern="#,##0"/> ₫</div></c:if>
-</article>
-                        </c:forEach>
-                    </div>
-                    <div class="return-money mt-3">
-    <c:if test="${r.purchaseGross ne null}">
-        <div class="d-flex justify-content-between gap-2 mb-2"><span>Giá trị hàng yêu cầu trả</span><strong><fmt:formatNumber value="${r.purchaseGross}" pattern="#,##0"/> ₫</strong></div>
-    </c:if>
-    <c:if test="${r.hasPendingEstimate}">
-        <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><strong>Tổng tiền hoàn dự kiến</strong><strong class="return-total"><c:choose><c:when test="${r.estimatedRefundTotal ne null}"><fmt:formatNumber value="${r.estimatedRefundTotal}" pattern="#,##0"/> ₫</c:when><c:otherwise>Đang xác minh</c:otherwise></c:choose></strong></div>
-        <div class="small text-muted mb-2">Bao gồm khoản đã ghi nhận (nếu có), sau khi phân bổ giảm giá và phí giao hàng đủ điều kiện hoàn. Số tiền có thể thay đổi theo kết quả kiểm tra và các yêu cầu trả khác.</div>
-    </c:if>
-    <div class="d-flex justify-content-between gap-2 mb-2"><span>Đã ghi nhận hoàn, chưa hoàn thành</span><strong><fmt:formatNumber value="${r.unpaidAllocatedTotal}" pattern="#,##0"/> ₫</strong></div>
-    <div class="d-flex justify-content-between gap-2"><span>Đã hoàn thành công</span><strong class="text-success"><fmt:formatNumber value="${r.paidRefundTotal}" pattern="#,##0"/> ₫</strong></div>
-    <div class="small text-muted mt-2">Phí gửi hàng trả về được xử lý riêng theo nguyên nhân trả hàng.</div>
-</div>
-                    <c:if test="${r.requestStatus eq 'PENDING'}"><p class="small text-muted mt-3 mb-0">Cửa hàng đang xem xét yêu cầu trả hàng của bạn.</p></c:if>
-                    <a class="btn btn-outline-primary w-100 mt-3" href="<c:out value='${returnDetailUrl}'/>">Xem chi tiết yêu cầu <i class="bi bi-chevron-right ms-2"></i></a>
                 </article>
             </c:forEach>
         </section>

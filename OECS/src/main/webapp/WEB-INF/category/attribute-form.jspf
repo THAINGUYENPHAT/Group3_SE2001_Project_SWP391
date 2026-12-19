@@ -1,0 +1,170 @@
+<%@page pageEncoding="UTF-8"%>
+<div class="management-form-page">
+<div class="management-page-heading"><div><h1>${param.screen eq 'create' ? 'Tạo thuộc tính mới' : 'Chỉnh sửa thuộc tính'}</h1><p>Cấu hình thuộc tính cho danh mục đang chọn.</p></div></div>
+<c:choose><c:when test="${selectedCategoryId eq 0}"><div class="alert alert-warning">Chọn danh mục để tiếp tục.</div></c:when>
+<c:when test="${param.screen eq 'create'}"><section class="management-panel management-detail-body">
+                <div class="p-3 border-top">
+                    <p class="text-muted small mb-2">
+                        Nếu thuộc tính đã có trong ATTRIBUTE, hãy chọn <strong>Gán</strong> ở danh sách bên dưới,
+                        không tạo thêm một bản ghi trùng tên.
+                    </p>
+                    <form method="post" action="${pageContext.request.contextPath}/category" class="row g-3 mt-1">
+                        <c:if test="${param.unified eq '1'}"><input type="hidden" name="unified" value="1"/></c:if>
+<input type="hidden" name="action" value="saveRoleMapping"/>
+                        <input type="hidden" name="attributeId" value="0"/>
+                        <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
+                        <input type="hidden" name="role" value="${managedRole}"/>
+                        <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
+                        <div class="col-md-5">
+                            <label class="form-label">Tên thuộc tính *</label>
+                            <input class="form-control" name="attributeName" required maxlength="100"
+                                   placeholder="VD: Tần số quét"/>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Kiểu dữ liệu *</label>
+                            <select class="form-select" name="dataType" required>
+                                <option value="TEXT">TEXT</option>
+                                <option value="NUMBER">NUMBER</option>
+                                <option value="BOOLEAN">BOOLEAN</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Đơn vị (có thể trống)</label>
+                            <input class="form-control" name="unit" maxlength="30" placeholder="GB, Hz, mAh..."/>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Nhóm hiển thị *</label>
+                            <input class="form-control" name="groupName" maxlength="100" required
+                                   value="${variantMode ? 'Biến thể' : 'Thông số khác'}"/>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Thứ tự hiển thị</label>
+                            <input class="form-control" type="number" name="displayOrder" min="0" value="0" required/>
+                        </div>
+                        <div class="col-md-3 d-flex flex-column justify-content-end gap-2">
+                            <label><input class="form-check-input me-1" type="checkbox" name="isRequired" value="1"/> Bắt buộc</label>
+                            <small class="text-muted">
+                                Áp dụng khi lưu SKU/Product về sau; không yêu cầu tự động cập nhật dữ liệu cũ.
+                            </small>
+                        </div>
+                        <div class="col-12">
+                            <div class="d-flex flex-wrap gap-2 management-form-actions">
+                                <button class="btn btn-primary" type="submit">
+                                    <i class="bi bi-check-lg"></i> Tạo và gán thuộc tính
+                                </button>
+                                <button class="btn btn-outline-primary" type="submit"
+                                        name="saveMode" value="definitionOnly">
+                                    <i class="bi bi-archive"></i> Chỉ tạo, chưa gán
+                                </button>
+                            </div>
+                            <div class="form-text mt-2">
+                                <c:choose>
+                                    <c:when test="${variantMode}">
+                                        <strong>Được tạo và gán thuộc tính biến thể ngay cả khi danh mục đã có SKU.</strong>
+                                        Bạn có thể bật hoặc tắt <strong>Bắt buộc</strong> khi lưu cấu hình.
+                                        Cờ này được áp dụng khi <strong>tạo hoặc sửa SKU sau đó</strong>;
+                                        SKU cũ chưa có giá trị vẫn được giữ nguyên. Nếu chỉnh sửa SKU cũ,
+                                        bạn cần nhập đủ các thuộc tính đang được đánh dấu Bắt buộc.
+                                        Hệ thống không tạo giá trị hoặc thay đổi khóa biến thể SKU cũ tự động.
+                                        Chọn “Chỉ tạo, chưa gán” nếu chưa muốn gán thuộc tính vào danh mục.
+                                    </c:when>
+                                    <c:otherwise>
+                                        <strong>Chỉ tạo, chưa gán</strong> sẽ lưu định nghĩa ATTRIBUTE;
+                                        bạn có thể gán cho danh mục sau.
+                                    </c:otherwise>
+                                </c:choose>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </section></c:when><c:otherwise>
+<c:set var="screenFound" value="${false}"/>
+<c:forEach items="${roleAttributeList}" var="attr"><c:if test="${param.itemId eq attr.attributeId.toString()}">
+<c:set var="screenFound" value="${true}"/>
+<c:set var="mapping" value="${roleMappingById[attr.attributeId]}"/>
+<c:set var="rolePresent" value="${not empty mapping and (mapping.attributeType == managedRole or mapping.attributeType == 'BOTH')}"/>
+<c:set var="roleShared" value="${not empty mapping and mapping.attributeType == 'BOTH'}"/>
+<c:choose><c:when test="${not attr.active}"><div class="alert alert-warning">Thuộc tính đã ngừng sử dụng.</div></c:when><c:otherwise>
+<p class="management-record-name"><c:out value="${attr.attributeName}"/></p><section class="management-panel management-detail-body"><h2>Cấu hình trong danh mục</h2>
+                                                <c:choose>
+                                                    <c:when test="${roleShared}">
+                                                        <p class="text-muted small mt-2 mb-1">Không sửa nhóm/thứ tự khi dùng chung hai vai trò.</p>
+                                                    </c:when>
+                                                    <c:otherwise>
+                                                        <form method="post" action="${pageContext.request.contextPath}/category"
+                                                              class="border rounded-3 p-2 mt-2" style="min-width:235px;">
+                                                            <c:if test="${param.unified eq '1'}"><input type="hidden" name="unified" value="1"/></c:if>
+<input type="hidden" name="action" value="saveRoleMapping"/>
+                                                            <input type="hidden" name="role" value="${managedRole}"/>
+                                                            <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
+                                                            <input type="hidden" name="attributeId" value="${attr.attributeId}"/>
+                                                            <input type="hidden" name="expectedSignature"
+                                                                   value="${roleSignatureById[attr.attributeId]}"/>
+                                                            <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
+                                                            <c:if test="${not empty mapping and not rolePresent}">
+                                                                <p class="small text-muted">Sẽ chuyển thành <strong>BOTH</strong> và giữ nguyên cấu hình phía trước.</p>
+                                                            </c:if>
+                                                            <label class="form-label small mb-1">Nhóm hiển thị</label>
+                                                            <input class="form-control form-control-sm mb-2" name="groupName"
+                                                                   maxlength="100" required
+                                                                   value="${not empty mapping ? fn:escapeXml(mapping.groupName) : (variantMode ? 'Biến thể' : 'Thông số khác')}"/>
+                                                            <label class="form-label small mb-1">Thứ tự</label>
+                                                            <input type="number" min="0" name="displayOrder" required
+                                                                   class="form-control form-control-sm mb-2"
+                                                                   value="${not empty mapping ? mapping.displayOrder : 0}"/>
+                                                            <label class="d-block small mb-1">
+                                                                <input class="form-check-input me-1" type="checkbox" name="isRequired" value="1"
+                                                                       ${not empty mapping and mapping.required ? 'checked' : ''}/>
+                                                                Bắt buộc
+                                                            </label>
+                                                            <small class="text-muted d-block mb-2">
+                                                                Bật/tắt Bắt buộc không sửa dữ liệu cũ.
+                                                                <c:choose>
+                                                                    <c:when test="${variantMode}">
+                                                                        SKU tạo mới hoặc được chỉnh sửa sau đó phải có giá trị nếu Bắt buộc đang bật.
+                                                                    </c:when>
+                                                                    <c:otherwise>
+                                                                        Sản phẩm tạo mới hoặc được chỉnh sửa sau đó phải có giá trị nếu Bắt buộc đang bật.
+                                                                    </c:otherwise>
+                                                                </c:choose>
+                                                            </small>
+                                                            <div class="management-form-actions"><button type="submit" class="btn btn-primary btn-sm">
+                                                                <c:choose>
+                                                                    <c:when test="${rolePresent}">Lưu cấu hình</c:when>
+                                                                    <c:otherwise>Gán thuộc tính</c:otherwise>
+                                                                </c:choose>
+                                                            </button></div>
+                                                        </form>
+                                                    </c:otherwise>
+                                                </c:choose>
+                                            </section>
+<c:if test="${rolePresent and not roleShared}"><section class="management-panel management-detail-body"><h2>Định nghĩa thuộc tính</h2>
+                                                        <form method="post" action="${pageContext.request.contextPath}/category"
+                                                              class="border rounded-3 p-2 mt-2" style="min-width:235px;">
+                                                            <c:if test="${param.unified eq '1'}"><input type="hidden" name="unified" value="1"/></c:if>
+<input type="hidden" name="action" value="updateRoleDefinition"/>
+                                                            <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
+                                                            <input type="hidden" name="attributeId" value="${attr.attributeId}"/>
+                                                            <input type="hidden" name="role" value="${managedRole}"/>
+                                                            <input type="hidden" name="roleCsrfToken" value="${roleCsrfToken}"/>
+                                                            <label class="form-label small mb-1">Tên thuộc tính</label>
+                                                            <input name="attributeName" maxlength="100" required
+                                                                   class="form-control form-control-sm mb-2"
+                                                                   value="${fn:escapeXml(attr.attributeName)}"/>
+                                                            <label class="form-label small mb-1">Kiểu dữ liệu</label>
+                                                            <select name="dataType" class="form-select form-select-sm mb-2">
+                                                                <option value="TEXT" ${attr.dataType == 'TEXT' ? 'selected' : ''}>TEXT</option>
+                                                                <option value="NUMBER" ${attr.dataType == 'NUMBER' ? 'selected' : ''}>NUMBER</option>
+                                                                <option value="BOOLEAN" ${attr.dataType == 'BOOLEAN' ? 'selected' : ''}>BOOLEAN</option>
+                                                            </select>
+                                                            <label class="form-label small mb-1">Đơn vị</label>
+                                                            <input name="unit" maxlength="30" class="form-control form-control-sm mb-2"
+                                                                   value="${fn:escapeXml(attr.unit)}"/>
+                                                            <p class="small text-muted">Chỉ lưu khi thuộc tính không phục vụ vai trò kia ở bất kỳ danh mục nào. Đổi kiểu bị chặn nếu đã có giá trị.</p>
+                                                            <div class="management-form-actions"><button class="btn btn-outline-primary btn-sm" type="submit">Lưu định nghĩa</button></div>
+                                                        </form>
+                                                    </section></c:if>
+</c:otherwise></c:choose></c:if></c:forEach>
+<c:if test="${not screenFound}"><div class="alert alert-warning">Không tìm thấy thuộc tính trong danh mục hiện tại.</div></c:if>
+</c:otherwise></c:choose>
+</div>
