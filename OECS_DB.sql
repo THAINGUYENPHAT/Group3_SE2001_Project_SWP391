@@ -374,6 +374,12 @@ CREATE TABLE dbo.ORDER_STATUS_HISTORY (
     actor_type VARCHAR(20) NULL,
     changed_by_account_id INT NULL,
     reason NVARCHAR(500) NULL,
+    delivery_event VARCHAR(20) NULL,
+    failure_category VARCHAR(24) NULL,
+    CONSTRAINT CK_ORDER_DELIVERY_EVENT CHECK (delivery_event IS NULL OR
+        (status = 'SHIPPING' AND delivery_event IN ('IN_TRANSIT','FAILED','DELIVERED','RECEIVED_BACK'))),
+    CONSTRAINT CK_ORDER_DELIVERY_FAILURE CHECK (failure_category IS NULL OR
+        failure_category IN ('CUSTOMER_REFUSED','UNREACHABLE','SHOP_ERROR','OTHER')),
     CONSTRAINT FK_ORDER_STATUS_HISTORY_ORDER FOREIGN KEY (order_id)
         REFERENCES dbo.[ORDER](order_id),
     CONSTRAINT CK_ORDER_STATUS_HISTORY_Actor CHECK (
@@ -425,17 +431,33 @@ CREATE TABLE dbo.VOUCHER_USAGE (
 
 CREATE TABLE dbo.NOTIFICATION (
     notification_id INT IDENTITY(1,1) CONSTRAINT PK_NOTIFICATION PRIMARY KEY,
-    customer_id INT NOT NULL,
+    customer_id INT NULL,
+    employee_id INT NULL,
+    variant_id INT NULL,
+    requested_by_employee_id INT NULL,
     order_id INT NULL,
     title NVARCHAR(200) NOT NULL,
     message NVARCHAR(500) NOT NULL,
     is_read BIT NOT NULL CONSTRAINT DF_NOTIFICATION_IsRead DEFAULT (0),
     created_at DATETIME2 NOT NULL CONSTRAINT DF_NOTIFICATION_CreatedAt DEFAULT (SYSDATETIME()),
+    CONSTRAINT CK_NOTIFICATION_RECIPIENT CHECK (
+        (customer_id IS NOT NULL AND employee_id IS NULL) OR
+        (customer_id IS NULL AND employee_id IS NOT NULL)),
+    CONSTRAINT CK_NOTIFICATION_STOCK_REQUEST CHECK (
+        (variant_id IS NULL AND requested_by_employee_id IS NULL) OR
+        (variant_id IS NOT NULL AND requested_by_employee_id IS NOT NULL AND employee_id IS NOT NULL AND order_id IS NOT NULL)),
+    CONSTRAINT FK_NOTIFICATION_EMPLOYEE FOREIGN KEY (employee_id) REFERENCES dbo.EMPLOYEE(employee_id),
+    CONSTRAINT FK_NOTIFICATION_VARIANT FOREIGN KEY (variant_id) REFERENCES dbo.PRODUCT_VARIANT(variant_id),
+    CONSTRAINT FK_NOTIFICATION_REQUESTER FOREIGN KEY (requested_by_employee_id) REFERENCES dbo.EMPLOYEE(employee_id),
     CONSTRAINT FK_NOTIFICATION_CUSTOMER FOREIGN KEY (customer_id)
         REFERENCES dbo.CUSTOMER(customer_id) ON DELETE CASCADE,
     CONSTRAINT FK_NOTIFICATION_ORDER FOREIGN KEY (order_id)
         REFERENCES dbo.[ORDER](order_id) ON DELETE SET NULL
 );
+
+CREATE UNIQUE INDEX UX_NOTIFICATION_STOCK_REQUEST
+    ON dbo.NOTIFICATION(employee_id, order_id, variant_id) WHERE variant_id IS NOT NULL;
+GO
 
 CREATE TABLE dbo.PAYMENT_TRANSACTION (
     transaction_id BIGINT IDENTITY(1,1) CONSTRAINT PK_PAYMENT_TRANSACTION PRIMARY KEY,
@@ -576,6 +598,9 @@ CREATE TABLE dbo.RETURN_REQUEST_HISTORY (
     status VARCHAR(30) NOT NULL,
     updated_by_employee_id INT NULL,
     note NVARCHAR(1000) NULL,
+    delivery_event VARCHAR(20) NULL,
+    CONSTRAINT CK_RETURN_DELIVERY_EVENT CHECK (delivery_event IS NULL OR
+        (status = 'QC_FAILED' AND delivery_event IN ('IN_TRANSIT','FAILED','DELIVERED'))),
 
     updated_at DATETIME2 NOT NULL
         CONSTRAINT DF_RETURN_REQUEST_HISTORY_UpdatedAt
@@ -603,29 +628,6 @@ CREATE TABLE dbo.RETURN_REQUEST_HISTORY (
         ))
 );
 
-
-CREATE TABLE dbo.DELIVERY_ATTEMPT (
-    delivery_id INT IDENTITY(1,1) CONSTRAINT PK_DELIVERY_ATTEMPT PRIMARY KEY,
-    order_id INT NULL REFERENCES dbo.[ORDER](order_id),
-    request_product_id INT NULL REFERENCES dbo.RETURN_REQUEST_PRODUCT(request_product_id),
-    status VARCHAR(20) NOT NULL,
-    reason NVARCHAR(500) NULL,
-    failure_category VARCHAR(24) NULL,
-    CONSTRAINT CK_DELIVERY_FAILURE_CATEGORY CHECK (failure_category IS NULL OR failure_category IN ('CUSTOMER_REFUSED','UNREACHABLE','SHOP_ERROR','OTHER')),
-    started_at DATETIME2 NOT NULL CONSTRAINT DF_DELIVERY_STARTED DEFAULT (SYSDATETIME()),
-    finished_at DATETIME2 NULL,
-    CONSTRAINT CK_DELIVERY_SOURCE CHECK ((order_id IS NOT NULL AND request_product_id IS NULL)
-        OR (order_id IS NULL AND request_product_id IS NOT NULL)),
-    CONSTRAINT CK_DELIVERY_STATUS CHECK (status IN ('IN_TRANSIT','FAILED','DELIVERED','RECEIVED_BACK')),
-    CONSTRAINT CK_DELIVERY_RESULT CHECK (
-        (status='IN_TRANSIT' AND finished_at IS NULL AND reason IS NULL)
-        OR (status<>'IN_TRANSIT' AND finished_at IS NOT NULL
-            AND (status NOT IN ('FAILED','RECEIVED_BACK') OR NULLIF(LTRIM(RTRIM(reason)),N'') IS NOT NULL)))
-);
-GO
-CREATE INDEX IX_DELIVERY_ORDER ON dbo.DELIVERY_ATTEMPT(order_id,delivery_id DESC) WHERE order_id IS NOT NULL;
-CREATE INDEX IX_DELIVERY_RETURN ON dbo.DELIVERY_ATTEMPT(request_product_id,delivery_id DESC) WHERE request_product_id IS NOT NULL;
-GO
 
 CREATE TABLE dbo.REFUND (
     refund_id BIGINT IDENTITY(1,1) NOT NULL,
@@ -766,28 +768,6 @@ CREATE TABLE dbo.VARIANT_ATTRIBUTE_VALUE (
     ),
     CONSTRAINT CK_VARIANT_ATTRIBUTE_VALUE_NonEmpty CHECK (
         text_value IS NULL OR LEN(LTRIM(RTRIM(text_value))) > 0
-    )
-);
-
-CREATE TABLE dbo.STOCK_REPLENISHMENT_REQUEST (
-    request_id INT IDENTITY(1,1) CONSTRAINT PK_STOCK_REPLENISHMENT_REQUEST PRIMARY KEY,
-    order_id INT NOT NULL,
-    variant_id INT NOT NULL,
-    order_quantity INT NOT NULL,
-    requested_by_employee_id INT NOT NULL,
-    requested_at DATETIME2(3) NOT NULL CONSTRAINT DF_STOCK_REQUEST_DATE DEFAULT (SYSUTCDATETIME()),
-    status VARCHAR(20) NOT NULL CONSTRAINT DF_STOCK_REQUEST_STATUS DEFAULT ('PENDING'),
-    acknowledged_by_employee_id INT NULL,
-    acknowledged_at DATETIME2(3) NULL,
-    CONSTRAINT UQ_STOCK_REQUEST_ORDER_VARIANT UNIQUE (order_id, variant_id),
-    CONSTRAINT FK_STOCK_REQUEST_ORDER FOREIGN KEY (order_id) REFERENCES dbo.[ORDER](order_id),
-    CONSTRAINT FK_STOCK_REQUEST_VARIANT FOREIGN KEY (variant_id) REFERENCES dbo.PRODUCT_VARIANT(variant_id),
-    CONSTRAINT FK_STOCK_REQUEST_EMPLOYEE FOREIGN KEY (requested_by_employee_id) REFERENCES dbo.EMPLOYEE(employee_id),
-    CONSTRAINT FK_STOCK_REQUEST_ACK_EMPLOYEE FOREIGN KEY (acknowledged_by_employee_id) REFERENCES dbo.EMPLOYEE(employee_id),
-    CONSTRAINT CK_STOCK_REQUEST_QUANTITY CHECK (order_quantity > 0),
-    CONSTRAINT CK_STOCK_REQUEST_STATUS CHECK (
-        (status = 'PENDING' AND acknowledged_by_employee_id IS NULL AND acknowledged_at IS NULL)
-        OR (status = 'ACKNOWLEDGED' AND acknowledged_by_employee_id IS NOT NULL AND acknowledged_at IS NOT NULL)
     )
 );
 
@@ -1637,11 +1617,13 @@ SELECT order_id, payment_method, total_amount, CONCAT('DEMO-VNPAY-', order_id),
 FROM dbo.[ORDER]
 WHERE payment_method = 'VNPAY' AND payment_status = 'PAID' AND total_amount > 0;
 
-INSERT INTO dbo.DELIVERY_ATTEMPT (order_id, status, started_at)
-SELECT o.order_id, 'IN_TRANSIT', MAX(h.updated_at)
+INSERT INTO dbo.ORDER_STATUS_HISTORY
+    (order_id, old_status, status, actor_type, reason, updated_at, delivery_event)
+SELECT o.order_id, 'SHIPPING', 'SHIPPING', 'SYSTEM', N'Bắt đầu giao hàng.',
+       MAX(h.updated_at), 'IN_TRANSIT'
 FROM dbo.[ORDER] o
 JOIN dbo.ORDER_STATUS_HISTORY h ON h.order_id = o.order_id AND h.status = 'SHIPPING'
-WHERE o.order_status = 'SHIPPING'
+WHERE o.order_status = 'SHIPPING' AND h.delivery_event IS NULL
 GROUP BY o.order_id;
 
 INSERT INTO BRAND (brand_name, logo_url)

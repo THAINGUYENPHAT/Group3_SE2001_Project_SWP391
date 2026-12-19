@@ -91,7 +91,7 @@ public class DashboardDAO extends DBContext {
                 + "COUNT(CASE WHEN order_status='CANCELLED' AND cancellation_source='CUSTOMER' AND d.order_id IS NULL THEN 1 END) AS customer_cancelled, "
                 + "COUNT(CASE WHEN order_status='CANCELLED' AND cancellation_source='STAFF' AND d.order_id IS NULL THEN 1 END) AS staff_cancelled, "
                 + "COUNT(CASE WHEN order_status='CANCELLED' AND d.order_id IS NOT NULL THEN 1 END) AS delivery_cancelled "
-                + "FROM dbo.[ORDER] o LEFT JOIN (SELECT DISTINCT order_id FROM dbo.DELIVERY_ATTEMPT WHERE status='RECEIVED_BACK' AND order_id IS NOT NULL) d ON d.order_id=o.order_id "
+                + "FROM dbo.[ORDER] o LEFT JOIN (SELECT DISTINCT order_id FROM dbo.ORDER_STATUS_HISTORY WHERE delivery_event='RECEIVED_BACK') d ON d.order_id=o.order_id "
                 + "WHERE o.created_at >= ? AND o.created_at < ?";
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {

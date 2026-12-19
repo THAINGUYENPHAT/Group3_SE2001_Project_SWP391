@@ -104,9 +104,9 @@ public final class OrderWorkflowService {
                 }
 
                 if ("SHIPPING".equals(next)) {
-                    new dao.DeliveryDAO().dispatchOrder(connection, orderId);
+                    new dao.DeliveryDAO().dispatchOrder(connection, orderId, staffId);
                 } else if ("COMPLETED".equals(next)) {
-                    new dao.DeliveryDAO().completeOrder(connection, orderId);
+                    new dao.DeliveryDAO().completeOrder(connection, orderId, staffId);
                 }
 
                 // BR-24: Record the transition and notify the customer.

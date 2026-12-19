@@ -274,7 +274,7 @@ public class OrderDAO {
                 + "h.actor_type, h.updated_at "
                 + "FROM dbo.ORDER_STATUS_HISTORY h, dbo.[ORDER] o, dbo.CUSTOMER c "
                 + "WHERE h.order_id = o.order_id AND o.customer_id = c.customer_id "
-                + "AND c.account_id = ? AND o.order_id = ? "
+                + "AND c.account_id = ? AND o.order_id = ? AND h.delivery_event IS NULL "
                 + "ORDER BY h.updated_at, h.status_id";
 
         List<Map<String, Object>> history = new ArrayList<>();
