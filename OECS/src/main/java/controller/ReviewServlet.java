@@ -188,6 +188,10 @@ public class ReviewServlet extends HttpServlet {
 
                 if (existingReview != null) {
                     request.setAttribute("review", existingReview);
+                    request.setAttribute("canEditReview",
+                            reviewDAO.canEditReview(
+                                    existingReview.getReviewId(),
+                                    user.getAccountId()));
 
                     request.getRequestDispatcher(
                             "/WEB-INF/review/detail.jsp")
@@ -220,6 +224,11 @@ public class ReviewServlet extends HttpServlet {
                     }
                 }
             }
+        } catch (SQLException e) {
+            Logger.getLogger(ReviewServlet.class.getName())
+                    .log(Level.SEVERE, "Lỗi kiểm tra điều kiện đánh giá", e);
+            setError(request, "Không thể kiểm tra điều kiện đánh giá.");
+            redirectOrders(request, response);
         } catch (NumberFormatException e) {
             setError(request, "Order Item không hợp lệ.");
             redirectOrders(request, response);
@@ -362,44 +371,38 @@ public class ReviewServlet extends HttpServlet {
             int reviewId = Integer.parseInt(
                     request.getParameter("id"));
 
-            ProductReview review =
-                    reviewDAO.getReviewByIdAndUserId(
-                            reviewId, user.getAccountId());
+            boolean canEdit = reviewDAO.canEditReview(
+                    reviewId, user.getAccountId());
 
-            if (review == null) {
-                boolean expired = false;
+            if (!canEdit) {
+                setError(request,
+                        "Đánh giá đã quá thời hạn sửa hoặc sản phẩm đã "
+                        + "có yêu cầu trả hàng nên không thể chỉnh sửa.");
+                response.sendRedirect(
+                        request.getContextPath() + "/review?view=list");
+            } else {
+                ProductReview review =
+                        reviewDAO.getReviewByIdAndUserId(
+                                reviewId, user.getAccountId());
 
-                try {
-                    expired = !reviewDAO.canEditReview(
-                            reviewId, user.getAccountId());
-
-                } catch (SQLException ex) {
-                    Logger.getLogger(ReviewServlet.class.getName())
-                            .log(Level.SEVERE, null, ex);
-                }
-
-                if (expired) {
-                    setError(request,
-                            "Đánh giá đã quá thời hạn sửa 7 ngày.");
-
-                    response.sendRedirect(
-                            request.getContextPath()
-                            + "/review?view=list");
-                } else {
+                if (review == null) {
                     setError(request,
                             "Không tìm thấy đánh giá hoặc "
                             + "bạn không có quyền chỉnh sửa.");
-
                     redirectOrders(request, response);
+                } else {
+                    request.setAttribute("review", review);
+                    request.getRequestDispatcher(
+                            "/WEB-INF/review/edit.jsp")
+                            .forward(request, response);
                 }
-            } else {
-                request.setAttribute("review", review);
-
-                request.getRequestDispatcher(
-                        "/WEB-INF/review/edit.jsp")
-                        .forward(request, response);
             }
 
+        } catch (SQLException e) {
+            Logger.getLogger(ReviewServlet.class.getName())
+                    .log(Level.SEVERE, "Lỗi kiểm tra quyền chỉnh sửa đánh giá", e);
+            setError(request, "Không thể kiểm tra điều kiện chỉnh sửa đánh giá.");
+            redirectOrders(request, response);
         } catch (NumberFormatException e) {
             setError(request, "Review ID không hợp lệ.");
             redirectOrders(request, response);
