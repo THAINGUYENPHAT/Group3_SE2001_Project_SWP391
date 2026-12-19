@@ -162,25 +162,27 @@ public final class SkuAssignmentDAO {
 
     // Phân biệt SKU bán lại với SKU đang gắn vào một đơn khác.
     // Đối chiếu đúng cặp đơn và SKU, chỉ công nhận lần nhập kho bán có chứng từ.
-    static String returnedGood(String line, String order) {
+    static String returnedToStock(String line, String order) {
         return "(" + order + ".order_status='COMPLETED' AND EXISTS ("
                 + "SELECT 1 FROM dbo.RETURN_REQUEST rr, dbo.RETURN_REQUEST_PRODUCT rp, "
                 + "dbo.INVENTORY_MOVEMENT im "
-                + "WHERE rp.request_id=rr.request_id AND im.movement_type='RETURN_GOOD' "
+                + "WHERE rp.request_id=rr.request_id AND im.movement_type IN ('RETURN_GOOD','RETURN_DEFECTIVE') "
                 + "AND im.note=CONCAT(N'Dòng trả #',rp.request_product_id,N' | SKU #',rp.sku_id) "
                 + "AND rr.order_id=" + line + ".order_id AND rp.sku_id=" + line + ".sku_id))";
     }
 
     public void validateAssigned(Connection c, int orderId) throws SQLException {
-        String sql = "SELECT op.quantity, op.sku_code_snapshot, "
+        String sql = "SELECT op.quantity, op.sku_code_snapshot, " +
+                "CASE WHEN EXISTS (SELECT 1 FROM dbo.PRODUCT_SKU s WITH (HOLDLOCK) " +
+                "WHERE s.sku_id=op.sku_id AND s.is_active=1 AND s.is_defective=0) THEN 1 ELSE 0 END AS usable_sku, "
                 + "CASE WHEN EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT otherLine WITH (HOLDLOCK), "
                 + "dbo.[ORDER] otherOrder WITH (HOLDLOCK) "
                 + "WHERE otherOrder.order_id=otherLine.order_id "
                 + "AND otherLine.sku_id=op.sku_id AND otherLine.order_id<>op.order_id "
-                + "AND otherOrder.order_status NOT IN ('CANCELLED','EXPIRED') "
+                + "AND (otherOrder.order_status NOT IN ('CANCELLED','EXPIRED') OR (otherOrder.order_status='CANCELLED' AND otherOrder.stock_restored_at IS NULL AND otherLine.sku_code_snapshot IS NOT NULL)) "
                 + "AND NOT (otherOrder.order_status IN ('PENDING_PAYMENT','PENDING_CONFIRMATION') "
                 + "AND otherLine.sku_code_snapshot IS NULL) "
-                + "AND NOT " + returnedGood("otherLine", "otherOrder") + ") THEN 1 ELSE 0 END AS used_elsewhere "
+                + "AND NOT " + returnedToStock("otherLine", "otherOrder") + ") THEN 1 ELSE 0 END AS used_elsewhere "
                 + "FROM dbo.ORDER_PRODUCT op WITH (UPDLOCK,HOLDLOCK) WHERE op.order_id=?";
         boolean found = false;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
@@ -189,7 +191,7 @@ public final class SkuAssignmentDAO {
                 while (rs.next()) {
                     found = true;
                     String code = rs.getString("sku_code_snapshot");
-                    if (rs.getInt("quantity") != 1 || code == null || code.trim().isEmpty() || rs.getBoolean("used_elsewhere")) {
+                    if (!rs.getBoolean("usable_sku") || rs.getInt("quantity") != 1 || code == null || code.trim().isEmpty() || rs.getBoolean("used_elsewhere")) {
                         throw new IllegalArgumentException("SKU vật lý của đơn chưa hợp lệ hoặc đang thuộc đơn khác. Cần kiểm tra lại trước khi đóng gói/giao hàng.");
                     }
                 }
@@ -251,15 +253,15 @@ public final class SkuAssignmentDAO {
         String options = "SELECT s.sku_id,s.sku_code FROM dbo.PRODUCT_SKU s" + update
                 + ", dbo.PRODUCT_VARIANT v" + hold + ", dbo.PRODUCT p" + hold
                 + "WHERE v.variant_id=s.variant_id AND p.product_id=v.product_id "
-                + "AND s.variant_id=? AND s.is_active=1 AND v.is_active=1 "
+                + "AND s.variant_id=? AND s.is_active=1 AND s.is_defective=0 AND v.is_active=1 "
                 + "AND NOT EXISTS (SELECT 1 FROM dbo.ORDER_PRODUCT otherLine" + hold
                 + ", dbo.[ORDER] otherOrder" + hold
                 + "WHERE otherOrder.order_id=otherLine.order_id "
                 + "AND otherLine.sku_id=s.sku_id AND otherLine.order_id<>? "
-                + "AND otherOrder.order_status NOT IN ('CANCELLED','EXPIRED') "
+                + "AND (otherOrder.order_status NOT IN ('CANCELLED','EXPIRED') OR (otherOrder.order_status='CANCELLED' AND otherOrder.stock_restored_at IS NULL AND otherLine.sku_code_snapshot IS NOT NULL)) "
                 + "AND NOT (otherOrder.order_status IN ('PENDING_PAYMENT','PENDING_CONFIRMATION') "
                 + "AND otherLine.sku_code_snapshot IS NULL) "
-                + "AND NOT " + returnedGood("otherLine", "otherOrder") + ") "
+                + "AND NOT " + returnedToStock("otherLine", "otherOrder") + ") "
                 + "ORDER BY s.sku_id";
         try (PreparedStatement ps = c.prepareStatement(options)) {
             for (Group g : byVariant.values()) {

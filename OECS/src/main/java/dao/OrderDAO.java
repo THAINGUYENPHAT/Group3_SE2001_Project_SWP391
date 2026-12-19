@@ -3,6 +3,7 @@ package dao;
 import db.CheckoutConnectionFactory;
 import db.DBContext;
 import model.Order;
+import service.VariantTitleFormatter;
 
 import java.math.BigDecimal;
 import java.sql.*;
@@ -50,10 +51,10 @@ public class OrderDAO {
         return conn;
     }
 
-    // UC-8.2 - View Order History
+    // UC-08.2 - View Order History
 
     /**
-     * UC-8.2 AF01 matches an exact order ID or literal keywords in product names and assigned SKU
+     * UC-08.2 AF-01 matches an exact order ID or literal keywords in product names and assigned SKU
      * codes for the same account.
      */
     private int bindSearch(PreparedStatement ps, int accountId, String query)
@@ -79,7 +80,7 @@ public class OrderDAO {
         return index;
     }
 
-    /** UC-8.2 / BR-03: Count matching orders for the signed-in customer only. */
+    /** UC-08.2 / BR-02: Count matching orders for the signed-in customer only. */
     public Map<String, Long> countPurchasesByStatus(
             int accountId, String query) throws SQLException {
 
@@ -112,7 +113,7 @@ public class OrderDAO {
     }
 
     /**
-     * UC-8.2 (BR-03) returns the customer's matching orders by creation time and ID, newest
+     * UC-08.2 (BR-02) returns the customer's matching orders by creation time and ID, newest
      * first. An empty status list includes all statuses.
      */
     public List<Order> findPurchasePage(
@@ -159,7 +160,7 @@ public class OrderDAO {
     }
 
     /**
-     * UC-8.2 and UC-8.3 (BR-03, BR-27) load saved quantities and prices for owned orders. Only
+     * UC-08.2 and UC-08.3 (BR-02) load saved quantities and prices for owned orders. Only
      * unreviewed lines within seven days of completed delivery can be reviewed.
      */
     public Map<Integer, List<Map<String, Object>>> findItemsForOrders(
@@ -180,7 +181,7 @@ public class OrderDAO {
 
         String sql = "SELECT i.order_product_id, i.order_id, i.sku_id, v.variant_id, v.product_id, "
                 + "i.price, i.quantity, o.order_status, "
-                // BR-27: Check each purchased unit without a query per item.
+                // UC-12.1: Check each purchased unit without a query per item.
                 + "CASE WHEN o.order_status = 'COMPLETED' "
                 + "AND o.delivered_at BETWEEN DATEADD(DAY, -7, SYSDATETIME()) AND SYSDATETIME() "
                 + "AND NOT EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW pr "
@@ -234,7 +235,7 @@ public class OrderDAO {
         return String.join(", ", Collections.nCopies(size, "?"));
     }
 
-    /** UC-8.3 / BR-03: Return null if the order is missing or belongs to another account. */
+    /** UC-08.3 / BR-02: Return null if the order is missing or belongs to another account. */
     public Order findByIdAndUser(int orderId, int accountId)
             throws SQLException {
 
@@ -264,7 +265,7 @@ public class OrderDAO {
     }
 
     /**
-     * UC-8.3 (BR-03) reads the owned order's events in chronological order to build the tracking
+     * UC-08.3 (BR-02) reads the owned order's events in chronological order to build the tracking
      * timeline.
      */
     public List<Map<String, Object>> findHistory(
@@ -273,8 +274,10 @@ public class OrderDAO {
         String sql = "SELECT h.status, h.old_status, h.reason, "
                 + "h.actor_type, h.updated_at "
                 + "FROM dbo.ORDER_STATUS_HISTORY h, dbo.[ORDER] o, dbo.CUSTOMER c "
-                + "WHERE h.order_id = o.order_id AND o.customer_id = c.customer_id "
-                + "AND c.account_id = ? AND o.order_id = ? AND h.delivery_event IS NULL "
+                + "WHERE h.order_id = o.order_id "
+                + "AND o.customer_id = c.customer_id "
+                + "AND c.account_id = ? AND o.order_id = ? "
+                + "AND h.delivery_event IS NULL "
                 + "ORDER BY h.updated_at, h.status_id";
 
         List<Map<String, Object>> history = new ArrayList<>();
@@ -305,7 +308,7 @@ public class OrderDAO {
         return history;
     }
 
-    // UC-8.1 - Place Order
+    // UC-08.1 - Place Order
 
     public static final class CartLine {
         public final int cartItemId;
@@ -313,13 +316,15 @@ public class OrderDAO {
         public final int skuId;
         public final int quantity;
         public final BigDecimal price;
+        public final String productName;
 
-        CartLine(int cartItemId, int variantId, int skuId, int quantity, BigDecimal price) {
+        CartLine(int cartItemId, int variantId, int skuId, int quantity, BigDecimal price, String productName) {
             this.cartItemId = cartItemId;
             this.variantId = variantId;
             this.skuId = skuId;
             this.quantity = quantity;
             this.price = price;
+            this.productName = productName;
         }
     }
 
@@ -338,7 +343,7 @@ public class OrderDAO {
     }
 
     /**
-     * UC-8.1 (BR-02) resolves the customer ID only for an active account that is neither deleted
+     * UC-08.1 (BR-01, BR-02) resolves the customer ID only for an active account that is neither deleted
      * nor currently locked.
      */
     public int requireActiveCustomer(Connection conn, int userId) throws SQLException {
@@ -358,7 +363,7 @@ public class OrderDAO {
     }
 
     /**
-     * UC-8.1 (BR-03) reads an owned delivery address under lock and copies its recipient details
+     * UC-08.1 (BR-02, FR-03) reads an owned delivery address under lock and copies its recipient details
      * into the order.
      */
     public void loadShippingAddress(Connection conn, Order order) throws SQLException {
@@ -379,25 +384,29 @@ public class OrderDAO {
     }
 
     /**
-     * UC-8.1 (BR-09, BR-08, BR-41) locks selected cart lines and variants, reads current prices
-     * and checks stock after reservations and defects.
+     * UC-08.1 (BR-07, BR-08, BR-09, BR-28): Lock selected cart lines and validate
+     * current prices and usable stock (physical stock minus defective units).
      */
     public List<CartLine> lockCartItems(Connection conn, int customerId, List<Integer> selectedIds)
             throws SQLException {
         boolean selectedMode = selectedIds != null;
         List<CartLine> lines = new ArrayList<>();
+        List<String> unavailable = new ArrayList<>();
         StringBuilder itemsSql = new StringBuilder("SELECT ci.CART_PRODUCT_id, ci.variant_id, "
-                + "ci.quantity, v.price, v.stock_quantity, v.defective_quantity, "
+                + "ci.quantity, p.product_name, v.price, v.stock_quantity, v.defective_quantity, "
                 + "v.is_active AS variant_active, p.is_active AS product_active, p.is_archived, "
-                + "c.is_active AS category_active, b.is_active AS brand_active, k.sku_id "
-                + "FROM dbo.CART_PRODUCT ci WITH (UPDLOCK, HOLDLOCK), "
-                + "dbo.PRODUCT p, dbo.CATEGORY c, dbo.BRAND b, "
-                + "dbo.PRODUCT_VARIANT v WITH (UPDLOCK, HOLDLOCK) "
-                + "OUTER APPLY ( SELECT MIN(s.sku_id) AS sku_id "
+                + "c.is_active AS category_active, b.is_active AS brand_active, "
+                // BR-07: Keep the cart line visible even when no active SKU exists.
+                + "(SELECT MIN(s.sku_id) "
                 + "FROM dbo.PRODUCT_SKU s WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE s.variant_id = v.variant_id AND s.is_active = 1 ) k "
-                + "WHERE ci.variant_id = v.variant_id AND v.product_id = p.product_id "
-                + "AND p.category_id = c.category_id AND p.brand_id = b.brand_id "
+                + "WHERE s.variant_id = v.variant_id AND s.is_active = 1) AS sku_id "
+                + "FROM dbo.CART_PRODUCT ci WITH (UPDLOCK, HOLDLOCK), "
+                + "dbo.PRODUCT_VARIANT v WITH (UPDLOCK, HOLDLOCK), "
+                + "dbo.PRODUCT p, dbo.CATEGORY c, dbo.BRAND b "
+                + "WHERE ci.variant_id = v.variant_id "
+                + "AND v.product_id = p.product_id "
+                + "AND p.category_id = c.category_id "
+                + "AND p.brand_id = b.brand_id "
                 + "AND ci.customer_id = ? ");
         if (selectedMode) {
             itemsSql.append("AND ci.CART_PRODUCT_id IN (").append(placeholders(selectedIds.size())).append(") ");
@@ -419,33 +428,29 @@ public class OrderDAO {
                     BigDecimal price = rs.getBigDecimal("price");
                     int available = rs.getInt("stock_quantity")
                             - rs.getInt("defective_quantity");
-                    if (!rs.getBoolean("variant_active") || !rs.getBoolean("product_active")
-                            || rs.getBoolean("is_archived") || !rs.getBoolean("category_active")
-                            || !rs.getBoolean("brand_active")) {
-                        throw new IllegalArgumentException("Variant #" + variantId
-                                + " đã ngừng kinh doanh.");
-                    }
-                    if (quantity <= 0 || quantity > available || price == null
-                            || price.signum() < 0) {
-                        throw new IllegalArgumentException("Variant #" + variantId
-                                + " không đủ hàng hoặc không hợp lệ.");
-                    }
-
-                    // BR-23 defers assignment of individual physical units until confirmation.
+                    String name = rs.getString("product_name");
                     int skuId = rs.getInt("sku_id");
-                    if (rs.wasNull() || skuId <= 0) {
-                        throw new IllegalArgumentException("Biến thể #" + variantId
-                                + " chưa có SKU hoạt động để tạo dòng hàng.");
+                    boolean active = rs.getBoolean("variant_active") && rs.getBoolean("product_active")
+                            && !rs.getBoolean("is_archived") && rs.getBoolean("category_active")
+                            && rs.getBoolean("brand_active") && skuId > 0;
+                    if (!active || quantity <= 0 || quantity > available || price == null || price.signum() < 0) {
+                        unavailable.add(name + " (biến thể #" + variantId + ")");
+                    } else {
+                        // BR-18: This provisional SKU identifies the variant until confirmation.
+                        lines.add(new CartLine(cartItemId, variantId, skuId, quantity, price, name));
                     }
-                    lines.add(new CartLine(cartItemId, variantId, skuId, quantity, price));
                 }
             }
+        }
+        if (!unavailable.isEmpty()) {
+            throw new IllegalArgumentException("Sản phẩm không còn khả dụng hoặc không đủ hàng: "
+                    + String.join(", ", unavailable) + ".");
         }
         return lines;
     }
 
     /**
-     * UC-8.1 (BR-13, BR-15) locks the voucher and checks validity, minimum spend and usage
+     * UC-08.1 (BR-11, BR-13) locks the voucher and checks validity, minimum spend and usage
      * limits. Cancelled and expired orders no longer consume a use.
      */
     public VoucherResult lockVoucher(Connection conn, int customerId, String voucherCode,
@@ -508,7 +513,7 @@ public class OrderDAO {
     }
 
     /**
-     * BR-17: Set the initial deadline once, relative to order creation.
+     * BR-14: Set the initial deadline once, relative to order creation.
      * SQL Server stores created_at in local time and payment_expires_at in UTC.
      */
     public void setPaymentExpiration(Connection conn, int orderId, int minutes) throws SQLException {
@@ -525,8 +530,8 @@ public class OrderDAO {
     }
 
     /**
-     * UC-8.1 (BR-13) records the selected voucher once inside the order transaction after the
-     * reservation succeeds.
+     * UC-08.1 (BR-13): Save voucher usage with the order. Cancelled and expired
+     * orders retain the record but no longer consume a use.
      */
     public void recordVoucherUsage(Connection conn, int voucherId, int orderId) throws SQLException {
         String sql = "INSERT INTO dbo.VOUCHER_USAGE (voucher_id, order_id, used_at) "
@@ -541,7 +546,7 @@ public class OrderDAO {
     }
 
     /**
-     * UC-8.1 removes only the purchased lines owned by this customer. A missing line aborts the
+     * UC-08.1 removes only the purchased lines owned by this customer. A missing line aborts the
      * transaction.
      */
     public void removePurchasedItems(Connection conn, int customerId, List<CartLine> lines) throws SQLException {
@@ -558,7 +563,7 @@ public class OrderDAO {
     }
 
     /**
-     * UC-8.1 AF03 (BR-03) finds the saved order for the same account and checkout token,
+     * UC-08.1 (BR-02) finds the saved order for the same account and checkout token,
      * including its current payment state.
      */
     public Order findByToken(
@@ -583,7 +588,7 @@ public class OrderDAO {
     }
 
     /**
-     * UC-8.1 saves the delivery details, totals, initial statuses and checkout token in the
+     * UC-08.1 saves the delivery details, totals, initial statuses and checkout token in the
      * caller's transaction and returns the generated order ID.
      */
     public int insert(Connection conn, Order order, String checkoutToken)
@@ -636,8 +641,8 @@ public class OrderDAO {
     }
 
     /**
-     * UC-8.1 saves the original name, price and quantity with a provisional SKU. Physical units
-     * are assigned at confirmation under BR-23.
+     * UC-08.1 saves the original name, price and quantity with a provisional SKU. Physical units
+     * are assigned at confirmation under BR-18.
      */
     public void insertItem(
             Connection conn, int orderId, int skuId,
@@ -648,7 +653,8 @@ public class OrderDAO {
                 + "product_name_snapshot, sku_code_snapshot) "
                 + "SELECT ?, s.sku_id, ?, ?, p.product_name, NULL "
                 + "FROM dbo.PRODUCT_SKU s, dbo.PRODUCT_VARIANT v, dbo.PRODUCT p "
-                + "WHERE s.variant_id = v.variant_id AND v.product_id = p.product_id "
+                + "WHERE s.variant_id = v.variant_id "
+                + "AND v.product_id = p.product_id "
                 + "AND s.sku_id = ? "
                 + "AND s.is_active = 1 "
                 + "AND v.is_active = 1 "
@@ -670,7 +676,7 @@ public class OrderDAO {
     }
 
     /**
-     * UC-8.1 records the initial status and customer account in the same transaction as the
+     * UC-08.1 records the initial status and customer account in the same transaction as the
      * order.
      */
     public void addHistory(Connection conn, int orderId, String status, int accountId)
@@ -747,6 +753,15 @@ public class OrderDAO {
         return order;
     }
 
+    /**
+     * UC-08.2 and UC-08.3 map an order line for the customer's order history and detail views.
+     * Adds the same title and color used at checkout while retaining the original fields
+     * for the order success page.
+     *
+     * @param rs the current row of the order item query
+     * @return the order line with display fields, price, quantity and SKU information
+     * @throws SQLException if a column cannot be read
+     */
     private Map<String, Object> mapItem(ResultSet rs)
             throws SQLException {
 
@@ -769,11 +784,14 @@ public class OrderDAO {
         item.put("orderProductId", rs.getInt("order_product_id"));
         item.put("skuId", rs.getInt("sku_id"));
         item.put("variantId", rs.getInt("variant_id"));
-        item.put("variantLabel", rs.getString("variant_label"));
+        String productName = rs.getString("product_name");
+        String variantLabel = rs.getString("variant_label");
+        item.put("productName", productName);
+        item.put("variantLabel", variantLabel);
+        item.putAll(VariantTitleFormatter.formatOrderItem(productName, variantLabel));
         item.put("productId", rs.getInt("product_id"));
         item.put("imageUrl", rs.getString("image_url"));
         item.put("skuCode", sku);
-        item.put("productName", rs.getString("product_name"));
         item.put("price", rs.getBigDecimal("price"));
         item.put("quantity", rs.getInt("quantity"));
 

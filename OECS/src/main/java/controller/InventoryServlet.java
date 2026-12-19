@@ -437,7 +437,8 @@ public class InventoryServlet extends HttpServlet {
                     user.getEmployeeId(),
                     user.getAccountId(),
                     version,
-                    request.getRemoteAddr()
+                    request.getRemoteAddr(),
+                    request.getParameter("skuCodes")
             );
 
             session.setAttribute(

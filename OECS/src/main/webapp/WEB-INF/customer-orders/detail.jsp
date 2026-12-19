@@ -13,7 +13,7 @@
 
 <c:set var="status" value="${order.orderStatus}"/>
 <jsp:useBean id="paymentClock" class="java.util.Date" scope="page"/>
-<%-- UC-10 (BR-17, BR-18): Only show payment while the original deadline is open. --%>
+<%-- UC-10 (BR-14): Only show payment while the original deadline is open. --%>
 <c:set var="awaitingPayment" value="${order.orderStatus eq 'PENDING_PAYMENT'
         and order.paymentMethod eq 'VNPAY' and order.totalAmount gt 0 and order.paymentStatus ne 'PAID'}"/>
 <c:set var="verifyingPayment" value="${awaitingPayment and (order.paymentStatus eq 'PENDING'
@@ -301,7 +301,7 @@
 
 <section id="order-detail" data-order-state="${order.orderId}|<c:out value='${status}'/>|<c:out value='${order.paymentStatus}'/>|<c:out value='${order.cancelRequestStatus}'/>|${canCancelOrder}|${verifyingPayment}" aria-labelledby="order-title">
 
-    <%-- 1. UC-8.3: Order overview --%>
+    <%-- 1. UC-08.3: Order overview --%>
 
     <div class="bar mb-2">
 
@@ -465,16 +465,10 @@
 
                         <div>
 
-                            <strong>
-
-                                <c:out value="${item.productName}"
-                                       default="Sản phẩm đã đặt"/>
-
-                            </strong>
-
-                            <small class="d-block text-secondary mt-1">
-                                <c:out value="${item.variantLabel}"/>
-                            </small>
+                            <strong><c:out value="${item.displayName}"/></strong>
+                            <c:if test="${not empty item.color}">
+                                <small class="d-block text-secondary mt-1">Màu sắc: <c:out value="${item.color}"/></small>
+                            </c:if>
 
                             <c:if test="${(status eq 'COMPLETED' or status eq 'DELIVERED') and item.quantity eq 1 and not empty item.skuCode and item.skuCode ne 'Chưa gán' and item.skuCode ne 'Không gán'}">
                                 <span class="return-device-code mt-1">Mã định danh: <c:out value="${item.skuCode}"/></span>
@@ -580,19 +574,14 @@
 
                 </div>
 
-                <div class="bar mb-2">
-
-                    <span>Phí vận chuyển</span>
-
-                    <span class="price">
-
-                        <fmt:formatNumber
-                            value="${order.shippingFee}"
-                            pattern="#,##0"/> ₫
-
-                    </span>
-
-                </div>
+                <c:if test="${order.shippingFee gt 0}">
+                    <div class="bar mb-2">
+                        <span>Phí vận chuyển</span>
+                        <span class="price">
+                            <fmt:formatNumber value="${order.shippingFee}" pattern="#,##0"/> ₫
+                        </span>
+                    </div>
+                </c:if>
 
                 <c:if test="${order.discountAmount gt 0}">
 
@@ -700,7 +689,7 @@
 
                 </c:if>
 
-                <%-- 7. BR-20: Cancellation options --%>
+                <%-- 7. BR-16: Cancellation options --%>
 
                 <c:choose>
 
@@ -848,7 +837,7 @@
         </section>
     </c:if>
 
-    <%-- 10. UC-8.4: Confirm cancellation or request staff approval --%>
+    <%-- 10. UC-08.4: Confirm cancellation or request staff approval --%>
 
     <c:if test="${canCancelOrder}">
 
@@ -889,7 +878,7 @@
                     </p>
                 </c:if>
 
-                <%-- BR-15: Restore voucher usage only after successful cancellation. --%>
+                <%-- BR-13: Restore voucher usage only after successful cancellation. --%>
 
                 <c:if test="${order.discountAmount gt 0}">
 
@@ -902,7 +891,7 @@
 
                 </c:if>
 
-                <%-- BR-20: Require a reason whenever staff review is needed. --%>
+                <%-- FR-04: Require a reason whenever staff review is needed. --%>
 
                 <c:if test="${needsReview}">
 

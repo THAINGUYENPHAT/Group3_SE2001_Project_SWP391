@@ -2,6 +2,7 @@ package dao;
 
 import db.DBContext;
 import model.CartProduct;
+import service.VariantTitleFormatter;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -216,7 +217,14 @@ public class CartDAO {
         return items;
     }
 
-    // 5. Lấy sản phẩm được chọn
+    /**
+     * UC-8.1 selects items from the customer's cart and prepares the checkout title and color.
+     * Preserves the original product name and variant label for the cart view.
+     *
+     * @param customerId the owner of the cart
+     * @param itemIds the cart item IDs selected for checkout
+     * @return matching items in cart order
+     */
     public List<CartProduct> getCartItemsByIds(
             int customerId, List<Integer> itemIds) {
 
@@ -234,7 +242,10 @@ public class CartDAO {
         for (CartProduct item : getCartItems(customerId)) {
 
             if (selected.contains(item.getCartItemId())) {
-
+                Map<String, String> display = VariantTitleFormatter.formatOrderItem(
+                        item.getProductName(), item.getVariantLabel());
+                item.setDisplayName(display.get("displayName"));
+                item.setColor(display.get("color"));
                 result.add(item);
             }
         }

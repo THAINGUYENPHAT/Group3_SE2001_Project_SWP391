@@ -71,8 +71,8 @@
                                 <dd><fmt:formatNumber value="${subtotal}" maxFractionDigits="0"/> ₫</dd>
                             </div>
                             <div>
-                                <dt>Phí vận chuyển</dt>
-                                <dd><c:choose><c:when test="${shipping eq 0}">Miễn phí</c:when><c:otherwise><fmt:formatNumber value="${shipping}" maxFractionDigits="0"/> ₫</c:otherwise></c:choose></dd>
+                                <dt>Phí giao hàng</dt>
+                                <dd><fmt:formatNumber value="${shipping}" maxFractionDigits="0"/> ₫</dd>
                             </div>
                             <c:if test="${discount gt 0}"><div>
                                 <dt>Giảm giá</dt>
@@ -102,7 +102,7 @@
             <a class="back" href="${ctx}/cart"><i class="bi bi-cart" aria-hidden="true"></i> Về giỏ hàng</a>
         </main>
 
-        <%-- UC-8.1: OrderSuccessServlet supplies orderItems for the preview in order-success.js. --%>
+        <%-- UC-08.1: OrderSuccessServlet supplies orderItems for the preview in order-success.js. --%>
         <c:if test="${not empty orderItems}">
             <dialog id="orderPreview" aria-labelledby="previewTitle">
                 <div class="checkout-row">

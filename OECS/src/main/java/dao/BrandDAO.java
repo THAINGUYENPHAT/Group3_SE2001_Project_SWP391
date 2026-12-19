@@ -21,7 +21,7 @@ public class BrandDAO extends DBContext {
     private static final Logger LOGGER
             = Logger.getLogger(BrandDAO.class.getName());
 
-    // BR-39 applies to deactivation from both the edit and delete forms.
+    // FR-14 applies to deactivation from both the edit and delete forms.
     private static final String NO_LINKED_PRODUCTS =
             "NOT EXISTS (SELECT 1 FROM dbo.PRODUCT WITH (UPDLOCK, HOLDLOCK) WHERE brand_id = ?)";
 
@@ -98,7 +98,7 @@ public class BrandDAO extends DBContext {
     }
 
     /**
-     * UC-17.4 AF03 optionally locks the current brand while the service compares it with the
+     * UC-17.4 optionally locks the current brand while the service compares it with the
      * confirmed name and logo.
      */
     public static Brand findBrand(Connection conn, int id, boolean lock) throws SQLException {
@@ -130,7 +130,7 @@ public class BrandDAO extends DBContext {
     }
 
     /**
-     * UC-17.4 AF04 counts all product references for the confirmation page. Deactivation checks
+     * UC-17.4 counts all product references for the confirmation page. Deactivation checks
      * them again inside the write transaction.
      */
     public int countProductsByBrandId(int brandId) {
@@ -247,7 +247,7 @@ public class BrandDAO extends DBContext {
     }
 
     /**
-     * UC-17.3 saves the brand fields together. BR-39 blocks active-to-inactive changes with linked products.
+     * UC-17.3 saves the brand fields together. FR-14 blocks active-to-inactive changes with linked products.
      */
     public static boolean edit(Connection conn, Brand brand) throws SQLException {
         String sql = "UPDATE dbo.BRAND SET brand_name = ?, logo_url = ?, is_active = ? "
@@ -264,7 +264,7 @@ public class BrandDAO extends DBContext {
     }
 
     /**
-     * UC-17.4 (BR-39) deactivates an active brand only if no product references it. Hold the
+     * UC-17.4 (FR-14) deactivates an active brand only if no product references it. Hold the
      * reference check until the audit event and change commit together.
      */
     public static boolean delete(Connection conn, int id) throws SQLException {
@@ -356,7 +356,7 @@ public class BrandDAO extends DBContext {
     }
 
     /**
-     * UC-17.1 AF03 applies the name filter before pagination so each page contains only matching
+     * UC-17.1 applies the name filter before pagination so each page contains only matching
      * brands.
      */
     public List<Brand> searchByNameAndPage(
@@ -435,10 +435,10 @@ public class BrandDAO extends DBContext {
         }
     }
 
+    /** UC-17.1: Count brands with products using the same rule as the list badge. */
     public int countTradingBrands(String keyword) {
         String sql = "SELECT COUNT(*) FROM BRAND b "
-                + "WHERE b.is_active = 1 "
-                + "AND LOWER(b.brand_name) LIKE LOWER(?) ESCAPE '\\' "
+                + "WHERE LOWER(b.brand_name) LIKE LOWER(?) ESCAPE '\\' "
                 + "AND EXISTS (SELECT 1 FROM PRODUCT p WHERE p.brand_id = b.brand_id)";
         try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setNString(1, searchPattern(keyword));
@@ -506,7 +506,7 @@ public class BrandDAO extends DBContext {
         }
     }
 
-    /** UC-17.1 AF03: Treat SQL Server LIKE wildcards as literal characters in a brand name. */
+    /** UC-17.1: Treat SQL Server LIKE wildcards as literal characters in a brand name. */
     private String searchPattern(String keyword) {
         String value = keyword == null ? "" : keyword.trim();
         return "%" + value.replace("\\", "\\\\")

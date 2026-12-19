@@ -27,7 +27,7 @@ public class BrandServlet extends HttpServlet {
 
 
     /**
-     * UC-17.1 (BR-02) allows Staff and Admin to browse brands. Only Admin may open a form
+     * UC-17.1 (BR-01) allows Staff and Admin to browse brands. Only Admin may open a form
      * that changes a brand.
      */
     @Override
@@ -129,7 +129,11 @@ public class BrandServlet extends HttpServlet {
             BrandDAO dao = new BrandDAO();
             Brand brand = dao.getById(id);
             boolean delete = "delete".equals(view);
-            if (brand == null || (delete && !brand.isActive())) {
+            if (delete && brand != null && !brand.isActive()) {
+                response.sendRedirect(list + "&error=changed");
+                return;
+            }
+            if (brand == null) {
                 response.sendRedirect(list + "&error=notFound");
                 return;
             }
@@ -146,7 +150,7 @@ public class BrandServlet extends HttpServlet {
     }
 
     /**
-     * UC-17.2, UC-17.3 and UC-17.4 (BR-02) require an active Admin before routing a create, edit
+     * UC-17.2, UC-17.3 and UC-17.4 (BR-01) require an active Admin before routing a create, edit
      * or delete request.
      */
     @Override
@@ -230,7 +234,7 @@ public class BrandServlet extends HttpServlet {
     }
 
     /**
-     * UC-17.4 AF03 (BR-39) sends the name and logo shown at confirmation so the service can
+     * UC-17.4 (FR-14) sends the name and logo shown at confirmation so the service can
      * reject stale deletion requests.
      */
     private void deleteBrand(HttpServletRequest request, HttpServletResponse response, int id) throws IOException {
@@ -273,7 +277,7 @@ public class BrandServlet extends HttpServlet {
     }
 
     /**
-     * BR-02 protects brand maintenance even when a user requests a form or submits a change
+     * BR-01 protects brand maintenance even when a user requests a form or submits a change
      * directly.
      */
     private boolean requireAdmin(

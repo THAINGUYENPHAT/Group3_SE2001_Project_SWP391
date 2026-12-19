@@ -88,11 +88,11 @@
                             </div>
 
                             <div class="mb-4">
-                                <label for="brand-active" class="form-label fw-semibold text-dark">Trạng thái kinh doanh</label>
+                                <label for="brand-active" class="form-label fw-semibold text-dark">Trạng thái thương hiệu</label>
                                 <c:set var="hasProducts" value="${brand.active and productCount > 0}" />
                                 <select id="brand-active" name="active" class="form-select form-select-lg fs-6" required>
-                                    <option value="true" ${brand.active ? 'selected' : ''}>Đang kinh doanh</option>
-                                    <option value="false" ${not brand.active ? 'selected' : ''} ${hasProducts ? 'disabled' : ''}>Ngừng kinh doanh</option>
+                                    <option value="true" ${brand.active ? 'selected' : ''}>Đang hoạt động</option>
+                                    <option value="false" ${not brand.active ? 'selected' : ''} ${hasProducts ? 'disabled' : ''}>Ngừng hoạt động</option>
                                 </select>
                                 <c:if test="${hasProducts}">
                                     <div class="form-text">

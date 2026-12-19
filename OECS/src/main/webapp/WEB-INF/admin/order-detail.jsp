@@ -82,9 +82,12 @@
             <input type="hidden" name="orderId" value="${order.orderId}">
             <input type="hidden" name="action" value="receiveCancelled">
             <c:forEach var="line" items="${deliveryLines}">
-                <label class="form-label"><c:out value="${line.name}"/> · Tổng ${line.quantity} · Số lượng tốt</label>
-                <div class="small text-muted"><c:forEach var="sku" items="${line.skuCodes}"><c:out value="${sku}"/> </c:forEach></div>
-                <input class="form-control mb-2" type="number" name="goodQuantity_${line.variantId}" min="0" max="${line.quantity}" required>
+                <div class="fw-semibold"><c:out value="${line.name}"/> · Tổng ${line.quantity}</div>
+                <c:forEach var="sku" items="${line.skus}">
+                    <label class="form-check"><input class="form-check-input" type="checkbox" name="defectiveSkuId" value="${sku.id}">
+                        SKU <c:out value="${sku.code}"/> · Hàng lỗi
+                    </label>
+                </c:forEach>
             </c:forEach>
             <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="skuVerified" value="yes" required> Đã kiểm tra hàng và đối chiếu SKU</label>
             <label class="form-label">Ghi chú kiểm tra</label>
@@ -128,13 +131,14 @@
                         <input type="hidden" name="csrfToken" value="${sessionScope.staffOrderToken}">
                         <input type="hidden" name="orderId" value="${order.orderId}">
                         <input type="hidden" name="action" value="receiveFailedDelivery">
-                        <p>Chỉ xác nhận sau khi hàng đã về shop. Kiểm tra số lượng còn bán được của từng biến thể.</p>
+                        <p>Chỉ xác nhận sau khi hàng đã về shop. Đánh dấu từng SKU bị lỗi; SKU không đánh dấu sẽ nhập kho bán.</p>
                         <c:forEach var="line" items="${deliveryLines}">
-                            <label class="form-label"><c:out value="${line.name}"/> · Biến thể #${line.variantId} · Tổng ${line.quantity} · Số lượng tốt</label>
-                            <div class="small text-muted mb-1">SKU:
-                                <c:forEach var="sku" items="${line.skuCodes}"><c:out value="${sku}"/> </c:forEach>
-                            </div>
-                            <input class="form-control mb-2" type="number" name="goodQuantity_${line.variantId}" min="0" max="${line.quantity}" required>
+                            <div class="fw-semibold"><c:out value="${line.name}"/> · Tổng ${line.quantity}</div>
+                            <c:forEach var="sku" items="${line.skus}">
+                                <label class="form-check"><input class="form-check-input" type="checkbox" name="defectiveSkuId" value="${sku.id}">
+                                    SKU <c:out value="${sku.code}"/> · Hàng lỗi
+                                </label>
+                            </c:forEach>
                         </c:forEach>
                         <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="skuVerified" value="yes" required> Đã nhận đủ hàng và đối chiếu đúng SKU</label>
                         <label class="form-label">Ghi chú nhận hàng</label>

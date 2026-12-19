@@ -937,7 +937,7 @@
                                             </div>
 
                                             <div class="product-name">
-                                                <c:out value="${product.productName}"/>
+                                                <c:out value="${empty homeTitles[product.productId] ? product.productName : homeTitles[product.productId]}"/>
                                             </div>
                                             <c:if test="${not empty product.modelCode}">
                                                 <div class="product-model">Mã model: <c:out value="${product.modelCode}"/></div>
@@ -950,18 +950,6 @@
                                                     <div class="product-discount">
                                                         <del><fmt:formatNumber value="${featuredSku.originalPrice}" type="number" groupingUsed="true" maxFractionDigits="0"/> đ</del>
                                                         <span>-<fmt:formatNumber value="${(featuredSku.originalPrice - featuredSku.price) * 100 / featuredSku.originalPrice}" maxFractionDigits="0"/>%</span>
-                                                    </div>
-                                                </c:if>
-                                                <c:if test="${not empty featuredSku.attributeValues}">
-                                                    <div class="product-config">
-                                                        <div class="product-config-label">Cấu hình</div>
-                                                        <div class="product-config-list">
-                                                            <c:forEach var="attribute" items="${featuredSku.attributeValues}" begin="0" end="3">
-                                                                <c:if test="${not empty attribute.displayValue}">
-                                                                    <span class="product-config-item"><c:out value="${attribute.attributeName}"/>: <c:out value="${attribute.displayValue}"/></span>
-                                                                </c:if>
-                                                            </c:forEach>
-                                                        </div>
                                                     </div>
                                                 </c:if>
                                             </c:if>

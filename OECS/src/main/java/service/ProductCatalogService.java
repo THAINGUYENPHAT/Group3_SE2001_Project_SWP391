@@ -37,7 +37,7 @@ public class ProductCatalogService extends DBContext {
             );
 
     /**
-     * UC-17.2, UC-17.3 and UC-17.4 (BR-02, BR-39) require an active Admin. Commit the brand
+     * UC-17.2, UC-17.3 and UC-17.4 (BR-01, FR-14) require an active Admin. Commit the brand
      * change and its audit record together, blocking deactivation of referenced brands.
      */
     public String saveBrand(Brand brand, boolean delete, Employee actor, String ip) throws SQLException {
@@ -552,7 +552,7 @@ public class ProductCatalogService extends DBContext {
     }
 
     /**
-     * BR-39 holds the selected brand through the product write so deactivation cannot race with a
+     * FR-14 holds the selected brand through the product write so deactivation cannot race with a
      * new product reference. Existing products may retain their current inactive brand.
      */
     private void validateReferences(

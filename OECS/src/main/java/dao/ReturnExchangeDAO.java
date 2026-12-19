@@ -1797,6 +1797,9 @@ public class ReturnExchangeDAO {
                 // BR-67. Đơn và dòng trả đã được khóa, trạng thái phải là RECEIVED_PENDING_QC.
                 // Đạt điều kiện hoàn tiền và có thể bán lại là hai quyết định khác nhau.
                 if (passed) {
+                    if (!restock && quantity != 1)
+                        throw new IllegalArgumentException("Dòng trả hàng cần có SKU vật lý riêng để ghi nhận hàng lỗi.");
+                    SkuConditionDAO.markInspected(conn, skuId, variantId, !restock);
                     String stockSql = "SELECT stock_quantity, defective_quantity "
                             + "FROM dbo.PRODUCT_VARIANT WITH (UPDLOCK,HOLDLOCK) WHERE variant_id=?";
                     int stock, reserved, defective;

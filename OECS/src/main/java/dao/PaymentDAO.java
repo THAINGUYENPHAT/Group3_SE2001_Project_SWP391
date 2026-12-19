@@ -9,6 +9,10 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Calendar;
+import java.util.TimeZone;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -51,8 +55,8 @@ public class PaymentDAO {
     }
 
     /**
-     * UC-10 (BR-03, BR-16) matches the account, payment reference and amount to the saved result.
-     * Late charges under BR-19 require review.
+     * UC-10 (BR-02, FR-05) matches the account, payment reference and amount to the saved result.
+     * Late charges under BR-15 require review.
      */
     public String findPaymentResult(int accountId, String ref, String providerId, BigDecimal amount)
             throws SQLException {
@@ -62,7 +66,8 @@ public class PaymentDAO {
                 + "WHERE f.transaction_id = pt.transaction_id AND f.refund_reason = 'PAYMENT_EXCEPTION') "
                 + "THEN 1 ELSE 0 END AS exception_refund "
                 + "FROM dbo.PAYMENT_TRANSACTION pt, dbo.[ORDER] o, dbo.CUSTOMER c "
-                + "WHERE pt.order_id = o.order_id AND o.customer_id = c.customer_id "
+                + "WHERE pt.order_id = o.order_id "
+                + "AND o.customer_id = c.customer_id "
                 + "AND c.account_id = ? AND pt.payment_method = 'VNPAY' "
                 + "AND pt.transaction_code = ? AND pt.amount = ? AND pt.amount = o.total_amount";
         try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -118,6 +123,7 @@ public class PaymentDAO {
         String payment;
         BigDecimal amount;
         long seconds;
+        Instant deadline;
         boolean expired;
         boolean restored;
 
@@ -146,7 +152,7 @@ public class PaymentDAO {
     }
 
     /**
-     * UC-10 (BR-03) locks the customer before the order and computes the remaining time from the
+     * UC-10 (BR-02, BR-14) locks the customer before the order and computes the remaining time from the
      * saved deadline. Only internal settlement may omit the expected account.
      */
     private LockedOrder lock(Connection c, int orderId, Integer userId)
@@ -155,8 +161,10 @@ public class PaymentDAO {
             throw new SQLException("Thiếu transaction thanh toán.");
         }
 
-        String sql = "SELECT cu.account_id FROM dbo.[ORDER] o, dbo.CUSTOMER cu "
-                + "WHERE o.customer_id = cu.customer_id AND o.order_id = ?";
+        String sql = "SELECT cu.account_id "
+                + "FROM dbo.[ORDER] o, dbo.CUSTOMER cu "
+                + "WHERE o.customer_id = cu.customer_id "
+                + "AND o.order_id = ?";
         int owner;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, orderId);
@@ -174,13 +182,14 @@ public class PaymentDAO {
         new OrderPolicyDAO().lockCustomer(c, owner);
 
         sql = "SELECT o.order_status, o.payment_method, o.payment_status, "
-                + "o.total_amount, o.stock_restored_at, "
+                + "o.total_amount, o.stock_restored_at, o.payment_expires_at, "
                 + "DATEDIFF_BIG(MILLISECOND, SYSUTCDATETIME(), "
                 + "o.payment_expires_at) AS ms_left, "
                 + "CASE WHEN o.payment_expires_at <= SYSUTCDATETIME() "
                 + "THEN 1 ELSE 0 END AS expired "
                 + "FROM dbo.[ORDER] o WITH (UPDLOCK, HOLDLOCK), dbo.CUSTOMER cu "
-                + "WHERE o.customer_id = cu.customer_id AND o.order_id = ? AND cu.account_id = ?";
+                + "WHERE o.customer_id = cu.customer_id "
+                + "AND o.order_id = ? AND cu.account_id = ?";
 
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, orderId);
@@ -196,6 +205,9 @@ public class PaymentDAO {
                 o.method = rs.getString("payment_method");
                 o.payment = rs.getString("payment_status");
                 o.amount = rs.getBigDecimal("total_amount");
+                Timestamp expiresAt = rs.getTimestamp("payment_expires_at",
+                        Calendar.getInstance(TimeZone.getTimeZone("UTC")));
+                o.deadline = expiresAt == null ? null : expiresAt.toInstant();
                 o.seconds = Math.max(0L, rs.getLong("ms_left") / 1000L);
                 o.expired = rs.getBoolean("expired");
                 o.restored = rs.getTimestamp("stock_restored_at") != null;
@@ -232,18 +244,21 @@ public class PaymentDAO {
     }
 
     /**
-     * BR-18: Block automatic expiry while a payment might have succeeded. A
-     * pending attempt without a saved URL was never sent to the browser.
+     * UC-10 (FR-06, BR-15): Wait for unresolved attempts before expiring an order.
+     * A charge already allocated to an exception refund does not pay for the order.
      */
     private boolean canExpire(Connection c, LockedOrder o) throws SQLException {
         if (!o.waiting() || !o.expired || !"VNPAY".equals(o.method)) {
             return false;
         }
 
-        String sql = "SELECT TOP 1 1 FROM dbo.PAYMENT_TRANSACTION "
-                + "WITH (UPDLOCK, HOLDLOCK) WHERE order_id = ? "
-                + "AND (status = 'SUCCESS' "
-                + "OR (pay_url IS NOT NULL AND status <> 'FAILED'))";
+        String sql = "SELECT TOP 1 1 "
+                + "FROM dbo.PAYMENT_TRANSACTION pt WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE pt.order_id = ? "
+                + "AND (pt.status = 'SUCCESS' OR (pt.pay_url IS NOT NULL AND pt.status <> 'FAILED')) "
+                + "AND NOT EXISTS (SELECT 1 FROM dbo.REFUND f "
+                + "WHERE f.transaction_id = pt.transaction_id AND f.order_id = pt.order_id "
+                + "AND f.refund_reason = 'PAYMENT_EXCEPTION' AND f.refund_amount = pt.amount)";
 
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, o.id);
@@ -254,8 +269,8 @@ public class PaymentDAO {
     }
 
     /**
-     * UC-10 (BR-18, BR-22, BR-26) releases the reservation when closing an unpaid order. Expiry
-     * does not count as a customer cancellation.
+     * UC-10 (FR-06) and UC-08.4 (BR-17): Close an unpaid order without changing stock.
+     * Only a customer cancellation counts toward the ordering restriction.
      */
     private void cancel(Connection c, LockedOrder o, boolean customer)
             throws SQLException {
@@ -307,7 +322,7 @@ public class PaymentDAO {
     }
 
     /**
-     * BR-17: Reuse an active payment URL or start a new attempt using
+     * BR-14: Reuse an active payment URL or start a new attempt using
      * only the time remaining on the original order.
      */
     public Attempt begin(int userId, int orderId) throws SQLException {
@@ -349,7 +364,7 @@ public class PaymentDAO {
     }
 
     /**
-     * UC-10 (BR-17) reuses the stored payment URL or waits for a concurrent request to finish
+     * UC-10 (BR-14) reuses the stored payment URL or waits for a concurrent request to finish
      * creating it. Only abandoned attempts without a URL can be replaced.
      */
     private Attempt findPending(Connection c, LockedOrder o, BigDecimal amount)
@@ -392,7 +407,7 @@ public class PaymentDAO {
     }
 
     /**
-     * UC-10 (BR-17) saves the URL once while both the order and attempt are still pending and the
+     * UC-10 (BR-14) saves the URL once while both the order and attempt are still pending and the
      * original deadline has not passed.
      */
     public void saveUrl(String ref, String url) throws SQLException {
@@ -404,7 +419,8 @@ public class PaymentDAO {
 
         String sql = "UPDATE pt SET pay_url = ? "
                 + "FROM dbo.PAYMENT_TRANSACTION pt, dbo.[ORDER] o "
-                + "WHERE pt.order_id = o.order_id AND pt.transaction_code = ? AND pt.pay_url IS NULL "
+                + "WHERE pt.order_id = o.order_id "
+                + "AND pt.transaction_code = ? AND pt.pay_url IS NULL "
                 + "AND pt.status = 'PENDING' AND o.order_status = 'PENDING_PAYMENT' "
                 + "AND o.payment_status <> 'PAID' AND o.payment_method = pt.payment_method "
                 + "AND o.payment_expires_at > SYSUTCDATETIME()";
@@ -417,8 +433,8 @@ public class PaymentDAO {
     }
 
     /**
-     * UC-10 AF07 and AF08 close outstanding attempts. A switch to COD keeps the reservation,
-     * while a successful cancellation releases it.
+     * UC-10 (BR-14, BR-16): Close pending attempts on cancellation or a timely switch
+     * to COD. Neither operation changes physical stock before confirmation.
      */
     public void changeOrCancel(int userId, int orderId, boolean toCod)
             throws SQLException {
@@ -461,11 +477,11 @@ public class PaymentDAO {
     }
 
     /**
-     * UC-10 (BR-16) processes a signed IPN. A non-success notification requires a QueryDR check
+     * UC-10 (FR-05) processes a signed IPN. A non-success notification requires a QueryDR check
      * before an attempt can be marked as failed.
      */
     public String settle(String method, String ref, BigDecimal amount,
-            String providerId, String code, boolean success) throws SQLException {
+            String providerId, String code, boolean success, String payDate) throws SQLException {
         requirePaymentEnabled();
         if (!"VNPAY".equals(method) || ref == null || ref.isBlank()) {
             return "01";
@@ -477,7 +493,7 @@ public class PaymentDAO {
             if (!"00".equals(code)) {
                 return "99";
             }
-            return applyResult(ref, amount, providerId, code, true);
+            return applyResult(ref, amount, providerId, code, true, payDate);
         }
 
         String sql = "SELECT amount, pay_url, status FROM dbo.PAYMENT_TRANSACTION "
@@ -502,7 +518,7 @@ public class PaymentDAO {
     }
 
     /**
-     * UC-10 (BR-18) applies a verified QueryDR result and leaves an uncertain attempt pending for
+     * UC-10 (FR-05, FR-06) applies a verified QueryDR result and leaves an uncertain attempt pending for
      * a later check.
      */
     private String inquire(Attempt a) throws SQLException {
@@ -515,21 +531,23 @@ public class PaymentDAO {
         }
 
         if ("PAID".equals(result.get("status"))) {
-            return applyResult(a.ref, a.amount, result.get("transactionNo"), "00", true);
+            return applyResult(a.ref, a.amount, result.get("transactionNo"), "00", true,
+                    result.get("payDate"));
         }
         if ("FAILED".equals(result.get("status"))) {
             // The QueryDR response code is not the original IPN failure code.
-            return applyResult(a.ref, a.amount, null, null, false);
+            return applyResult(a.ref, a.amount, null, null, false, null);
         }
         return "99";
     }
 
     /**
-     * UC-10 (BR-16, BR-19) checks amounts and settles a transaction once under lock. A
-     * late charge opens a refund for review without reopening the order.
+     * UC-10 (BR-14, BR-15, FR-05): Settle a verified transaction once under lock.
+     * Compare the signed capture time with the original deadline, even on a delayed IPN.
+     * Route late charges and charges on closed orders to manual refund review.
      */
     private String applyResult(String ref, BigDecimal amount, String providerId,
-            String code, boolean paid) throws SQLException {
+            String code, boolean paid, String payDate) throws SQLException {
         if (paid && (providerId == null || !providerId.matches("[0-9]{1,15}")
                 || providerId.matches("0+"))) {
             return "99";
@@ -587,22 +605,29 @@ public class PaymentDAO {
                             + "provider_response_code = ?, completed_at = SYSUTCDATETIME() "
                             + "WHERE transaction_id = ? AND status = 'PENDING'", code, id);
                 } else {
+                    boolean pending = o.waiting() && "VNPAY".equals(o.method) && "PENDING".equals(status);
+                    Instant paidAt = PaymentGateway.paymentTime(payDate);
+                    if (pending && (paidAt == null || o.deadline == null)) {
+                        c.rollback();
+                        return "99";
+                    }
+
                     update(c, "UPDATE dbo.PAYMENT_TRANSACTION SET status = 'SUCCESS', "
                             + "provider_transaction_id = ?, provider_response_code = ?, "
                             + "completed_at = SYSUTCDATETIME() WHERE transaction_id = ?",
                             providerId, code, id);
 
-                    if (o.waiting() && "VNPAY".equals(o.method) && "PENDING".equals(status)) {
+                    if (pending && paidAt.isBefore(o.deadline)) {
                         update(c, "UPDATE dbo.[ORDER] SET payment_status = 'PAID', "
                                 + "order_status = 'PENDING_CONFIRMATION', "
                                 + "payment_expires_at = NULL WHERE order_id = ?", orderId);
                         closePending(c, orderId, "CANCELLED");
                         history(c, o, "PENDING_CONFIRMATION", false, "VNPay đã xác nhận thu tiền");
                     } else {
-
-                        RefundDAO.createPaymentExceptionRefund(
-                                c, orderId, id, expected
-                        );
+                        RefundDAO.createPaymentExceptionRefund(c, orderId, id, expected);
+                        if (pending && o.expired) {
+                            cancel(c, o, false);
+                        }
 
                         update(c, "INSERT INTO dbo.AUDIT_LOG "
                                 + "(action, entity_type, entity_id, description) "
@@ -622,8 +647,8 @@ public class PaymentDAO {
     }
 
     /**
-     * UC-10 (BR-18) rechecks an overdue order under lock. Unresolved attempts with a payment URL
-     * keep the order and reservation pending.
+     * UC-10 (FR-06): Recheck the overdue order under lock. Keep it pending while
+     * a payment attempt still needs verification.
      */
     public void expireOrder(int userId, int orderId) throws SQLException {
         if (!PAYMENT_ENABLED) {
@@ -645,14 +670,15 @@ public class PaymentDAO {
     }
 
     /**
-     * UC-10 (BR-18) selects unresolved VNPay attempts with saved URLs for an overdue order before
+     * UC-10 (FR-06) selects unresolved VNPay attempts with saved URLs for an overdue order before
      * the expiry decision.
      */
     private List<Attempt> pendingQueries(int orderId) throws SQLException {
         List<Attempt> list = new ArrayList<>();
         String sql = "SELECT pt.transaction_code, pt.amount, pt.pay_url "
                 + "FROM dbo.PAYMENT_TRANSACTION pt, dbo.[ORDER] o "
-                + "WHERE pt.order_id = o.order_id AND pt.order_id = ? "
+                + "WHERE pt.order_id = o.order_id "
+                + "AND pt.order_id = ? "
                 + "AND o.order_status = 'PENDING_PAYMENT' AND o.payment_status <> 'PAID' "
                 + "AND o.payment_expires_at <= SYSUTCDATETIME() "
                 + "AND pt.status = 'PENDING' AND pt.payment_method = 'VNPAY' "
@@ -670,8 +696,8 @@ public class PaymentDAO {
     }
 
     /**
-     * BR-18: Query outstanding attempts outside SQL transactions, then lock and
-     * recheck each order before releasing any inventory.
+     * UC-10 (FR-06): Query VNPay outside SQL transactions and then lock the order
+     * to expire confirmed unpaid orders exactly once.
      */
     public void expireBatch() throws SQLException {
         if (!PAYMENT_ENABLED) {
@@ -679,8 +705,10 @@ public class PaymentDAO {
         }
 
         List<int[]> orders = new ArrayList<>();
-        String sql = "SELECT TOP 200 o.order_id, cu.account_id FROM dbo.[ORDER] o, dbo.CUSTOMER cu "
-                + "WHERE o.customer_id = cu.customer_id AND o.order_status = 'PENDING_PAYMENT' AND o.payment_method = 'VNPAY' "
+        String sql = "SELECT TOP 200 o.order_id, cu.account_id "
+                + "FROM dbo.[ORDER] o, dbo.CUSTOMER cu "
+                + "WHERE o.customer_id = cu.customer_id "
+                + "AND o.order_status = 'PENDING_PAYMENT' AND o.payment_method = 'VNPAY' "
                 + "AND o.payment_status <> 'PAID' AND o.stock_restored_at IS NULL "
                 + "AND o.payment_expires_at <= SYSUTCDATETIME() "
                 + "ORDER BY CASE WHEN o.order_id > ? THEN 0 ELSE 1 END, o.order_id";

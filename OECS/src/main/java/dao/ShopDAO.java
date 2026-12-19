@@ -230,6 +230,64 @@ public class ShopDAO extends DBContext {
         return variants;
     }
 
+    /** One representative storefront variant per product, with its own attribute values. */
+    public Map<Integer, ProductVariant> getCatalogTitleVariants(List<Product> products) {
+        Map<Integer, ProductVariant> result = new LinkedHashMap<>();
+        if (products == null || products.isEmpty()) return result;
+        String marks = String.join(",", java.util.Collections.nCopies(products.size(), "?"));
+        String sql = "SELECT v.variant_id,v.product_id,v.price,v.stock_quantity,v.defective_quantity "
+                + "FROM dbo.PRODUCT_VARIANT v WHERE v.is_active=1 AND v.product_id IN (" + marks + ") "
+                + "AND EXISTS (SELECT 1 FROM dbo.PRODUCT_SKU s WHERE s.variant_id=v.variant_id AND s.is_active=1) "
+                + "ORDER BY v.product_id,CASE WHEN v.stock_quantity>v.defective_quantity THEN 0 ELSE 1 END,"
+                + "v.price,v.variant_id";
+        Map<Integer, ProductVariant> byId = new LinkedHashMap<>();
+        try (Connection c = getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
+            for (int i = 0; i < products.size(); i++) ps.setInt(i + 1, products.get(i).getProductId());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    int productId = rs.getInt("product_id");
+                    if (result.containsKey(productId)) continue;
+                    ProductVariant v = new ProductVariant();
+                    v.setVariantId(rs.getInt("variant_id"));
+                    v.setProductId(productId);
+                    v.setPrice(rs.getDouble("price"));
+                    v.setStockQuantity(rs.getInt("stock_quantity"));
+                    v.setDefectiveQuantity(rs.getInt("defective_quantity"));
+                    v.setActive(true);
+                    result.put(productId, v);
+                    byId.put(v.getVariantId(), v);
+                }
+            }
+            if (byId.isEmpty()) return result;
+            String ids = String.join(",", java.util.Collections.nCopies(byId.size(), "?"));
+            String attrs = "SELECT v.variant_id,v.attribute_id,a.attribute_name,a.data_type,a.unit,"
+                    + "v.text_value,v.numeric_value,v.boolean_value FROM dbo.VARIANT_ATTRIBUTE_VALUE v,dbo.ATTRIBUTE a "
+                    + "WHERE a.attribute_id=v.attribute_id AND v.variant_id IN (" + ids + ") "
+                    + "ORDER BY v.variant_id,v.attribute_id";
+            try (PreparedStatement values = c.prepareStatement(attrs)) {
+                int i = 1;
+                for (Integer id : byId.keySet()) values.setInt(i++, id);
+                try (ResultSet rs = values.executeQuery()) {
+                    while (rs.next()) {
+                        SkuAttributeValue a = new SkuAttributeValue();
+                        a.setAttributeId(rs.getInt("attribute_id"));
+                        a.setAttributeName(rs.getString("attribute_name"));
+                        a.setDataType(rs.getString("data_type"));
+                        a.setUnit(rs.getString("unit"));
+                        a.setTextValue(rs.getString("text_value"));
+                        a.setNumericValue(rs.getBigDecimal("numeric_value"));
+                        boolean flag = rs.getBoolean("boolean_value");
+                        if (!rs.wasNull()) a.setBooleanValue(flag);
+                        byId.get(rs.getInt("variant_id")).getAttributeValues().add(a);
+                    }
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Không thể tải cấu hình sản phẩm.", ex);
+        }
+        return result;
+    }
+
     // =====================================================
     // 4. LOAD VARIANT ATTRIBUTE VALUES
     // =====================================================

@@ -19,11 +19,11 @@ export function checkout(signal, saved) {
         if (image.complete && !image.naturalWidth) image.remove();
     });
 
-    // BR-11 / BR-17: Payment Method
+    // FR-03 / BR-14: Payment Method
     function updatePaymentMethod() {
         const online = orderForm.elements.paymentMethod.value === 'VNPAY';
         document.getElementById('deadline').hidden = !online;
-        orderButton.querySelector('span').textContent = online ? 'Đặt hàng và thanh toán' : 'Đặt hàng';
+        orderButton.querySelector('span').textContent = 'Đặt hàng';
     }
     document.querySelector('.methods').onchange = updatePaymentMethod;
 
@@ -56,7 +56,7 @@ export function checkout(signal, saved) {
     restoreMethod();
     window.addEventListener('pageshow', restoreMethod, { signal });
 
-    // UC-8.1: Place Order via CheckoutServlet. Only VNPay needs top-level navigation.
+    // UC-08.1: Submit once. The saved order status determines the next screen.
     orderForm.onsubmit = event => {
         if (orderButton.disabled) {
             event.preventDefault();
@@ -123,9 +123,6 @@ export function checkout(signal, saved) {
         orderAddressId.value = result.selectedAddress.addressId;
         const recipient = document.getElementById('recipient');
         displayAddress(recipient, result.selectedAddress);
-        const warning = document.getElementById('addressWarning');
-        if (warning) warning.hidden = true;
-        orderButton.disabled = orderButton.dataset.enabled !== 'true';
         recipient.querySelector('.tag').hidden = false;
         addressForm.querySelectorAll('.address-option').forEach(option => {
             const current = option.contains(selected);
@@ -144,15 +141,7 @@ export function checkout(signal, saved) {
         if (option) {
             editorForm.elements.recipientName.value = option.querySelector('strong').textContent;
             editorForm.elements.phoneNumber.value = option.querySelector('.phone').textContent;
-            const line = option.querySelector('.address').textContent.trim();
-            const citySuffix = /,\s*(?:(?:TP\.?|Thành phố)\s*)?Cần Thơ(?:\s*,\s*Việt Nam)?\s*$/iu;
-            if (citySuffix.test(line)) {
-                editorForm.elements.deliveryCity.value = 'Cần Thơ';
-                editorForm.elements.addressLine.value = line.replace(citySuffix, '');
-            } else {
-                editorForm.elements.deliveryCity.value = '';
-                editorForm.elements.addressLine.value = line;
-            }
+            editorForm.elements.addressLine.value = option.querySelector('.address').textContent.trim();
         }
         editor.showModal();
     }
@@ -165,8 +154,7 @@ export function checkout(signal, saved) {
         const values = {
             recipientName: fields.recipientName.value.trim(),
             phoneNumber: fields.phoneNumber.value.trim(),
-            addressLine: fields.addressLine.value.trim(),
-            deliveryCity: fields.deliveryCity.value
+            addressLine: fields.addressLine.value.trim()
         };
         for (const name in values) fields[name].value = values[name];
         if (!editorForm.reportValidity()) {

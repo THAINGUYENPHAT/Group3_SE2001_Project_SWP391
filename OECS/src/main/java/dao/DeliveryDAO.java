@@ -98,24 +98,29 @@ public final class DeliveryDAO {
                 while (rs.next()) {
                     Map<String,Object> row = new HashMap<>();
                     row.put("variantId", rs.getInt(1)); row.put("name", rs.getString(2));
-                    row.put("quantity", rs.getInt(3)); row.put("skuCodes", new ArrayList<String>());
+                    row.put("quantity", rs.getInt(3)); row.put("skus", new ArrayList<Map<String,Object>>());
                     rows.add(row);
                 }
             }
-            Map<Integer,List<String>> codes = new HashMap<>();
-            try (PreparedStatement codesQuery = statement(c, "SELECT s.variant_id,s.sku_code FROM dbo.ORDER_PRODUCT op, dbo.PRODUCT_SKU s WHERE op.sku_id=s.sku_id AND op.order_id=? ORDER BY s.sku_code", id);
-                 ResultSet codeRows = codesQuery.executeQuery()) {
-                while (codeRows.next()) codes.computeIfAbsent(codeRows.getInt(1), key -> new ArrayList<>()).add(codeRows.getString(2));
+            Map<Integer,List<Map<String,Object>>> skus = new HashMap<>();
+            try (PreparedStatement ps = statement(c, "SELECT s.variant_id,s.sku_id,s.sku_code,op.quantity FROM dbo.ORDER_PRODUCT op, dbo.PRODUCT_SKU s WHERE op.sku_id=s.sku_id AND op.order_id=? ORDER BY s.sku_code", id);
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Map<String,Object> sku = new HashMap<>();
+                    sku.put("id", rs.getInt(2)); sku.put("code", rs.getString(3));
+                    sku.put("quantity", rs.getInt(4));
+                    skus.computeIfAbsent(rs.getInt(1), key -> new ArrayList<>()).add(sku);
+                }
             }
             for (Map<String,Object> row : rows)
-                row.put("skuCodes", codes.getOrDefault((Integer) row.get("variantId"), Collections.emptyList()));
+                row.put("skus", skus.getOrDefault((Integer) row.get("variantId"), Collections.emptyList()));
             return rows;
         }
     }
 
 
     public void orderAction(int account, int id, String action, String note,
-                            Map<Integer,Integer> goodQuantities, String category, boolean customerResponsible) throws SQLException {
+                            Set<Integer> defectiveSkuIds, String category, boolean customerResponsible) throws SQLException {
         try (Connection c = new DBContext().getConnection()) {
             c.setAutoCommit(false);
             try {
@@ -124,7 +129,7 @@ public final class DeliveryDAO {
                 if ("receiveCancelled".equals(action)) {
                     if (!"CANCELLED".equals(order.getOrderStatus()) || order.isStockRestored() || !ordersInventoryDeducted(c, id))
                         throw new IllegalArgumentException("Đơn không chờ kiểm tra nhập kho.");
-                    restockInspected(c, id, employee, goodQuantities, reason(note));
+                    restockInspected(c, id, employee, defectiveSkuIds, reason(note));
                     one(update(c, "UPDATE dbo.[ORDER] SET stock_restored_at=SYSUTCDATETIME() WHERE order_id=? AND order_status='CANCELLED' AND stock_restored_at IS NULL", id));
                     c.commit(); return;
                 }
@@ -147,7 +152,7 @@ public final class DeliveryDAO {
                         orderEvent(c, id, account, "IN_TRANSIT", "Giao lại đơn hàng.", null); break;
                     case "receiveFailedDelivery":
                         if (!"FAILED".equals(state)) throw new IllegalArgumentException("Chưa có lượt giao thất bại.");
-                        receiveOrder(c, order, employee, account, goodQuantities, reason(note), customerResponsible); break;
+                        receiveOrder(c, order, employee, account, defectiveSkuIds, reason(note), customerResponsible); break;
                     default: throw new IllegalArgumentException("Thao tác không hợp lệ.");
                 }
                 if ("failDelivery".equals(action) || "retryDelivery".equals(action)) {
@@ -162,11 +167,11 @@ public final class DeliveryDAO {
         }
     }
     private void receiveOrder(Connection c, OrderWorkflowState order, int employee, int account,
-                              Map<Integer,Integer> good, String note, boolean customerResponsible) throws SQLException {
+                              Set<Integer> defectiveSkuIds, String note, boolean customerResponsible) throws SQLException {
         int id = order.getOrderId();
         if (!ordersInventoryDeducted(c, id)) throw new IllegalArgumentException("Chưa ghi nhận trừ kho.");
         if (note.length() > 400) throw new IllegalArgumentException("Ghi chú nhận hàng tối đa 400 ký tự.");
-        restockInspected(c, id, employee, good, note);
+        restockInspected(c, id, employee, defectiveSkuIds, note);
         if (customerResponsible && !"CUSTOMER_REFUSED".equals(current(c, false, id).get("failureCategory")))
             throw new IllegalArgumentException("Chỉ ghi nhận khách hủy khi đã xác minh khách từ chối nhận.");
         one(update(c, "UPDATE dbo.[ORDER] SET order_status='CANCELLED',cancellation_source=?,cancelled_at=CASE WHEN ?=1 THEN NULL ELSE SYSUTCDATETIME() END,stock_restored_at=SYSUTCDATETIME(),payment_status=CASE WHEN payment_status='PAID' THEN 'PAID' ELSE 'CANCELLED' END WHERE order_id=? AND order_status='SHIPPING' AND stock_restored_at IS NULL",
@@ -181,18 +186,32 @@ public final class DeliveryDAO {
             throw new SQLException("Không tạo được thông báo đơn hàng.");
     }
 
-    private void restockInspected(Connection c, int id, int employee, Map<Integer,Integer> good, String note) throws SQLException {
-        if (good == null || note.length() > 400) throw new IllegalArgumentException("Thông tin kiểm tra không hợp lệ.");
-        Map<Integer,Integer> quantities = new LinkedHashMap<>();
-        try (PreparedStatement ps = statement(c, "SELECT s.variant_id,SUM(op.quantity) FROM dbo.ORDER_PRODUCT op, dbo.PRODUCT_SKU s WHERE op.sku_id=s.sku_id AND op.order_id=? GROUP BY s.variant_id ORDER BY s.variant_id", id);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) quantities.put(rs.getInt(1), rs.getInt(2));
+    private void restockInspected(Connection c, int id, int employee, Set<Integer> bad, String note) throws SQLException {
+        if (bad == null || note.length() > 400) throw new IllegalArgumentException("Thông tin kiểm tra không hợp lệ.");
+        Map<Integer,Integer> quantities = new TreeMap<>();
+        Map<Integer,Integer> good = new HashMap<>();
+        Map<Integer,int[]> inspected = new LinkedHashMap<>();
+        Set<Integer> seen = new HashSet<>();
+        String sql = "SELECT op.sku_id,s.variant_id,op.quantity FROM dbo.ORDER_PRODUCT op WITH (HOLDLOCK), "
+                + "dbo.PRODUCT_SKU s WITH (UPDLOCK,HOLDLOCK) WHERE op.sku_id=s.sku_id AND op.order_id=? ORDER BY s.variant_id,s.sku_id";
+        try (PreparedStatement ps = statement(c, sql, id); ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                int sku = rs.getInt(1), variant = rs.getInt(2), qty = rs.getInt(3);
+                if (qty != 1 || !seen.add(sku))
+                    throw new IllegalArgumentException("Dòng hàng không có SKU vật lý riêng. Cần kiểm tra dữ liệu đơn.");
+                inspected.put(sku, new int[]{variant, bad.contains(sku) ? 1 : 0});
+                quantities.merge(variant, qty, Math::addExact);
+                if (!bad.contains(sku)) good.merge(variant, qty, Math::addExact);
+            }
         }
-        if (quantities.isEmpty() || !quantities.keySet().equals(good.keySet()))
-            throw new IllegalArgumentException("Vui lòng kiểm tra đủ các biến thể hàng về.");
+        if (quantities.isEmpty() || !seen.containsAll(bad))
+            throw new IllegalArgumentException("SKU kiểm tra không thuộc đơn hàng.");
+        for (var entry : inspected.entrySet()) {
+            int[] detail = entry.getValue();
+            SkuConditionDAO.markInspected(c, entry.getKey(), detail[0], detail[1] == 1);
+        }
         for (var entry : quantities.entrySet()) {
-            int variant = entry.getKey(), qty = entry.getValue(), usable = good.get(variant);
-            if (usable < 0 || usable > qty) throw new IllegalArgumentException("Số lượng hàng tốt không hợp lệ.");
+            int variant = entry.getKey(), qty = entry.getValue(), usable = good.getOrDefault(variant, 0);
             int stock, defective;
             try (PreparedStatement ps = statement(c, "SELECT stock_quantity,defective_quantity FROM dbo.PRODUCT_VARIANT WITH (UPDLOCK,HOLDLOCK) WHERE variant_id=?", variant);
                  ResultSet rs = ps.executeQuery()) {
