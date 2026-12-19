@@ -58,6 +58,10 @@ public class ProductReviewDAO {
                 + "pr.rating, pr.comment, pr.created_at, pr.is_hidden, "
                 + "CASE WHEN pr.created_at BETWEEN "
                 + "DATEADD(DAY, -7, DATEADD(HOUR, 7, SYSUTCDATETIME())) AND DATEADD(HOUR, 7, SYSUTCDATETIME()) "
+                + "AND NOT EXISTS (SELECT 1 "
+                + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
+                + "JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id "
+                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id) "
                 + "THEN CAST(1 AS BIT) "
                 + "ELSE CAST(0 AS BIT) END AS can_edit "
                 + "FROM dbo.PRODUCT_REVIEW pr, dbo.CUSTOMER c, "
@@ -141,12 +145,18 @@ public class ProductReviewDAO {
         }
 
         String sql = "SELECT 1 "
-                + "FROM dbo.PRODUCT_REVIEW pr, dbo.CUSTOMER c "
+                + "FROM dbo.PRODUCT_REVIEW pr, dbo.CUSTOMER c, "
+                + "dbo.ORDER_PRODUCT op "
                 + "WHERE c.customer_id = pr.customer_id "
+                + "AND op.order_product_id = pr.order_product_id "
                 + "AND pr.review_id = ? "
                 + "AND c.account_id = ? "
                 + "AND pr.created_at BETWEEN "
-                + "DATEADD(DAY, -7, DATEADD(HOUR, 7, SYSUTCDATETIME())) AND DATEADD(HOUR, 7, SYSUTCDATETIME())";
+                + "DATEADD(DAY, -7, DATEADD(HOUR, 7, SYSUTCDATETIME())) AND DATEADD(HOUR, 7, SYSUTCDATETIME()) "
+                + "AND NOT EXISTS (SELECT 1 "
+                + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
+                + "JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id "
+                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id)";
 
         try (Connection conn = getConnection();
                 PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -611,16 +621,17 @@ public class ProductReviewDAO {
             return false;
         }
 
-        String sql = "UPDATE dbo.PRODUCT_REVIEW "
-                + "SET rating = ?, comment = ? "
-                + "WHERE review_id = ? "
-                + "AND customer_id = ( "
-                + "SELECT customer_id "
-                + "FROM dbo.CUSTOMER "
-                + "WHERE account_id = ? "
-                + ") "
-                + "AND created_at BETWEEN "
-                + "DATEADD(DAY, -7, DATEADD(HOUR, 7, SYSUTCDATETIME())) AND DATEADD(HOUR, 7, SYSUTCDATETIME())";
+        String sql = "UPDATE pr SET rating = ?, comment = ? "
+                + "FROM dbo.PRODUCT_REVIEW pr "
+                + "JOIN dbo.ORDER_PRODUCT op ON op.order_product_id = pr.order_product_id "
+                + "WHERE pr.review_id = ? "
+                + "AND pr.customer_id = (SELECT customer_id FROM dbo.CUSTOMER WHERE account_id = ?) "
+                + "AND pr.created_at BETWEEN "
+                + "DATEADD(DAY, -7, DATEADD(HOUR, 7, SYSUTCDATETIME())) AND DATEADD(HOUR, 7, SYSUTCDATETIME()) "
+                + "AND NOT EXISTS (SELECT 1 "
+                + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
+                + "JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id "
+                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id)";
 
         try (Connection conn = getConnection();
                 PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -662,25 +673,34 @@ public class ProductReviewDAO {
         List<String> toAdd = newImages == null
                 ? new ArrayList<>() : newImages;
 
-        String lockSql = "SELECT review_id "
-                + "FROM dbo.PRODUCT_REVIEW "
-                + "WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE review_id = ? "
-                + "AND customer_id = ? "
-                + "AND created_at BETWEEN "
-                + "DATEADD(DAY, -7, DATEADD(HOUR, 7, SYSUTCDATETIME())) AND DATEADD(HOUR, 7, SYSUTCDATETIME())";
+        String lockSql = "SELECT pr.review_id "
+                + "FROM dbo.PRODUCT_REVIEW pr WITH (UPDLOCK, HOLDLOCK) "
+                + "JOIN dbo.ORDER_PRODUCT op ON op.order_product_id = pr.order_product_id "
+                + "WHERE pr.review_id = ? "
+                + "AND pr.customer_id = ? "
+                + "AND pr.created_at BETWEEN "
+                + "DATEADD(DAY, -7, DATEADD(HOUR, 7, SYSUTCDATETIME())) AND DATEADD(HOUR, 7, SYSUTCDATETIME()) "
+                + "AND NOT EXISTS (SELECT 1 "
+                + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
+                + "JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id "
+                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id)";
 
         String imageSql = "SELECT image_url "
                 + "FROM dbo.REVIEW_IMAGES "
                 + "WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE review_id = ?";
 
-        String updateSql = "UPDATE dbo.PRODUCT_REVIEW "
-                + "SET rating = ?, comment = ? "
-                + "WHERE review_id = ? "
-                + "AND customer_id = ? "
-                + "AND created_at BETWEEN "
-                + "DATEADD(DAY, -7, DATEADD(HOUR, 7, SYSUTCDATETIME())) AND DATEADD(HOUR, 7, SYSUTCDATETIME())";
+        String updateSql = "UPDATE pr SET rating = ?, comment = ? "
+                + "FROM dbo.PRODUCT_REVIEW pr "
+                + "JOIN dbo.ORDER_PRODUCT op ON op.order_product_id = pr.order_product_id "
+                + "WHERE pr.review_id = ? "
+                + "AND pr.customer_id = ? "
+                + "AND pr.created_at BETWEEN "
+                + "DATEADD(DAY, -7, DATEADD(HOUR, 7, SYSUTCDATETIME())) AND DATEADD(HOUR, 7, SYSUTCDATETIME()) "
+                + "AND NOT EXISTS (SELECT 1 "
+                + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
+                + "JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id "
+                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id)";
 
         String removeSql = "DELETE FROM dbo.REVIEW_IMAGES "
                 + "WHERE review_id = ? "

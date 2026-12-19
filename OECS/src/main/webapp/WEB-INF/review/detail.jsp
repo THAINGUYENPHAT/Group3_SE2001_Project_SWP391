@@ -219,11 +219,13 @@
                 <c:param name="id" value="${review.reviewId}"/>
             </c:url>
 
-            <a href="${editReviewUrl}"
-               class="review-detail-btn">
-                <i class="bi bi-pencil-square"></i>
-                Sửa đánh giá
-            </a>
+            <c:if test="${canEditReview}">
+                <a href="${editReviewUrl}"
+                   class="review-detail-btn">
+                    <i class="bi bi-pencil-square"></i>
+                    Sửa đánh giá
+                </a>
+            </c:if>
 
             <c:url var="deleteReviewUrl" value="/review">
                 <c:param name="view" value="delete"/>
