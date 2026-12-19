@@ -2,6 +2,7 @@ package controller;
 
 import dao.InventoryDAO;
 import dao.InventoryListDAO;
+import dao.SkuConditionDAO;
 
 import model.Employee;
 import model.InventoryMovement;
@@ -223,13 +224,41 @@ public class InventoryServlet extends HttpServlet {
                                 variantId
                         );
 
-                request.setAttribute(
-                        "items",
-                        data.groups.values()
-                                .stream()
-                                .findFirst()
-                                .orElse(List.of())
-                );
+                List<model.InventoryItem> items = data.groups.values()
+                        .stream()
+                        .findFirst()
+                        .orElse(List.of());
+
+                request.setAttribute("items", items);
+
+                // ---------------------------------------------
+                // LOAD ELIGIBLE PHYSICAL SKU CODES
+                // ---------------------------------------------
+                if (!items.isEmpty()
+                        && items.get(0).isEditable()
+                        && items.get(0).getVariantId() == variantId) {
+
+                    try {
+
+                        request.setAttribute(
+                                "skuChoices",
+                                SkuConditionDAO.listEligible(variantId)
+                        );
+
+                    } catch (SQLException ex) {
+
+                        log(
+                                "Không thể tải SKU cho phiên bản #"
+                                + variantId,
+                                ex
+                        );
+
+                        request.setAttribute(
+                                "skuLoadFailed",
+                                true
+                        );
+                    }
+                }
 
                 request.setAttribute(
                         "attrs",
@@ -427,6 +456,12 @@ public class InventoryServlet extends HttpServlet {
             }
 
             // ---------------------------------------------
+            // GET SELECTED PHYSICAL SKU CODES
+            // ---------------------------------------------
+            String[] selectedCodes
+                    = request.getParameterValues("skuCodes");
+
+            // ---------------------------------------------
             // UPDATE INVENTORY
             // ---------------------------------------------
             int newStock = new InventoryDAO().changeStock(
@@ -438,7 +473,9 @@ public class InventoryServlet extends HttpServlet {
                     user.getAccountId(),
                     version,
                     request.getRemoteAddr(),
-                    request.getParameter("skuCodes")
+                    selectedCodes == null
+                            ? null
+                            : String.join("\n", selectedCodes)
             );
 
             session.setAttribute(

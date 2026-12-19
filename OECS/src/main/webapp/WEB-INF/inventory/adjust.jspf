@@ -201,13 +201,141 @@
 
                     </div>
 
-                    <div class="col-12" id="skuConditionField" hidden>
-                        <label class="form-label fw-semibold" for="skuCodes">Mã SKU cần điều chỉnh</label>
-                        <textarea class="form-control" id="skuCodes" name="skuCodes" rows="3"
-                                  placeholder="Mỗi mã một dòng"></textarea>
-                        <div class="form-text">Dùng khi chuyển hàng lỗi, khôi phục hoặc trả nhà cung cấp. Số mã phải bằng số lượng.</div>
+                    <%-- PHYSICAL SKU DROPDOWN --%>
+                    <div class="col-12"
+                         id="skuConditionField"
+                         data-good="${item.availableQuantity}"
+                         data-defective="${item.defectiveQuantity}"
+                         data-failed="${skuLoadFailed eq true}"
+                         hidden>
+
+                        <label class="form-label fw-semibold"
+                               for="skuToggle"
+                               id="skuTitle">
+
+                            Mã SKU cần điều chỉnh
+
+                        </label>
+
+                        <%-- DROPDOWN BUTTON --%>
+                        <button type="button"
+                                class="form-select text-start text-break"
+                                id="skuToggle"
+                                aria-expanded="false"
+                                aria-controls="skuOptions"
+                                aria-describedby="skuHint">
+
+                            Chọn mã SKU
+
+                        </button>
+
+                        <%-- DROPDOWN CONTENT --%>
+                        <div id="skuOptions"
+                             class="border rounded-3 bg-white shadow-sm mt-1 p-2"
+                             hidden>
+
+                            <%-- SEARCH SKU --%>
+                            <div class="d-flex gap-2 mb-2">
+
+                                <input id="skuSearch"
+                                       type="search"
+                                       class="form-control"
+                                       autocomplete="off"
+                                       aria-label="Tìm trong danh sách SKU"
+                                       placeholder="Tìm mã SKU..."
+                                       maxlength="100">
+
+                                <button type="button"
+                                        id="skuClear"
+                                        class="btn btn-light text-nowrap">
+
+                                    Bỏ chọn
+
+                                </button>
+
+                            </div>
+
+                            <%-- SKU CHECKBOX LIST --%>
+                            <div class="overflow-auto"
+                                 style="max-height: 15rem">
+
+                                <c:forEach items="${skuChoices}"
+                                           var="group">
+
+                                    <div data-kind="${group.key}"
+                                         hidden>
+
+                                        <c:forEach items="${group.value}"
+                                                   var="code">
+
+                                            <label class="sku-option rounded p-2">
+
+                                                <input class="form-check-input m-0 flex-shrink-0"
+                                                       type="checkbox"
+                                                       name="skuCodes"
+                                                       value="${fn:escapeXml(code)}"
+                                                       disabled>
+
+                                                <span class="text-break">
+
+                                                    <c:out value="${code}"/>
+
+                                                </span>
+
+                                            </label>
+
+                                        </c:forEach>
+
+                                    </div>
+
+                                </c:forEach>
+
+                                <div id="skuNoMatch"
+                                     class="p-2 text-muted"
+                                     hidden>
+
+                                    Không tìm thấy mã phù hợp.
+
+                                </div>
+
+                            </div>
+
+                            <%-- SELECTED SKU COUNT --%>
+                            <div class="d-flex align-items-center
+                                 justify-content-between border-top pt-2 mt-2">
+
+                                <span id="skuCount"
+                                      class="small text-muted"
+                                      aria-live="polite">
+                                </span>
+
+                                <button type="button"
+                                        id="skuDone"
+                                        class="btn btn-sm btn-primary px-3">
+
+                                    Xong
+
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                        <%-- SKU INFORMATION --%>
+                        <div id="skuHint"
+                             class="form-text"
+                             role="status">
+                        </div>
+
+                        <div id="skuWarning"
+                             class="small text-danger mt-1"
+                             role="alert"
+                             hidden>
+                        </div>
+
                     </div>
 
+                    <%-- ADJUSTMENT REASON --%>
                     <div class="col-12">
 
                         <label for="inventoryNote"
@@ -293,19 +421,404 @@
     </c:choose>
 
 </div>
-<script>
-(function () {
-    const action = document.getElementById('inventoryAction');
-    const field = document.getElementById('skuConditionField');
-    const codes = document.getElementById('skuCodes');
-    if (!action || !field || !codes) return;
-    function update() {
-        const needed = ['MARK_DEFECTIVE', 'RESTORE_DEFECTIVE', 'SUPPLIER_RETURN'].includes(action.value);
-        field.hidden = !needed;
-        codes.required = needed;
-        codes.disabled = !needed;
+
+<style>
+
+    /* =========================================
+       SKU DROPDOWN
+       ========================================= */
+
+    #skuConditionField [hidden] {
+        display: none !important;
     }
-    action.addEventListener('change', update);
-    update();
-})();
+
+    #skuConditionField .sku-option {
+        display: flex;
+        align-items: center;
+        gap: .75rem;
+        cursor: pointer;
+    }
+
+    #skuConditionField .sku-option:hover,
+    #skuConditionField .sku-option:focus-within {
+        background: #f4f6fc;
+    }
+
+    #skuConditionField .sku-option:has(:checked) {
+        background: #eaf1ff;
+        color: #244cb4;
+    }
+
+    #skuConditionField .sku-option:has(:disabled) {
+        opacity: .55;
+        cursor: default;
+    }
+
+    #skuConditionField .sku-option input {
+        width: 1.1rem;
+        height: 1.1rem;
+    }
+
+    #inventoryQuantity[readonly] {
+        background: #f5f7fa;
+    }
+
+</style>
+
+<script>
+
+    (function () {
+
+        const byId = id => document.getElementById(id);
+
+        const action = byId('inventoryAction');
+        const field = byId('skuConditionField');
+
+        if (!action || !field) {
+            return;
+        }
+
+        const quantity = byId('inventoryQuantity');
+        const note = byId('inventoryNote');
+
+        const save = action.form.querySelector(
+                'button[type="submit"]'
+                );
+
+        const toggle = byId('skuToggle');
+        const panel = byId('skuOptions');
+        const search = byId('skuSearch');
+        const warn = byId('skuWarning');
+
+        const groups = Array.from(
+                panel.querySelectorAll('[data-kind]')
+                );
+
+        let boxes = [];
+        let limit = 0;
+        let manualQuantity = quantity.value;
+
+        // =========================================
+        // 1. OPEN AND CLOSE SKU DROPDOWN
+        // =========================================
+        function openPanel(open) {
+
+            panel.hidden = !open;
+
+            toggle.setAttribute(
+                    'aria-expanded',
+                    String(open)
+                    );
+
+            if (open) {
+
+                search.value = '';
+
+                filter();
+
+                search.focus();
+            }
+        }
+
+        // =========================================
+        // 2. SEARCH SKU
+        // =========================================
+        function filter() {
+
+            const term = search.value
+                    .trim()
+                    .toLowerCase();
+
+            let found = false;
+
+            boxes.forEach(box => {
+
+                const match = box.value
+                        .toLowerCase()
+                        .includes(term);
+
+                box.closest('label').hidden = !match;
+
+                if (match) {
+                    found = true;
+                }
+            });
+
+            byId('skuNoMatch').hidden = found;
+        }
+
+        // =========================================
+        // 3. UPDATE QUANTITY AND SELECTED SKU
+        // =========================================
+        function sync() {
+
+            if (field.hidden) {
+                return;
+            }
+
+            const selected = boxes
+                    .filter(box => box.checked)
+                    .map(box => box.value);
+
+            const count = selected.length;
+
+            // Tự động cập nhật số lượng.
+            quantity.value = String(count);
+
+            // Không cho chọn vượt số lượng tồn kho.
+            boxes.forEach(box => {
+
+                box.disabled = !box.checked
+                        && count >= limit;
+            });
+
+            // Hiển thị mã SKU đã chọn.
+            toggle.textContent = count
+                    ? selected.join(', ')
+                    : (limit
+                            ? 'Chọn mã SKU (' + boxes.length + ')'
+                            : 'Không có mã để chọn');
+
+            byId('skuCount').textContent
+                    = 'Đã chọn '
+                    + count
+                    + ' / '
+                    + limit
+                    + ' mã';
+
+            byId('skuClear').disabled = count === 0;
+
+            // Kiểm tra giới hạn ghi chú của InventoryDAO.
+            const tooLong = count > 0
+                    && (note.value.trim()
+                            + ' | SKU: '
+                            + selected.join(', ')).length > 500;
+
+            warn.hidden = !tooLong;
+
+            warn.textContent = tooLong
+                    ? 'Lý do và danh sách SKU vượt 500 ký tự. Hãy rút ngắn lý do hoặc chọn ít mã hơn.'
+                    : '';
+
+            // Chỉ cho phép lưu khi đã chọn SKU hợp lệ.
+            save.disabled = count === 0
+                    || count > limit
+                    || tooLong;
+        }
+
+        // =========================================
+        // 4. CHANGE INVENTORY ACTION
+        // =========================================
+        function changeAction() {
+
+            const mark = action.value === 'MARK_DEFECTIVE';
+
+            const needed = mark
+                    || action.value === 'RESTORE_DEFECTIVE'
+                    || action.value === 'SUPPLIER_RETURN';
+
+            const kind = mark
+                    ? 'good'
+                    : 'defective';
+
+            if (!quantity.readOnly) {
+
+                manualQuantity = quantity.value;
+            }
+
+            openPanel(false);
+
+            field.hidden = !needed;
+
+            quantity.readOnly = needed;
+
+            save.disabled = false;
+
+            boxes = [];
+
+            // Xóa lựa chọn cũ khi thay đổi thao tác.
+            groups.forEach(group => {
+
+                group.hidden = !needed
+                        || group.dataset.kind !== kind;
+
+                group.querySelectorAll('input').forEach(box => {
+
+                    box.checked = false;
+
+                    box.disabled = true;
+
+                    if (!group.hidden) {
+
+                        boxes.push(box);
+                    }
+                });
+            });
+
+            // Nhập kho, xuất kho và kiểm kê.
+            if (!needed) {
+
+                quantity.value = manualQuantity;
+
+                return;
+            }
+
+            // Lấy số lượng tồn kho theo thao tác.
+            const stock = Number(
+                    field.dataset[kind]
+                    );
+
+            limit = Math.min(
+                    stock,
+                    boxes.length
+                    );
+
+            toggle.disabled = limit === 0;
+
+            // Hiển thị tiêu đề tương ứng với thao tác.
+            byId('skuTitle').textContent = mark
+                    ? 'Chọn SKU chuyển sang hàng lỗi'
+                    : (action.value === 'SUPPLIER_RETURN'
+                            ? 'Chọn SKU lỗi trả nhà cung cấp'
+                            : 'Chọn SKU lỗi cần khôi phục');
+
+            const hint = byId('skuHint');
+
+            hint.classList.toggle(
+                    'text-danger',
+                    limit === 0
+                    );
+
+            // Kiểm tra trạng thái danh sách SKU.
+            if (field.dataset.failed === 'true') {
+
+                hint.textContent
+                        = 'Không tải được danh sách SKU. Vui lòng tải lại trang.';
+
+            } else if (stock === 0) {
+
+                hint.textContent = mark
+                        ? 'Phiên bản này không còn hàng khả dụng.'
+                        : 'Phiên bản này không có hàng lỗi.';
+
+            } else if (!boxes.length) {
+
+                hint.textContent
+                        = 'Kho ghi nhận '
+                        + stock
+                        + (mark
+                                ? ' đơn vị khả dụng'
+                                : ' đơn vị lỗi')
+                        + ' nhưng không có SKU đủ điều kiện. '
+                        + 'Kiểm tra tình trạng SKU và đơn hàng của phiên bản này.';
+
+            } else {
+
+                hint.textContent
+                        = 'Có '
+                        + boxes.length
+                        + ' mã đủ điều kiện. Chọn tối đa '
+                        + limit
+                        + ' mã. Số lượng tự cập nhật theo lựa chọn.';
+            }
+
+            sync();
+        }
+
+        // =========================================
+        // 5. DROPDOWN EVENTS
+        // =========================================
+        toggle.addEventListener('click', () => {
+
+            openPanel(panel.hidden);
+        });
+
+        search.addEventListener(
+                'input',
+                filter
+                );
+
+        panel.addEventListener(
+                'change',
+                sync
+                );
+
+        note.addEventListener(
+                'input',
+                sync
+                );
+
+        // Bỏ chọn tất cả SKU.
+        byId('skuClear').addEventListener('click', () => {
+
+            boxes.forEach(box => {
+
+                box.checked = false;
+            });
+
+            sync();
+
+            search.focus();
+        });
+
+        // Hoàn tất lựa chọn.
+        byId('skuDone').addEventListener('click', () => {
+
+            openPanel(false);
+
+            toggle.focus();
+        });
+
+        // =========================================
+        // 6. KEYBOARD EVENTS
+        // =========================================
+        field.addEventListener('keydown', event => {
+
+            if (event.key === 'Enter'
+                    && event.target === search) {
+
+                event.preventDefault();
+            }
+
+            if (event.key === 'Escape'
+                    && !panel.hidden) {
+
+                event.preventDefault();
+
+                openPanel(false);
+
+                toggle.focus();
+            }
+        });
+
+        // Đóng dropdown khi chuyển sang trường khác.
+        field.addEventListener('focusout', event => {
+
+            if (event.relatedTarget
+                    && !field.contains(event.relatedTarget)) {
+
+                openPanel(false);
+            }
+        });
+
+        action.form.addEventListener('click', event => {
+
+            if (!field.contains(event.target)) {
+
+                openPanel(false);
+            }
+        });
+
+        // =========================================
+        // 7. INITIALIZE
+        // =========================================
+        action.addEventListener(
+                'change',
+                changeAction
+                );
+
+        changeAction();
+
+    })();
+
 </script>
