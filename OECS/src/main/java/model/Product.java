@@ -25,6 +25,15 @@ public class Product {
 
     private double averageRating;
     private int reviewCount;
+    private long soldQuantity;
+
+    public long getSoldQuantity() {
+        return soldQuantity;
+    }
+
+    public void setSoldQuantity(long soldQuantity) {
+        this.soldQuantity = soldQuantity;
+    }
 
     private Category category;
     private Brand brand;

@@ -171,7 +171,6 @@
                                         <th>Thuộc tính</th>
                                         <th>Nhóm hiển thị</th>
                                         <th>Bắt buộc</th>
-                                        <th>Lọc</th>
                                         <th>Thứ tự</th>
                                     </tr>
                                 </thead>
@@ -190,7 +189,6 @@
                                         <c:set var="groupText" value="${empty config ? 'Thông số khác' : config.groupName}"/>
                                         <c:set var="orderValue" value="${empty config ? 0 : config.displayOrder}"/>
                                         <c:set var="isRequired" value="${not empty config and config.required}"/>
-                                        <c:set var="isFilterable" value="${not empty config and config.filterable}"/>
                                         <c:if test="${specFormSubmitted and not hasSkuVariant}">
                                             <c:if test="${submittedSpecGroups.containsKey(attr.attributeId)}">
                                                 <c:set var="groupText" value="${submittedSpecGroups[attr.attributeId]}"/>
@@ -200,8 +198,6 @@
                                             </c:if>
                                             <c:set var="isRequired"
                                                    value="${submittedSpecRequired[attr.attributeId] eq true}"/>
-                                            <c:set var="isFilterable"
-                                                   value="${submittedSpecFilterable[attr.attributeId] eq true}"/>
                                         </c:if>
                                         <tr class="oecs-spec-row" data-locked="${hasSkuVariant}">
                                             <td>
@@ -246,13 +242,6 @@
                                                        ${isRequired ? 'checked' : ''}
                                                        ${hasSkuVariant or not isSpecChecked ? 'disabled' : ''}/>
                                             </td>
-                                            <td class="text-center">
-                                                <input type="checkbox"
-                                                       name="specFilterable_${attr.attributeId}"
-                                                       class="form-check-input oecs-spec-field"
-                                                       ${isFilterable ? 'checked' : ''}
-                                                       ${hasSkuVariant or not isSpecChecked ? 'disabled' : ''}/>
-                                            </td>
                                             <td style="min-width:90px;">
                                                 <input type="number"
                                                        name="specOrder_${attr.attributeId}"
@@ -264,7 +253,7 @@
                                         </tr>
                                     </c:forEach>
                                     <c:if test="${empty specAttributeList}">
-                                        <tr><td colspan="6" class="text-center text-muted py-4">
+                                        <tr><td colspan="5" class="text-center text-muted py-4">
                                                 Chưa có thuộc tính đang hoạt động trong ATTRIBUTE.
                                             </td></tr>
                                         </c:if>

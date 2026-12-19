@@ -27,7 +27,7 @@ public class HomeServlet extends HttpServlet {
         ProductDAO productDao = new ProductDAO();
 
         List<Product> productList
-                = productDao.getActiveProducts();
+                = productDao.getFeaturedProducts();
 
         ProductSkuDAO productSkuDao = new ProductSkuDAO();
         for (int i = 0; i < productList.size() && i < 8; i++) {

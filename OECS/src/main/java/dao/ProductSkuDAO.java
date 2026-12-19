@@ -223,6 +223,7 @@ public class ProductSkuDAO extends DBContext {
                 + "WHERE selectedVariant.product_id = ? "
                 + "AND selectedSku.is_active = 1 "
                 + "AND selectedVariant.is_active = 1 "
+                + "AND selectedVariant.stock_quantity > selectedVariant.defective_quantity "
                 + "ORDER BY selectedVariant.price ASC, selectedSku.sku_id ASC) "
                 + "ORDER BY CASE "
                 + "WHEN LOWER(a.attribute_name) LIKE '%ram%' THEN 0 "

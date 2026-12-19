@@ -151,6 +151,47 @@ public class ProductDAO extends DBContext {
         return list;
     }
 
+    /**
+     * Home recommendations prioritize available products by completed units sold.
+     * Review count and product ID provide stable tie breakers.
+     */
+    public List<Product> getFeaturedProducts() {
+        String stock = "EXISTS (SELECT 1 FROM dbo.PRODUCT_VARIANT fv, dbo.PRODUCT_SKU fs "
+                + "WHERE fv.product_id = p.product_id AND fs.variant_id = fv.variant_id "
+                + "AND fv.is_active = 1 AND fs.is_active = 1 "
+                + "AND fv.stock_quantity > fv.defective_quantity)";
+        String sales = "(SELECT COALESCE(SUM(CAST(op.quantity AS BIGINT)), 0) "
+                + "FROM dbo.ORDER_PRODUCT op, dbo.[ORDER] o, dbo.PRODUCT_SKU s, dbo.PRODUCT_VARIANT v "
+                + "WHERE op.order_id = o.order_id AND op.sku_id = s.sku_id "
+                + "AND s.variant_id = v.variant_id AND v.product_id = p.product_id "
+                + "AND o.order_status = 'COMPLETED' AND o.payment_status = 'PAID')";
+        String reviews = "FROM dbo.PRODUCT_REVIEW r, dbo.PRODUCT_SKU s, dbo.PRODUCT_VARIANT v "
+                + "WHERE r.sku_id = s.sku_id AND s.variant_id = v.variant_id "
+                + "AND v.product_id = p.product_id AND r.is_hidden = 0";
+        String sql = "SELECT TOP (8) " + sales + " AS sold_quantity, "
+                + "(SELECT COUNT(*) " + reviews + ") AS review_count, "
+                + "(SELECT AVG(CAST(r.rating AS DECIMAL(10,2))) " + reviews + ") AS average_rating, "
+                + PRODUCT_SELECT.substring("SELECT ".length())
+                + "AND p.is_active = 1 AND p.is_archived = 0 "
+                + "AND c.is_active = 1 AND b.is_active = 1 AND " + stock + " "
+                + "ORDER BY sold_quantity DESC, review_count DESC, p.product_id DESC";
+        List<Product> products = new ArrayList<>();
+        try (Connection conn = openReadConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                Product product = mapProduct(rs);
+                product.setSoldQuantity(rs.getLong("sold_quantity"));
+                product.setReviewCount(rs.getInt("review_count"));
+                product.setAverageRating(rs.getDouble("average_rating"));
+                products.add(product);
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Khong the tai san pham noi bat.", ex);
+        }
+        return products;
+    }
+
     public List<Product> getActiveProducts() {
 
         List<Product> list = new ArrayList<>();

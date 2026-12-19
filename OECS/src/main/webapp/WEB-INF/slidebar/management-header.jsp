@@ -67,10 +67,10 @@
                 <div class="management-nav-heading">Danh mục</div>
                 <a class="${managementPath eq '/brand' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/brand?view=list"><i class="bi bi-tag" aria-hidden="true"></i>Quản lý thương hiệu</a>
                 <c:if test="${managementUser.admin}">
-                    <a class="${managementPath eq '/category' and param.view ne 'variantAttributes' and param.view ne 'specificationAttributes' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/category?view=list"><i class="bi bi-layers" aria-hidden="true"></i>Quản lý danh mục</a>
+                    <a class="${managementPath eq '/category' and param.view ne 'variantAttributes' and param.view ne 'specificationAttributes' and param.view ne 'manageAttributes' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/category?view=list"><i class="bi bi-layers" aria-hidden="true"></i>Quản lý danh mục</a>
                 </c:if>
                 <c:if test="${managementUser.admin}">
-                    <a class="${managementPath eq '/category' and (param.view eq 'variantAttributes' or param.view eq 'specificationAttributes') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/category?view=specificationAttributes"><i class="bi bi-sliders" aria-hidden="true"></i>Quản lý thuộc tính</a>
+                    <a class="${managementPath eq '/category' and (param.view eq 'variantAttributes' or param.view eq 'specificationAttributes' or param.view eq 'manageAttributes') ? 'is-active' : ''}" href="${pageContext.request.contextPath}/category?view=manageAttributes"><i class="bi bi-sliders" aria-hidden="true"></i>Quản lý thuộc tính</a>
                 </c:if>
                 <c:if test="${managementUser.admin}">
                 <div class="management-nav-heading">Quản trị</div>

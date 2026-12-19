@@ -1424,11 +1424,6 @@ CROSS JOIN (SELECT account_id FROM dbo.IDENTITY_DIRECTORY WHERE username='staff'
 INSERT INTO dbo.VOUCHER_USAGE (voucher_id, order_id)
 VALUES (1, 1);
 
-INSERT INTO dbo.PRODUCT_REVIEW (customer_id, order_product_id, sku_id, rating, comment)
-VALUES
-(1, 1, 1, 5, N'Hàng giao cực nhanh tại Cần Thơ, đóng gói cẩn thận, máy chuẩn mới 100%!'),
-(2, 2, 3, 4, N'Điện thoại mượt, camera chụp đêm rất nét nhưng pin hơi nhanh tụt.');
-
 INSERT INTO [ORDER]
 (
     customer_id, address_id, total_amount, shipping_fee,
@@ -3581,6 +3576,40 @@ AND NOT EXISTS (
 );
 GO
 
+
+/* Demo reviews are attached to completed purchases after SKU normalization. */
+IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
+
+;WITH purchased AS (
+    SELECT op.order_product_id, op.sku_id, o.customer_id, o.order_id,
+           COALESCE(o.delivered_at, DATEADD(DAY, 1, o.created_at)) AS delivered_at,
+           ROW_NUMBER() OVER (PARTITION BY o.order_id ORDER BY op.order_product_id) AS line_no
+    FROM dbo.ORDER_PRODUCT op, dbo.[ORDER] o
+    WHERE op.order_id = o.order_id AND o.order_status = 'COMPLETED'
+      AND o.payment_status = 'PAID'
+),
+samples AS (
+    SELECT * FROM (VALUES
+      (1,1,5,N'Hàng đúng mô tả, đóng gói cẩn thận.'),
+      (3,2,5,N'Máy hoạt động ổn định, màn hình đẹp.'),
+      (3,3,4,N'Đúng phiên bản đã chọn, sử dụng khá tốt.'),
+      (4,1,5,N'Hiệu năng tốt, dùng làm việc rất mượt.'),
+      (4,2,4,N'Kết nối nhanh, kích thước phù hợp.'),
+      (5,1,5,N'Chất lượng âm thanh tốt, dễ sử dụng.'),
+      (11,1,5,N'Chạy ổn định, thiết kế đẹp.'),
+      (11,2,4,N'Đúng mẫu đã đặt, nhận hàng nguyên vẹn.'),
+      (12,1,4,N'Sử dụng hằng ngày tốt, giao hàng cẩn thận.'),
+      (14,1,5,N'Đúng cấu hình, hài lòng với sản phẩm.')
+    ) v(order_id,line_no,rating,comment)
+)
+INSERT INTO dbo.PRODUCT_REVIEW
+    (customer_id, order_product_id, sku_id, rating, comment, created_at)
+SELECT p.customer_id, p.order_product_id, p.sku_id, s.rating, s.comment,
+       DATEADD(HOUR, 12, p.delivered_at)
+FROM purchased p, samples s
+WHERE p.order_id = s.order_id AND p.line_no = s.line_no
+  AND NOT EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW r WHERE r.order_product_id = p.order_product_id);
+GO
 
 /* =========================================================
    FINAL ROW COUNTS

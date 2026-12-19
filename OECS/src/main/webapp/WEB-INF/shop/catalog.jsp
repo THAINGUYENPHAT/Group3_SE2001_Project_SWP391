@@ -376,6 +376,34 @@
         margin-top: auto;
     }
 
+    .oecs-card-specs {
+        display: grid;
+        gap: 5px;
+        margin: 0 0 14px;
+        padding: 10px 0;
+        border-top: 1px solid #edf0f4;
+        border-bottom: 1px solid #edf0f4;
+        font-size: 12px;
+        line-height: 1.4;
+    }
+
+    .oecs-card-specs div {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        gap: 8px;
+    }
+
+    .oecs-card-specs dt, .oecs-card-specs dd {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        margin: 0;
+    }
+
+    .oecs-card-specs dt { color: #64748b; font-weight: 500; }
+    .oecs-card-specs dd { color: #334155; font-weight: 600; }
+
     .oecs-product-price-label {
         margin-bottom: 3px;
         color: #64748b;
@@ -1104,22 +1132,22 @@
                                         <c:set var="productImageUrl"
                                                value=""/>
 
-                                        <c:if test="${not empty item.imageUrl}">
+                                        <c:if test="${not empty catalogImages[item.productId]}">
 
                                             <c:choose>
 
-                                                <c:when test="${fn:startsWith(item.imageUrl, 'https://')
-                                                                or fn:startsWith(item.imageUrl, 'http://')}">
+                                                <c:when test="${fn:startsWith(catalogImages[item.productId], 'https://')
+                                                                or fn:startsWith(catalogImages[item.productId], 'http://')}">
 
                                                         <c:set var="productImageUrl"
-                                                               value="${item.imageUrl}"/>
+                                                               value="${catalogImages[item.productId]}"/>
 
                                                 </c:when>
 
                                                 <c:otherwise>
 
                                                     <c:set var="localImagePath"
-                                                           value="${item.imageUrl}"/>
+                                                           value="${catalogImages[item.productId]}"/>
 
                                                     <c:if test="${not fn:startsWith(localImagePath, '/')}">
 
@@ -1226,6 +1254,17 @@
 
                                                 </div>
 
+
+                                                <c:if test="${not empty catalogSpecs[item.productId]}">
+                                                    <dl class="oecs-card-specs">
+                                                        <c:forEach items="${catalogSpecs[item.productId]}" var="spec">
+                                                            <div>
+                                                                <dt title="${fn:escapeXml(spec.name)}"><c:out value="${spec.name}"/></dt>
+                                                                <dd title="${fn:escapeXml(spec.value)}"><c:out value="${spec.value}"/></dd>
+                                                            </div>
+                                                        </c:forEach>
+                                                    </dl>
+                                                </c:if>
 
                                                 <div class="oecs-product-price-box">
 
