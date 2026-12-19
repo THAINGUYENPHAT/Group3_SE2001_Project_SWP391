@@ -228,12 +228,14 @@
                                                 <td>
                                                     <a class="cart-product-name"
                                                        href="${pageContext.request.contextPath}/shop?action=detail&id=${item.productId}">
-                                                        <c:out value="${item.productName}"/>
+                                                        <c:out value="${item.displayProductName}"/>
                                                     </a>
 
-                                                    <div class="cart-variant-label">
-                                                        <c:out value="${item.variantLabel}"/>
-                                                    </div>
+                                                    <c:if test="${not empty item.displayVariantLabel}">
+                                                        <div class="cart-variant-label">
+                                                            <c:out value="${item.displayVariantLabel}"/>
+                                                        </div>
+                                                    </c:if>
 
                                                     <small class="cart-stock-label
                                                            ${item.purchasable ? 'text-success' : 'text-danger'}">
