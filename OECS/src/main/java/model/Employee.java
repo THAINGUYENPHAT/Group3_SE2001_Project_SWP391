@@ -101,9 +101,6 @@ public class Employee extends Account {
         return roleId == 2;
     }
 
-    public boolean isCourier() {
-        return roleId == 3;
-    }
 
     public boolean isAdminOrStaff() {
         return isAdmin() || isStaff();

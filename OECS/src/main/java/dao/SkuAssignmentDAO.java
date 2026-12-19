@@ -208,7 +208,7 @@ public final class SkuAssignmentDAO {
                 + "AND ISNULL(o.cancel_request_status,'')<>'PENDING' AND o.stock_restored_at IS NULL "
                 + "AND ((o.payment_method='COD' AND o.payment_status='UNPAID') "
                 + "OR (o.payment_status='PAID' AND (o.total_amount=0 OR "
-                + "(o.payment_method IN ('VNPAY','MOMO') AND EXISTS "
+                + "(o.payment_method='VNPAY' AND EXISTS "
                 + "(SELECT 1 FROM dbo.PAYMENT_TRANSACTION pt" + hold
                 + "WHERE pt.order_id=o.order_id AND pt.status='SUCCESS' "
                 + "AND pt.payment_method=o.payment_method AND pt.amount=o.total_amount)))))";

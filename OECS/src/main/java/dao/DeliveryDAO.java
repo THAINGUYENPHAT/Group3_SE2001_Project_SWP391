@@ -5,7 +5,7 @@ import java.sql.*;
 import java.util.*;
 import model.OrderWorkflowState;
 
-/** Internal delivery attempts for orders and items returned after failed QC. */
+/** External delivery attempts for orders and items returned after failed QC. */
 public final class DeliveryDAO {
     private final OrderWorkflowDAO orders = new OrderWorkflowDAO();
 
@@ -23,20 +23,10 @@ public final class DeliveryDAO {
         if (count != 1) throw new SQLException("Dữ liệu giao hàng đã thay đổi. Vui lòng tải lại.");
     }
 
-    public List<Map<String,Object>> couriers() throws SQLException {
-        try (Connection c = new DBContext().getConnection();
-             PreparedStatement ps = statement(c, "SELECT e.employee_id,e.full_name FROM dbo.EMPLOYEE e WHERE e.role_id=3 AND e.is_active=1 AND e.deleted_at IS NULL ORDER BY e.full_name");
-             ResultSet rs = ps.executeQuery()) {
-            List<Map<String,Object>> list = new ArrayList<>();
-            while (rs.next()) list.add(Map.of("id", rs.getInt(1), "name", rs.getString(2)));
-            return list;
-        }
-    }
-
     public Map<String,Object> latest(boolean returnedItem, int id) throws SQLException {
         String column = returnedItem ? "request_product_id" : "order_id";
-        String sql = "SELECT TOP (1) d.status,d.reason,d.started_at,d.finished_at,e.full_name,d.failure_category "
-                + "FROM dbo.DELIVERY_ATTEMPT d, dbo.EMPLOYEE e WHERE d.employee_id=e.employee_id AND d."
+        String sql = "SELECT TOP (1) d.status,d.reason,d.started_at,d.finished_at,d.delivery_id,d.failure_category "
+                + "FROM dbo.DELIVERY_ATTEMPT d WHERE d."
                 + column + "=? ORDER BY d.delivery_id DESC";
         try (Connection c = new DBContext().getConnection(); PreparedStatement ps = statement(c, sql, id);
              ResultSet rs = ps.executeQuery()) {
@@ -44,7 +34,7 @@ public final class DeliveryDAO {
             if (rs.next()) {
                 row.put("status", rs.getString(1)); row.put("reason", rs.getString(2));
                 row.put("startedAt", rs.getTimestamp(3)); row.put("finishedAt", rs.getTimestamp(4));
-                row.put("courier", rs.getString(5)); row.put("failureCategory", rs.getString(6));
+                row.put("deliveryId", rs.getInt(5)); row.put("failureCategory", rs.getString(6));
             }
             return row;
         }
@@ -52,8 +42,8 @@ public final class DeliveryDAO {
 
     public List<Map<String,Object>> history(boolean returnedItem, int id) throws SQLException {
         String column = returnedItem ? "request_product_id" : "order_id";
-        String sql = "SELECT d.status,d.reason,d.started_at,d.finished_at,e.full_name,d.failure_category "
-                + "FROM dbo.DELIVERY_ATTEMPT d, dbo.EMPLOYEE e WHERE d.employee_id=e.employee_id AND d."
+        String sql = "SELECT d.status,d.reason,d.started_at,d.finished_at,d.delivery_id,d.failure_category "
+                + "FROM dbo.DELIVERY_ATTEMPT d WHERE d."
                 + column + "=? ORDER BY d.delivery_id DESC";
         try (Connection c = new DBContext().getConnection(); PreparedStatement ps = statement(c, sql, id);
              ResultSet rs = ps.executeQuery()) {
@@ -62,7 +52,7 @@ public final class DeliveryDAO {
                 Map<String,Object> row = new HashMap<>();
                 row.put("status", rs.getString(1)); row.put("reason", rs.getString(2));
                 row.put("startedAt", rs.getTimestamp(3)); row.put("finishedAt", rs.getTimestamp(4));
-                row.put("courier", rs.getString(5)); row.put("failureCategory", rs.getString(6)); rows.add(row);
+                row.put("deliveryId", rs.getInt(5)); row.put("failureCategory", rs.getString(6)); rows.add(row);
             }
             return rows;
         }
@@ -97,20 +87,15 @@ public final class DeliveryDAO {
              ResultSet rs = ps.executeQuery()) { return rs.next() ? rs.getString(1) : null; }
     }
 
-    private static void start(Connection c, boolean item, int id, int courier) throws SQLException {
-        if (courier <= 0) throw new IllegalArgumentException("Vui lòng chọn nhân viên giao hàng.");
-        try (PreparedStatement ps = statement(c, "SELECT 1 FROM dbo.EMPLOYEE e WHERE e.role_id=3 AND e.employee_id=? AND e.is_active=1 AND e.deleted_at IS NULL", courier);
-             ResultSet rs = ps.executeQuery()) {
-            if (!rs.next()) throw new IllegalArgumentException("Nhân viên giao hàng không còn hoạt động.");
-        }
-        one(update(c, "INSERT INTO dbo.DELIVERY_ATTEMPT(order_id,request_product_id,employee_id,status) VALUES (?,?,?,'IN_TRANSIT')",
-                item ? null : id, item ? id : null, courier));
+    private static void start(Connection c, boolean item, int id) throws SQLException {
+        one(update(c, "INSERT INTO dbo.DELIVERY_ATTEMPT(order_id,request_product_id,status) VALUES (?,?,'IN_TRANSIT')",
+                item ? null : id, item ? id : null));
     }
 
     /** Called inside the order confirmation transaction when dispatching. */
-    public void dispatchOrder(Connection c, int id, int courier) throws SQLException {
+    public void dispatchOrder(Connection c, int id) throws SQLException {
         if (current(c, false, id) != null) throw new IllegalArgumentException("Đơn đã có lượt giao hàng.");
-        start(c, false, id, courier);
+        start(c, false, id);
     }
 
     /** Called inside the order completion transaction. */
@@ -138,7 +123,7 @@ public final class DeliveryDAO {
     }
 
     /** Order actions lock the same order row as the normal workflow. */
-    public void orderAction(int account, int id, String action, int courier, String note,
+    public void orderAction(int account, int id, String action, String note,
                             Map<Integer,Integer> goodQuantities, String category, boolean customerResponsible) throws SQLException {
         try (Connection c = new DBContext().getConnection()) {
             c.setAutoCommit(false);
@@ -160,7 +145,7 @@ public final class DeliveryDAO {
                 switch (action) {
                     case "registerDelivery":
                         if (state != null) throw new IllegalArgumentException("Đơn đã có lượt giao.");
-                        start(c, false, id, courier); break;
+                        start(c, false, id); break;
                     case "failDelivery":
                         if (!Set.of("CUSTOMER_REFUSED","UNREACHABLE","SHOP_ERROR","OTHER").contains(category == null ? "" : category))
                             throw new IllegalArgumentException("Vui lòng chọn nguyên nhân giao thất bại.");
@@ -182,7 +167,7 @@ public final class DeliveryDAO {
                         break;
                     case "retryDelivery":
                         if (!"FAILED".equals(state)) throw new IllegalArgumentException("Chỉ giao lại khi lượt trước thất bại.");
-                        start(c, false, id, courier); break;
+                        start(c, false, id); break;
                     case "receiveFailedDelivery":
                         if (!"FAILED".equals(state)) throw new IllegalArgumentException("Chưa có lượt giao thất bại.");
                         receiveOrder(c, order, employee, account, goodQuantities, reason(note), customerResponsible);
@@ -272,7 +257,7 @@ public final class DeliveryDAO {
     }
 
     /** QC-failed goods remain customer property and never enter shop inventory. */
-    public void returnAction(int account, int requestId, int itemId, String action, int courier, String note) throws SQLException {
+    public void returnAction(int account, int requestId, int itemId, String action, String note) throws SQLException {
         try (Connection c = new DBContext().getConnection()) {
             c.setAutoCommit(false);
             try {
@@ -292,7 +277,7 @@ public final class DeliveryDAO {
                 switch (action) {
                     case "sendBack":
                         if (state != null && !"FAILED".equals(state)) throw new IllegalArgumentException("Hàng đã được gửi lại.");
-                        start(c, true, itemId, courier); break;
+                        start(c, true, itemId); break;
                     case "backFailed":
                         int failedId = finish(c, true, itemId, "FAILED", reason(note));
                         AuditLogDAO.record(c, account, "DELIVERY_FAILED", "DELIVERY_ATTEMPT", failedId,

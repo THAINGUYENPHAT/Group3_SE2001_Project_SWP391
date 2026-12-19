@@ -314,12 +314,12 @@
                                             <input type="text" id="profileIdentityNumber"
                                                    aria-describedby="identityNumberHelp"
                                                    class="form-control bg-light"
-                                                   value="<c:out value='${profileUser.identityNumber}'/>"
+                                                   value="<c:out value='${profileUser.maskedIdentityNumber}'/>"
                                                    placeholder="Chưa cập nhật"
                                                    readonly>
                                         </div>
                                         <div id="identityNumberHelp" class="form-text">
-                                            Vui lòng liên hệ quản trị viên nếu cần cập nhật số CCCD.
+                                            Số CCCD không thể chỉnh sửa trên hệ thống.
                                         </div>
                                     </div>
 

@@ -24,6 +24,8 @@ import service.PasswordResetService;
 public class UserServlet extends HttpServlet {
 
     private static final Logger LOGGER = Logger.getLogger(UserServlet.class.getName());
+    private static final String DUPLICATE_IDENTITY =
+            "Số CCCD đã được sử dụng. Vui lòng kiểm tra cả nhân viên đã ngừng hoạt động.";
 
     private final AuditLogService auditLogService = new AuditLogService();
     private final EmailService emailService = new EmailService();
@@ -77,9 +79,20 @@ public class UserServlet extends HttpServlet {
         String action = request.getParameter("action");
 
         if ("create".equals(action)) {
-            createStaff(request, response);
-        } else if ("updateIdentity".equals(action)) {
-            updateIdentity(request, response);
+            try {
+                createStaff(request, response);
+            } catch (java.sql.SQLException ex) {
+                // A concurrent insert may have won the race after the availability check.
+                boolean duplicate = ex.getErrorCode() == 2601 || ex.getErrorCode() == 2627;
+                String error = "Không thể tạo nhân viên. Vui lòng thử lại.";
+                if (duplicate) {
+                    error = ex.getMessage() != null && ex.getMessage().contains("UX_EMPLOYEE_IdentityNumber")
+                            ? DUPLICATE_IDENTITY : "Tên đăng nhập hoặc email đã được sử dụng.";
+                }
+                LOGGER.log(Level.WARNING, "Employee creation failed, SQL error code: {0}", ex.getErrorCode());
+                request.getSession().setAttribute("error", error);
+                response.sendRedirect(request.getContextPath() + "/user?view=create");
+            }
         } else if ("toggleStatus".equals(action)) {
             toggleStatus(request, response);
         } else {
@@ -89,7 +102,7 @@ public class UserServlet extends HttpServlet {
     }
 
     private void createStaff(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
+            throws IOException, java.sql.SQLException {
 
         HttpSession session = request.getSession();
 
@@ -97,47 +110,24 @@ public class UserServlet extends HttpServlet {
         String fullName = trim(request.getParameter("fullName"));
         String email = trim(request.getParameter("email"));
         String phone = trim(request.getParameter("phone"));
-        String identity = trim(request.getParameter("identityNumber"));
-        if (!identity.isEmpty() && !identity.matches("[0-9]{12}")) {
-            session.setAttribute("error", "Số CCCD phải gồm đúng 12 chữ số.");
+        String identity = request.getParameter("identityNumber");
+        String role = request.getParameter("employeeRole");
+        String error = null;
+        if (!"STAFF".equals(role)) {
+            error = "Vai trò nhân viên không hợp lệ.";
+        } else if (identity == null || !identity.matches("[0-9]{12}")) {
+            error = "Số CCCD phải gồm đúng 12 chữ số.";
+        } else if (!"true".equals(request.getParameter("confirmed"))) {
+            error = "Vui lòng xác nhận thông tin trước khi tạo nhân viên.";
+        } else if (new AccountDAO().identityNumberExists(identity)) {
+            error = DUPLICATE_IDENTITY;
+        }
+        if (error != null) {
+            session.setAttribute("error", error);
             response.sendRedirect(request.getContextPath() + "/user?view=create");
             return;
-        }
-        if (!identity.isEmpty()) {
-            try {
-                if (new AccountDAO().identityNumberExists(identity)) {
-                    session.setAttribute("error", "Số CCCD đã được sử dụng.");
-                    response.sendRedirect(request.getContextPath() + "/user?view=create");
-                    return;
-                }
-            } catch (java.sql.SQLException ex) {
-                LOGGER.log(Level.WARNING, "Cannot check employee identity", ex);
-                session.setAttribute("error", "Không thể kiểm tra số CCCD.");
-                response.sendRedirect(request.getContextPath() + "/user?view=create");
-                return;
-            }
         }
 
-        String role = request.getParameter("employeeRole");
-        if ("COURIER".equals(role)) {
-            if (fullName.isEmpty() || fullName.length() > 100
-                    || (!phone.isEmpty() && !phone.matches("^0[35789][0-9]{8}$"))) {
-                session.setAttribute("error", "Họ tên hoặc số điện thoại không hợp lệ.");
-            } else {
-                int courierId = new AccountDAO().createCourier(fullName, phone.isEmpty() ? null : phone,
-                        identity.isEmpty() ? null : identity);
-                if (courierId > 0) {
-                    auditLogService.log((Account) session.getAttribute("loggedInUser"), "CREATE_COURIER",
-                            "EMPLOYEE", (long) courierId, "Created courier profile", request);
-                    session.setAttribute("message", "Đã thêm nhân viên giao hàng.");
-                    response.sendRedirect(request.getContextPath() + "/user?view=list");
-                    return;
-                }
-                session.setAttribute("error", "Không thể thêm nhân viên giao hàng.");
-            }
-            response.sendRedirect(request.getContextPath() + "/user?view=create");
-            return;
-        }
         boolean created = false;
 
         if (!username.matches("[A-Za-z0-9_]{4,20}")) {
@@ -162,13 +152,8 @@ public class UserServlet extends HttpServlet {
                     staff.setEmail(email);
                     staff.setPhone(phone.isEmpty() ? null : phone);
 
-                    if (role != null && !"STAFF".equals(role) && !"COURIER".equals(role)) {
-                        session.setAttribute("error", "Vai trò nhân viên không hợp lệ.");
-                        response.sendRedirect(request.getContextPath() + "/user?view=create");
-                        return;
-                    }
                     staff.setRoleId(2);
-                    staff.setIdentityNumber(identity.isEmpty() ? null : identity);
+                    staff.setIdentityNumber(identity);
 
                     String temporaryPassword = UUID.randomUUID().toString() + UUID.randomUUID().toString();
                     created = dao.createStaff(staff, temporaryPassword);
@@ -177,7 +162,7 @@ public class UserServlet extends HttpServlet {
                         session.setAttribute("error", "Tạo tài khoản thất bại!");
                     }
                 }
-            } catch (Exception ex) {
+            } catch (RuntimeException ex) {
                 LOGGER.log(Level.SEVERE, "Lỗi khi tạo tài khoản nhân viên", ex);
                 session.setAttribute("error", "Lỗi khi tạo tài khoản!");
             }
@@ -223,37 +208,6 @@ public class UserServlet extends HttpServlet {
         }
     }
 
-    private void updateIdentity(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        HttpSession session = request.getSession();
-        String identity = trim(request.getParameter("identityNumber"));
-        try {
-            int employeeId = Integer.parseInt(request.getParameter("employeeId"));
-            if (employeeId <= 0 || !identity.matches("[0-9]{12}")) {
-                session.setAttribute("error", "Số CCCD phải gồm đúng 12 chữ số.");
-            } else if (new AccountDAO().updateEmployeeIdentity(employeeId, identity)) {
-                session.setAttribute("message", "Đã cập nhật CCCD nhân viên.");
-                try {
-                    auditLogService.log((Account) session.getAttribute("loggedInUser"), "UPDATE_EMPLOYEE_IDENTITY",
-                            "EMPLOYEE", (long) employeeId, "Updated employee identity number", request);
-                } catch (Exception ex) {
-                    LOGGER.log(Level.WARNING, "Cannot log employee identity update", ex);
-                }
-            } else {
-                session.setAttribute("error", "Không tìm thấy nhân viên phù hợp.");
-            }
-        } catch (NumberFormatException ex) {
-            session.setAttribute("error", "Mã nhân viên không hợp lệ.");
-        } catch (java.sql.SQLException ex) {
-            if (ex.getErrorCode() == 2601 || ex.getErrorCode() == 2627) {
-                session.setAttribute("error", "Số CCCD đã được sử dụng.");
-            } else {
-                LOGGER.log(Level.WARNING, "Cannot update employee identity", ex);
-                session.setAttribute("error", "Không thể cập nhật CCCD.");
-            }
-        }
-        response.sendRedirect(request.getContextPath() + "/user?view=list");
-    }
-
     private void toggleStatus(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
 
@@ -279,8 +233,8 @@ public class UserServlet extends HttpServlet {
                     if (selectedUser == null) {
                         session.setAttribute("error", "Không tìm thấy tài khoản!");
                     } else if (!(selectedUser instanceof Employee)
-                            || (!((Employee) selectedUser).isStaff() && !((Employee) selectedUser).isCourier())) {
-                        session.setAttribute("error", "Chỉ được phép cập nhật nhân viên vận hành hoặc giao hàng.");
+                            || !((Employee) selectedUser).isStaff()) {
+                        session.setAttribute("error", "Chỉ được phép cập nhật nhân viên vận hành.");
                     } else if (selectedUser.isActive() == active) {
                         session.setAttribute("error", active
                                 ? "Tài khoản này đang hoạt động."
@@ -296,8 +250,7 @@ public class UserServlet extends HttpServlet {
                                 auditLogService.log(loggedInUser, active ? "UNLOCK_USER" : "LOCK_USER",
                                         "ACCOUNT", (long) accountId,
                                         (active ? "Unlocked" : "Locked") + " user account: "
-                                        + (selectedUser instanceof Employee && ((Employee) selectedUser).isCourier()
-                                                ? ((Employee) selectedUser).getFullName() : selectedUser.getUsername()), request);
+                                        + selectedUser.getUsername(), request);
                             } catch (Exception ex) {
                                 LOGGER.log(Level.WARNING, "Không thể ghi Audit Log cập nhật tài khoản", ex);
                             }

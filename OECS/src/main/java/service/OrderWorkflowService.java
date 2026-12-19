@@ -35,7 +35,7 @@ public final class OrderWorkflowService {
      * Commit inventory, order status, history and notification together.
      */
     public String advanceOrder(int staffId, int orderId, String action,
-            String expectedStatus, String[] physicalSkus, int courierId) throws SQLException {
+            String expectedStatus, String[] physicalSkus) throws SQLException {
 
         validateInput(staffId, orderId);
 
@@ -104,7 +104,7 @@ public final class OrderWorkflowService {
                 }
 
                 if ("SHIPPING".equals(next)) {
-                    new dao.DeliveryDAO().dispatchOrder(connection, orderId, courierId);
+                    new dao.DeliveryDAO().dispatchOrder(connection, orderId);
                 } else if ("COMPLETED".equals(next)) {
                     new dao.DeliveryDAO().completeOrder(connection, orderId);
                 }
@@ -142,7 +142,7 @@ public final class OrderWorkflowService {
                 );
             }
 
-        } else if ("VNPAY".equals(method) || "MOMO".equals(method)) {
+        } else if ("VNPAY".equals(method)) {
 
             if (!"PAID".equals(status)) {
                 throw new IllegalArgumentException(
@@ -514,7 +514,7 @@ public final class OrderWorkflowService {
     public static boolean isPaidOnline(String method,
             String status, BigDecimal totalAmount) {
 
-        return ("VNPAY".equals(method) || "MOMO".equals(method))
+        return "VNPAY".equals(method)
                 && "PAID".equals(status)
                 && totalAmount.signum() > 0;
     }

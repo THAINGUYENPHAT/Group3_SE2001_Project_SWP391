@@ -94,7 +94,6 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                         Map<String, Object> staffReturnDetail = returnExchangeService.getStaffRequestDetail(requestId);
                         request.setAttribute("requestItems", staffReturnDetail.get("items"));
                         dao.DeliveryDAO delivery = new dao.DeliveryDAO();
-                        request.setAttribute("couriers", delivery.couriers());
                         @SuppressWarnings("unchecked")
                         List<Map<String,Object>> lines = (List<Map<String,Object>>) staffReturnDetail.get("items");
                         for (Map<String,Object> line : lines) {
@@ -166,9 +165,8 @@ public class StaffReturnExchangeServlet extends HttpServlet {
                     } else if (java.util.Set.of("sendBack","backFailed","backDelivered").contains(action == null ? "" : action)) {
                         try {
                             int itemId = Integer.parseInt(request.getParameter("requestProductId"));
-                            String courier = request.getParameter("courierId");
                             new dao.DeliveryDAO().returnAction(staff.getAccountId(), requestId, itemId, action,
-                                    courier == null || courier.isBlank() ? 0 : Integer.parseInt(courier), request.getParameter("reason"));
+                                    request.getParameter("reason"));
                             response.sendRedirect(detailUrl(contextPath, requestId) + "&message=deliveryUpdated");
                         } catch (IllegalArgumentException ex) {
                             request.getSession().setAttribute("returnValidationError", ex.getMessage());

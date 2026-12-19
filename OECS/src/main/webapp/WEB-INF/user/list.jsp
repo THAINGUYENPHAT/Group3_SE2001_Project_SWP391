@@ -195,27 +195,25 @@
                                 <!-- Account ID -->
                                 <td>
                                     <span class="badge bg-light text-secondary border">
-                                        #${user.courier ? user.employeeId : user.accountId}
+                                        #${user.accountId}
                                     </span>
                                 </td>
 
                                 <!-- Username and full name -->
                                 <td>
                                     <div class="fw-bold text-dark">
-                                        <c:choose><c:when test="${user.courier}"><c:out value="${user.fullName}"/></c:when>
-                                        <c:otherwise><c:out value="${user.username}"/></c:otherwise></c:choose>
+                                        <c:out value="${user.username}"/>
                                     </div>
 
                                     <div class="text-muted small">
-                                        <c:if test="${not user.courier}"><c:out value="${user.fullName}"/></c:if>
+                                        <c:out value="${user.fullName}"/>
                                     </div>
                                 </td>
 
                                 <!-- Email -->
                                 <td>
                                     <span class="text-muted">
-                                        <c:choose><c:when test="${user.courier}">Không có tài khoản</c:when>
-                                        <c:otherwise><c:out value="${user.email}"/></c:otherwise></c:choose>
+                                        <c:out value="${user.email}"/>
                                     </span>
                                 </td>
 
@@ -245,24 +243,13 @@
                                         </c:when>
                                         <c:otherwise><span class="text-muted">Chưa cập nhật</span></c:otherwise>
                                     </c:choose>
-                                    <details class="mt-1 text-start">
-                                        <summary class="text-primary small">Cập nhật CCCD</summary>
-                                        <form action="${pageContext.request.contextPath}/user" method="post" class="mt-2">
-                                            <input type="hidden" name="action" value="updateIdentity">
-                                            <input type="hidden" name="employeeId" value="${user.employeeId}">
-                                            <input type="text" name="identityNumber" class="form-control form-control-sm mb-2"
-                                                   aria-label="Số CCCD mới" inputmode="numeric" pattern="[0-9]{12}"
-                                                   maxlength="12" autocomplete="off" placeholder="12 chữ số" required>
-                                            <button type="submit" class="btn btn-primary btn-sm">Lưu</button>
-                                        </form>
-                                    </details>
                                 </td>
 
                                 <!-- Role -->
                                 <td>
                                     <span class="badge bg-info-subtle text-info border border-info-subtle">
                                         <i class="bi bi-person-badge me-1"></i>
-                                        ${user.courier ? 'Giao hàng' : 'Staff'}
+                                        Staff
                                     </span>
                                 </td>
 
@@ -298,7 +285,7 @@
                                     <form action="${pageContext.request.contextPath}/user"
                                           method="post"
                                           class="d-inline"
-                                          data-confirm="Bạn có chắc muốn ${user.active ? 'ngừng hoạt động' : 'kích hoạt'} tài khoản ${fn:escapeXml(user.courier ? user.fullName : user.username)}?"
+                                          data-confirm="Bạn có chắc muốn ${user.active ? 'ngừng hoạt động' : 'kích hoạt'} tài khoản ${fn:escapeXml(user.username)}?"
                                           onsubmit="return OECSDialog.confirmSubmit(event, this.dataset.confirm, {title: 'Cập nhật tài khoản'})">
 
                                         <input type="hidden"

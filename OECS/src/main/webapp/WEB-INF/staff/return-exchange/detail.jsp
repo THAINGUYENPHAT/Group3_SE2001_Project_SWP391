@@ -1297,9 +1297,9 @@
                                                       <textarea name="qcNote"
                                                                 id="qcNote-${item.requestProductId}"
                                                                 class="form-control qc-note"
-                                                                rows="3" maxlength="900" required
+                                                                rows="3" maxlength="900"
                                                                 placeholder="Ghi kết quả kiểm tra SKU, tình trạng sản phẩm và lý do chấp nhận hoặc từ chối."></textarea>
-                                                      <div class="form-text">Bắt buộc, tối đa 900 ký tự.</div>
+                                                      <div class="form-text">Không bắt buộc, tối đa 900 ký tự.</div>
                                                   </div>
 
                                                   <div class="validation-error qc-error"
@@ -1394,7 +1394,7 @@
         <c:if test="${not empty item.deliveryHistory}">
             <details class="mb-2"><summary>Lịch sử gửi lại</summary>
                 <c:forEach var="attempt" items="${item.deliveryHistory}">
-                    <p class="small mb-1"><c:out value="${attempt.courier}"/> ·
+                    <p class="small mb-1">Lượt #GH${attempt.deliveryId} ·
                         <fmt:formatDate value="${attempt.startedAt}" pattern="dd/MM/yyyy HH:mm"/> ·
                         <c:choose>
                             <c:when test="${attempt.status eq 'IN_TRANSIT'}">Đang gửi lại</c:when>
@@ -1408,7 +1408,7 @@
             </details>
         </c:if>
         <c:if test="${not empty item.delivery.status}">
-            <p><c:out value="${item.delivery.courier}"/> · <fmt:formatDate value="${item.delivery.startedAt}" pattern="dd/MM/yyyy HH:mm"/></p>
+            <p>Lượt #GH${item.delivery.deliveryId} · <fmt:formatDate value="${item.delivery.startedAt}" pattern="dd/MM/yyyy HH:mm"/></p>
         </c:if>
         <c:choose>
             <c:when test="${empty item.delivery.status or item.delivery.status eq 'FAILED'}">
@@ -1418,12 +1418,7 @@
                     <input type="hidden" name="id" value="${selectedRequest.requestId}">
                     <input type="hidden" name="requestProductId" value="${item.requestProductId}">
                     <input type="hidden" name="action" value="sendBack">
-                    <label class="form-label">Nhân viên giao hàng</label>
-<select class="form-select mb-2" name="courierId" required>
-    <option value="">Chọn nhân viên</option>
-    <c:forEach var="courier" items="${couriers}"><option value="${courier.id}"><c:out value="${courier.name}"/></option></c:forEach>
-</select>
-                    <button class="btn btn-primary" type="submit">Ghi nhận gửi lại</button>
+                    <button class="btn btn-primary" type="submit">Bàn giao cho đơn vị vận chuyển</button>
                 </form>
             </c:when>
             <c:when test="${item.delivery.status eq 'IN_TRANSIT'}">
@@ -1863,7 +1858,7 @@
 
 </div>
 
-<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=8"
+<script src="${pageContext.request.contextPath}/assets/slidebar/js/management-details.js?v=9"
         data-oecs-detail="returnDetail"></script>
 
 
