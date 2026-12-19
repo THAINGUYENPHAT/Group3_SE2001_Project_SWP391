@@ -314,7 +314,7 @@
 
     </c:if>
 
-    <%-- 3. UC-8.2: Filter orders by status --%>
+    <%-- 3. UC-08.2: Filter orders by status --%>
 
     <div class="panel">
 
@@ -440,11 +440,11 @@
 
     </c:if>
 
-    <%-- 7. UC-8.2: Display customer orders --%>
+    <%-- 7. UC-08.2: Display customer orders --%>
 
     <jsp:useBean id="paymentClock" class="java.util.Date" scope="page"/>
     <c:forEach var="order" items="${orders}">
-        <%-- UC-10 (BR-17, BR-18): Only show payment while the original deadline is open. --%>
+        <%-- UC-10 (BR-14): Only show payment while the original deadline is open. --%>
         <c:set var="awaitingPayment" value="${order.orderStatus eq 'PENDING_PAYMENT'
                 and order.paymentMethod eq 'VNPAY' and order.totalAmount gt 0 and order.paymentStatus ne 'PAID'}"/>
         <c:set var="verifyingPayment" value="${awaitingPayment and (order.paymentStatus eq 'PENDING'
@@ -489,7 +489,7 @@
 
                     </span>
 
-                    <%-- UC-8.2: Payment and fulfillment are independent. --%>
+                    <%-- UC-08.2: Payment and fulfillment are independent. --%>
                     <span class="small text-secondary align-self-center">
                         <c:choose>
                             <c:when test="${verifyingPayment}">VNPay</c:when>
@@ -607,7 +607,7 @@
 
                 <div class="actions d-flex gap-2">
 
-                    <%-- UC-8.3: View My Order Detail --%>
+                    <%-- UC-08.3: View My Order Detail --%>
 
                     <a class="btn ${canPay ? 'btn-outline-primary' : 'btn-primary'}"
                        href="${ctx}/my-orders/detail?id=${order.orderId}"

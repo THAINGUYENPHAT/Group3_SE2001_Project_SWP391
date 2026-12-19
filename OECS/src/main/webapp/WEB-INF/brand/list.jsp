@@ -28,7 +28,7 @@
                 Cập nhật thương hiệu thành công.
             </c:when>
             <c:when test="${param.success == 'delete'}">
-                Xóa thương hiệu thành công.
+                Đã ngừng hoạt động thương hiệu.
             </c:when>
         </c:choose>
         <button type="button" class="btn-close"
@@ -47,7 +47,7 @@
                 Thương hiệu đã thay đổi hoặc đã ngừng hoạt động. Vui lòng kiểm tra lại danh sách.
             </c:when>
             <c:when test="${param.error == 'notFound'}">
-                Thương hiệu không tồn tại hoặc đã bị xóa.
+                Không tìm thấy thương hiệu.
             </c:when>
             <c:when test="${param.error == 'invalidId'}">
                 ID thương hiệu không hợp lệ.
@@ -166,23 +166,24 @@
                                     </div>
                                 </td>
                                 <td>
+                                    <%-- UC-17.1: The badge reflects product links. FR-14 keeps inactive records. --%>
                                     <c:choose>
-                                        <c:when test="${brand.active}">
+                                        <c:when test="${productCounts[brand.brandId] gt 0}">
                                             <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">
                                                 <i class="bi bi-check-circle-fill me-1"></i>
                                                 Đang kinh doanh
                                             </span>
-                                            <c:if test="${productCounts[brand.brandId] == 0}">
-                                                <div class="small text-muted mt-1">Chưa có sản phẩm</div>
-                                            </c:if>
                                         </c:when>
                                         <c:otherwise>
                                             <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1">
-                                                <i class="bi bi-pause-circle-fill me-1"></i>
-                                                Ngừng kinh doanh
+                                                <i class="bi bi-box me-1"></i>
+                                                Chưa có sản phẩm
                                             </span>
                                         </c:otherwise>
                                     </c:choose>
+                                    <c:if test="${not brand.active}">
+                                        <div class="small text-muted mt-1">Đã ngừng hoạt động</div>
+                                    </c:if>
                                 </td>
                                 <c:if test="${sessionScope.loggedInUser.admin}">
                                     <td class="text-end">

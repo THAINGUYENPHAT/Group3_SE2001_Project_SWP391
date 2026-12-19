@@ -51,7 +51,7 @@
                         </c:choose>
                     </section>
 
-                    <%-- UC-8.1 / BR-09: Order Items selected in CartServlet --%>
+                    <%-- UC-08.1 / BR-09: Order Items selected in CartServlet --%>
                     <section>
                         <c:set var="quantity" value="0"/>
                         <c:forEach items="${cartItems}" var="item">
@@ -92,7 +92,7 @@
                         </div>
                     </section>
 
-                    <%-- BR-11: Payment Method. Both radios belong to orderForm. --%>
+                    <%-- FR-03: Payment Method. Both radios belong to orderForm. --%>
                     <section>
                         <h2 id="paymentTitle"><i class="bi bi-credit-card"></i>Phương thức thanh toán</h2>
                         <div class="methods" role="radiogroup" aria-labelledby="paymentTitle">
@@ -111,7 +111,7 @@
                                 </span>
                             </label>
                         </div>
-                        <%-- UC-10 / BR-17: Payment deadline starts at order creation. --%>
+                        <%-- UC-10 / BR-14: Payment deadline starts at order creation. --%>
                         <p id="deadline" hidden><i class="bi bi-clock"></i>
                             Thanh toán trong <strong>10 phút</strong> kể từ khi đặt hàng. Thử lại không gia hạn thời gian.
                         </p>
@@ -135,6 +135,9 @@
                             <div class="checkout-row"><span>Tạm tính</span>
                                 <strong><fmt:formatNumber value="${subtotal}" maxFractionDigits="0"/> ₫</strong>
                             </div>
+                            <div class="checkout-row">
+                                <span>Phí giao hàng</span><strong class="green">Miễn phí (0 ₫)</strong>
+                            </div>
                             <c:if test="${discount gt 0}"><div class="checkout-row"><span>Giảm giá</span>
                                 <strong class="${discount > 0 ? 'green' : ''}">${discount > 0 ? '−' : ''}<fmt:formatNumber value="${discount}" maxFractionDigits="0"/> ₫</strong>
                             </div></c:if>
@@ -143,7 +146,7 @@
                             <strong><fmt:formatNumber value="${totalAmount}" maxFractionDigits="0"/> ₫</strong>
                         </div>
 
-                        <%-- UC-8.1: Place Order -> CheckoutServlet.doPost -> placeOrder --%>
+                        <%-- UC-08.1: Place Order -> CheckoutServlet.doPost -> placeOrder --%>
                         <form id="orderForm" action="${ctx}/checkout" method="post">
                             <input type="hidden" name="action" value="placeOrder">
                             <input type="hidden" name="checkoutToken" value="${fn:escapeXml(sessionScope.checkoutToken)}">
@@ -166,7 +169,7 @@
             </div>
         </main>
 
-        <%-- BR-13, BR-14: Apply Voucher / Remove Voucher --%>
+        <%-- BR-11, BR-12: Apply Voucher / Remove Voucher --%>
         <dialog id="voucherDialog" aria-labelledby="voucherTitle">
             <div class="checkout-row">
                 <h2 id="voucherTitle">Chọn mã giảm giá</h2>
@@ -258,7 +261,8 @@
                 </label>
                 <label>Địa chỉ chi tiết
                     <textarea name="addressLine" autocomplete="street-address" rows="3" maxlength="400"
-                              placeholder="Số nhà, tên đường, phường/xã, tỉnh/thành phố" required></textarea>
+                              placeholder="Ví dụ: 12 Nguyễn Trãi, phường Ninh Kiều, Cần Thơ" required></textarea>
+                    <small>Ghi tỉnh/thành phố ở cuối địa chỉ. Miễn phí giao hàng toàn quốc.</small>
                 </label>
                 <button class="primary" type="submit">Lưu địa chỉ</button>
             </form>

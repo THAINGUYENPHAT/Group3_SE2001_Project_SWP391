@@ -19,11 +19,11 @@ export function checkout(signal, saved) {
         if (image.complete && !image.naturalWidth) image.remove();
     });
 
-    // BR-11 / BR-17: Payment Method
+    // FR-03 / BR-14: Payment Method
     function updatePaymentMethod() {
         const online = orderForm.elements.paymentMethod.value === 'VNPAY';
         document.getElementById('deadline').hidden = !online;
-        orderButton.querySelector('span').textContent = online ? 'Đặt hàng và thanh toán' : 'Đặt hàng';
+        orderButton.querySelector('span').textContent = 'Đặt hàng';
     }
     document.querySelector('.methods').onchange = updatePaymentMethod;
 
@@ -56,7 +56,7 @@ export function checkout(signal, saved) {
     restoreMethod();
     window.addEventListener('pageshow', restoreMethod, { signal });
 
-    // UC-8.1: Place Order via CheckoutServlet. Only VNPay needs top-level navigation.
+    // UC-08.1: Submit once. The saved order status determines the next screen.
     orderForm.onsubmit = event => {
         if (orderButton.disabled) {
             event.preventDefault();

@@ -31,7 +31,7 @@ public class OrderSuccessServlet extends HttpServlet {
 
     private final OrderDAO orderDAO = new OrderDAO();
 
-    /** UC-8.1, BR-03: Load the signed-in customer's saved order and its preview. */
+    /** UC-08.1, BR-02: Load the signed-in customer's saved order and its preview. */
     @Override
     protected void doGet(
             HttpServletRequest request,
@@ -75,7 +75,7 @@ public class OrderSuccessServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.1 step 8 (BR-03) builds the confirmation and product preview from saved order lines
+     * UC-08.1 step 7 (BR-02) builds the confirmation and product preview from saved order lines
      * after checkout has removed the purchased cart items.
      */
     private void showOrderSuccess(HttpServletRequest request, HttpServletResponse response,

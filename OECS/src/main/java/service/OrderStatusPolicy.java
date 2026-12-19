@@ -25,7 +25,7 @@ public final class OrderStatusPolicy {
         return status == null ? "" : canonicalCode(status).replace(' ', '_');
     }
 
-    /** BR-14: Accept only known workflow codes for a status transition. */
+    /** UC-16.3: Accept only known workflow codes for a status transition. */
     public static String normalize(String status) {
         String normalized = null;
         if (status != null) {
@@ -37,7 +37,7 @@ public final class OrderStatusPolicy {
         return normalized;
     }
 
-    /** BR-14: Determine the next mandatory fulfillment status. */
+    /** UC-16.3: Determine the next mandatory fulfillment status. */
     public static String nextStatus(String currentStatus) {
         String current = normalize(currentStatus);
         String next = null;
