@@ -99,14 +99,14 @@
     <section class="so-card mb-3">
         <h2>Quản lý giao hàng</h2>
         <c:if test="${not empty delivery.status}">
-            <p>Nhân viên <strong><c:out value="${delivery.courier}"/></strong> · Bàn giao
+            <p>Lượt #GH${delivery.deliveryId} · Bàn giao cho đơn vị vận chuyển lúc
                 <fmt:formatDate value="${delivery.startedAt}" pattern="dd/MM/yyyy HH:mm"/></p>
         </c:if>
         <c:if test="${delivery.status eq 'FAILED'}"><p class="text-danger">Giao thất bại · <c:out value="${delivery.reason}"/></p></c:if>
         <c:if test="${not empty deliveryHistory}">
             <details class="mb-3"><summary>Lịch sử các lượt giao</summary>
                 <c:forEach var="attempt" items="${deliveryHistory}">
-                    <p class="small mb-1"><c:out value="${attempt.courier}"/> ·
+                    <p class="small mb-1">Lượt #GH${attempt.deliveryId} ·
                         <fmt:formatDate value="${attempt.startedAt}" pattern="dd/MM/yyyy HH:mm"/> ·
                         <c:out value="${deliveryLabels[attempt.status]}" default="${attempt.status}"/>
                         <c:if test="${not empty attempt.failureCategory}"> · <c:out value="${failureLabels[attempt.failureCategory]}"/></c:if>
@@ -121,12 +121,6 @@
                     <input type="hidden" name="csrfToken" value="${sessionScope.staffOrderToken}">
                     <input type="hidden" name="orderId" value="${order.orderId}">
                     <input type="hidden" name="action" value="${empty delivery.status ? 'registerDelivery' : 'retryDelivery'}">
-                    <label class="form-label">Nhân viên giao hàng</label>
-<select class="form-select mb-2" name="courierId" required>
-    <option value="">Chọn nhân viên</option>
-    <c:forEach var="courier" items="${couriers}"><option value="${courier.id}"><c:out value="${courier.name}"/></option></c:forEach>
-</select>
-<c:if test="${empty couriers}"><p class="text-warning">Chưa có nhân viên giao hàng đang hoạt động. Vui lòng liên hệ Admin để thêm nhân viên.</p></c:if>
                     <button class="btn btn-primary" type="submit">${empty delivery.status ? 'Ghi nhận bàn giao' : 'Giao lại'}</button>
                 </form>
                 <c:if test="${delivery.status eq 'FAILED'}">
@@ -238,12 +232,7 @@
                             <c:if test="${status eq 'SHIPPING' and order.paymentMethod eq 'COD' and order.totalAmount gt 0}">
                                 <p class="alert alert-info">Chỉ xác nhận khi đã giao hàng và thu đủ <strong><fmt:formatNumber value="${order.totalAmount}"/> ₫</strong> tiền COD.</p>
                             </c:if>
-                            <c:if test="${status eq 'PACKING'}"><label class="form-label">Nhân viên giao hàng</label>
-<select class="form-select mb-2" name="courierId" required>
-    <option value="">Chọn nhân viên</option>
-    <c:forEach var="courier" items="${couriers}"><option value="${courier.id}"><c:out value="${courier.name}"/></option></c:forEach>
-</select>
-<c:if test="${empty couriers}"><p class="text-warning">Chưa có nhân viên giao hàng đang hoạt động. Vui lòng liên hệ Admin để thêm nhân viên.</p></c:if></c:if>
+                            <c:if test="${status eq 'PACKING'}"><p>Chỉ xác nhận khi đã bàn giao hàng cho đơn vị vận chuyển.</p></c:if>
                             <div class="so-action-footer">
                                 <c:if test="${status eq 'PENDING_CONFIRMATION'}"><p id="skuSelectionStatus" role="status" data-blocked="${skuBlocked}">Chọn đủ mã SKU để xác nhận.</p></c:if>
                                 <div class="so-action-buttons">

@@ -64,9 +64,9 @@ CREATE TABLE dbo.EMPLOYEE (
     employee_id INT IDENTITY(1,1) CONSTRAINT PK_EMPLOYEE PRIMARY KEY,
     account_id INT NOT NULL CONSTRAINT DF_EMPLOYEE_AccountId DEFAULT (NEXT VALUE FOR dbo.ACCOUNT_ID_SEQUENCE)
         CONSTRAINT UQ_EMPLOYEE_Account UNIQUE,
-    username VARCHAR(50) NULL,
-    email VARCHAR(100) NULL,
-    password_hash VARCHAR(255) NULL,
+    username VARCHAR(50) NOT NULL,
+    email VARCHAR(100) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
     created_at DATETIME2 NOT NULL CONSTRAINT DF_EMPLOYEE_CreatedAt DEFAULT (SYSDATETIME()),
     is_active BIT NOT NULL CONSTRAINT DF_EMPLOYEE_IsActive DEFAULT (1),
     failed_login_attempts INT NOT NULL CONSTRAINT DF_EMPLOYEE_FailedLogin DEFAULT (0),
@@ -79,13 +79,10 @@ CREATE TABLE dbo.EMPLOYEE (
     identity_number VARCHAR(12) NULL,
     CONSTRAINT CK_EMPLOYEE_AccountType CHECK (account_type = 'EMPLOYEE'),
     CONSTRAINT CK_EMPLOYEE_Login CHECK (failed_login_attempts >= 0 AND (email IS NULL OR email LIKE '%_@_%._%')),
-    CONSTRAINT CK_EMPLOYEE_Credentials CHECK (
-        (role_id = 3 AND username IS NULL AND email IS NULL AND password_hash IS NULL)
-        OR (role_id <> 3 AND username IS NOT NULL AND email IS NOT NULL AND password_hash IS NOT NULL)
-    ),
     CONSTRAINT CK_EMPLOYEE_IdentityNumber
-    CHECK (identity_number IS NULL 
-    OR (LEN(identity_number) = 12 AND identity_number NOT LIKE '%[^0-9]%')),
+    CHECK ((identity_number IS NULL AND role_id <> 2)
+        OR (identity_number IS NOT NULL AND LEN(identity_number) = 12
+            AND identity_number COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%')),
 
     CONSTRAINT FK_EMPLOYEE_ROLE FOREIGN KEY (role_id)
         REFERENCES dbo.[ROLE](role_id)
@@ -344,7 +341,7 @@ CREATE TABLE dbo.[ORDER] (
     CONSTRAINT CK_ORDER_Status CHECK (order_status IN
         ('PENDING_CONFIRMATION','PENDING_PAYMENT','CONFIRMED','PACKING','SHIPPING',
          'COMPLETED','CANCELLED','EXPIRED','RETURNED')),
-    CONSTRAINT CK_ORDER_PaymentMethod CHECK (payment_method IN ('COD','VNPAY','MOMO')),
+    CONSTRAINT CK_ORDER_PaymentMethod CHECK (payment_method IN ('COD','VNPAY')),
     CONSTRAINT CK_ORDER_PaymentStatus CHECK (
         payment_status IN ('UNPAID','PENDING','PAID','FAILED','CANCELLED','EXPIRED')
     )
@@ -455,7 +452,7 @@ CREATE TABLE dbo.PAYMENT_TRANSACTION (
     CONSTRAINT FK_PAYMENT_TRANSACTION_ORDER FOREIGN KEY (order_id)
         REFERENCES dbo.[ORDER](order_id),
     CONSTRAINT UQ_PAYMENT_TRANSACTION_Code UNIQUE (transaction_code),
-    CONSTRAINT CK_PAYMENT_TRANSACTION_Method CHECK (payment_method IN ('VNPAY', 'MOMO')),
+    CONSTRAINT CK_PAYMENT_TRANSACTION_Method CHECK (payment_method = 'VNPAY'),
     CONSTRAINT CK_PAYMENT_TRANSACTION_Amount CHECK (amount >= 0),
     CONSTRAINT CK_PAYMENT_TRANSACTION_Status CHECK (
         status IN ('PENDING', 'SUCCESS', 'FAILED', 'CANCELLED', 'EXPIRED')
@@ -611,7 +608,6 @@ CREATE TABLE dbo.DELIVERY_ATTEMPT (
     delivery_id INT IDENTITY(1,1) CONSTRAINT PK_DELIVERY_ATTEMPT PRIMARY KEY,
     order_id INT NULL REFERENCES dbo.[ORDER](order_id),
     request_product_id INT NULL REFERENCES dbo.RETURN_REQUEST_PRODUCT(request_product_id),
-    employee_id INT NOT NULL REFERENCES dbo.EMPLOYEE(employee_id),
     status VARCHAR(20) NOT NULL,
     reason NVARCHAR(500) NULL,
     failure_category VARCHAR(24) NULL,
@@ -1040,8 +1036,7 @@ IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 INSERT INTO dbo.[ROLE] (role_name, description)
 VALUES
 (N'ADMIN', N'Quản trị viên hệ thống - Toàn quyền'),
-(N'STAFF', N'Nhân viên vận hành và xử lý đơn hàng'),
-(N'COURIER', N'Nhân viên phụ trách giao hàng');
+(N'STAFF', N'Nhân viên vận hành và xử lý đơn hàng');
 
 INSERT INTO dbo.EMPLOYEE
     (account_id, username, email, password_hash, role_id, full_name, phone, identity_number)
@@ -1049,8 +1044,6 @@ VALUES
     (1, 'admin', 'admin@oecs.com', 'e10adc3949ba59abbe56e057f20f883e', 1, N'Admin OECS', '0901111111', '000000000001'),
     (2, 'staff', 'khang.staff@oecs.com', 'e10adc3949ba59abbe56e057f20f883e', 2, N'Nguyen Van Khang', '0902222222', '000000000002');
 
-INSERT INTO dbo.EMPLOYEE (username,email,password_hash,role_id,full_name,phone,identity_number)
-VALUES (NULL,NULL,NULL,3,N'Nguyễn Huỳnh Phi Ân','0905555555','000000000003');
 
 INSERT INTO dbo.CUSTOMER (account_id, username, email, password_hash, full_name, phone)
 VALUES
@@ -1500,12 +1493,12 @@ SELECT
 FROM (VALUES
     (3, 1, 1, 63510000.00, 40000.00, '2026-10-08T11:30:00', 'COMPLETED', 'COD', 'PAID', NULL, 500000.00),
     (4, 2, 3, 21870000.00, 0.00, '2026-08-12T14:20:00', 'COMPLETED', 'VNPAY', 'PAID', NULL, 1000000.00),
-    (5, 1, 2, 3520000.00, 30000.00, '2026-08-20T10:15:00', 'COMPLETED', 'MOMO', 'PAID', NULL, 0.00),
+    (5, 1, 2, 3520000.00, 30000.00, '2026-08-20T10:15:00', 'COMPLETED', 'VNPAY', 'PAID', NULL, 0.00),
     (6, 2, 3, 30030000.00, 40000.00, '2026-08-25T16:40:00', 'CANCELLED', 'COD', 'CANCELLED', NULL, 0.00),
     (7, 1, 1, 17020000.00, 30000.00, '2026-09-01T08:10:00', 'PENDING_CONFIRMATION', 'COD', 'UNPAID', NULL, 0.00),
     (8, 2, 3, 30030000.00, 40000.00, '2026-09-03T11:25:00', 'CONFIRMED', 'COD', 'UNPAID', NULL, 0.00),
     (9, 1, 2, 21520000.00, 30000.00, '2026-09-05T13:45:00', 'PACKING', 'VNPAY', 'PAID', NULL, 0.00),
-    (10, 2, 3, 15480000.00, 0.00, '2026-09-10T15:00:00', 'SHIPPING', 'MOMO', 'PAID', NULL, 500000.00),
+    (10, 2, 3, 15480000.00, 0.00, '2026-09-10T15:00:00', 'SHIPPING', 'VNPAY', 'PAID', NULL, 500000.00),
     (11, 1, 1, 46520000.00, 40000.00, '2026-09-15T09:05:00', 'COMPLETED', 'VNPAY', 'PAID', NULL, 1000000.00),
     (12, 2, 3, 8320000.00, 30000.00, '2026-09-20T18:30:00', 'COMPLETED', 'COD', 'PAID', NULL, 0.00),
     (13, 1, 2, 6020000.00, 30000.00, '2026-09-25T12:15:00', 'CANCELLED', 'COD', 'CANCELLED', NULL, 0.00),
@@ -1634,6 +1627,22 @@ JOIN dbo.CUSTOMER customer ON customer.customer_id=o.customer_id;
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
+
+-- Demo payments only. No gateway requests are made.
+INSERT INTO dbo.PAYMENT_TRANSACTION
+    (order_id, payment_method, amount, transaction_code, provider_transaction_id,
+     status, provider_response_code, created_at, completed_at)
+SELECT order_id, payment_method, total_amount, CONCAT('DEMO-VNPAY-', order_id),
+       CONCAT('DEMO-TXN-', order_id), 'SUCCESS', '00', created_at, created_at
+FROM dbo.[ORDER]
+WHERE payment_method = 'VNPAY' AND payment_status = 'PAID' AND total_amount > 0;
+
+INSERT INTO dbo.DELIVERY_ATTEMPT (order_id, status, started_at)
+SELECT o.order_id, 'IN_TRANSIT', MAX(h.updated_at)
+FROM dbo.[ORDER] o
+JOIN dbo.ORDER_STATUS_HISTORY h ON h.order_id = o.order_id AND h.status = 'SHIPPING'
+WHERE o.order_status = 'SHIPPING'
+GROUP BY o.order_id;
 
 INSERT INTO BRAND (brand_name, logo_url)
 SELECT v.brand_name, v.logo_url

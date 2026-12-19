@@ -427,12 +427,12 @@
             form.querySelector(".qc-destination")?.focus();
             return false;
         }
-        if (!note || !note.value.trim() || note.value.trim().length > 900) {
-            showQCError(form, "Ghi chú QC phải từ 1 đến 900 ký tự.");
+        if (note && note.value.trim().length > 900) {
+            showQCError(form, "Ghi chú QC không được vượt quá 900 ký tự.");
             note?.focus();
             return false;
         }
-        note.value = note.value.trim();
+        if (note) note.value = note.value.trim();
         const reject = destination === "REJECT";
         const message = reject ? "Xác nhận từ chối trả hàng? Hệ thống không nhập kho và không hoàn tiền."
                 : "Xác nhận đạt QC, nhập " + (destination === "GOOD" ? "kho bán" : "kho lỗi") + " và tạo hồ sơ hoàn tiền?";

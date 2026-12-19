@@ -306,7 +306,7 @@ public class AccountDAO extends DBContext {
                 + "FROM dbo.EMPLOYEE e "
                 + "WHERE e.account_id IS NOT NULL "
                 + "AND e.account_type = 'EMPLOYEE' "
-                + "AND e.role_id IN (2,3) ");
+                + "AND e.role_id = 2 ");
 
         if (keyword != null && !keyword.trim().isEmpty()) {
             sql.append("AND (e.username LIKE ? OR e.email LIKE ? "
@@ -444,7 +444,7 @@ public class AccountDAO extends DBContext {
         return result;
     }
 
-    public boolean createStaff(Employee employee, String rawPassword) {
+    public boolean createStaff(Employee employee, String rawPassword) throws SQLException {
         String sql = "INSERT INTO dbo.EMPLOYEE (username,email,password_hash,full_name,phone,role_id,identity_number) "
                 + "VALUES (?,?,?,?,?,?,?)";
         try (Connection conn = getConnection()) {
@@ -459,48 +459,22 @@ public class AccountDAO extends DBContext {
                 ps.setString(7, employee.getIdentityNumber());
                 return ps.executeUpdate() == 1;
             }
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE, "Cannot create staff", ex);
-            return false;
         }
-    }
-
-    public int createCourier(String fullName, String phone, String identityNumber) {
-        String sql = "INSERT INTO dbo.EMPLOYEE (username,email,password_hash,full_name,phone,role_id,identity_number) VALUES (NULL,NULL,NULL,?,?,3,?)";
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            ps.setNString(1, fullName);
-            ps.setString(2, phone);
-            ps.setString(3, identityNumber);
-            if (ps.executeUpdate() == 1) {
-                try (ResultSet keys = ps.getGeneratedKeys()) {
-                    if (keys.next()) return keys.getInt(1);
-                }
-            }
-        } catch (SQLException ex) {
-            LOGGER.log(Level.SEVERE, "Cannot create courier", ex);
-        }
-        return 0;
     }
 
     public boolean identityNumberExists(String number) throws SQLException {
         String sql = "SELECT 1 FROM dbo.EMPLOYEE WHERE identity_number=?";
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, number);
-            try (ResultSet rs = ps.executeQuery()) { return rs.next(); }
-        }
-    }
-
-    public boolean updateEmployeeIdentity(int employeeId, String number) throws SQLException {
-        String sql = "UPDATE dbo.EMPLOYEE SET identity_number=? WHERE employee_id=? AND role_id IN (2,3) AND deleted_at IS NULL";
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, number);
-            ps.setInt(2, employeeId);
-            return ps.executeUpdate() == 1;
+        try (Connection conn = getConnection()) {
+            if (conn == null) throw new SQLException("Database unavailable");
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, number);
+                try (ResultSet rs = ps.executeQuery()) { return rs.next(); }
+            }
         }
     }
 
     public boolean updateAccountStatus(int accountId, boolean active) {
-        String sql = "UPDATE dbo.EMPLOYEE SET is_active=? WHERE account_id=? AND role_id IN (2,3) AND is_active<>?";
+        String sql = "UPDATE dbo.EMPLOYEE SET is_active=? WHERE account_id=? AND role_id = 2 AND is_active<>?";
         try (Connection conn = getConnection()) {
             if (conn == null) throw new SQLException("Database unavailable");
             try (PreparedStatement ps = conn.prepareStatement(sql)) {

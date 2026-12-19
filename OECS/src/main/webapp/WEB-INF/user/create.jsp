@@ -23,14 +23,8 @@
     <form action="${pageContext.request.contextPath}/user" method="post">
 
         <input type="hidden" name="action" value="create">
-        <div class="mb-3">
-            <label for="employeeRole" class="form-label">Vai trò</label>
-            <select id="employeeRole" name="employeeRole" class="form-select" required>
-                <option value="STAFF">Nhân viên vận hành</option>
-                <option value="COURIER">Nhân viên giao hàng</option>
-            </select>
-            <p id="courierHelp" class="form-text" hidden>Nhân viên giao hàng được phân công bởi Staff/Admin và không cần tài khoản đăng nhập.</p>
-        </div>
+        <input type="hidden" name="confirmed" value="true" disabled>
+        <input type="hidden" name="employeeRole" value="STAFF">
 
         <div id="usernameField" class="mb-3">
             <label for="username" class="form-label">
@@ -85,26 +79,33 @@
         <div class="mb-3">
             <label for="identityNumber" class="form-label">Số CCCD</label>
             <input type="text" id="identityNumber" name="identityNumber" class="form-control"
-                   inputmode="numeric" pattern="[0-9]{12}" maxlength="12" autocomplete="off"
+                   inputmode="numeric" pattern="[0-9]{12}" autocomplete="off" required
+                   aria-describedby="identityHelp" title="Số CCCD phải gồm đúng 12 chữ số."
                    placeholder="12 chữ số">
-            <div class="form-text">Không bắt buộc. Có thể cập nhật sau trong danh sách nhân viên.</div>
+            <div id="identityHelp" class="form-text">
+                Bắt buộc nhập đủ 12 chữ số. Không thể sửa CCCD sau khi tạo nhân viên.
+            </div>
         </div>
 
         <script>
         (() => {
-            const role = document.getElementById('employeeRole');
-            function updateFields() {
-                const courier = role.value === 'COURIER';
-                for (const id of ['username', 'email']) {
-                    document.getElementById(id + 'Field').hidden = courier;
-                    const field = document.getElementById(id);
-                    field.disabled = courier;
-                    field.required = !courier;
-                }
-                document.getElementById('courierHelp').hidden = !courier;
-            }
-            role.addEventListener('change', updateFields);
-            updateFields();
+            const form = document.getElementById('identityNumber').form;
+            form.addEventListener('submit', event => {
+                const fields = form.elements;
+                const details = [
+                    'Vai trò: Nhân viên vận hành',
+                    'Họ và tên: ' + fields.fullName.value.trim(),
+                    'Số điện thoại: ' + (fields.phone.value || 'Không cung cấp'),
+                    'Số CCCD: ' + fields.identityNumber.value
+                ];
+                details.push('Tên đăng nhập: ' + fields.username.value, 'Email: ' + fields.email.value);
+                details.push('', 'Vui lòng đối chiếu CCCD với giấy tờ của nhân viên. Sau khi tạo, bạn không thể sửa số này.');
+                fields.confirmed.disabled = !OECSDialog.confirmSubmit(event, details.join('\n'), {
+                    title: 'Xác nhận thông tin nhân viên',
+                    confirmText: 'Xác nhận tạo',
+                    tone: 'primary'
+                });
+            });
         })();
         </script>
 

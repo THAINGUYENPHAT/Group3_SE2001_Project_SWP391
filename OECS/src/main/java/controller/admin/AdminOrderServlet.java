@@ -86,7 +86,6 @@ public class AdminOrderServlet extends HttpServlet {
                 setOrderActions(request, staff, order, status);
                 if (java.util.Set.of("PACKING","SHIPPING","COMPLETED","CANCELLED").contains(status)) {
                     dao.DeliveryDAO delivery = new dao.DeliveryDAO();
-                    request.setAttribute("couriers", delivery.couriers());
                     if ("CANCELLED".equals(status) && delivery.pendingCancelledInspection(orderId)) {
                         request.setAttribute("pendingStockInspection", true);
                         request.setAttribute("deliveryLines", delivery.orderLines(orderId));
@@ -214,7 +213,7 @@ public class AdminOrderServlet extends HttpServlet {
                             }
                         }
                         new dao.DeliveryDAO().orderAction(staff.getAccountId(), orderId, action,
-                                optionalCourier(request), request.getParameter("reason"), good, request.getParameter("failureCategory"), "yes".equals(request.getParameter("customerResponsible")));
+                                request.getParameter("reason"), good, request.getParameter("failureCategory"), "yes".equals(request.getParameter("customerResponsible")));
                         session.setAttribute("successMessage", "Đã cập nhật lượt giao hàng.");
                     } catch (IllegalArgumentException ex) {
                         session.setAttribute("errorMessage", ex.getMessage());
@@ -245,7 +244,7 @@ public class AdminOrderServlet extends HttpServlet {
             String auditAction;
             if ("confirm".equals(action) || "nextStep".equals(action)) {
                 result = workflow.advanceOrder(staff.getAccountId(), orderId, action,
-                        request.getParameter("expectedStatus"), request.getParameterValues("physicalSku"), optionalCourier(request));
+                        request.getParameter("expectedStatus"), request.getParameterValues("physicalSku"));
                 auditAction = "UPDATE_ORDER_STATUS";
             } else if ("cancel".equals(action)) {
                 result = workflow.staffCancel(staff.getAccountId(), orderId, request.getParameter("reason"));
@@ -274,10 +273,6 @@ public class AdminOrderServlet extends HttpServlet {
         }
     }
 
-    private static int optionalCourier(HttpServletRequest request) {
-        String value = request.getParameter("courierId");
-        return value == null || value.isBlank() ? 0 : Integer.parseInt(value);
-    }
 
     private String resultMessage(String result) {
         String message;
