@@ -826,7 +826,7 @@
                         Tất cả
                     </option>
 
-                    <option data-option-count="${availableVoucherCount}" value="available"
+                    <option data-option-count="${availableVoucherCount}" data-filter-keep value="available"
                             ${voucherStatusFilter eq 'available' ? 'selected' : ''}>
                         Còn sử dụng
                     </option>
@@ -836,12 +836,12 @@
                         Hết lượt sử dụng
                     </option>
 
-                    <option data-option-count="${upcomingVoucherCount}" value="upcoming"
+                    <option data-option-count="${upcomingVoucherCount}" data-filter-keep value="upcoming"
                             ${voucherStatusFilter eq 'upcoming' ? 'selected' : ''}>
                         Chưa bắt đầu
                     </option>
 
-                    <option data-option-count="${expiredVoucherCount}" value="expired"
+                    <option data-option-count="${expiredVoucherCount}" data-filter-keep value="expired"
                             ${voucherStatusFilter eq 'expired' ? 'selected' : ''}>
                         Hết hạn
                     </option>
