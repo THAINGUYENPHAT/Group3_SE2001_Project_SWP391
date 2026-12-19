@@ -22,6 +22,28 @@ public class AuditLogDAO extends DBContext {
     private static final Logger LOGGER = Logger.getLogger(AuditLogDAO.class.getName());
     public static final int PAGE_SIZE = 20;
 
+    // Use the business transaction so a rollback also removes the audit event.
+    static void record(Connection conn, Integer accountId, String action, String type,
+            long entityId, String description) throws SQLException {
+        String sql = "INSERT INTO dbo.AUDIT_LOG (actor_account_id, actor_identifier, action, entity_type, entity_id, description) "
+                + "SELECT account_id, COALESCE(NULLIF(email, ''), username), ?, ?, ?, ? "
+                + "FROM dbo.EMPLOYEE WHERE account_id = ?";
+        if (accountId == null) {
+            if (!insert(conn, new AuditLog(null, "SYSTEM", action, type, entityId, description, null))) {
+                throw new SQLException("Cannot record system event " + action);
+            }
+            return;
+        }
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, action);
+            ps.setString(2, type);
+            ps.setLong(3, entityId);
+            ps.setNString(4, description);
+            ps.setInt(5, accountId);
+            if (ps.executeUpdate() != 1) throw new SQLException("Cannot record " + action);
+        }
+    }
+
     public boolean insert(AuditLog log) {
         try (Connection conn = getConnection()) {
             return insert(conn, log);

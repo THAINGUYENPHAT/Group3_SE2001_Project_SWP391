@@ -977,6 +977,9 @@ public class ReturnExchangeDAO {
                             message
                     ));
 
+                    AuditLogDAO.record(conn, staffAccountId,
+                            "APPROVED".equals(newStatus) ? "APPROVE_RETURN" : "REJECT_RETURN",
+                            "RETURN_REQUEST", requestId, "Order #" + orderId + ": " + newStatus);
                     // Không hoàn tiền hoặc cộng tồn kho
                     // chỉ vì yêu cầu được APPROVED.
                     conn.commit();
@@ -2129,11 +2132,7 @@ public class ReturnExchangeDAO {
         }
 
         // 12. Tạo hồ sơ; kết quả được cập nhật tại Manage Refund.
-        requireOne(update(conn,
-                "INSERT INTO dbo.REFUND "
-                + "(order_id, request_product_id, transaction_id, refund_reason, "
-                + "refund_amount, refund_method, refund_status, created_by_employee_id) "
-                + "VALUES (?, ?, ?, 'RETURN', ?, ?, 'PENDING', ?)",
-                orderId, requestProductId, transactionId, amount, paymentMethod, employeeId));
+        RefundDAO.insertPendingRefund(conn, orderId, requestProductId, transactionId,
+                "RETURN", amount, paymentMethod, employeeId);
     }
 }

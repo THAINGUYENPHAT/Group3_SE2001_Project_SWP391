@@ -300,16 +300,16 @@ public class AccountDAO extends DBContext {
         List<Object> params = new ArrayList<>();
 
         StringBuilder sql = new StringBuilder(
-                "SELECT a.account_id, a.username, a.email, "
-                + "a.is_active, a.created_at, e.employee_id, "
+                "SELECT e.account_id, e.username, e.email, "
+                + "e.is_active, e.created_at, e.employee_id, "
                 + "e.full_name, e.phone, e.role_id, e.identity_number "
-                + "FROM dbo.IDENTITY_DIRECTORY a, dbo.EMPLOYEE e "
-                + "WHERE a.account_id = e.account_id "
-                + "AND a.account_type = 'EMPLOYEE' "
-                + "AND e.role_id = 2 ");
+                + "FROM dbo.EMPLOYEE e "
+                + "WHERE e.account_id IS NOT NULL "
+                + "AND e.account_type = 'EMPLOYEE' "
+                + "AND e.role_id IN (2,3) ");
 
         if (keyword != null && !keyword.trim().isEmpty()) {
-            sql.append("AND (a.username LIKE ? OR a.email LIKE ? "
+            sql.append("AND (e.username LIKE ? OR e.email LIKE ? "
                     + "OR e.phone LIKE ? OR e.full_name LIKE ?) ");
 
             String key = "%" + keyword.trim() + "%";
@@ -320,19 +320,19 @@ public class AccountDAO extends DBContext {
         }
 
         if ("active".equalsIgnoreCase(status)) {
-            sql.append("AND a.is_active = 1 ");
+            sql.append("AND e.is_active = 1 ");
         } else if ("locked".equalsIgnoreCase(status)) {
-            sql.append("AND a.is_active = 0 ");
+            sql.append("AND e.is_active = 0 ");
         }
 
         if ("oldest".equals(sort)) {
-            sql.append("ORDER BY a.created_at ASC, a.account_id ASC");
+            sql.append("ORDER BY e.created_at ASC, e.account_id ASC");
         } else if ("username_asc".equals(sort)) {
-            sql.append("ORDER BY a.username ASC");
+            sql.append("ORDER BY e.username ASC");
         } else if ("username_desc".equals(sort)) {
-            sql.append("ORDER BY a.username DESC");
+            sql.append("ORDER BY e.username DESC");
         } else {
-            sql.append("ORDER BY a.created_at DESC, a.account_id DESC");
+            sql.append("ORDER BY e.created_at DESC, e.account_id DESC");
         }
 
         try (Connection conn = getConnection()) {
@@ -446,7 +446,7 @@ public class AccountDAO extends DBContext {
 
     public boolean createStaff(Employee employee, String rawPassword) {
         String sql = "INSERT INTO dbo.EMPLOYEE (username,email,password_hash,full_name,phone,role_id,identity_number) "
-                + "VALUES (?,?,?,?,?,2,?)";
+                + "VALUES (?,?,?,?,?,?,?)";
         try (Connection conn = getConnection()) {
             if (conn == null) throw new SQLException("Database unavailable");
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -455,7 +455,8 @@ public class AccountDAO extends DBContext {
                 ps.setString(3, hashMd5(rawPassword));
                 ps.setNString(4, employee.getFullName());
                 ps.setString(5, employee.getPhone());
-                ps.setString(6, employee.getIdentityNumber());
+                ps.setInt(6, 2);
+                ps.setString(7, employee.getIdentityNumber());
                 return ps.executeUpdate() == 1;
             }
         } catch (SQLException ex) {
@@ -464,8 +465,42 @@ public class AccountDAO extends DBContext {
         }
     }
 
+    public int createCourier(String fullName, String phone, String identityNumber) {
+        String sql = "INSERT INTO dbo.EMPLOYEE (username,email,password_hash,full_name,phone,role_id,identity_number) VALUES (NULL,NULL,NULL,?,?,3,?)";
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setNString(1, fullName);
+            ps.setString(2, phone);
+            ps.setString(3, identityNumber);
+            if (ps.executeUpdate() == 1) {
+                try (ResultSet keys = ps.getGeneratedKeys()) {
+                    if (keys.next()) return keys.getInt(1);
+                }
+            }
+        } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE, "Cannot create courier", ex);
+        }
+        return 0;
+    }
+
+    public boolean identityNumberExists(String number) throws SQLException {
+        String sql = "SELECT 1 FROM dbo.EMPLOYEE WHERE identity_number=?";
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, number);
+            try (ResultSet rs = ps.executeQuery()) { return rs.next(); }
+        }
+    }
+
+    public boolean updateEmployeeIdentity(int employeeId, String number) throws SQLException {
+        String sql = "UPDATE dbo.EMPLOYEE SET identity_number=? WHERE employee_id=? AND role_id IN (2,3) AND deleted_at IS NULL";
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, number);
+            ps.setInt(2, employeeId);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
     public boolean updateAccountStatus(int accountId, boolean active) {
-        String sql = "UPDATE dbo.EMPLOYEE SET is_active=? WHERE account_id=? AND role_id=2 AND is_active<>?";
+        String sql = "UPDATE dbo.EMPLOYEE SET is_active=? WHERE account_id=? AND role_id IN (2,3) AND is_active<>?";
         try (Connection conn = getConnection()) {
             if (conn == null) throw new SQLException("Database unavailable");
             try (PreparedStatement ps = conn.prepareStatement(sql)) {

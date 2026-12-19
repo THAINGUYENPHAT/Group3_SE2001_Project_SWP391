@@ -114,9 +114,43 @@ public class ProductServlet extends HttpServlet {
 
         String keyword = request.getParameter("search");
         try {
+            String rawCategory = request.getParameter("categoryId");
+            Integer categoryId = parseOptionalPositiveInt(rawCategory);
+            List<Product> products;
+            if (rawCategory != null && !rawCategory.isBlank()) {
+                List<Category> categories = new CategoryDAO().getList();
+                Category selected = categories.stream()
+                        .filter(c -> categoryId != null && c.getCategoryId() == categoryId)
+                        .findFirst().orElse(null);
+                if (selected == null) {
+                    request.setAttribute("categoryFilterError", "Danh mục không hợp lệ.");
+                    request.setAttribute("productList", java.util.Collections.emptyList());
+                    request.getRequestDispatcher("/WEB-INF/product/list.jsp").forward(request, response);
+                    return;
+                }
+                Set<Integer> ids = new HashSet<>();
+                ids.add(categoryId);
+                boolean changed;
+                do {
+                    changed = false;
+                    for (Category c : categories) {
+                        if (c.getParentId() != null && ids.contains(c.getParentId())) {
+                            changed |= ids.add(c.getCategoryId());
+                        }
+                    }
+                } while (changed);
+                request.setAttribute("filterCategoryId", categoryId);
+                request.setAttribute("filterCategory", selected);
+                ProductDAO dao = new ProductDAO();
+                products = keyword == null || keyword.trim().isEmpty()
+                        ? dao.getList() : dao.searchProducts(keyword.trim());
+                products.removeIf(product -> !ids.contains(product.getCategoryId()));
+            } else {
             ProductDAO dao = new ProductDAO();
-            request.setAttribute("productList", keyword == null || keyword.trim().isEmpty()
-                    ? dao.getList() : dao.searchProducts(keyword.trim()));
+                products = keyword == null || keyword.trim().isEmpty()
+                        ? dao.getList() : dao.searchProducts(keyword.trim());
+            }
+            request.setAttribute("productList", products);
         } catch (IllegalStateException ex) {
             LOGGER.log(Level.SEVERE, "Cannot load product list", ex);
             request.setAttribute("listFailed", true);

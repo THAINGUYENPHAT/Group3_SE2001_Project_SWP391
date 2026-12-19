@@ -8,7 +8,7 @@
 <div class="container">
 
     <div class="d-flex justify-content-between align-items-center mb-4">
-        <h1>Tạo tài khoản nhân viên</h1>
+        <h1>Thêm nhân viên</h1>
 
     </div>
 
@@ -23,8 +23,16 @@
     <form action="${pageContext.request.contextPath}/user" method="post">
 
         <input type="hidden" name="action" value="create">
-
         <div class="mb-3">
+            <label for="employeeRole" class="form-label">Vai trò</label>
+            <select id="employeeRole" name="employeeRole" class="form-select" required>
+                <option value="STAFF">Nhân viên vận hành</option>
+                <option value="COURIER">Nhân viên giao hàng</option>
+            </select>
+            <p id="courierHelp" class="form-text" hidden>Nhân viên giao hàng được phân công bởi Staff/Admin và không cần tài khoản đăng nhập.</p>
+        </div>
+
+        <div id="usernameField" class="mb-3">
             <label for="username" class="form-label">
                 Username
             </label>
@@ -50,7 +58,7 @@
                    required>
         </div>
 
-        <div class="mb-3">
+        <div id="emailField" class="mb-3">
             <label for="email" class="form-label">
                 Email
             </label>
@@ -75,16 +83,33 @@
         </div>
 
         <div class="mb-3">
-            <label class="form-label">Vai trò</label>
-
-            <input type="text"
-                   class="form-control bg-light"
-                   value="Staff"
-                   readonly>
+            <label for="identityNumber" class="form-label">Số CCCD</label>
+            <input type="text" id="identityNumber" name="identityNumber" class="form-control"
+                   inputmode="numeric" pattern="[0-9]{12}" maxlength="12" autocomplete="off"
+                   placeholder="12 chữ số">
+            <div class="form-text">Không bắt buộc. Có thể cập nhật sau trong danh sách nhân viên.</div>
         </div>
 
+        <script>
+        (() => {
+            const role = document.getElementById('employeeRole');
+            function updateFields() {
+                const courier = role.value === 'COURIER';
+                for (const id of ['username', 'email']) {
+                    document.getElementById(id + 'Field').hidden = courier;
+                    const field = document.getElementById(id);
+                    field.disabled = courier;
+                    field.required = !courier;
+                }
+                document.getElementById('courierHelp').hidden = !courier;
+            }
+            role.addEventListener('change', updateFields);
+            updateFields();
+        })();
+        </script>
+
         <div class="management-form-actions"><button type="submit" class="btn btn-primary">
-            Tạo tài khoản
+            Lưu nhân viên
         </button>
 
         <a href="${pageContext.request.contextPath}/user?view=list"

@@ -87,9 +87,12 @@ public class DashboardDAO extends DBContext {
                 + "COUNT(CASE WHEN order_status = 'COMPLETED' "
                 + "THEN 1 END) AS completed_orders, "
                 + "COUNT(CASE WHEN order_status = 'CANCELLED' "
-                + "THEN 1 END) AS cancelled_orders "
-                + "FROM dbo.[ORDER] "
-                + "WHERE created_at >= ? AND created_at < ?";
+                + "THEN 1 END) AS cancelled_orders, "
+                + "COUNT(CASE WHEN order_status='CANCELLED' AND cancellation_source='CUSTOMER' AND d.order_id IS NULL THEN 1 END) AS customer_cancelled, "
+                + "COUNT(CASE WHEN order_status='CANCELLED' AND cancellation_source='STAFF' AND d.order_id IS NULL THEN 1 END) AS staff_cancelled, "
+                + "COUNT(CASE WHEN order_status='CANCELLED' AND d.order_id IS NOT NULL THEN 1 END) AS delivery_cancelled "
+                + "FROM dbo.[ORDER] o LEFT JOIN (SELECT DISTINCT order_id FROM dbo.DELIVERY_ATTEMPT WHERE status='RECEIVED_BACK' AND order_id IS NOT NULL) d ON d.order_id=o.order_id "
+                + "WHERE o.created_at >= ? AND o.created_at < ?";
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
@@ -105,8 +108,10 @@ public class DashboardDAO extends DBContext {
                     statistics.setCompletedOrders(
                             rs.getInt("completed_orders"));
 
-                    statistics.setCancelledOrders(
-                            rs.getInt("cancelled_orders"));
+                    statistics.setCancelledOrders(rs.getInt("cancelled_orders"));
+                    statistics.setCustomerCancelledOrders(rs.getInt("customer_cancelled"));
+                    statistics.setStaffCancelledOrders(rs.getInt("staff_cancelled"));
+                    statistics.setDeliveryCancelledOrders(rs.getInt("delivery_cancelled"));
                 }
             }
         }
@@ -362,11 +367,11 @@ public class DashboardDAO extends DBContext {
                 + "COALESCE(NULLIF(LTRIM(RTRIM(o.recipient_name)), N''), N'Khách hàng') AS customer_name, "
                 + "o.payment_method, o.payment_status, o.total_amount, o.order_status, o.cancel_request_status "
                 + "FROM dbo.[ORDER] o WHERE " + condition
-                + " ORDER BY CASE WHEN o.cancel_request_status = 'PENDING' THEN 0 ELSE 1 END, "
-                + "o.created_at, o.order_id";
+                + " ORDER BY "
+                + "o.created_at DESC, o.order_id DESC";
         String returns = "SELECT TOP (8) r.request_id, r.order_id, r.reason "
                 + "FROM dbo.RETURN_REQUEST r WHERE r.request_status = 'PENDING' "
-                + "ORDER BY r.created_at, r.request_id";
+                + "ORDER BY r.created_at DESC, r.request_id DESC";
         try (Connection conn = open()) {
             try (PreparedStatement ps = conn.prepareStatement(counts)) {
                 ps.setQueryTimeout(30);

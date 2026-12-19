@@ -986,9 +986,32 @@ public class ProductReviewDAO {
                     ex);
         }
 
-        for (ProductReview review : reviews) {
-            review.setImages(
-                    getReviewImages(review.getReviewId()));
+        if (!reviews.isEmpty()) {
+            // Load all images in one query instead of opening a connection per review.
+            Map<Integer, ProductReview> byId = new HashMap<>();
+            for (ProductReview review : reviews) {
+                byId.put(review.getReviewId(), review);
+            }
+            String imageSql = "SELECT ri.review_id, ri.image_url "
+                    + "FROM dbo.REVIEW_IMAGES ri, dbo.PRODUCT_REVIEW pr, "
+                    + "dbo.PRODUCT_SKU s, dbo.PRODUCT_VARIANT v "
+                    + "WHERE ri.review_id = pr.review_id AND pr.sku_id = s.sku_id "
+                    + "AND s.variant_id = v.variant_id AND v.product_id = ? "
+                    + "AND pr.is_hidden = 0 ORDER BY ri.review_id, ri.image_id";
+            try (Connection conn = getConnection();
+                 PreparedStatement ps = conn.prepareStatement(imageSql)) {
+                ps.setInt(1, productId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        ProductReview review = byId.get(rs.getInt("review_id"));
+                        if (review != null) {
+                            review.getImages().add(rs.getString("image_url"));
+                        }
+                    }
+                }
+            } catch (SQLException ex) {
+                LOGGER.log(Level.SEVERE, "Cannot load product review images", ex);
+            }
         }
 
         return reviews;
@@ -1052,7 +1075,7 @@ public class ProductReviewDAO {
     // 19. Đếm lượt mua sản phẩm
     public int getPurchaseCountByProductId(int productId) {
 
-        String sql = "SELECT COUNT(DISTINCT op.order_product_id) "
+        String sql = "SELECT COALESCE(SUM(CAST(op.quantity AS BIGINT)), 0) "
                 + "AS purchase_count "
                 + "FROM dbo.ORDER_PRODUCT op, dbo.PRODUCT_SKU ps, "
                 + "dbo.PRODUCT_VARIANT pv, dbo.[ORDER] o "
@@ -1060,7 +1083,7 @@ public class ProductReviewDAO {
                 + "AND ps.variant_id = pv.variant_id "
                 + "AND op.order_id = o.order_id "
                 + "AND pv.product_id = ? "
-                + "AND o.order_status = 'COMPLETED'";
+                + "AND o.order_status = 'COMPLETED' AND o.payment_status = 'PAID'";
 
         try (Connection conn = getConnection();
                 PreparedStatement ps = conn.prepareStatement(sql)) {

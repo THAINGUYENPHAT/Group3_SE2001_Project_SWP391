@@ -84,6 +84,23 @@ public class AdminOrderServlet extends HttpServlet {
                 request.setAttribute("history", orders.getHistory(orderId));
                 ensureStaffToken(request.getSession());
                 setOrderActions(request, staff, order, status);
+                if (java.util.Set.of("PACKING","SHIPPING","COMPLETED","CANCELLED").contains(status)) {
+                    dao.DeliveryDAO delivery = new dao.DeliveryDAO();
+                    request.setAttribute("couriers", delivery.couriers());
+                    if ("CANCELLED".equals(status) && delivery.pendingCancelledInspection(orderId)) {
+                        request.setAttribute("pendingStockInspection", true);
+                        request.setAttribute("deliveryLines", delivery.orderLines(orderId));
+                    }
+                    java.util.Map<String,Object> latest = delivery.latest(false, orderId);
+                    request.setAttribute("delivery", latest);
+                    if (!"PACKING".equals(status))
+                        request.setAttribute("deliveryHistory", delivery.history(false, orderId));
+                    if ("SHIPPING".equals(status) && !"IN_TRANSIT".equals(latest.get("status"))) {
+                        request.setAttribute("canAdvanceOrder", false);
+                        if ("FAILED".equals(latest.get("status")))
+                            request.setAttribute("deliveryLines", delivery.orderLines(orderId));
+                    }
+                }
                 loadPaymentReview(request, orders, order, status);
                 request.getRequestDispatcher("/WEB-INF/admin/order-detail.jsp").forward(request, response);
             }
@@ -186,6 +203,27 @@ public class AdminOrderServlet extends HttpServlet {
                     response.setStatus(HttpServletResponse.SC_SEE_OTHER);
                     response.setHeader("Location", response.encodeRedirectURL(
                             request.getContextPath() + "/admin/orders/detail?id=" + orderId));
+                } else if (java.util.Set.of("registerDelivery","failDelivery","retryDelivery","receiveFailedDelivery","receiveCancelled").contains(action == null ? "" : action)) {
+                    try {
+                        if (("receiveFailedDelivery".equals(action) || "receiveCancelled".equals(action)) && !"yes".equals(request.getParameter("skuVerified")))
+                            throw new IllegalArgumentException("Vui lòng xác nhận đã nhận đủ và đối chiếu SKU.");
+                        java.util.Map<Integer,Integer> good = new java.util.HashMap<>();
+                        for (String key : request.getParameterMap().keySet()) {
+                            if (key.startsWith("goodQuantity_")) {
+                                good.put(Integer.parseInt(key.substring(13)), Integer.parseInt(request.getParameter(key)));
+                            }
+                        }
+                        new dao.DeliveryDAO().orderAction(staff.getAccountId(), orderId, action,
+                                optionalCourier(request), request.getParameter("reason"), good, request.getParameter("failureCategory"), "yes".equals(request.getParameter("customerResponsible")));
+                        session.setAttribute("successMessage", "Đã cập nhật lượt giao hàng.");
+                    } catch (IllegalArgumentException ex) {
+                        session.setAttribute("errorMessage", ex.getMessage());
+                    } catch (SQLException ex) {
+                        LOGGER.log(Level.SEVERE, "Cannot update delivery", ex);
+                        session.setAttribute("errorMessage", "Không cập nhật được lượt giao. Vui lòng tải lại.");
+                    }
+                    response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+                    response.setHeader("Location", request.getContextPath() + "/admin/orders/detail?id=" + orderId);
                 } else if ("confirm".equals(action) || "nextStep".equals(action)
                         || "cancel".equals(action) || "approveCancel".equals(action)
                         || "rejectCancel".equals(action)) {
@@ -207,7 +245,7 @@ public class AdminOrderServlet extends HttpServlet {
             String auditAction;
             if ("confirm".equals(action) || "nextStep".equals(action)) {
                 result = workflow.advanceOrder(staff.getAccountId(), orderId, action,
-                        request.getParameter("expectedStatus"), request.getParameterValues("physicalSku"));
+                        request.getParameter("expectedStatus"), request.getParameterValues("physicalSku"), optionalCourier(request));
                 auditAction = "UPDATE_ORDER_STATUS";
             } else if ("cancel".equals(action)) {
                 result = workflow.staffCancel(staff.getAccountId(), orderId, request.getParameter("reason"));
@@ -215,7 +253,7 @@ public class AdminOrderServlet extends HttpServlet {
             } else {
                 result = workflow.review(staff.getAccountId(), orderId, "approveCancel".equals(action),
                         request.getParameter("reason"), request.getParameter("cancelRequestVersion"));
-                auditAction = "CANCEL_ORDER";
+                auditAction = "approveCancel".equals(action) ? "APPROVE_CANCEL_REQUEST" : "REJECT_CANCEL_REQUEST";
             }
             auditStaffAction(staff, orderId, auditAction, action + " -> " + result, request);
             session.setAttribute("successMessage", resultMessage(result));
@@ -234,6 +272,11 @@ public class AdminOrderServlet extends HttpServlet {
             response.setStatus(HttpServletResponse.SC_SEE_OTHER);
             response.setHeader("Location", response.encodeRedirectURL(url));
         }
+    }
+
+    private static int optionalCourier(HttpServletRequest request) {
+        String value = request.getParameter("courierId");
+        return value == null || value.isBlank() ? 0 : Integer.parseInt(value);
     }
 
     private String resultMessage(String result) {

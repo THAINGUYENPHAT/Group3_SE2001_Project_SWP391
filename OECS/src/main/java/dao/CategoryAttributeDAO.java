@@ -574,16 +574,15 @@ public class CategoryAttributeDAO extends DBContext {
     private void updateSpecConfiguration(Connection conn, int categoryId,
             SpecificationSelection item) throws SQLException {
         String sql = "UPDATE CATEGORY_ATTRIBUTE SET group_name = ?, "
-                + "is_required = ?, is_filterable = ?, display_order = ? "
+                + "is_required = ?, display_order = ? "
                 + "WHERE category_id = ? AND attribute_id = ? "
                 + "AND attribute_type = 'SPECIFICATION'";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setNString(1, item.groupName.trim());
             ps.setBoolean(2, item.required);
-            ps.setBoolean(3, item.filterable);
-            ps.setInt(4, item.displayOrder);
-            ps.setInt(5, categoryId);
-            ps.setInt(6, item.attributeId);
+            ps.setInt(3, item.displayOrder);
+            ps.setInt(4, categoryId);
+            ps.setInt(5, item.attributeId);
             if (ps.executeUpdate() != 1) {
                 throw new SQLException("KhÃ´ng cáº­p nháº­t Ä‘Æ°á»£c cáº¥u hÃ¬nh thÃ´ng sá»‘.");
             }

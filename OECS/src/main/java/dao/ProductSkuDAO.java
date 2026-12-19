@@ -223,6 +223,7 @@ public class ProductSkuDAO extends DBContext {
                 + "WHERE selectedVariant.product_id = ? "
                 + "AND selectedSku.is_active = 1 "
                 + "AND selectedVariant.is_active = 1 "
+                + "AND selectedVariant.stock_quantity > selectedVariant.defective_quantity "
                 + "ORDER BY selectedVariant.price ASC, selectedSku.sku_id ASC) "
                 + "ORDER BY CASE "
                 + "WHEN LOWER(a.attribute_name) LIKE '%ram%' THEN 0 "
@@ -244,7 +245,9 @@ public class ProductSkuDAO extends DBContext {
 
         try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            if (id != null) ps.setInt(1, id);
+            if (id != null) {
+                ps.setInt(1, id);
+            }
 
             try (ResultSet rs = ps.executeQuery()) {
 
@@ -254,7 +257,7 @@ public class ProductSkuDAO extends DBContext {
         } catch (SQLException ex) {
 
             throw new IllegalStateException(
-                    "KhÃ´ng thá»ƒ táº£i danh sÃ¡ch SKU.",
+                    "Không thể tải danh sách SKU.",
                     ex
             );
         }
@@ -298,7 +301,7 @@ public class ProductSkuDAO extends DBContext {
 
             LOGGER.log(
                     Level.SEVERE,
-                    "KhÃ´ng thá»ƒ táº¡o Variant vÃ  SKU.",
+                    "Không thể tạo Variant và SKU.",
                     ex
             );
 
@@ -306,7 +309,7 @@ public class ProductSkuDAO extends DBContext {
                     || ex.getErrorCode() == 2627) {
 
                 throw new IllegalArgumentException(
-                        "MÃ£ SKU hoáº·c tá»• há»£p thuá»™c tÃ­nh Ä‘Ã£ tá»“n táº¡i.",
+                        "Mã SKU hoặc tổ hợp thuộc tính đã tồn tại.",
                         ex
                 );
             }
@@ -323,7 +326,7 @@ public class ProductSkuDAO extends DBContext {
         if (productId <= 0) {
 
             throw new IllegalArgumentException(
-                    "Product ID khÃ´ng há»£p lá»‡."
+                    "Product ID không hợp lệ."
             );
         }
 
@@ -332,7 +335,7 @@ public class ProductSkuDAO extends DBContext {
                 || skuList.size() > 200) {
 
             throw new IllegalArgumentException(
-                    "Chá»‰ Ä‘Æ°á»£c táº¡o tá»« 1 Ä‘áº¿n 200 SKU trong má»™t láº§n."
+                    "Chỉ được tạo từ 1 đến 200 SKU trong một lần."
             );
         }
 
@@ -347,14 +350,14 @@ public class ProductSkuDAO extends DBContext {
                     || sku.getVariantId() != 0) {
 
                 throw new IllegalArgumentException(
-                        "Chá»‰ Ä‘Æ°á»£c táº¡o SKU vÃ  Variant má»›i."
+                        "Chỉ được tạo SKU và Variant mới."
                 );
             }
 
             if (sku.getProductId() != productId) {
 
                 throw new IllegalArgumentException(
-                        "SKU khÃ´ng thuá»™c sáº£n pháº©m nÃ y."
+                        "SKU không thuộc sản phẩm này."
                 );
             }
 
@@ -382,253 +385,252 @@ public class ProductSkuDAO extends DBContext {
                     || ex.getErrorCode() == 2627) {
 
                 throw new IllegalArgumentException(
-                        "Danh sÃ¡ch chá»©a mÃ£ SKU hoáº·c phiÃªn báº£n bá»‹ trÃ¹ng. "
-                        + "ToÃ n bá»™ thao tÃ¡c Ä‘Ã£ Ä‘Æ°á»£c há»§y.",
+                        "Danh sách chứa mã SKU hoặc phiên bản bị trùng. "
+                        + "Toàn bộ thao tác đã được hủy.",
                         ex
                 );
             }
 
             throw ex;
         }
-    }private List<Integer> insertRows(
-        int productId,
-        List<ProductSku> skuList,
-        List<List<SkuAttributeValue>> attributeLists,
-        boolean bulk)
-        throws SQLException {
+    }
 
-    List<CreatedSku> created = new ArrayList<>();
+    private List<Integer> insertRows(
+            int productId,
+            List<ProductSku> skuList,
+            List<List<SkuAttributeValue>> attributeLists,
+            boolean bulk)
+            throws SQLException {
 
-    try (Connection conn = getConnection()) {
+        List<CreatedSku> created = new ArrayList<>();
 
-        conn.setAutoCommit(false);
+        try (Connection conn = getConnection()) {
 
-        try {
+            conn.setAutoCommit(false);
 
-            int categoryId = lockProduct(
-                    conn,
-                    productId
-            );
+            try {
 
-            String activeProductSql
-                    = "SELECT 1 "
-                    + "FROM dbo.PRODUCT p "
-                    + "INNER JOIN dbo.CATEGORY c "
-                    + "ON p.category_id = c.category_id "
-                    + "WHERE p.product_id = ? "
-                    + "AND p.is_active = 1 "
-                    + "AND c.is_active = 1";
-
-            if (!exists(
-                    conn,
-                    activeProductSql,
-                    productId)) {
-
-                throw new IllegalArgumentException(
-                        "Sáº£n pháº©m hoáº·c danh má»¥c Ä‘Ã£ ngá»«ng kinh doanh."
+                int categoryId = lockProduct(
+                        conn,
+                        productId
                 );
-            }
 
-            if (bulk) {
-
-                String configSql
+                String activeProductSql
                         = "SELECT 1 "
-                        + "FROM dbo.CATEGORY_ATTRIBUTE ca "
-                        + "INNER JOIN dbo.ATTRIBUTE a "
-                        + "ON ca.attribute_id = a.attribute_id "
-                        + "WHERE ca.category_id = ? "
-                        + "AND ca.attribute_type "
-                        + "IN ('VARIANT', 'BOTH') "
-                        + "AND a.is_active = 1";
+                        + "FROM dbo.PRODUCT p "
+                        + "INNER JOIN dbo.CATEGORY c "
+                        + "ON p.category_id = c.category_id "
+                        + "WHERE p.product_id = ? "
+                        + "AND p.is_active = 1 "
+                        + "AND c.is_active = 1";
 
                 if (!exists(
                         conn,
-                        configSql,
-                        categoryId)) {
+                        activeProductSql,
+                        productId)) {
 
                     throw new IllegalArgumentException(
-                            "Danh má»¥c chÆ°a cáº¥u hÃ¬nh thuá»™c tÃ­nh biáº¿n thá»ƒ."
+                            "Sản phẩm hoặc danh mục đã ngừng kinh doanh."
                     );
                 }
-            }
 
-            for (int i = 0; i < skuList.size(); i++) {
+                if (bulk) {
 
-                ProductSku sku = skuList.get(i);
+                    String configSql
+                            = "SELECT 1 "
+                            + "FROM dbo.CATEGORY_ATTRIBUTE ca "
+                            + "INNER JOIN dbo.ATTRIBUTE a "
+                            + "ON ca.attribute_id = a.attribute_id "
+                            + "WHERE ca.category_id = ? "
+                            + "AND ca.attribute_type "
+                            + "IN ('VARIANT', 'BOTH') "
+                            + "AND a.is_active = 1";
 
-                List<SkuAttributeValue> values
-                        = attributeLists.get(i);
+                    if (!exists(
+                            conn,
+                            configSql,
+                            categoryId)) {
 
-                validateVariantConfig(
-                        conn,
-                        categoryId,
-                        values
-                );
-
-                CreatedSku result
-                        = insertVariantAndSku(
-                                conn,
-                                sku,
-                                values
+                        throw new IllegalArgumentException(
+                                "Danh mục chưa cấu hình thuộc tính biến thể."
                         );
+                    }
+                }
 
-                created.add(result);
+                for (int i = 0; i < skuList.size(); i++) {
+
+                    ProductSku sku = skuList.get(i);
+
+                    List<SkuAttributeValue> values
+                            = attributeLists.get(i);
+
+                    validateVariantConfig(
+                            conn,
+                            categoryId,
+                            values
+                    );
+
+                    CreatedSku result
+                            = insertVariantAndSku(
+                                    conn,
+                                    sku,
+                                    values
+                            );
+
+                    created.add(result);
+                }
+
+                conn.commit();
+
+            } catch (SQLException | RuntimeException ex) {
+
+                rollback(conn, ex);
+
+                throw ex;
+            }
+        }
+
+        List<Integer> createdIds = new ArrayList<>();
+
+        // Chỉ cập nhật Model sau khi COMMIT thành công.
+        for (int i = 0; i < created.size(); i++) {
+
+            ProductSku sku = skuList.get(i);
+
+            CreatedSku result = created.get(i);
+
+            sku.setSkuId(result.skuId);
+            sku.setVariantId(result.variantId);
+            sku.setVariantKey(result.variantKey);
+            sku.setReservedQuantity(0);
+            sku.setDefectiveQuantity(0);
+            sku.setVariantActive(sku.isActive());
+
+            createdIds.add(result.skuId);
+        }
+
+        return createdIds;
+    }
+
+    private CreatedSku insertVariantAndSku(
+            Connection conn,
+            ProductSku sku,
+            List<SkuAttributeValue> values)
+            throws SQLException {
+
+        byte[] variantKey = buildVariantKey(
+                conn,
+                values
+        );
+
+        if (variantExists(
+                conn,
+                sku.getProductId(),
+                variantKey,
+                0)) {
+
+            throw new IllegalArgumentException(
+                    "Phiên bản sản phẩm đã tồn tại: "
+                    + sku.getSkuCode()
+            );
+        }
+
+        // 1. INSERT PRODUCT_VARIANT
+        String variantSql
+                = "INSERT INTO dbo.PRODUCT_VARIANT "
+                + "(product_id, variant_key, price, "
+                + "original_price, stock_quantity, "
+                + "is_active) "
+                + "VALUES (?, ?, ?, ?, ?, ?)";
+
+        int variantId;
+
+        try (PreparedStatement ps
+                = conn.prepareStatement(
+                        variantSql,
+                        Statement.RETURN_GENERATED_KEYS)) {
+
+            ps.setInt(1, sku.getProductId());
+
+            ps.setBytes(2, variantKey);
+
+            ps.setBigDecimal(
+                    3,
+                    BigDecimal.valueOf(sku.getPrice())
+            );
+
+            bindOriginalPrice(
+                    ps,
+                    4,
+                    sku.getOriginalPrice()
+            );
+
+            ps.setInt(5, sku.getStockQuantity());
+
+            ps.setBoolean(6, sku.isActive());
+
+            if (ps.executeUpdate() != 1) {
+
+                throw new SQLException(
+                        "Không thể tạo PRODUCT_VARIANT."
+                );
             }
 
-            conn.commit();
-
-        } catch (SQLException | RuntimeException ex) {
-
-            rollback(conn, ex);
-
-            throw ex;
+            variantId = getGeneratedId(ps);
         }
-    }
 
-    List<Integer> createdIds = new ArrayList<>();
-
-    // Chá»‰ cáº­p nháº­t Model sau khi COMMIT thÃ nh cÃ´ng.
-
-    for (int i = 0; i < created.size(); i++) {
-
-        ProductSku sku = skuList.get(i);
-
-        CreatedSku result = created.get(i);
-
-        sku.setSkuId(result.skuId);
-        sku.setVariantId(result.variantId);
-        sku.setVariantKey(result.variantKey);
-        sku.setReservedQuantity(0);
-        sku.setDefectiveQuantity(0);
-        sku.setVariantActive(sku.isActive());
-
-        createdIds.add(result.skuId);
-    }
-
-    return createdIds;
-}private CreatedSku insertVariantAndSku(
-        Connection conn,
-        ProductSku sku,
-        List<SkuAttributeValue> values)
-        throws SQLException {
-
-    byte[] variantKey = buildVariantKey(
-            conn,
-            values
-    );
-
-    if (variantExists(
-            conn,
-            sku.getProductId(),
-            variantKey,
-            0)) {
-
-        throw new IllegalArgumentException(
-                "PhiÃªn báº£n sáº£n pháº©m Ä‘Ã£ tá»“n táº¡i: "
-                + sku.getSkuCode()
-        );
-    }
-
-    // 1. INSERT PRODUCT_VARIANT
-
-    String variantSql
-            = "INSERT INTO dbo.PRODUCT_VARIANT "
-            + "(product_id, variant_key, price, "
-            + "original_price, stock_quantity, "
-            + "is_active) "
-            + "VALUES (?, ?, ?, ?, ?, ?)";
-
-    int variantId;
-
-    try (PreparedStatement ps
-            = conn.prepareStatement(
-                    variantSql,
-                    Statement.RETURN_GENERATED_KEYS)) {
-
-        ps.setInt(1, sku.getProductId());
-
-        ps.setBytes(2, variantKey);
-
-        ps.setBigDecimal(
-                3,
-                BigDecimal.valueOf(sku.getPrice())
+        // 2. INSERT VARIANT_ATTRIBUTE_VALUE
+        replaceVariantAttributes(
+                conn,
+                variantId,
+                values
         );
 
-        bindOriginalPrice(
-                ps,
-                4,
-                sku.getOriginalPrice()
-        );
+        // 3. INSERT PRODUCT_SKU
+        String skuSql
+                = "INSERT INTO dbo.PRODUCT_SKU "
+                + "(variant_id, sku_code, is_active) "
+                + "VALUES (?, ?, ?)";
 
-        ps.setInt(5, sku.getStockQuantity());
+        int skuId;
 
-        ps.setBoolean(6, sku.isActive());
+        try (PreparedStatement ps
+                = conn.prepareStatement(
+                        skuSql,
+                        Statement.RETURN_GENERATED_KEYS)) {
 
-        if (ps.executeUpdate() != 1) {
+            ps.setInt(1, variantId);
 
-            throw new SQLException(
-                    "KhÃ´ng thá»ƒ táº¡o PRODUCT_VARIANT."
+            ps.setString(
+                    2,
+                    sku.getSkuCode().trim()
             );
+
+            ps.setBoolean(3, sku.isActive());
+
+            if (ps.executeUpdate() != 1) {
+
+                throw new SQLException(
+                        "Không thể tạo PRODUCT_SKU."
+                );
+            }
+
+            skuId = getGeneratedId(ps);
         }
 
-        variantId = getGeneratedId(ps);
-    }
+        // 4. INSERT INVENTORY_MOVEMENT
+        if (sku.getStockQuantity() > 0) {
 
-    // 2. INSERT VARIANT_ATTRIBUTE_VALUE
+            InventoryMovementHelper.record(conn, variantId, "OPENING", 0, sku.getStockQuantity(),
+                    0, 0, 0, 0, "Khởi tạo tồn kho phiên bản", null);
+        }
 
-    replaceVariantAttributes(
-            conn,
-            variantId,
-            values
-    );
-
-    // 3. INSERT PRODUCT_SKU
-
-    String skuSql
-            = "INSERT INTO dbo.PRODUCT_SKU "
-            + "(variant_id, sku_code, is_active) "
-            + "VALUES (?, ?, ?)";
-
-    int skuId;
-
-    try (PreparedStatement ps
-            = conn.prepareStatement(
-                    skuSql,
-                    Statement.RETURN_GENERATED_KEYS)) {
-
-        ps.setInt(1, variantId);
-
-        ps.setString(
-                2,
-                sku.getSkuCode().trim()
+        return new CreatedSku(
+                skuId,
+                variantId,
+                variantKey
         );
-
-        ps.setBoolean(3, sku.isActive());
-
-        if (ps.executeUpdate() != 1) {
-
-            throw new SQLException(
-                    "KhÃ´ng thá»ƒ táº¡o PRODUCT_SKU."
-            );
-        }
-
-        skuId = getGeneratedId(ps);
     }
-
-    // 4. INSERT INVENTORY_MOVEMENT
-
-    if (sku.getStockQuantity() > 0) {
-
-        InventoryMovementHelper.record(conn, variantId, "OPENING", 0, sku.getStockQuantity(),
-                0, 0, 0, 0, "Khá»Ÿi táº¡o tá»“n kho phiÃªn báº£n", null);
-    }
-
-    return new CreatedSku(
-            skuId,
-            variantId,
-            variantKey
-    );
-}
 
     // =========================================
     // 9. UPDATE SKU
@@ -665,7 +667,7 @@ public class ProductSkuDAO extends DBContext {
         if (sku.getSkuId() <= 0) {
 
             throw new IllegalArgumentException(
-                    "SKU ID khÃ´ng há»£p lá»‡."
+                    "SKU ID không hợp lệ."
             );
         }
 
@@ -689,32 +691,32 @@ public class ProductSkuDAO extends DBContext {
                         || state.productId != sku.getProductId()) {
 
                     throw new IllegalArgumentException(
-                            "SKU khÃ´ng thuá»™c sáº£n pháº©m nÃ y."
+                            "SKU không thuộc sản phẩm này."
                     );
                 }
 
                 int variantId = state.variantId;
 
-                // Form cÅ© sá»­a Ä‘á»“ng thá»i SKU vÃ  Variant.
-                // KhÃ´ng cho sá»­a chung náº¿u Variant cÃ³ nhiá»u SKU.
+                // Form cũ sửa đồng thời SKU và Variant.
+                // Không cho sửa chung nếu Variant có nhiều SKU.
                 if (countSkus(conn, variantId) > 1) {
 
                     throw new IllegalArgumentException(
-                            "PhiÃªn báº£n cÃ³ nhiá»u SKU. "
-                            + "Cáº§n cáº­p nháº­t báº±ng chá»©c nÄƒng quáº£n lÃ½ "
-                            + "Variant riÃªng."
+                            "Phiên bản có nhiều SKU. "
+                            + "Cần cập nhật bằng chức năng quản lý "
+                            + "Variant riêng."
                     );
                 }
 
                 if (sku.getStockQuantity() < (long) state.reservedQuantity + state.defectiveQuantity) {
-                    throw new IllegalArgumentException("Tá»“n thá»±c táº¿ pháº£i Ä‘á»§ cho cáº£ hÃ ng giá»¯ chá»— vÃ  hÃ ng lá»—i.");
+                    throw new IllegalArgumentException("Tồn thực tế phải đủ cho cả hàng giữ chỗ và hàng lỗi.");
                 }
 
                 if (!sku.isActive()
                         && state.reservedQuantity > 0) {
 
                     throw new IllegalArgumentException(
-                            "PhiÃªn báº£n Ä‘ang cÃ³ hÃ ng giá»¯ chá»—."
+                            "Phiên bản đang có hàng giữ chỗ."
                     );
                 }
 
@@ -722,7 +724,7 @@ public class ProductSkuDAO extends DBContext {
 
                 boolean attributesChanged = false;
 
-                // Kiá»ƒm tra thay Ä‘á»•i thuá»™c tÃ­nh.
+                // Kiểm tra thay đổi thuộc tính.
                 if (attributeValues != null) {
 
                     validateVariantConfig(
@@ -748,7 +750,7 @@ public class ProductSkuDAO extends DBContext {
                             variantId)) {
 
                         throw new IllegalArgumentException(
-                                "Tá»• há»£p thuá»™c tÃ­nh Ä‘Ã£ tá»“n táº¡i."
+                                "Tổ hợp thuộc tính đã tồn tại."
                         );
                     }
 
@@ -758,9 +760,9 @@ public class ProductSkuDAO extends DBContext {
                                     variantId)) {
 
                         throw new IllegalArgumentException(
-                                "KhÃ´ng thá»ƒ thay Ä‘á»•i cáº¥u hÃ¬nh "
-                                + "phiÃªn báº£n Ä‘Ã£ phÃ¡t sinh giao dá»‹ch "
-                                + "hoáº·c lá»‹ch sá»­ kho."
+                                "Không thể thay đổi cấu hình "
+                                + "phiên bản đã phát sinh giao dịch "
+                                + "hoặc lịch sử kho."
                         );
                     }
 
@@ -768,8 +770,8 @@ public class ProductSkuDAO extends DBContext {
                             && state.stockQuantity > 0) {
 
                         throw new IllegalArgumentException(
-                                "KhÃ´ng thá»ƒ thay Ä‘á»•i thuá»™c tÃ­nh "
-                                + "khi phiÃªn báº£n váº«n cÃ²n tá»“n kho."
+                                "Không thể thay đổi thuộc tính "
+                                + "khi phiên bản vẫn còn tồn kho."
                         );
                     }
                 }
@@ -805,7 +807,7 @@ public class ProductSkuDAO extends DBContext {
                     if (ps.executeUpdate() != 1) {
 
                         throw new SQLException(
-                                "KhÃ´ng thá»ƒ cáº­p nháº­t Variant."
+                                "Không thể cập nhật Variant."
                         );
                     }
                 }
@@ -828,7 +830,7 @@ public class ProductSkuDAO extends DBContext {
                     if (ps.executeUpdate() != 1) {
 
                         throw new SQLException(
-                                "KhÃ´ng thá»ƒ cáº­p nháº­t SKU."
+                                "Không thể cập nhật SKU."
                         );
                     }
                 }
@@ -843,7 +845,7 @@ public class ProductSkuDAO extends DBContext {
                     );
                 }
 
-                // Ghi lá»‹ch sá»­ náº¿u sá»‘ lÆ°á»£ng tá»“n kho thay Ä‘á»•i.
+                // Ghi lịch sử nếu số lượng tồn kho thay đổi.
                 if (state.stockQuantity
                         != sku.getStockQuantity()) {
 
@@ -851,7 +853,7 @@ public class ProductSkuDAO extends DBContext {
                             state.stockQuantity, sku.getStockQuantity(),
                             state.reservedQuantity, state.reservedQuantity,
                             state.defectiveQuantity, state.defectiveQuantity,
-                            "Äiá»u chá»‰nh tá»“n kho phiÃªn báº£n", null);
+                            "Điều chỉnh tồn kho phiên bản", null);
                 }
 
                 conn.commit();
@@ -875,7 +877,7 @@ public class ProductSkuDAO extends DBContext {
 
             LOGGER.log(
                     Level.SEVERE,
-                    "KhÃ´ng thá»ƒ cáº­p nháº­t Variant vÃ  SKU.",
+                    "Không thể cập nhật Variant và SKU.",
                     ex
             );
 
@@ -883,7 +885,7 @@ public class ProductSkuDAO extends DBContext {
                     || ex.getErrorCode() == 2627) {
 
                 throw new IllegalArgumentException(
-                        "MÃ£ SKU hoáº·c phiÃªn báº£n bá»‹ trÃ¹ng.",
+                        "Mã SKU hoặc phiên bản bị trùng.",
                         ex
                 );
             }
@@ -927,7 +929,7 @@ public class ProductSkuDAO extends DBContext {
         } catch (SQLException ex) {
 
             throw new IllegalStateException(
-                    "KhÃ´ng thá»ƒ kiá»ƒm tra mÃ£ SKU.",
+                    "Không thể kiểm tra mã SKU.",
                     ex
             );
         }
@@ -1059,8 +1061,8 @@ public class ProductSkuDAO extends DBContext {
 
             if (value.getTextValue() != null) {
 
-                // Chuáº©n hÃ³a TEXT báº±ng SQL Server
-                // Ä‘á»ƒ khá»›p quy táº¯c táº¡o key trong DB.
+                // Chuẩn hóa TEXT bằng SQL Server
+                // để khớp quy tắc tạo key trong DB.
                 normalized = "T:" + normalizeText(
                         conn,
                         value.getTextValue()
@@ -1097,8 +1099,8 @@ public class ProductSkuDAO extends DBContext {
             MessageDigest digest
                     = MessageDigest.getInstance("SHA-256");
 
-            // SQL HASHBYTES trÃªn NVARCHAR
-            // sá»­ dá»¥ng dá»¯ liá»‡u UTF-16LE.
+            // SQL HASHBYTES trên NVARCHAR
+            // sử dụng dữ liệu UTF-16LE.
             return digest.digest(
                     canonical.getBytes(
                             StandardCharsets.UTF_16LE
@@ -1108,7 +1110,7 @@ public class ProductSkuDAO extends DBContext {
         } catch (NoSuchAlgorithmException ex) {
 
             throw new IllegalStateException(
-                    "KhÃ´ng thá»ƒ táº¡o Variant Key.",
+                    "Không thể tạo Variant Key.",
                     ex
             );
         }
@@ -1138,7 +1140,7 @@ public class ProductSkuDAO extends DBContext {
         }
 
         throw new SQLException(
-                "KhÃ´ng thá»ƒ chuáº©n hÃ³a thuá»™c tÃ­nh."
+                "Không thể chuẩn hóa thuộc tính."
         );
     }
 
@@ -1203,7 +1205,7 @@ public class ProductSkuDAO extends DBContext {
         }
 
         throw new IllegalArgumentException(
-                "KhÃ´ng tÃ¬m tháº¥y sáº£n pháº©m."
+                "Không tìm thấy sản phẩm."
         );
     }
 
@@ -1374,13 +1376,13 @@ public class ProductSkuDAO extends DBContext {
     // =========================================
     // 22. RECORD INVENTORY MOVEMENT
     // =========================================
-    // Kiá»ƒm tra dá»¯ liá»‡u SKU.
+    // Kiểm tra dữ liệu SKU.
     private void validateSku(ProductSku sku) {
 
         if (sku == null || sku.getProductId() <= 0) {
 
             throw new IllegalArgumentException(
-                    "Product ID khÃ´ng há»£p lá»‡."
+                    "Product ID không hợp lệ."
             );
         }
 
@@ -1389,27 +1391,27 @@ public class ProductSkuDAO extends DBContext {
                 || sku.getSkuCode().trim().length() > 100) {
 
             throw new IllegalArgumentException(
-                    "MÃ£ SKU khÃ´ng há»£p lá»‡."
+                    "Mã SKU không hợp lệ."
             );
         }
 
         validateMoney(
                 sku.getPrice(),
-                "GiÃ¡ bÃ¡n"
+                "Giá bán"
         );
 
         if (sku.getOriginalPrice() != null) {
 
             validateMoney(
                     sku.getOriginalPrice(),
-                    "GiÃ¡ niÃªm yáº¿t"
+                    "Giá niêm yết"
             );
         }
 
         if (sku.getStockQuantity() < 0) {
 
             throw new IllegalArgumentException(
-                    "Tá»“n kho khÃ´ng Ä‘Æ°á»£c Ã¢m."
+                    "Tồn kho không được âm."
             );
         }
     }
@@ -1422,7 +1424,7 @@ public class ProductSkuDAO extends DBContext {
                 || amount < 0) {
 
             throw new IllegalArgumentException(
-                    fieldName + " khÃ´ng há»£p lá»‡."
+                    fieldName + " không hợp lệ."
             );
         }
 
@@ -1437,14 +1439,14 @@ public class ProductSkuDAO extends DBContext {
             if (value.precision() > 16) {
 
                 throw new IllegalArgumentException(
-                        fieldName + " vÆ°á»£t giá»›i háº¡n."
+                        fieldName + " vượt giới hạn."
                 );
             }
 
         } catch (ArithmeticException ex) {
 
             throw new IllegalArgumentException(
-                    fieldName + " pháº£i lÃ  sá»‘ VNÄ nguyÃªn.",
+                    fieldName + " phải là số VNĐ nguyên.",
                     ex
             );
         }
@@ -1459,7 +1461,7 @@ public class ProductSkuDAO extends DBContext {
         if (values == null) {
 
             throw new IllegalArgumentException(
-                    "Danh sÃ¡ch thuá»™c tÃ­nh khÃ´ng Ä‘Æ°á»£c null."
+                    "Danh sách thuộc tính không được null."
             );
         }
 
@@ -1472,7 +1474,7 @@ public class ProductSkuDAO extends DBContext {
                     || !ids.add(value.getAttributeId())) {
 
                 throw new IllegalArgumentException(
-                        "Thuá»™c tÃ­nh khÃ´ng há»£p lá»‡ hoáº·c bá»‹ trÃ¹ng."
+                        "Thuộc tính không hợp lệ hoặc bị trùng."
                 );
             }
 
@@ -1486,7 +1488,7 @@ public class ProductSkuDAO extends DBContext {
                         || text.length() > 255) {
 
                     throw new IllegalArgumentException(
-                            "GiÃ¡ trá»‹ TEXT khÃ´ng há»£p lá»‡."
+                            "Giá trị TEXT không hợp lệ."
                     );
                 }
 
@@ -1508,7 +1510,7 @@ public class ProductSkuDAO extends DBContext {
                 } catch (ArithmeticException ex) {
 
                     throw new IllegalArgumentException(
-                            "GiÃ¡ trá»‹ NUMBER vÆ°á»£t sá»‘ chá»¯ sá»‘ tháº­p phÃ¢n.",
+                            "Giá trị NUMBER vượt số chữ số thập phân.",
                             ex
                     );
                 }
@@ -1516,7 +1518,7 @@ public class ProductSkuDAO extends DBContext {
                 if (number.precision() > 18) {
 
                     throw new IllegalArgumentException(
-                            "GiÃ¡ trá»‹ NUMBER vÆ°á»£t giá»›i háº¡n."
+                            "Giá trị NUMBER vượt giới hạn."
                     );
                 }
 
@@ -1531,8 +1533,8 @@ public class ProductSkuDAO extends DBContext {
             if (count != 1) {
 
                 throw new IllegalArgumentException(
-                        "Má»—i thuá»™c tÃ­nh pháº£i cÃ³ Ä‘Ãºng "
-                        + "má»™t kiá»ƒu giÃ¡ trá»‹."
+                        "Mỗi thuộc tính phải có đúng "
+                        + "một kiểu giá trị."
                 );
             }
         }
@@ -1594,7 +1596,7 @@ public class ProductSkuDAO extends DBContext {
                         if (rs.getBoolean("is_required")) {
 
                             throw new IllegalArgumentException(
-                                    "Thiáº¿u thuá»™c tÃ­nh biáº¿n thá»ƒ báº¯t buá»™c."
+                                    "Thiếu thuộc tính biến thể bắt buộc."
                             );
                         }
 
@@ -1615,7 +1617,7 @@ public class ProductSkuDAO extends DBContext {
                     if (!valid) {
 
                         throw new IllegalArgumentException(
-                                "Kiá»ƒu dá»¯ liá»‡u thuá»™c tÃ­nh khÃ´ng há»£p lá»‡."
+                                "Kiểu dữ liệu thuộc tính không hợp lệ."
                         );
                     }
                 }
@@ -1625,8 +1627,8 @@ public class ProductSkuDAO extends DBContext {
         if (!allowed.containsAll(submitted.keySet())) {
 
             throw new IllegalArgumentException(
-                    "Thuá»™c tÃ­nh khÃ´ng thuá»™c cáº¥u hÃ¬nh "
-                    + "biáº¿n thá»ƒ cá»§a danh má»¥c."
+                    "Thuộc tính không thuộc cấu hình "
+                    + "biến thể của danh mục."
             );
         }
     }
@@ -1677,7 +1679,7 @@ public class ProductSkuDAO extends DBContext {
         }
 
         throw new SQLException(
-                "KhÃ´ng thá»ƒ láº¥y ID vá»«a Ä‘Æ°á»£c táº¡o."
+                "Không thể lấy ID vừa được tạo."
         );
     }
 
@@ -1731,24 +1733,24 @@ public class ProductSkuDAO extends DBContext {
 
     private static class CreatedSku {
 
-    private final int skuId;
-    private final int variantId;
-    private final byte[] variantKey;
+        private final int skuId;
+        private final int variantId;
+        private final byte[] variantKey;
 
-    private CreatedSku(
-            int skuId,
-            int variantId,
-            byte[] variantKey) {
+        private CreatedSku(
+                int skuId,
+                int variantId,
+                byte[] variantKey) {
 
-        this.skuId = skuId;
-        this.variantId = variantId;
-        this.variantKey = variantKey;
+            this.skuId = skuId;
+            this.variantId = variantId;
+            this.variantKey = variantKey;
+        }
     }
-}
     // UC-20.1. A cancelled/expired order releases its unit. Keep sold/returned
     // units separate from open orders. No allocation column exists in this schema.
-    private static final String ORDER_STATE =
-            "MAX(CASE WHEN o.order_status IN ('CANCELLED','EXPIRED') THEN 0 "
+    private static final String ORDER_STATE
+            = "MAX(CASE WHEN o.order_status IN ('CANCELLED','EXPIRED') THEN 0 "
             + "WHEN o.order_status IN ('PENDING_PAYMENT','PENDING_CONFIRMATION') "
             + "AND op.sku_code_snapshot IS NULL THEN 0 "
             + "WHEN o.order_status IN ('COMPLETED','RETURNED') THEN 1 ELSE 2 END)";
@@ -1788,7 +1790,9 @@ public class ProductSkuDAO extends DBContext {
             ps.setInt(1, productId);
             ps.setInt(2, productId);
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) referenced.put(rs.getInt(1), true);
+                while (rs.next()) {
+                    referenced.put(rs.getInt(1), true);
+                }
             }
         }
         return referenced;
@@ -1797,16 +1801,18 @@ public class ProductSkuDAO extends DBContext {
     public List<Integer> createPhysicalSkus(int productId, int variantId, List<String> codes,
             boolean active, int actorId, String ip) throws SQLException {
         try (Connection conn = getConnection()) {
-            if (conn == null) throw new SQLException("KhÃ´ng cÃ³ káº¿t ná»‘i Database.");
+            if (conn == null) {
+                throw new SQLException("Không có kết nối Database.");
+            }
             if (codes == null || codes.isEmpty() || codes.size() > 200) {
-                throw new IllegalArgumentException("Nháº­p tá»« 1 Ä‘áº¿n 200 mÃ£ hÃ ng váº­t lÃ½, má»—i dÃ²ng má»™t mÃ£.");
+                throw new IllegalArgumentException("Nhập từ 1 đến 200 mã hàng vật lý, mỗi dòng một mã.");
             }
             List<String> normalized = new ArrayList<>();
             Set<String> unique = new HashSet<>();
             for (String input : codes) {
                 String code = normalizePhysicalCode(input);
                 if (!unique.add(code.toUpperCase(Locale.ROOT))) {
-                    throw new IllegalArgumentException("MÃ£ hÃ ng váº­t lÃ½ bá»‹ trÃ¹ng trong danh sÃ¡ch: " + code);
+                    throw new IllegalArgumentException("Mã hàng vật lý bị trùng trong danh sách: " + code);
                 }
                 normalized.add(code);
             }
@@ -1832,7 +1838,7 @@ public class ProductSkuDAO extends DBContext {
     private String normalizePhysicalCode(String input) {
         String code = input == null ? "" : input.trim();
         if (code.isEmpty() || code.length() > 100 || code.chars().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("MÃ£ hÃ ng váº­t lÃ½ pháº£i cÃ³ tá»« 1 Ä‘áº¿n 100 kÃ½ tá»± vÃ  náº±m trÃªn má»™t dÃ²ng.");
+            throw new IllegalArgumentException("Mã hàng vật lý phải có từ 1 đến 100 ký tự và nằm trên một dòng.");
         }
         return code;
     }
@@ -1842,7 +1848,9 @@ public class ProductSkuDAO extends DBContext {
             String code, boolean active, String oldCode, boolean oldActive,
             int actorId, String ip) throws SQLException {
         try (Connection conn = getConnection()) {
-            if (conn == null) throw new SQLException("KhÃ´ng cÃ³ káº¿t ná»‘i Database.");
+            if (conn == null) {
+                throw new SQLException("Không có kết nối Database.");
+            }
             code = normalizePhysicalCode(code);
             conn.setAutoCommit(false);
             try {
@@ -1873,7 +1881,9 @@ public class ProductSkuDAO extends DBContext {
             ps.setInt(3, skuId);
             ps.setNString(4, "Variant #" + variantId + ", physical SKU " + code + ", active=" + active);
             ps.setString(5, ip);
-            if (ps.executeUpdate() != 1) throw new SQLException("KhÃ´ng thá»ƒ ghi nháº­t kÃ½ mÃ£ hÃ ng váº­t lÃ½.");
+            if (ps.executeUpdate() != 1) {
+                throw new SQLException("Không thể ghi nhật ký mã hàng vật lý.");
+            }
         }
     }
 
@@ -1886,11 +1896,12 @@ public class ProductSkuDAO extends DBContext {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, actorId);
             try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) throw new IllegalArgumentException("TÃ i khoáº£n khÃ´ng cÃ²n quyá»n quáº£n lÃ½ mÃ£ hÃ ng váº­t lÃ½.");
+                if (!rs.next()) {
+                    throw new IllegalArgumentException("Tài khoản không còn quyền quản lý mã hàng vật lý.");
+                }
             }
         }
     }
-
 
     private void checkVariant(Connection conn, int productId, int variantId,
             boolean requireActive) throws SQLException {
@@ -1906,7 +1917,7 @@ public class ProductSkuDAO extends DBContext {
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next() || (requireActive && (!rs.getBoolean(1) || !rs.getBoolean(2)
                         || !rs.getBoolean(3) || !rs.getBoolean(4)))) {
-                    throw new IllegalArgumentException("Biáº¿n thá»ƒ khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ ngá»«ng kinh doanh.");
+                    throw new IllegalArgumentException("Biến thể không hợp lệ hoặc đã ngừng kinh doanh.");
                 }
             }
         }
@@ -1921,7 +1932,7 @@ public class ProductSkuDAO extends DBContext {
             ps.setInt(2, skuId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next() || !rs.getString(1).equals(oldCode) || rs.getBoolean(2) != oldActive) {
-                    throw new IllegalArgumentException("SKU Ä‘Ã£ thay Ä‘á»•i hoáº·c khÃ´ng cÃ²n tá»“n táº¡i. HÃ£y táº£i láº¡i.");
+                    throw new IllegalArgumentException("SKU đã thay đổi hoặc không còn tồn tại. Hãy tải lại.");
                 }
             }
         }
@@ -1935,7 +1946,9 @@ public class ProductSkuDAO extends DBContext {
             ps.setInt(1, skuId);
             ps.setInt(2, skuId);
             try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) throw new IllegalArgumentException("SKU Ä‘Ã£ cÃ³ Ä‘Ã¡nh giÃ¡ hoáº·c yÃªu cáº§u tráº£ hÃ ng.");
+                if (rs.next()) {
+                    throw new IllegalArgumentException("SKU đã có đánh giá hoặc yêu cầu trả hàng.");
+                }
             }
         }
         String refs = "SELECT " + ORDER_STATE + " FROM dbo.ORDER_PRODUCT op WITH (HOLDLOCK) "
@@ -1944,7 +1957,7 @@ public class ProductSkuDAO extends DBContext {
             ps.setInt(1, skuId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next() && rs.getInt(1) > 0) {
-                    throw new IllegalArgumentException("SKU Ä‘Ã£ gÃ¡n cho Ä‘Æ¡n hÃ ng hoáº·c cÃ³ lá»‹ch sá»­ cáº§n báº£o vá»‡.");
+                    throw new IllegalArgumentException("SKU đã gán cho đơn hàng hoặc có lịch sử cần bảo vệ.");
                 }
             }
         }
@@ -1961,8 +1974,12 @@ public class ProductSkuDAO extends DBContext {
             ps.setString(1, code);
             ps.setBoolean(2, active);
             ps.setInt(3, variantId);
-            if (skuId != null) ps.setInt(4, skuId);
-            if (ps.executeUpdate() != 1) throw new SQLException("KhÃ´ng thá»ƒ lÆ°u SKU.");
+            if (skuId != null) {
+                ps.setInt(4, skuId);
+            }
+            if (ps.executeUpdate() != 1) {
+                throw new SQLException("Không thể lưu SKU.");
+            }
             int id = skuId == null ? getGeneratedId(ps) : skuId;
             // VARCHAR(100) may lose characters under the database collation.
             try (PreparedStatement check = conn.prepareStatement(
@@ -1970,14 +1987,14 @@ public class ProductSkuDAO extends DBContext {
                 check.setInt(1, id);
                 try (ResultSet rs = check.executeQuery()) {
                     if (!rs.next() || !code.equals(rs.getString(1))) {
-                        throw new IllegalArgumentException("MÃ£ SKU cÃ³ kÃ½ tá»± Database khÃ´ng há»— trá»£.");
+                        throw new IllegalArgumentException("Mã SKU có ký tự Database không hỗ trợ.");
                     }
                 }
             }
             return id;
         } catch (SQLException ex) {
             if (ex.getErrorCode() == 2601 || ex.getErrorCode() == 2627) {
-                throw new IllegalArgumentException("MÃ£ SKU Ä‘Ã£ tá»“n táº¡i.", ex);
+                throw new IllegalArgumentException("Mã SKU đã tồn tại.", ex);
             }
             throw ex;
         }

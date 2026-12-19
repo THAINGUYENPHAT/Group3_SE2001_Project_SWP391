@@ -1,9 +1,10 @@
 package controller;
 
 import dao.InventoryDAO;
+import dao.InventoryListDAO;
+
 import model.Employee;
 import model.InventoryMovement;
-import java.util.List;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -14,14 +15,19 @@ import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
 
+import java.net.URLEncoder;
+
 import java.nio.charset.StandardCharsets;
+
 import java.security.MessageDigest;
 
 import java.sql.SQLException;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
 @WebServlet(
         name = "InventoryServlet",
@@ -29,296 +35,465 @@ import java.util.logging.Logger;
 )
 public class InventoryServlet extends HttpServlet {
 
-    private static final Logger LOGGER
-            = Logger.getLogger(
-                    InventoryServlet.class.getName()
-            );
-
     private static final int PAGE_SIZE = 25;
 
     private static final String JSP
             = "/WEB-INF/inventory/list.jsp";
 
-    // =========================================
+    private static final Map<String, String> ACTION_LABELS
+            = Map.of(
+                    "IN", "Nhập kho",
+                    "OUT", "Xuất kho",
+                    "SET", "Kiểm kê",
+                    "MARK_DEFECTIVE", "Chuyển sang hàng lỗi",
+                    "RESTORE_DEFECTIVE", "Khôi phục hàng lỗi",
+                    "SUPPLIER_RETURN", "Trả hàng cho nhà cung cấp"
+            );
+
+    // =====================================================
     // 1. VIEW INVENTORY
-    // =========================================
+    // =====================================================
     @Override
     protected void doGet(
             HttpServletRequest request,
             HttpServletResponse response)
-            throws ServletException, IOException {
+            throws IOException, ServletException {
 
         request.setCharacterEncoding("UTF-8");
 
         Employee user = authorize(request, response);
 
-        if (user != null) {
-            String keyword
-                    = trim(request.getParameter("keyword"));
+        if (user == null) {
+            return;
+        }
 
-            if (keyword.length() > 100) {
+        int page = getPage(request);
 
-                keyword = keyword.substring(0, 100);
+        String keyword = getKeyword(request);
+
+        String status = getStatus(request);
+
+        String screen = param(request, "screen");
+
+        request.setAttribute("keyword", keyword);
+        request.setAttribute("status", status);
+
+        request.setAttribute(
+                "canAdjustStock",
+                user.isAdmin()
+        );
+
+        // -------------------------------------------------
+        // CREATE CSRF TOKEN FOR ADMIN
+        // -------------------------------------------------
+        if (user.isAdmin()) {
+
+            HttpSession session = request.getSession();
+
+            synchronized (session) {
+
+                String token = (String) session.getAttribute(
+                        "inventoryCsrfToken"
+                );
+
+                if (token == null || token.isBlank()) {
+
+                    token = UUID.randomUUID().toString();
+
+                    session.setAttribute(
+                            "inventoryCsrfToken",
+                            token
+                    );
+                }
+
+                request.setAttribute("csrfToken", token);
             }
+        }
 
-            String status = normalizeStatus(
-                    request.getParameter("status")
-            );
+        try {
 
-            int page = positiveInt(
-                    request.getParameter("page"),
-                    1
-            );
+            // =============================================
+            // UC-22.2: VIEW STOCK HISTORY
+            // =============================================
+            if ("history".equals(screen)) {
 
-            page = Math.min(page, 100000);
+                InventoryDAO dao = new InventoryDAO();
 
-            InventoryDAO dao = new InventoryDAO();
+                if (request.getParameter("historyVariantId") == null) {
 
-            try {
+                    request.setAttribute(
+                            "movements",
+                            dao.getRecentMovements(40)
+                    );
 
-                int total = dao.countItems(
-                        keyword,
-                        status
+                } else {
+
+                    int variantId = number(
+                            request,
+                            "historyVariantId",
+                            1,
+                            -1
+                    );
+
+                    String productName = variantId > 0
+                            ? dao.getHistoryProductName(variantId)
+                            : null;
+
+                    if (productName == null) {
+
+                        request.setAttribute(
+                                "historyUnavailable",
+                                true
+                        );
+
+                    } else {
+
+                        int historyPage = number(
+                                request,
+                                "historyPage",
+                                1,
+                                1
+                        );
+
+                        List<InventoryMovement> rows
+                                = dao.getVariantMovements(
+                                        variantId,
+                                        historyPage,
+                                        PAGE_SIZE
+                                );
+
+                        request.setAttribute(
+                                "historyVariantId",
+                                variantId
+                        );
+
+                        request.setAttribute(
+                                "historyProduct",
+                                productName
+                        );
+
+                        request.setAttribute(
+                                "historyPage",
+                                historyPage
+                        );
+
+                        request.setAttribute(
+                                "moreHistory",
+                                rows.size() > PAGE_SIZE
+                        );
+
+                        request.setAttribute(
+                                "movements",
+                                rows.subList(
+                                        0,
+                                        Math.min(PAGE_SIZE, rows.size())
+                                )
+                        );
+                    }
+                }
+
+                // =============================================
+                // UC-22.3: VIEW STOCK ADJUSTMENT FORM
+                // =============================================
+            } else if ("adjust".equals(screen)) {
+
+                if (!user.isAdmin()) {
+
+                    response.sendError(
+                            HttpServletResponse.SC_FORBIDDEN,
+                            "Chỉ Admin được phép điều chỉnh tồn kho."
+                    );
+
+                    return;
+                }
+
+                int variantId = number(
+                        request,
+                        "itemId",
+                        1,
+                        -1
                 );
 
-                int pages = (int) Math.max(
-                        1L,
-                        ((long) total + PAGE_SIZE - 1)
-                        / PAGE_SIZE
-                );
-
-                page = Math.min(page, pages);
+                InventoryListDAO.Page data
+                        = new InventoryListDAO().load(
+                                "",
+                                "ALL",
+                                1,
+                                1,
+                                variantId
+                        );
 
                 request.setAttribute(
                         "items",
-                        dao.findItems(
-                                keyword,
-                                status,
-                                page,
-                                PAGE_SIZE
-                        )
+                        data.groups.values()
+                                .stream()
+                                .findFirst()
+                                .orElse(List.of())
                 );
 
-                String history = request.getParameter("historyVariantId");
-                try {
-                    if (history == null) {
-                        request.setAttribute("movements", dao.getRecentMovements(40));
-                    } else {
-                        int variantId = positiveInt(history, -1);
-                        String name = variantId > 0 ? dao.getHistoryProductName(variantId) : null;
-                        if (name == null) {
-                            request.setAttribute("historyUnavailable", true);
-                        } else {
-                            int historyPage = positiveInt(request.getParameter("historyPage"), 1);
-                            request.setAttribute("historyVariantId", variantId);
-                            request.setAttribute("historyProduct", name);
-                            request.setAttribute("historyPage", historyPage);
-                            List<InventoryMovement> rows = dao.getVariantMovements(variantId, historyPage, PAGE_SIZE);
-                            request.setAttribute("moreHistory", rows.size() > PAGE_SIZE);
-                            request.setAttribute("movements", rows.subList(0, Math.min(PAGE_SIZE, rows.size())));
-                        }
-                    }
-                } catch (SQLException ex) {
-                    LOGGER.log(Level.SEVERE, "Cannot load stock history", ex);
-                    request.setAttribute("historyFailed", true);
+                request.setAttribute(
+                        "attrs",
+                        data.attrs
+                );
+
+                // =============================================
+                // UC-22.1: VIEW STOCK BY PRODUCT
+                // =============================================
+            } else {
+
+                InventoryListDAO dao = new InventoryListDAO();
+
+                InventoryListDAO.Page data = dao.load(
+                        keyword,
+                        status,
+                        page,
+                        PAGE_SIZE,
+                        0
+                );
+
+                if (page > 1 && data.groups.isEmpty()) {
+
+                    page = 1;
+
+                    data = dao.load(
+                            keyword,
+                            status,
+                            page,
+                            PAGE_SIZE,
+                            0
+                    );
                 }
 
                 request.setAttribute(
-                        "keyword",
-                        keyword
+                        "warehouse",
+                        dao.getWarehouseSummary()
+                );
+                request.setAttribute(
+                        "groups",
+                        data.groups
                 );
 
                 request.setAttribute(
-                        "status",
-                        status
+                        "images",
+                        data.images
                 );
 
                 request.setAttribute(
-                        "pageNumber",
-                        page
+                        "attrs",
+                        data.attrs
                 );
 
                 request.setAttribute(
-                        "totalPages",
-                        pages
+                        "autoOpen",
+                        data.exact
+                        || (data.total == 1 && !keyword.isEmpty())
                 );
 
                 request.setAttribute(
                         "totalItems",
-                        total
+                        data.total
                 );
 
-                request.setAttribute("canAdjustStock", user.isAdmin());
-                if (user.isAdmin()) {
-                    request.setAttribute("csrfToken", csrfToken(request.getSession()));
-                }
-
-                request.getRequestDispatcher(JSP)
-                        .forward(request, response);
-
-            } catch (SQLException ex) {
-
-                LOGGER.log(
-                        Level.SEVERE,
-                        "Cannot load inventory",
-                        ex
-                );
-
-                throw new ServletException(
-                        "Không thể tải dữ liệu tồn kho.",
-                        ex
+                request.setAttribute(
+                        "totalPages",
+                        Math.max(
+                                1,
+                                (data.total + PAGE_SIZE - 1) / PAGE_SIZE
+                        )
                 );
             }
+
+        } catch (SQLException ex) {
+
+            log("Không thể tải dữ liệu kho.", ex);
+
+            request.setAttribute("loadFailed", true);
         }
+
+        request.setAttribute("pageNumber", page);
+
+        request.getRequestDispatcher(JSP)
+                .forward(request, response);
     }
 
-    // =========================================
-    // 2. UPDATE INVENTORY
-    // =========================================
+    // =====================================================
+    // 2. UPDATE STOCK QUANTITY
+    // =====================================================
     @Override
     protected void doPost(
             HttpServletRequest request,
             HttpServletResponse response)
-            throws ServletException, IOException {
+            throws IOException, ServletException {
 
         request.setCharacterEncoding("UTF-8");
 
         Employee user = authorize(request, response);
 
-        if (user != null) {
-            // BR-33: Chá»‰ Admin Ä‘Æ°á»£c Ä‘iá»u chá»‰nh tá»“n kho thá»§ cÃ´ng.
-            if (!user.isAdmin()) {
-                response.sendError(HttpServletResponse.SC_FORBIDDEN,
-                        "Chá»‰ Admin Ä‘Æ°á»£c phÃ©p cáº­p nháº­t tá»“n kho.");
-            } else {
-                HttpSession session
-                        = request.getSession(false);
-
-                String actual
-                        = request.getParameter("csrfToken");
-
-                String expected
-                        = (String) session.getAttribute(
-                                "inventoryCsrfToken"
-                        );
-
-                if (!constantTimeEquals(expected, actual)) {
-
-                    response.sendError(
-                            HttpServletResponse.SC_FORBIDDEN,
-                            "CSRF token khÃ´ng há»£p lá»‡."
-                    );
-                } else {
-                    String action = trim(
-                            request.getParameter("action")
-                    );
-
-                    String note = trim(
-                            request.getParameter("note")
-                    );
-
-                    int variantId = positiveInt(
-                            request.getParameter("variantId"),
-                            -1
-                    );
-
-                    int quantity = nonnegativeInt(
-                            request.getParameter("quantity")
-                    );
-
-                    try {
-
-                        String actionLabel = actionLabel(action);
-                        if (variantId <= 0 || quantity < 0 || (quantity == 0 && !"SET".equals(action))) {
-                            throw new IllegalArgumentException("PhiÃªn báº£n hoáº·c sá»‘ lÆ°á»£ng khÃ´ng há»£p lá»‡.");
-                        }
-                        String version = request.getParameter("stockVersion");
-                        if (version == null || version.isBlank()) {
-                            throw new IllegalArgumentException("Thiáº¿u phiÃªn báº£n tá»“n kho. Vui lÃ²ng táº£i láº¡i trang.");
-                        }
-
-                        int newStock
-                                = new InventoryDAO().changeStock(
-                                        variantId,
-                                        action,
-                                        quantity,
-                                        note,
-                                        user.getEmployeeId(),
-                                        user.getAccountId(),
-                                        version,
-                                        request.getRemoteAddr()
-                                );
-
-                        session.setAttribute(
-                                "inventorySuccess",
-                                actionLabel + " thÃ nh cÃ´ng. Tá»“n kho váº­t lÃ½ hiá»‡n táº¡i lÃ  " + newStock + "."
-                        );
-
-                        session.removeAttribute(
-                                "inventoryError"
-                        );
-
-                    } catch (IllegalArgumentException
-                            | IllegalStateException ex) {
-
-                        session.setAttribute(
-                                "inventoryError",
-                                ex.getMessage()
-                        );
-
-                        session.removeAttribute(
-                                "inventorySuccess"
-                        );
-
-                    } catch (SQLException ex) {
-
-                        LOGGER.log(
-                                Level.SEVERE,
-                                "Stock update failed",
-                                ex
-                        );
-
-                        session.setAttribute(
-                                "inventoryError",
-                                "KhÃ´ng thá»ƒ cáº­p nháº­t tá»“n kho. "
-                                + "Vui lÃ²ng kiá»ƒm tra log vÃ  thá»­ láº¡i."
-                        );
-
-                        session.removeAttribute(
-                                "inventorySuccess"
-                        );
-                    }
-
-                    String keyword = trim(request.getParameter("keyword"));
-                    if (keyword.length() > 100) {
-                        keyword = keyword.substring(0, 100);
-                    }
-                    String target = request.getContextPath() + "/inventory?keyword="
-                            + java.net.URLEncoder.encode(keyword, StandardCharsets.UTF_8)
-                            + "&status=" + normalizeStatus(request.getParameter("status"))
-                            + "&page=" + Math.min(100000, positiveInt(request.getParameter("page"), 1));
-                    response.sendRedirect(target);
-                }
-            }
+        if (user == null) {
+            return;
         }
+
+        if (!user.isAdmin()) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Chỉ Admin được phép cập nhật tồn kho."
+            );
+
+            return;
+        }
+
+        HttpSession session = request.getSession();
+
+        String token = (String) session.getAttribute(
+                "inventoryCsrfToken"
+        );
+
+        String actualToken = param(request, "csrfToken");
+
+        // -------------------------------------------------
+        // VALIDATE CSRF TOKEN
+        // -------------------------------------------------
+        if (token == null
+                || token.isBlank()
+                || !MessageDigest.isEqual(
+                        token.getBytes(StandardCharsets.UTF_8),
+                        actualToken.getBytes(StandardCharsets.UTF_8)
+                )) {
+
+            response.sendError(
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "CSRF token không hợp lệ."
+            );
+
+            return;
+        }
+
+        String action = param(request, "action");
+
+        String version = request.getParameter("stockVersion");
+
+        String note = param(request, "note");
+
+        int variantId = number(
+                request,
+                "variantId",
+                1,
+                -1
+        );
+
+        int quantity = number(
+                request,
+                "quantity",
+                0,
+                -1
+        );
+
+        session.removeAttribute("inventorySuccess");
+        session.removeAttribute("inventoryError");
+
+        try {
+
+            // ---------------------------------------------
+            // VALIDATE ACTION
+            // ---------------------------------------------
+            if (!ACTION_LABELS.containsKey(action)) {
+
+                throw new IllegalArgumentException(
+                        "Thao tác điều chỉnh kho không hợp lệ."
+                );
+            }
+
+            // ---------------------------------------------
+            // VALIDATE QUANTITY
+            // ---------------------------------------------
+            if (variantId <= 0
+                    || quantity < 0
+                    || (quantity == 0 && !"SET".equals(action))) {
+
+                throw new IllegalArgumentException(
+                        "Phiên bản hoặc số lượng không hợp lệ."
+                );
+            }
+
+            // ---------------------------------------------
+            // VALIDATE STOCK VERSION
+            // ---------------------------------------------
+            if (version == null || version.isBlank()) {
+
+                throw new IllegalArgumentException(
+                        "Thiếu phiên bản tồn kho. Vui lòng tải lại trang."
+                );
+            }
+
+            // ---------------------------------------------
+            // UPDATE INVENTORY
+            // ---------------------------------------------
+            int newStock = new InventoryDAO().changeStock(
+                    variantId,
+                    action,
+                    quantity,
+                    note,
+                    user.getEmployeeId(),
+                    user.getAccountId(),
+                    version,
+                    request.getRemoteAddr()
+            );
+
+            session.setAttribute(
+                    "inventorySuccess",
+                    ACTION_LABELS.get(action)
+                    + " thành công. Tồn thực tế hiện tại là "
+                    + newStock
+                    + "."
+            );
+
+        } catch (IllegalArgumentException
+                | IllegalStateException ex) {
+
+            session.setAttribute(
+                    "inventoryError",
+                    ex.getMessage()
+            );
+
+        } catch (SQLException ex) {
+
+            log("Không thể cập nhật tồn kho.", ex);
+
+            session.setAttribute(
+                    "inventoryError",
+                    "Không thể cập nhật tồn kho. Vui lòng thử lại."
+            );
+        }
+
+        // -------------------------------------------------
+        // REDIRECT TO INVENTORY LIST
+        // -------------------------------------------------
+        String target = request.getContextPath()
+                + "/inventory?keyword="
+                + URLEncoder.encode(
+                        getKeyword(request),
+                        StandardCharsets.UTF_8
+                )
+                + "&status=" + getStatus(request)
+                + "&page=" + getPage(request)
+                + "&focus=" + variantId;
+
+        response.sendRedirect(target);
     }
 
-    // =========================================
+    // =====================================================
     // 3. AUTHORIZATION
-    // =========================================
+    // =====================================================
     private Employee authorize(
             HttpServletRequest request,
             HttpServletResponse response)
             throws IOException, ServletException {
 
-        HttpSession session
-                = request.getSession(false);
+        HttpSession session = request.getSession(false);
 
-        Object logged = session == null
-                ? null
-                : session.getAttribute("loggedInUser");
-
-        if (!(logged instanceof Employee)) {
+        if (session == null
+                || !(session.getAttribute("loggedInUser") instanceof Employee)) {
 
             response.sendRedirect(
                     request.getContextPath() + "/login"
@@ -327,144 +502,64 @@ public class InventoryServlet extends HttpServlet {
             return null;
         }
 
-        Employee user = (Employee) logged;
-
-        if (!user.isActive()
-                || !user.isAdminOrStaff()
-                || user.getEmployeeId() <= 0) {
-
-            response.sendError(
-                    HttpServletResponse.SC_FORBIDDEN,
-                    "Chá»‰ Staff/Admin cÃ³ thá»ƒ quáº£n lÃ½ tá»“n kho."
-            );
-
-            return null;
-        }
+        Employee user = (Employee) session.getAttribute(
+                "loggedInUser"
+        );
 
         try {
 
-            boolean authorized
-                    = new InventoryDAO()
-                            .isAuthorizedStaff(
-                                    user.getAccountId()
-                            );
+            if (user.isActive()
+                    && user.isAdminOrStaff()
+                    && user.getEmployeeId() > 0
+                    && new InventoryDAO()
+                            .isAuthorizedStaff(user.getAccountId())) {
 
-            if (!authorized) {
-
-                response.sendError(
-                        HttpServletResponse.SC_FORBIDDEN,
-                        "Báº¡n khÃ´ng cÃ³ quyá»n quáº£n lÃ½ kho."
-                );
-
-                return null;
+                return user;
             }
 
         } catch (SQLException ex) {
 
-            LOGGER.log(
-                    Level.SEVERE,
-                    "Cannot check inventory access",
-                    ex
-            );
-
             throw new ServletException(
-                    "KhÃ´ng thá»ƒ kiá»ƒm tra quyá»n truy cáº­p kho.",
+                    "Không thể kiểm tra quyền truy cập kho.",
                     ex
             );
         }
 
-        return user;
-    }
-
-    // =========================================
-    // 4. CSRF TOKEN
-    // =========================================
-    private static String csrfToken(
-            HttpSession session) {
-
-        String token = (String) session.getAttribute(
-                "inventoryCsrfToken"
+        response.sendError(
+                HttpServletResponse.SC_FORBIDDEN,
+                "Bạn không có quyền quản lý kho."
         );
 
-        if (token == null) {
-
-            token = UUID.randomUUID().toString();
-
-            session.setAttribute(
-                    "inventoryCsrfToken",
-                    token
-            );
-        }
-
-        return token;
+        return null;
     }
 
-    private static boolean constantTimeEquals(
-            String first,
-            String second) {
+    // =====================================================
+    // 4. INPUT HELPERS
+    // =====================================================
+    private String param(
+            HttpServletRequest request,
+            String name) {
 
-        if (first == null || second == null) {
-
-            return false;
-        }
-
-        return MessageDigest.isEqual(
-                first.getBytes(StandardCharsets.UTF_8),
-                second.getBytes(StandardCharsets.UTF_8)
-        );
+        return Objects.toString(
+                request.getParameter(name),
+                ""
+        ).trim();
     }
 
-    // =========================================
-    // 5. NORMALIZE STATUS
-    // =========================================
-    private static String actionLabel(String action) {
-        if ("IN".equals(action)) {
-            return "Nháº­p kho";
-        } else if ("OUT".equals(action)) {
-            return "Xuáº¥t kho";
-        } else if ("SET".equals(action)) {
-            return "Kiá»ƒm kÃª";
-        } else if ("MARK_DEFECTIVE".equals(action)) {
-            return "Chuyá»ƒn sang hÃ ng lá»—i";
-        } else if ("RESTORE_DEFECTIVE".equals(action)) {
-            return "KhÃ´i phá»¥c hÃ ng lá»—i";
-        } else if ("SUPPLIER_RETURN".equals(action)) {
-            return "Tráº£ hÃ ng cho nhÃ  cung cáº¥p";
-        } else {
-            throw new IllegalArgumentException("Thao tÃ¡c Ä‘iá»u chá»‰nh kho khÃ´ng há»£p lá»‡.");
-        }
-    }
-
-    private static String normalizeStatus(
-            String status) {
-
-        return "LOW".equals(status)
-                || "OUT".equals(status)
-                || "DEFECTIVE".equals(status)
-                ? status
-                : "ALL";
-    }
-
-    // =========================================
-    // 6. INPUT HELPERS
-    // =========================================
-    private static String trim(String value) {
-
-        return value == null
-                ? ""
-                : value.trim();
-    }
-
-    private static int positiveInt(
-            String value,
+    private int number(
+            HttpServletRequest request,
+            String name,
+            int minimum,
             int fallback) {
 
         try {
 
-            int number = Integer.parseInt(trim(value));
+            int value = Integer.parseInt(
+                    param(request, name)
+            );
 
-            return number > 0
-                    ? number
+            return value >= minimum
+                    ? value
                     : fallback;
 
         } catch (NumberFormatException ex) {
@@ -473,15 +568,37 @@ public class InventoryServlet extends HttpServlet {
         }
     }
 
-    private static int nonnegativeInt(String value) {
+    private String getKeyword(
+            HttpServletRequest request) {
 
-        try {
+        String keyword = param(request, "keyword");
 
-            return Integer.parseInt(trim(value));
+        return keyword.substring(
+                0,
+                Math.min(100, keyword.length())
+        );
+    }
 
-        } catch (NumberFormatException ex) {
+    private String getStatus(
+            HttpServletRequest request) {
 
-            return -1;
-        }
+        String status = param(request, "status");
+
+        return Set.of(
+                "LOW",
+                "OUT",
+                "DEFECTIVE"
+        ).contains(status)
+                ? status
+                : "ALL";
+    }
+
+    private int getPage(
+            HttpServletRequest request) {
+
+        return Math.min(
+                100000,
+                number(request, "page", 1, 1)
+        );
     }
 }

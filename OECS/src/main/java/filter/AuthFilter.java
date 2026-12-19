@@ -114,8 +114,13 @@ public class AuthFilter implements Filter {
 
         String contextPath = httpRequest.getContextPath();
 
-        String relativePath = httpRequest.getRequestURI().substring(contextPath.length());
-
+        // URL rewriting may append a session id on the first visit before cookies exist.
+        // Authorization must use the same path as the servlet mapping.
+        String relativePath = httpRequest.getRequestURI().substring(contextPath.length())
+                .replaceAll("(?i);jsessionid=[^/;]*", "");
+        if ("/admin/orders/".equals(relativePath)) {
+            relativePath = "/admin/orders";
+        }
         Object sessionUser = null;
         if (session != null) {
             try {
@@ -143,7 +148,7 @@ public class AuthFilter implements Filter {
                 || "/".equals(relativePath)
                 || "/home".equals(relativePath);
 
-        if (user instanceof Employee && (isLoginPage || isRegisterPage || isHomePage)) {
+        if (user instanceof Employee && ((Employee) user).isAdminOrStaff() && (isLoginPage || isRegisterPage || isHomePage)) {
             Employee employee = (Employee) user;
 
             if (employee.isAdmin()) {

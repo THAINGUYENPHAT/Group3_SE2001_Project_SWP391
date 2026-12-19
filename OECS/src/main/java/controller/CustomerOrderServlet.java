@@ -234,6 +234,8 @@ public class CustomerOrderServlet extends HttpServlet {
         int orderId = order.getOrderId();
         order.setOrderStatus(OrderStatusPolicy.statusKey(order.getOrderStatus()));
         request.setAttribute("order", order);
+        if ("SHIPPING".equals(order.getOrderStatus()))
+            request.setAttribute("delivery", new dao.DeliveryDAO().latest(false, orderId));
         request.setAttribute("items", orders.findItems(orderId, accountId));
         List<Map<String, Object>> history = service.findHistory(orderId, accountId);
         request.setAttribute("trackingSteps", OrderService.trackingSteps(order, history));

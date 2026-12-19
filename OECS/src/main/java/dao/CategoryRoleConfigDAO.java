@@ -24,9 +24,9 @@ public class CategoryRoleConfigDAO extends DBContext {
         public String unit;
         public String groupName;
         public boolean required;
-        public boolean filterable;
         public int displayOrder;
         public String expectedSignature;
+        public boolean editShared;
     }
 
     private static final class Mapping {
@@ -178,7 +178,7 @@ public class CategoryRoleConfigDAO extends DBContext {
                     ps.setNString(3, input.groupName.trim());
                     ps.setString(4, input.role);
                     ps.setBoolean(5, input.required);
-                    ps.setBoolean(6, input.filterable);
+                    ps.setBoolean(6, false);
                     ps.setInt(7, input.displayOrder);
                     ps.executeUpdate();
                 }
@@ -190,21 +190,20 @@ public class CategoryRoleConfigDAO extends DBContext {
                     ps.setInt(2, attributeId);
                     ps.executeUpdate();
                 }
-            } else if ("BOTH".equals(previous.type)) {
+            } else if ("BOTH".equals(previous.type) && !input.editShared) {
                 throw new IllegalArgumentException(
                         "Thuộc tính đang dùng chung SKU và thông số. "
                         + "Không thể sửa nhóm/thứ tự/bắt buộc vì đây là cấu hình chung của DB6.");
             } else {
                 String updateMappingMetadataSql = "UPDATE CATEGORY_ATTRIBUTE SET group_name=?, is_required=?, "
-                        + "is_filterable=?, display_order=? "
+                        + "display_order=? "
                         + "WHERE category_id=? AND attribute_id=?";
                 try (PreparedStatement ps = conn.prepareStatement(updateMappingMetadataSql)) {
                     ps.setNString(1, input.groupName.trim());
                     ps.setBoolean(2, input.required);
-                    ps.setBoolean(3, input.filterable);
-                    ps.setInt(4, input.displayOrder);
-                    ps.setInt(5, input.categoryId);
-                    ps.setInt(6, attributeId);
+                    ps.setInt(3, input.displayOrder);
+                    ps.setInt(4, input.categoryId);
+                    ps.setInt(5, attributeId);
                     ps.executeUpdate();
                 }
             }

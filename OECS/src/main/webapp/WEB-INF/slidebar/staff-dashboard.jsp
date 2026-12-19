@@ -49,7 +49,7 @@
             <c:if test="${empty workOrders}"><tr><td colspan="6" class="dashboard-empty">Không có đơn hàng cần xử lý theo bộ lọc này.</td></tr></c:if>
             </tbody>
         </table>
-        <p class="small text-muted mt-3 mb-0">Hiển thị tối đa 8 đơn, ưu tiên yêu cầu hủy và đơn chờ lâu nhất. Mở chi tiết để xử lý theo nghiệp vụ.</p>
+        <p class="small text-muted mt-3 mb-0">Hiển thị tối đa 8 đơn, sắp xếp từ mới nhất đến cũ nhất. Mở chi tiết để xử lý theo nghiệp vụ.</p>
     </div>
 </section>
 <section class="dashboard-panel" id="pending-returns" aria-labelledby="returns-heading">

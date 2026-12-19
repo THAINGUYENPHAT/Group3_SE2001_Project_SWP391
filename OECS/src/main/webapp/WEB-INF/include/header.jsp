@@ -31,12 +31,12 @@
             <%-- Checkout keeps its own navigation and dialogs while sharing the store header. --%>
             <c:when test="${not empty pageScope.checkoutPage}">
                 <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
-                <link rel="stylesheet" href="${ctx}/assets/css/checkout.css?v=3">
+                <link rel="stylesheet" href="${ctx}/assets/css/checkout.css?v=4">
                 <c:if test="${checkoutPage ne 'checkout'}">
                     <link rel="stylesheet" href="${ctx}/assets/css/${checkoutPage}.css?v=4">
                 </c:if>
                 <script defer src="${ctx}/assets/js/bootstrap.bundle.js"></script>
-                <script type="module" src="${ctx}/assets/js/navigation.js?v=5"></script>
+                <script type="module" src="${ctx}/assets/js/navigation.js?v=6"></script>
             </c:when>
             <c:otherwise>
                 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" data-turbo-track="dynamic">

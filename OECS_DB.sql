@@ -18,6 +18,11 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET ARITHABORT ON;
+SET NUMERIC_ROUNDABORT OFF;
 GO
 
 /* =========================================================
@@ -59,9 +64,9 @@ CREATE TABLE dbo.EMPLOYEE (
     employee_id INT IDENTITY(1,1) CONSTRAINT PK_EMPLOYEE PRIMARY KEY,
     account_id INT NOT NULL CONSTRAINT DF_EMPLOYEE_AccountId DEFAULT (NEXT VALUE FOR dbo.ACCOUNT_ID_SEQUENCE)
         CONSTRAINT UQ_EMPLOYEE_Account UNIQUE,
-    username VARCHAR(50) NOT NULL CONSTRAINT UQ_EMPLOYEE_Username UNIQUE,
-    email VARCHAR(100) NOT NULL CONSTRAINT UQ_EMPLOYEE_Email UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
+    username VARCHAR(50) NULL,
+    email VARCHAR(100) NULL,
+    password_hash VARCHAR(255) NULL,
     created_at DATETIME2 NOT NULL CONSTRAINT DF_EMPLOYEE_CreatedAt DEFAULT (SYSDATETIME()),
     is_active BIT NOT NULL CONSTRAINT DF_EMPLOYEE_IsActive DEFAULT (1),
     failed_login_attempts INT NOT NULL CONSTRAINT DF_EMPLOYEE_FailedLogin DEFAULT (0),
@@ -73,7 +78,11 @@ CREATE TABLE dbo.EMPLOYEE (
     phone VARCHAR(20) NULL,
     identity_number VARCHAR(12) NULL,
     CONSTRAINT CK_EMPLOYEE_AccountType CHECK (account_type = 'EMPLOYEE'),
-    CONSTRAINT CK_EMPLOYEE_Login CHECK (failed_login_attempts >= 0 AND email LIKE '%_@_%._%'),
+    CONSTRAINT CK_EMPLOYEE_Login CHECK (failed_login_attempts >= 0 AND (email IS NULL OR email LIKE '%_@_%._%')),
+    CONSTRAINT CK_EMPLOYEE_Credentials CHECK (
+        (role_id = 3 AND username IS NULL AND email IS NULL AND password_hash IS NULL)
+        OR (role_id <> 3 AND username IS NOT NULL AND email IS NOT NULL AND password_hash IS NOT NULL)
+    ),
     CONSTRAINT CK_EMPLOYEE_IdentityNumber
     CHECK (identity_number IS NULL 
     OR (LEN(identity_number) = 12 AND identity_number NOT LIKE '%[^0-9]%')),
@@ -81,6 +90,9 @@ CREATE TABLE dbo.EMPLOYEE (
     CONSTRAINT FK_EMPLOYEE_ROLE FOREIGN KEY (role_id)
         REFERENCES dbo.[ROLE](role_id)
 );
+
+CREATE UNIQUE INDEX UX_EMPLOYEE_Username ON dbo.EMPLOYEE(username) WHERE username IS NOT NULL;
+CREATE UNIQUE INDEX UX_EMPLOYEE_Email ON dbo.EMPLOYEE(email) WHERE email IS NOT NULL;
 
 CREATE TABLE dbo.CUSTOMER_ADDRESS (
     address_id INT IDENTITY(1,1) CONSTRAINT PK_CUSTOMER_ADDRESS PRIMARY KEY,
@@ -595,6 +607,30 @@ CREATE TABLE dbo.RETURN_REQUEST_HISTORY (
 );
 
 
+CREATE TABLE dbo.DELIVERY_ATTEMPT (
+    delivery_id INT IDENTITY(1,1) CONSTRAINT PK_DELIVERY_ATTEMPT PRIMARY KEY,
+    order_id INT NULL REFERENCES dbo.[ORDER](order_id),
+    request_product_id INT NULL REFERENCES dbo.RETURN_REQUEST_PRODUCT(request_product_id),
+    employee_id INT NOT NULL REFERENCES dbo.EMPLOYEE(employee_id),
+    status VARCHAR(20) NOT NULL,
+    reason NVARCHAR(500) NULL,
+    failure_category VARCHAR(24) NULL,
+    CONSTRAINT CK_DELIVERY_FAILURE_CATEGORY CHECK (failure_category IS NULL OR failure_category IN ('CUSTOMER_REFUSED','UNREACHABLE','SHOP_ERROR','OTHER')),
+    started_at DATETIME2 NOT NULL CONSTRAINT DF_DELIVERY_STARTED DEFAULT (SYSDATETIME()),
+    finished_at DATETIME2 NULL,
+    CONSTRAINT CK_DELIVERY_SOURCE CHECK ((order_id IS NOT NULL AND request_product_id IS NULL)
+        OR (order_id IS NULL AND request_product_id IS NOT NULL)),
+    CONSTRAINT CK_DELIVERY_STATUS CHECK (status IN ('IN_TRANSIT','FAILED','DELIVERED','RECEIVED_BACK')),
+    CONSTRAINT CK_DELIVERY_RESULT CHECK (
+        (status='IN_TRANSIT' AND finished_at IS NULL AND reason IS NULL)
+        OR (status<>'IN_TRANSIT' AND finished_at IS NOT NULL
+            AND (status NOT IN ('FAILED','RECEIVED_BACK') OR NULLIF(LTRIM(RTRIM(reason)),N'') IS NOT NULL)))
+);
+GO
+CREATE INDEX IX_DELIVERY_ORDER ON dbo.DELIVERY_ATTEMPT(order_id,delivery_id DESC) WHERE order_id IS NOT NULL;
+CREATE INDEX IX_DELIVERY_RETURN ON dbo.DELIVERY_ATTEMPT(request_product_id,delivery_id DESC) WHERE request_product_id IS NOT NULL;
+GO
+
 CREATE TABLE dbo.REFUND (
     refund_id BIGINT IDENTITY(1,1) NOT NULL,
     order_id INT NOT NULL,
@@ -1004,13 +1040,17 @@ IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 INSERT INTO dbo.[ROLE] (role_name, description)
 VALUES
 (N'ADMIN', N'Quản trị viên hệ thống - Toàn quyền'),
-(N'STAFF', N'Nhân viên vận hành và xử lý đơn hàng');
+(N'STAFF', N'Nhân viên vận hành và xử lý đơn hàng'),
+(N'COURIER', N'Nhân viên phụ trách giao hàng');
 
 INSERT INTO dbo.EMPLOYEE
     (account_id, username, email, password_hash, role_id, full_name, phone, identity_number)
 VALUES
     (1, 'admin', 'admin@oecs.com', 'e10adc3949ba59abbe56e057f20f883e', 1, N'Admin OECS', '0901111111', '000000000001'),
     (2, 'staff', 'khang.staff@oecs.com', 'e10adc3949ba59abbe56e057f20f883e', 2, N'Nguyen Van Khang', '0902222222', '000000000002');
+
+INSERT INTO dbo.EMPLOYEE (username,email,password_hash,role_id,full_name,phone,identity_number)
+VALUES (NULL,NULL,NULL,3,N'Nguyễn Huỳnh Phi Ân','0905555555','000000000003');
 
 INSERT INTO dbo.CUSTOMER (account_id, username, email, password_hash, full_name, phone)
 VALUES
@@ -1025,7 +1065,7 @@ VALUES
 (1, N'Trần Phát (Văn phòng)', '0903333333',
  N'456 Nguyễn Văn Cừ, Phường An Khánh, Ninh Kiều, Cần Thơ', 0),
 (2, N'Nguyễn Thị Lan', '0904444444',
- N'789 Lê Duẩn, Quận 1, TP. Hồ Chí Minh', 1);
+ N'789 Đường 30 Tháng 4, Ninh Kiều, Cần Thơ', 1);
 GO
 IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
 
@@ -1423,11 +1463,6 @@ CROSS JOIN (SELECT account_id FROM dbo.IDENTITY_DIRECTORY WHERE username='staff'
 
 INSERT INTO dbo.VOUCHER_USAGE (voucher_id, order_id)
 VALUES (1, 1);
-
-INSERT INTO dbo.PRODUCT_REVIEW (customer_id, order_product_id, sku_id, rating, comment)
-VALUES
-(1, 1, 1, 5, N'Hàng giao cực nhanh tại Cần Thơ, đóng gói cẩn thận, máy chuẩn mới 100%!'),
-(2, 2, 3, 4, N'Điện thoại mượt, camera chụp đêm rất nét nhưng pin hơi nhanh tụt.');
 
 INSERT INTO [ORDER]
 (
@@ -3581,6 +3616,40 @@ AND NOT EXISTS (
 );
 GO
 
+
+/* Demo reviews are attached to completed purchases after SKU normalization. */
+IF SUBSTRING(CONTEXT_INFO(),1,8) <> 0x4F45435353454544 RETURN;
+
+;WITH purchased AS (
+    SELECT op.order_product_id, op.sku_id, o.customer_id, o.order_id,
+           COALESCE(o.delivered_at, DATEADD(DAY, 1, o.created_at)) AS delivered_at,
+           ROW_NUMBER() OVER (PARTITION BY o.order_id ORDER BY op.order_product_id) AS line_no
+    FROM dbo.ORDER_PRODUCT op, dbo.[ORDER] o
+    WHERE op.order_id = o.order_id AND o.order_status = 'COMPLETED'
+      AND o.payment_status = 'PAID'
+),
+samples AS (
+    SELECT * FROM (VALUES
+      (1,1,5,N'Hàng đúng mô tả, đóng gói cẩn thận.'),
+      (3,2,5,N'Máy hoạt động ổn định, màn hình đẹp.'),
+      (3,3,4,N'Đúng phiên bản đã chọn, sử dụng khá tốt.'),
+      (4,1,5,N'Hiệu năng tốt, dùng làm việc rất mượt.'),
+      (4,2,4,N'Kết nối nhanh, kích thước phù hợp.'),
+      (5,1,5,N'Chất lượng âm thanh tốt, dễ sử dụng.'),
+      (11,1,5,N'Chạy ổn định, thiết kế đẹp.'),
+      (11,2,4,N'Đúng mẫu đã đặt, nhận hàng nguyên vẹn.'),
+      (12,1,4,N'Sử dụng hằng ngày tốt, giao hàng cẩn thận.'),
+      (14,1,5,N'Đúng cấu hình, hài lòng với sản phẩm.')
+    ) v(order_id,line_no,rating,comment)
+)
+INSERT INTO dbo.PRODUCT_REVIEW
+    (customer_id, order_product_id, sku_id, rating, comment, created_at)
+SELECT p.customer_id, p.order_product_id, p.sku_id, s.rating, s.comment,
+       DATEADD(HOUR, 12, p.delivered_at)
+FROM purchased p, samples s
+WHERE p.order_id = s.order_id AND p.line_no = s.line_no
+  AND NOT EXISTS (SELECT 1 FROM dbo.PRODUCT_REVIEW r WHERE r.order_product_id = p.order_product_id);
+GO
 
 /* =========================================================
    FINAL ROW COUNTS

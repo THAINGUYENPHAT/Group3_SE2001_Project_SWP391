@@ -9,7 +9,8 @@
                         không tạo thêm một bản ghi trùng tên.
                     </p>
                     <form method="post" action="${pageContext.request.contextPath}/category" class="row g-3 mt-1">
-                        <input type="hidden" name="action" value="saveRoleMapping"/>
+                        <c:if test="${param.unified eq '1'}"><input type="hidden" name="unified" value="1"/></c:if>
+<input type="hidden" name="action" value="saveRoleMapping"/>
                         <input type="hidden" name="attributeId" value="0"/>
                         <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
                         <input type="hidden" name="role" value="${managedRole}"/>
@@ -45,7 +46,6 @@
                             <small class="text-muted">
                                 Áp dụng khi lưu SKU/Product về sau; không yêu cầu tự động cập nhật dữ liệu cũ.
                             </small>
-                            <label><input class="form-check-input me-1" type="checkbox" name="isFilterable" value="1"/> Cho lọc</label>
                         </div>
                         <div class="col-12">
                             <div class="d-flex flex-wrap gap-2 management-form-actions">
@@ -93,7 +93,8 @@
                                                     <c:otherwise>
                                                         <form method="post" action="${pageContext.request.contextPath}/category"
                                                               class="border rounded-3 p-2 mt-2" style="min-width:235px;">
-                                                            <input type="hidden" name="action" value="saveRoleMapping"/>
+                                                            <c:if test="${param.unified eq '1'}"><input type="hidden" name="unified" value="1"/></c:if>
+<input type="hidden" name="action" value="saveRoleMapping"/>
                                                             <input type="hidden" name="role" value="${managedRole}"/>
                                                             <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
                                                             <input type="hidden" name="attributeId" value="${attr.attributeId}"/>
@@ -127,11 +128,6 @@
                                                                     </c:otherwise>
                                                                 </c:choose>
                                                             </small>
-                                                            <label class="d-block small mb-2">
-                                                                <input class="form-check-input me-1" type="checkbox" name="isFilterable" value="1"
-                                                                       ${not empty mapping and mapping.filterable ? 'checked' : ''}/>
-                                                                Cho lọc
-                                                            </label>
                                                             <div class="management-form-actions"><button type="submit" class="btn btn-primary btn-sm">
                                                                 <c:choose>
                                                                     <c:when test="${rolePresent}">Lưu cấu hình</c:when>
@@ -145,7 +141,8 @@
 <c:if test="${rolePresent and not roleShared}"><section class="management-panel management-detail-body"><h2>Định nghĩa thuộc tính</h2>
                                                         <form method="post" action="${pageContext.request.contextPath}/category"
                                                               class="border rounded-3 p-2 mt-2" style="min-width:235px;">
-                                                            <input type="hidden" name="action" value="updateRoleDefinition"/>
+                                                            <c:if test="${param.unified eq '1'}"><input type="hidden" name="unified" value="1"/></c:if>
+<input type="hidden" name="action" value="updateRoleDefinition"/>
                                                             <input type="hidden" name="categoryId" value="${selectedCategoryId}"/>
                                                             <input type="hidden" name="attributeId" value="${attr.attributeId}"/>
                                                             <input type="hidden" name="role" value="${managedRole}"/>

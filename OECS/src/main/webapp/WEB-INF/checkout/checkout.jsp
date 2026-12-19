@@ -46,6 +46,9 @@
                                         <span class="tag" ${selectedAddress.defaultAddress ? '' : 'hidden'}>Mặc định</span>
                                     </div>
                                     <p class="address"><c:out value="${selectedAddress.addressLine}"/></p>
+                                    <p id="addressWarning" class="notice danger" role="alert" ${selectedAddressSupported ? 'hidden' : ''}>
+                                        Địa chỉ này nằm ngoài phạm vi giao hàng. Vui lòng chọn hoặc sửa địa chỉ tại Cần Thơ.
+                                    </p>
                                 </div>
                             </c:otherwise>
                         </c:choose>
@@ -158,8 +161,8 @@
                             <input type="hidden" name="checkoutToken" value="${fn:escapeXml(sessionScope.checkoutToken)}">
                             <input type="hidden" name="reviewedCart" value="${fn:escapeXml(reviewedCart)}">
                             <input type="hidden" name="addressId" id="orderAddressId" value="${selectedAddress.addressId}">
-                            <button type="submit" class="primary" id="placeOrderButton"
-                                    ${not placeOrderEnabled or empty selectedAddress ? 'disabled' : ''}>
+                            <button type="submit" class="primary" id="placeOrderButton" data-enabled="${placeOrderEnabled}"
+                                    ${not placeOrderEnabled or not selectedAddressSupported ? 'disabled' : ''}>
                                 <span>Đặt hàng</span><i class="bi bi-arrow-right"></i>
                             </button>
                         </form>
@@ -215,7 +218,7 @@
                 <h2 id="shippingTitle">Phí vận chuyển</h2>
                 <button aria-label="Đóng" data-close>×</button>
             </div>
-            <p>Miễn phí khi tiền hàng trước giảm giá từ 5.000.000 ₫. Các đơn còn lại có phí vận chuyển 30.000 ₫.</p>
+            <p>Miễn phí giao hàng trong Cần Thơ. Vui lòng ghi rõ Cần Thơ ở cuối địa chỉ nhận hàng.</p>
         </dialog>
 
         <%-- Select Address / Edit Address / Delete Address via checkout.js --%>
@@ -272,8 +275,16 @@
                     <input name="phoneNumber" type="tel" autocomplete="tel" pattern="[0-9]{9,11}"
                            title="Nhập từ 9 đến 11 chữ số" maxlength="11" required>
                 </label>
-                <label>Địa chỉ chi tiết
-                    <textarea name="addressLine" autocomplete="street-address" rows="3" required></textarea>
+                <label>Khu vực giao hàng
+                    <select name="deliveryCity" autocomplete="address-level1" required>
+                        <option value="">Chọn khu vực</option>
+                        <option value="Cần Thơ">Cần Thơ</option>
+                    </select>
+                    <small>Hiện OECS chỉ hỗ trợ giao hàng tại Cần Thơ.</small>
+                </label>
+                <label>Địa chỉ đường, số nhà
+                    <textarea name="addressLine" autocomplete="street-address" rows="3" maxlength="400"
+                              placeholder="Ví dụ: 123 Đường 3/2, Ninh Kiều" required></textarea>
                 </label>
                 <button class="primary" type="submit">Lưu địa chỉ</button>
             </form>
