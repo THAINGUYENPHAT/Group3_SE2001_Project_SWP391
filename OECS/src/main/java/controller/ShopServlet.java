@@ -13,6 +13,7 @@ import model.ProductReview;
 import model.ProductImage;
 
 import service.ProductDescriptionFormatter;
+import service.VariantTitleFormatter;
 
 
 
@@ -169,7 +170,12 @@ public class ShopServlet extends HttpServlet {
             Map<Integer, List<ProductSpec>> specs = shopDAO.getCatalogSpecs(pageProducts);
             Map<Integer, List<SpecificationPresenter.Row>> cardSpecs = new LinkedHashMap<>();
             Map<Integer, String> cardImages = new LinkedHashMap<>();
+            Map<Integer, ProductVariant> cardVariants = shopDAO.getCatalogTitleVariants(pageProducts);
+            Map<Integer, String> cardTitles = new LinkedHashMap<>();
             for (Product product : pageProducts) {
+                ProductVariant titleVariant = cardVariants.get(product.getProductId());
+                cardTitles.put(product.getProductId(), VariantTitleFormatter.format(product.getProductName(),
+                        titleVariant == null ? null : titleVariant.getAttributeValues()));
                 String category = product.getCategory() == null ? "" : product.getCategory().getCategoryName();
                 List<SpecificationPresenter.Row> rows = SpecificationPresenter.baseRows(
                         specs.getOrDefault(product.getProductId(), Collections.emptyList()),
@@ -184,6 +190,8 @@ public class ShopServlet extends HttpServlet {
             }
             request.setAttribute("catalog", pageProducts);
             request.setAttribute("catalogSpecs", cardSpecs);
+            request.setAttribute("catalogVariants", cardVariants);
+            request.setAttribute("catalogTitles", cardTitles);
             request.setAttribute("catalogImages", cardImages);
             request.setAttribute("catalogTotal", total);
             request.setAttribute("catalogPage", page);

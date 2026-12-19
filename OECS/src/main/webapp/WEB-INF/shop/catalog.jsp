@@ -1117,6 +1117,8 @@
                                     <div class="col-6 col-md-4">
 
 
+                                        <c:set var="cardVariant" value="${catalogVariants[item.productId]}"/>
+                                        <c:set var="cardPrice" value="${empty cardVariant ? item.minPrice : cardVariant.price}"/>
                                         <c:url var="detailUrl"
                                                value="/shop">
 
@@ -1126,6 +1128,9 @@
                                             <c:param name="id"
                                                      value="${item.productId}"/>
 
+                                            <c:if test="${not empty cardVariant}">
+                                                <c:param name="variantId" value="${cardVariant.variantId}"/>
+                                            </c:if>
                                         </c:url>
 
 
@@ -1208,7 +1213,7 @@
 
                                                 <h3 class="oecs-product-name">
 
-                                                    <c:out value="${item.productName}"/>
+                                                    <c:out value="${catalogTitles[item.productId]}"/>
 
                                                 </h3>
 
@@ -1273,7 +1278,7 @@
                                                         <c:when test="${item.discontinued}">
                                                             <span class="badge bg-secondary">Ngừng kinh doanh</span>
                                                         </c:when>
-                                                        <c:when test="${item.minPrice gt 0}">
+                                                        <c:when test="${cardPrice gt 0}">
 
                                                             <div class="oecs-product-price-label">
                                                                 Giá từ
@@ -1282,7 +1287,7 @@
                                                             <div class="oecs-product-price">
 
                                                                 <fmt:formatNumber
-                                                                    value="${item.minPrice}"
+                                                                    value="${cardPrice}"
                                                                     pattern="#,##0"/>
 
                                                                 ₫
