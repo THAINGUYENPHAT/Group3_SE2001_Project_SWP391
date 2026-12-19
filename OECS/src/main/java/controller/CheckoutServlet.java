@@ -245,6 +245,8 @@ public class CheckoutServlet extends HttpServlet {
             request.setAttribute("cartItems", cartItems);
             request.setAttribute("addresses", addresses);
             request.setAttribute("selectedAddress", selectedAddress);
+            request.setAttribute("selectedAddressSupported", selectedAddress != null
+                    && OrderService.supportsAddress(selectedAddress.getAddressLine()));
             request.setAttribute("availableVouchers", availableVouchers);
             request.setAttribute("appliedVoucher", appliedVoucher);
             request.setAttribute("subtotal", subtotal);
@@ -337,9 +339,11 @@ public class CheckoutServlet extends HttpServlet {
 
             String name = request.getParameter("recipientName");
             String phone = request.getParameter("phoneNumber");
-            String line = request.getParameter("addressLine");
+            String line = OrderService.deliveryAddress(request.getParameter("addressLine"), request.getParameter("deliveryCity"));
 
-            if (!validAddressInput(name, phone, line)) {
+            if (!OrderService.supportsAddress(line)) {
+                session.setAttribute("checkoutError", "Vui lòng chọn Cần Thơ và nhập địa chỉ đường, số nhà.");
+            } else if (!validAddressInput(name, phone, line)) {
 
                 session.setAttribute("checkoutError",
                         "Thông tin địa chỉ không hợp lệ.");
@@ -415,6 +419,11 @@ public class CheckoutServlet extends HttpServlet {
                 Address address = addressDAO.getAddressById(
                         addressId, user.getAccountId());
 
+                if (address != null && !OrderService.supportsAddress(address.getAddressLine())) {
+                    sendJsonError(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "OECS chỉ giao tại Cần Thơ. Vui lòng chọn địa chỉ khác.");
+                    return;
+                }
                 if (address == null) {
 
                     sendJsonError(response,
@@ -473,9 +482,12 @@ public class CheckoutServlet extends HttpServlet {
 
         String name = request.getParameter("recipientName");
         String phone = request.getParameter("phoneNumber");
-        String line = request.getParameter("addressLine");
+        String line = OrderService.deliveryAddress(request.getParameter("addressLine"), request.getParameter("deliveryCity"));
 
-        if (addressId <= 0 || !validAddressInput(name, phone, line)) {
+        if (!OrderService.supportsAddress(line)) {
+            sendJsonError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Vui lòng chọn Cần Thơ và nhập địa chỉ đường, số nhà.");
+        } else if (addressId <= 0 || !validAddressInput(name, phone, line)) {
 
             sendJsonError(response,
                     HttpServletResponse.SC_BAD_REQUEST,

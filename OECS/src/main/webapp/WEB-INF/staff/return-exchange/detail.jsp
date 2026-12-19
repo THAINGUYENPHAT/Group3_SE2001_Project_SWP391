@@ -1388,6 +1388,66 @@
                                             </c:when>
                                         </c:choose>
 
+<c:if test="${item.itemStatus eq 'QC_FAILED' and sessionScope.loggedInUser.adminOrStaff}">
+    <div class="qc-card mt-3">
+        <div class="qc-title mb-2">Gửi lại hàng cho khách</div>
+        <c:if test="${not empty item.deliveryHistory}">
+            <details class="mb-2"><summary>Lịch sử gửi lại</summary>
+                <c:forEach var="attempt" items="${item.deliveryHistory}">
+                    <p class="small mb-1"><c:out value="${attempt.courier}"/> ·
+                        <fmt:formatDate value="${attempt.startedAt}" pattern="dd/MM/yyyy HH:mm"/> ·
+                        <c:choose>
+                            <c:when test="${attempt.status eq 'IN_TRANSIT'}">Đang gửi lại</c:when>
+                            <c:when test="${attempt.status eq 'FAILED'}">Giao thất bại</c:when>
+                            <c:when test="${attempt.status eq 'DELIVERED'}">Đã giao lại</c:when>
+                            <c:otherwise><c:out value="${attempt.status}"/></c:otherwise>
+                        </c:choose>
+                        <c:if test="${not empty attempt.reason}"> · <c:out value="${attempt.reason}"/></c:if>
+                    </p>
+                </c:forEach>
+            </details>
+        </c:if>
+        <c:if test="${not empty item.delivery.status}">
+            <p><c:out value="${item.delivery.courier}"/> · <fmt:formatDate value="${item.delivery.startedAt}" pattern="dd/MM/yyyy HH:mm"/></p>
+        </c:if>
+        <c:choose>
+            <c:when test="${empty item.delivery.status or item.delivery.status eq 'FAILED'}">
+                <c:if test="${item.delivery.status eq 'FAILED'}"><p class="text-danger">Giao lại thất bại · <c:out value="${item.delivery.reason}"/></p></c:if>
+                <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange">
+                    <input type="hidden" name="csrfToken" value="${sessionScope.returnCsrfToken}">
+                    <input type="hidden" name="id" value="${selectedRequest.requestId}">
+                    <input type="hidden" name="requestProductId" value="${item.requestProductId}">
+                    <input type="hidden" name="action" value="sendBack">
+                    <label class="form-label">Nhân viên giao hàng</label>
+<select class="form-select mb-2" name="courierId" required>
+    <option value="">Chọn nhân viên</option>
+    <c:forEach var="courier" items="${couriers}"><option value="${courier.id}"><c:out value="${courier.name}"/></option></c:forEach>
+</select>
+                    <button class="btn btn-primary" type="submit">Ghi nhận gửi lại</button>
+                </form>
+            </c:when>
+            <c:when test="${item.delivery.status eq 'IN_TRANSIT'}">
+                <p>Đang gửi lại khách.</p>
+                <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange" class="mb-2">
+                    <input type="hidden" name="csrfToken" value="${sessionScope.returnCsrfToken}">
+                    <input type="hidden" name="id" value="${selectedRequest.requestId}">
+                    <input type="hidden" name="requestProductId" value="${item.requestProductId}">
+                    <input type="hidden" name="action" value="backDelivered">
+                    <button class="btn btn-success" type="submit">Xác nhận khách đã nhận</button>
+                </form>
+                <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange">
+                    <input type="hidden" name="csrfToken" value="${sessionScope.returnCsrfToken}">
+                    <input type="hidden" name="id" value="${selectedRequest.requestId}">
+                    <input type="hidden" name="requestProductId" value="${item.requestProductId}">
+                    <input type="hidden" name="action" value="backFailed">
+                    <input class="form-control mb-2" name="reason" maxlength="500" placeholder="Lý do giao thất bại" required>
+                    <button class="btn btn-outline-danger" type="submit">Ghi nhận giao thất bại</button>
+                </form>
+            </c:when>
+            <c:when test="${item.delivery.status eq 'DELIVERED'}"><p class="text-success">Khách đã nhận lại hàng.</p></c:when>
+        </c:choose>
+    </div>
+</c:if>
                                         <%-- QC Failed Information --%>
 
                                         <c:if test="${item.itemStatus eq 'QC_FAILED'}">

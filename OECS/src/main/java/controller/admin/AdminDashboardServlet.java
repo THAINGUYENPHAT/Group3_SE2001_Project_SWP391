@@ -75,6 +75,9 @@ public class AdminDashboardServlet extends HttpServlet {
             request.setAttribute("totalOrders", data.getTotalOrders());
             request.setAttribute("completedOrders", data.getCompletedOrders());
             request.setAttribute("cancelledOrders", data.getCancelledOrders());
+            request.setAttribute("customerCancelledOrders", data.getCustomerCancelledOrders());
+            request.setAttribute("staffCancelledOrders", data.getStaffCancelledOrders());
+            request.setAttribute("deliveryCancelledOrders", data.getDeliveryCancelledOrders());
             request.setAttribute("groupBy", byMonth ? "month" : "day");
             request.setAttribute("revenueByDate", data.getRevenueByPeriod());
             processing.forEach(request::setAttribute);

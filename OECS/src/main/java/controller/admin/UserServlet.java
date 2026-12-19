@@ -78,6 +78,8 @@ public class UserServlet extends HttpServlet {
 
         if ("create".equals(action)) {
             createStaff(request, response);
+        } else if ("updateIdentity".equals(action)) {
+            updateIdentity(request, response);
         } else if ("toggleStatus".equals(action)) {
             toggleStatus(request, response);
         } else {
@@ -95,7 +97,42 @@ public class UserServlet extends HttpServlet {
         String fullName = trim(request.getParameter("fullName"));
         String email = trim(request.getParameter("email"));
         String phone = trim(request.getParameter("phone"));
+        String identity = trim(request.getParameter("identityNumber"));
+        if (!identity.isEmpty() && !identity.matches("[0-9]{12}")) {
+            session.setAttribute("error", "Số CCCD phải gồm đúng 12 chữ số.");
+            response.sendRedirect(request.getContextPath() + "/user?view=create");
+            return;
+        }
+        if (!identity.isEmpty()) {
+            try {
+                if (new AccountDAO().identityNumberExists(identity)) {
+                    session.setAttribute("error", "Số CCCD đã được sử dụng.");
+                    response.sendRedirect(request.getContextPath() + "/user?view=create");
+                    return;
+                }
+            } catch (java.sql.SQLException ex) {
+                LOGGER.log(Level.WARNING, "Cannot check employee identity", ex);
+                session.setAttribute("error", "Không thể kiểm tra số CCCD.");
+                response.sendRedirect(request.getContextPath() + "/user?view=create");
+                return;
+            }
+        }
 
+        String role = request.getParameter("employeeRole");
+        if ("COURIER".equals(role)) {
+            if (fullName.isEmpty() || fullName.length() > 100
+                    || (!phone.isEmpty() && !phone.matches("^0[35789][0-9]{8}$"))) {
+                session.setAttribute("error", "Họ tên hoặc số điện thoại không hợp lệ.");
+            } else if (new AccountDAO().createCourier(fullName, phone.isEmpty() ? null : phone, identity.isEmpty() ? null : identity)) {
+                session.setAttribute("message", "Đã thêm nhân viên giao hàng.");
+                response.sendRedirect(request.getContextPath() + "/user?view=list");
+                return;
+            } else {
+                session.setAttribute("error", "Không thể thêm nhân viên giao hàng.");
+            }
+            response.sendRedirect(request.getContextPath() + "/user?view=create");
+            return;
+        }
         boolean created = false;
 
         if (!username.matches("[A-Za-z0-9_]{4,20}")) {
@@ -119,7 +156,14 @@ public class UserServlet extends HttpServlet {
                     staff.setFullName(fullName);
                     staff.setEmail(email);
                     staff.setPhone(phone.isEmpty() ? null : phone);
+
+                    if (role != null && !"STAFF".equals(role) && !"COURIER".equals(role)) {
+                        session.setAttribute("error", "Vai trò nhân viên không hợp lệ.");
+                        response.sendRedirect(request.getContextPath() + "/user?view=create");
+                        return;
+                    }
                     staff.setRoleId(2);
+                    staff.setIdentityNumber(identity.isEmpty() ? null : identity);
 
                     String temporaryPassword = UUID.randomUUID().toString() + UUID.randomUUID().toString();
                     created = dao.createStaff(staff, temporaryPassword);
@@ -174,6 +218,37 @@ public class UserServlet extends HttpServlet {
         }
     }
 
+    private void updateIdentity(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        HttpSession session = request.getSession();
+        String identity = trim(request.getParameter("identityNumber"));
+        try {
+            int employeeId = Integer.parseInt(request.getParameter("employeeId"));
+            if (employeeId <= 0 || !identity.matches("[0-9]{12}")) {
+                session.setAttribute("error", "Số CCCD phải gồm đúng 12 chữ số.");
+            } else if (new AccountDAO().updateEmployeeIdentity(employeeId, identity)) {
+                session.setAttribute("message", "Đã cập nhật CCCD nhân viên.");
+                try {
+                    auditLogService.log((Account) session.getAttribute("loggedInUser"), "UPDATE_EMPLOYEE_IDENTITY",
+                            "EMPLOYEE", (long) employeeId, "Updated employee identity number", request);
+                } catch (Exception ex) {
+                    LOGGER.log(Level.WARNING, "Cannot log employee identity update", ex);
+                }
+            } else {
+                session.setAttribute("error", "Không tìm thấy nhân viên phù hợp.");
+            }
+        } catch (NumberFormatException ex) {
+            session.setAttribute("error", "Mã nhân viên không hợp lệ.");
+        } catch (java.sql.SQLException ex) {
+            if (ex.getErrorCode() == 2601 || ex.getErrorCode() == 2627) {
+                session.setAttribute("error", "Số CCCD đã được sử dụng.");
+            } else {
+                LOGGER.log(Level.WARNING, "Cannot update employee identity", ex);
+                session.setAttribute("error", "Không thể cập nhật CCCD.");
+            }
+        }
+        response.sendRedirect(request.getContextPath() + "/user?view=list");
+    }
+
     private void toggleStatus(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
 
@@ -198,8 +273,9 @@ public class UserServlet extends HttpServlet {
 
                     if (selectedUser == null) {
                         session.setAttribute("error", "Không tìm thấy tài khoản!");
-                    } else if (!(selectedUser instanceof Employee) || !((Employee) selectedUser).isStaff()) {
-                        session.setAttribute("error", "Chỉ được phép khóa hoặc mở khóa tài khoản Staff.");
+                    } else if (!(selectedUser instanceof Employee)
+                            || (!((Employee) selectedUser).isStaff() && !((Employee) selectedUser).isCourier())) {
+                        session.setAttribute("error", "Chỉ được phép cập nhật nhân viên vận hành hoặc giao hàng.");
                     } else if (selectedUser.isActive() == active) {
                         session.setAttribute("error", active
                                 ? "Tài khoản này đang hoạt động."
@@ -208,14 +284,15 @@ public class UserServlet extends HttpServlet {
                         boolean success = dao.updateAccountStatus(accountId, active);
 
                         if (success) {
-                            session.setAttribute("message", active ? "Mở khóa tài khoản thành công!"
-                                    : "Khóa tài khoản thành công!");
+                            session.setAttribute("message", active ? "Đã kích hoạt nhân viên!"
+                                    : "Đã ngừng hoạt động nhân viên!");
 
                             try {
                                 auditLogService.log(loggedInUser, active ? "UNLOCK_USER" : "LOCK_USER",
                                         "ACCOUNT", (long) accountId,
                                         (active ? "Unlocked" : "Locked") + " user account: "
-                                        + selectedUser.getUsername(), request);
+                                        + (selectedUser instanceof Employee && ((Employee) selectedUser).isCourier()
+                                                ? ((Employee) selectedUser).getFullName() : selectedUser.getUsername()), request);
                             } catch (Exception ex) {
                                 LOGGER.log(Level.WARNING, "Không thể ghi Audit Log cập nhật tài khoản", ex);
                             }

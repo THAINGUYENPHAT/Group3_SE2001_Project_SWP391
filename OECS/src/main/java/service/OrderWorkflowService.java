@@ -35,7 +35,7 @@ public final class OrderWorkflowService {
      * Commit inventory, order status, history and notification together.
      */
     public String advanceOrder(int staffId, int orderId, String action,
-            String expectedStatus, String[] physicalSkus) throws SQLException {
+            String expectedStatus, String[] physicalSkus, int courierId) throws SQLException {
 
         validateInput(staffId, orderId);
 
@@ -101,6 +101,12 @@ public final class OrderWorkflowService {
                                 + "Vui lòng kiểm tra lại trước khi xử lý tiếp."
                         );
                     }
+                }
+
+                if ("SHIPPING".equals(next)) {
+                    new dao.DeliveryDAO().dispatchOrder(connection, orderId, courierId);
+                } else if ("COMPLETED".equals(next)) {
+                    new dao.DeliveryDAO().completeOrder(connection, orderId);
                 }
 
                 // BR-24: Record the transition and notify the customer.
@@ -470,9 +476,10 @@ public final class OrderWorkflowService {
         boolean deducted = ("CONFIRMED".equals(order.getOrderStatus())
                 || "PACKING".equals(order.getOrderStatus()))
                 && inventory.wasDeducted(connection, orderId);
-        workflow.cancel(connection, order, customerSource, deducted);
+        boolean inspectBeforeRestock = deducted && "PACKING".equals(order.getOrderStatus());
+        workflow.cancel(connection, order, customerSource, deducted && !inspectBeforeRestock);
 
-        if (deducted) {
+        if (deducted && !inspectBeforeRestock) {
             int employeeId = workflow.requireOrderEmployeeId(connection, actorId);
             inventory.restore(connection, orderId, employeeId);
         }

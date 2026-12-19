@@ -25,12 +25,6 @@ public class OrderService {
 
     private static final int PAYMENT_TIMEOUT_MINUTES = 10;
 
-    private static final BigDecimal SHIPPING_FEE =
-            new BigDecimal("30000");
-
-    private static final BigDecimal FREE_SHIPPING_THRESHOLD =
-            new BigDecimal("5000000");
-
     private final OrderPolicyDAO policy = new OrderPolicyDAO();
     private final OrderDAO orderDAO;
     private final CheckoutConnectionFactory connections;
@@ -44,17 +38,25 @@ public class OrderService {
         this.orderDAO = new OrderDAO(connections);
     }
 
-    /**
-     * UC-8.1 (BR-12) charges VND 30,000 when the merchandise subtotal before discounts is below
-     * VND 5,000,000. Shipping is free otherwise.
-     */
+    /** Delivery is free within the supported Cần Thơ service area. */
     public static BigDecimal calculateShippingFee(BigDecimal subtotal) {
+        return BigDecimal.ZERO;
+    }
 
-        if (subtotal.compareTo(FREE_SHIPPING_THRESHOLD) >= 0) {
-            return BigDecimal.ZERO;
-        }
+    /** Build a delivery address from the supported city and the customer's street details. */
+    public static String deliveryAddress(String street, String city) {
+        if (!"Cần Thơ".equals(city) || street == null) return null;
+        String detail = street.trim();
+        if (detail.isEmpty() || detail.length() > 400) return null;
+        return detail + ", Cần Thơ";
+    }
 
-        return SHIPPING_FEE;
+    /** Addresses must end with the province/city, optionally followed by Việt Nam. */
+    public static boolean supportsAddress(String address) {
+        if (address == null) return false;
+        String normalized = java.text.Normalizer.normalize(address, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "").replace('đ','d').toLowerCase(java.util.Locale.ROOT).trim();
+        return normalized.matches("(?s).*(?:^|[,;])\\s*(?:(?:tp\\.?|thanh pho)\\s*)?can tho(?:\\s*[,;]\\s*(?:viet nam|vietnam))?\\s*$");
     }
 
     /**
@@ -162,6 +164,9 @@ public class OrderService {
                 order.setAddressId(addressId);
 
                 orderDAO.loadShippingAddress(conn, order);
+                if (!supportsAddress(order.getShippingAddress())) {
+                    throw new IllegalArgumentException("OECS chỉ giao tại Cần Thơ. Vui lòng ghi rõ Cần Thơ ở cuối địa chỉ.");
+                }
 
                 List<CartLine> lines = orderDAO.lockCartItems(conn, customerId, selectedMode ? selectedIds : null);
                 BigDecimal subtotal = BigDecimal.ZERO;

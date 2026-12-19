@@ -2,30 +2,25 @@
 
 Phạm vi nhánh `feature/hoanthien`: phần checkout/đơn hàng của khách. Chưa làm thanh toán online, API vận chuyển, phí ship hoặc freeship theo yêu cầu. Không sửa quản trị, thông báo, `DBContext`, `pom.xml` hay script tạo database chung. Header dùng chung chỉ thêm mục “Đơn mua” cho Customer trong menu tài khoản, đã được người dùng đồng ý.
 
-## Chức năng
+## Chức năng hiện tại
 
-- `/my-orders`: trang Đơn mua dạng thẻ sản phẩm, mới nhất trước; 10 đơn/trang. Các tab: Tất cả, Chờ xác nhận, Chờ lấy hàng (CONFIRMED/PACKING), Đang giao, Hoàn thành (DELIVERED/COMPLETED), Đã hủy. Tìm theo mã đơn (có thể thêm #), tên sản phẩm hoặc SKU. Truy vấn lọc, đếm và phân trang đều giới hạn theo tài khoản đăng nhập.
-- `/my-orders?status=COMPLETED`: lối vào “Lịch sử mua hàng” để xem đơn đã giao/hoàn thành. Tất cả các đơn khác vẫn xem được ở tab tương ứng hoặc Tất cả.
-- `/my-orders/detail?id=...`: địa chỉ và đơn giá đã lưu khi mua, chi tiết tiền, thanh tiến trình năm bước và lịch sử mới nhất trước. Chỉ hiển thị thời gian đã có trong dữ liệu; đơn hủy không hiển thị thanh giao thành công. Nút Cập nhật tải lại trạng thái từ hệ thống; chưa theo dõi qua hãng vận chuyển.
-- `/my-orders/cancel`: chỉ nhận POST có CSRF token. Kiểm tra chủ đơn và chỉ hủy COD đang chờ xác nhận. Đơn có khoản tiền đã thanh toán cần xử lý riêng, không tự hủy/hoàn tiền ở luồng này.
-- Hủy đơn khóa bản ghi đơn, cộng lại tồn kho, đặt `stock_restored_at`, ghi lịch sử và commit cùng transaction. Request hủy lặp không cộng kho thêm. Lỗi ở bất kỳ bước nào rollback toàn bộ.
-- Voucher đã dùng vẫn giữ lịch sử và lượt dùng sau khi khách hủy; không tự thay đổi chính sách voucher của nhóm.
-- Chọn địa chỉ lưu vào `ADDRESSBOOK.is_default`. Đăng nhập phiên mới lấy lại địa chỉ mặc định; các yêu cầu chọn đồng thời được tuần tự hóa theo tài khoản.
-- Đăng nhập Customer → bấm tên/avatar tài khoản ở header → Đơn mua → Theo dõi đơn hàng/Xem chi tiết. Checkout vẫn có đường dẫn “Đơn hàng của tôi”. Hai nút trên trang đặt thành công vẫn được bỏ theo yêu cầu.
+- Khách xem danh sách và chi tiết đơn của mình tại `/my-orders`, tìm kiếm và theo dõi lịch sử theo trạng thái.
+- Checkout hỗ trợ COD và VNPay. Hệ thống kiểm tra tồn khả dụng khi đặt, chưa trừ kho. Staff/Admin gán SKU vật lý và trừ kho khi xác nhận.
+- Hủy đơn trước xác nhận không cộng kho. Với đơn đủ điều kiện hủy sau xác nhận, hệ thống hoàn phần kho đã trừ trong transaction và ngăn xử lý lặp.
+- Đơn VNPay đã thanh toán chỉ gửi yêu cầu hủy khi còn ở trạng thái cho phép. Staff/Admin duyệt và tạo hồ sơ hoàn tiền theo chính sách trong `vnpay-cancellation.md`.
+- Phí vận chuyển là 30.000 đồng dưới 5.000.000 đồng tiền hàng trước giảm giá, miễn phí từ ngưỡng này.
 
 ## Tổ chức code
 
-- `OrderDAO`: đọc đơn, sản phẩm và lịch sử theo chủ đơn; ghi đơn và lịch sử trong transaction.
-- `OrderService`: đặt COD, khách hủy/hoàn kho và chuyển trạng thái sang nhãn hiển thị.
-- `CustomerOrderServlet`: nhận request danh sách/chi tiết/hủy, kiểm tra đăng nhập và CSRF, trả JSP hoặc redirect.
-- `customer-orders/list.jsp`, `detail.jsp` và `assets/css/customer-orders.css`: giao diện Đơn mua/lịch sử và theo dõi, có bố cục desktop/điện thoại; CSS chỉ tác động phần đơn mua. Không thêm class Java cho thay đổi giao diện này.
-- `CheckoutConnectionFactory`: interface nhỏ để mỗi thao tác mở connection riêng và kiểm thử được trên database tạm.
+- `OrderDAO` đọc đơn theo chủ sở hữu và ghi đơn, lịch sử trong transaction.
+- `OrderService` xử lý đặt hàng, tính phí và các thao tác của khách. `OrderWorkflowDAO`, `OrderInventoryDAO` và `SkuAssignmentDAO` xử lý xác nhận và tồn kho.
+- `CustomerOrderServlet` xử lý các yêu cầu đơn hàng của khách. Giao diện sử dụng JSP và CSS của trang đơn mua.
 
-Đã gộp `CustomerOrderDAO`, `CustomerOrderService`, `CustomerOrderStatus` vào hai lớp đơn hàng có sẵn; không còn ba file riêng này.
+## Kết quả kiểm tra trước đây
 
-Không cần migration mới nếu database đang có đúng schema trong `DB_OECS.sql` (đặc biệt `checkout_token`, index `UX_Order_CheckoutToken`, `stock_restored_at`, `is_deleted`, `is_default`). **Không chạy lại toàn bộ `DB_OECS.sql` trên dữ liệu hiện có**: script gốc có lệnh xóa và tạo lại database.
+Các kết quả dưới đây thuộc đợt kiểm thử trước. Cần chạy lại với phiên bản hiện tại để xác nhận toàn bộ luồng COD và VNPay.
+ 
 
-## Kiểm tra đã thực hiện
 
 - Maven build/package thành công.
 - Tomcat Jasper biên dịch bốn JSP liên quan: không lỗi.

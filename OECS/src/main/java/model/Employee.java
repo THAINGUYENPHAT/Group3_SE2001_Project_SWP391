@@ -84,6 +84,11 @@ public class Employee extends Account {
         return identityNumber;
     }
 
+    public String getMaskedIdentityNumber() {
+        if (identityNumber == null || identityNumber.length() < 4) return null;
+        return "********" + identityNumber.substring(identityNumber.length() - 4);
+    }
+
     public void setIdentityNumber(String identityNumber) {
         this.identityNumber = identityNumber;
     }
@@ -94,6 +99,10 @@ public class Employee extends Account {
 
     public boolean isStaff() {
         return roleId == 2;
+    }
+
+    public boolean isCourier() {
+        return roleId == 3;
     }
 
     public boolean isAdminOrStaff() {
