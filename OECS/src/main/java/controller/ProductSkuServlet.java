@@ -468,8 +468,7 @@ public class ProductSkuServlet extends HttpServlet {
                                 product.getCategoryId()
                         );
 
-        int result;
-        Long createdSkuId = null;
+        int createdSkuId;
 
         if (hasVariantInput(request)) {
 
@@ -487,17 +486,7 @@ public class ProductSkuServlet extends HttpServlet {
              * và usp_OECS_RefreshSkuVariantKey
              * trong một transaction.
              */
-            int newSkuId
-                    = skuDAO.insertWithAttributes(
-                            sku,
-                            values
-                    );
-
-            result = newSkuId;
-
-            if (newSkuId > 0) {
-                createdSkuId = (long) newSkuId;
-            }
+            createdSkuId = skuDAO.insertWithAttributes(sku, values);
 
         } else {
 
@@ -515,10 +504,10 @@ public class ProductSkuServlet extends HttpServlet {
             }
 
             // Tương thích danh mục không có biến thể.
-            result = skuDAO.insert(sku);
+            createdSkuId = skuDAO.insertWithAttributes(sku, List.of());
         }
 
-        if (result <= 0) {
+        if (createdSkuId <= 0) {
 
             throw new IllegalStateException(
                     "Không thể thêm SKU."
@@ -533,7 +522,7 @@ public class ProductSkuServlet extends HttpServlet {
         writeAuditLog(
                 request,
                 "CREATE_SKU",
-                createdSkuId,
+                (long) createdSkuId,
                 "Created SKU: " + sku.getSkuCode()
         );
     }

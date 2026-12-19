@@ -118,7 +118,9 @@ public class AuthFilter implements Filter {
         // Authorization must use the same path as the servlet mapping.
         String relativePath = httpRequest.getRequestURI().substring(contextPath.length())
                 .replaceAll("(?i);jsessionid=[^/;]*", "");
-
+        if ("/admin/orders/".equals(relativePath)) {
+            relativePath = "/admin/orders";
+        }
         Object sessionUser = null;
         if (session != null) {
             try {

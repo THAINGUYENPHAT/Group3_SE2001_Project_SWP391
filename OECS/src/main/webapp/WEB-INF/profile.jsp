@@ -302,7 +302,7 @@
 
                                     <!-- IDENTITY NUMBER -->
                                     <div class="col-md-6 mb-3">
-                                        <label class="form-label fw-bold text-secondary">
+                                        <label for="profileIdentityNumber" class="form-label fw-bold text-secondary">
                                             Số CCCD
                                         </label>
 
@@ -311,11 +311,15 @@
                                                 <i class="bi bi-card-text text-muted"></i>
                                             </span>
 
-                                            <input type="text"
+                                            <input type="text" id="profileIdentityNumber"
+                                                   aria-describedby="identityNumberHelp"
                                                    class="form-control bg-light"
                                                    value="<c:out value='${profileUser.identityNumber}'/>"
                                                    placeholder="Chưa cập nhật"
                                                    readonly>
+                                        </div>
+                                        <div id="identityNumberHelp" class="form-text">
+                                            Vui lòng liên hệ quản trị viên nếu cần cập nhật số CCCD.
                                         </div>
                                     </div>
 

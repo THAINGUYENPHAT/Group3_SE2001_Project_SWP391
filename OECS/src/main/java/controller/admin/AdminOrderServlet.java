@@ -253,7 +253,7 @@ public class AdminOrderServlet extends HttpServlet {
             } else {
                 result = workflow.review(staff.getAccountId(), orderId, "approveCancel".equals(action),
                         request.getParameter("reason"), request.getParameter("cancelRequestVersion"));
-                auditAction = "CANCEL_ORDER";
+                auditAction = "approveCancel".equals(action) ? "APPROVE_CANCEL_REQUEST" : "REJECT_CANCEL_REQUEST";
             }
             auditStaffAction(staff, orderId, auditAction, action + " -> " + result, request);
             session.setAttribute("successMessage", resultMessage(result));

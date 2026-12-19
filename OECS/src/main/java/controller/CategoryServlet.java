@@ -321,7 +321,7 @@ public class CategoryServlet extends HttpServlet {
 
                         if (result > 0) {
                             Account loggedInUser = (Account) request.getSession().getAttribute("loggedInUser");
-                            auditLogService.log(loggedInUser, "CREATE_CATEGORY", "CATEGORY", null,
+                            auditLogService.log(loggedInUser, "CREATE_CATEGORY", "CATEGORY", (long) category.getCategoryId(),
                                     "Created category: " + name, request);
                             response.sendRedirect(contextPath + "/category?view=list");
                         } else {
@@ -380,7 +380,7 @@ public class CategoryServlet extends HttpServlet {
 
                         if (result > 0) {
                             Account loggedInUser = (Account) request.getSession().getAttribute("loggedInUser");
-                            auditLogService.log(loggedInUser, "UPDATE_CATEGORY", "CATEGORY", null,
+                            auditLogService.log(loggedInUser, "UPDATE_CATEGORY", "CATEGORY", (long) id,
                                     "Updated category: " + name, request);
                             response.sendRedirect(contextPath + "/category?view=list");
                         } else {
@@ -442,7 +442,7 @@ public class CategoryServlet extends HttpServlet {
 
                         if (result == 1) {
                             Account loggedInUser = (Account) request.getSession().getAttribute("loggedInUser");
-                            auditLogService.log(loggedInUser, "DELETE_CATEGORY", "CATEGORY", null,
+                            auditLogService.log(loggedInUser, "DELETE_CATEGORY", "CATEGORY", (long) id,
                                     "Deleted category: " + existing.getCategoryName(), request);
                             response.sendRedirect(contextPath + "/category?view=list&success=delete");
                         } else {
@@ -640,7 +640,7 @@ public class CategoryServlet extends HttpServlet {
                         Account loggedInUser = (Account) session.getAttribute("loggedInUser");
                         auditLogService.log(
                                 loggedInUser, "UPDATE_CATEGORY_SPECIFICATIONS",
-                                "CATEGORY", null,
+                                "CATEGORY", (long) category.getCategoryId(),
                                 "Updated specifications for category: "
                                 + category.getCategoryName(), request);
                     } catch (RuntimeException auditEx) {
@@ -907,8 +907,9 @@ public class CategoryServlet extends HttpServlet {
                 try {
                     auditLogService.log((Account) session.getAttribute("loggedInUser"),
                             action,
-                            "hardDeleteAttribute".equals(action) ? "ATTRIBUTE" : "CATEGORY_ATTRIBUTE",
-                            null,
+                            "hardDeleteAttribute".equals(action) || "updateRoleDefinition".equals(action)
+                                    || "definitionOnly".equals(request.getParameter("saveMode")) ? "ATTRIBUTE" : "CATEGORY_ATTRIBUTE",
+                            (long) id,
                             "Category #" + categoryId + ", Attribute #" + id
                             + ", Role " + role, request);
                 } catch (RuntimeException auditEx) {

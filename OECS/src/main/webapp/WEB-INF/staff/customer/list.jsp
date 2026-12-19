@@ -34,28 +34,28 @@
     <div class="col-12 col-md-4">
         <div class="stat-card h-100">
             <div class="d-flex justify-content-between align-items-center">
-                <span class="text-muted fs-7 fw-medium">Đang hoạt động</span>
+                <span class="text-muted fs-7 fw-medium">Đăng ký hôm nay</span>
                 <span class="badge bg-success-subtle text-success rounded-pill">
-                    <i class="bi bi-person-check" aria-hidden="true"></i>
+                    <i class="bi bi-person-plus" aria-hidden="true"></i>
                 </span>
             </div>
             <div class="mt-2">
-                <span class="fs-3 fw-bold text-dark"><fmt:formatNumber value="${activeCustomers}" pattern="#,##0"/></span>
-                <span class="text-success fs-7 ms-2">Tài khoản hoạt động</span>
+                <span class="fs-3 fw-bold text-dark"><fmt:formatNumber value="${registeredToday}" pattern="#,##0"/></span>
+                <span class="text-muted fs-7 ms-2">Khách hàng mới</span>
             </div>
         </div>
     </div>
     <div class="col-12 col-md-4">
         <div class="stat-card h-100">
             <div class="d-flex justify-content-between align-items-center">
-                <span class="text-muted fs-7 fw-medium">Đã khóa</span>
-                <span class="badge bg-danger-subtle text-danger rounded-pill">
-                    <i class="bi bi-lock" aria-hidden="true"></i>
+                <span class="text-muted fs-7 fw-medium">Đăng ký tháng này</span>
+                <span class="badge bg-info-subtle text-info rounded-pill">
+                    <i class="bi bi-calendar3" aria-hidden="true"></i>
                 </span>
             </div>
             <div class="mt-2">
-                <span class="fs-3 fw-bold text-dark"><fmt:formatNumber value="${lockedCustomers}" pattern="#,##0"/></span>
-                <span class="text-danger fs-7 ms-2">Tài khoản đã khóa</span>
+                <span class="fs-3 fw-bold text-dark"><fmt:formatNumber value="${registeredThisMonth}" pattern="#,##0"/></span>
+                <span class="text-muted fs-7 ms-2">Khách hàng mới</span>
             </div>
         </div>
     </div>

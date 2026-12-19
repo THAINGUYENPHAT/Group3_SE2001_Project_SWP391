@@ -1097,8 +1097,8 @@ public class SkuBulkServlet extends HttpServlet {
             auditLogService.log(
                     user,
                     "CREATE_SKU_BULK",
-                    "PRODUCT_SKU",
-                    null,
+                    "PRODUCT",
+                    (long) productId,
                     "Bulk created "
                     + createdCount
                     + " SKUs for product ID "

@@ -465,17 +465,21 @@ public class AccountDAO extends DBContext {
         }
     }
 
-    public boolean createCourier(String fullName, String phone, String identityNumber) {
+    public int createCourier(String fullName, String phone, String identityNumber) {
         String sql = "INSERT INTO dbo.EMPLOYEE (username,email,password_hash,full_name,phone,role_id,identity_number) VALUES (NULL,NULL,NULL,?,?,3,?)";
-        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setNString(1, fullName);
             ps.setString(2, phone);
             ps.setString(3, identityNumber);
-            return ps.executeUpdate() == 1;
+            if (ps.executeUpdate() == 1) {
+                try (ResultSet keys = ps.getGeneratedKeys()) {
+                    if (keys.next()) return keys.getInt(1);
+                }
+            }
         } catch (SQLException ex) {
             LOGGER.log(Level.SEVERE, "Cannot create courier", ex);
-            return false;
         }
+        return 0;
     }
 
     public boolean identityNumberExists(String number) throws SQLException {
