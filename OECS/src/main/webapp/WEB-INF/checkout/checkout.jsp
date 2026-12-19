@@ -25,7 +25,7 @@
 
             <div class="layout">
                 <div class="stack">
-                    <%-- UC-8.1 / BR-11: Delivery Address --%>
+                    <%-- UC-08.1: Delivery address --%>
                     <section>
                         <div class="checkout-row">
                             <h2><i class="bi bi-geo-alt"></i>Địa chỉ giao hàng</h2>
@@ -46,9 +46,6 @@
                                         <span class="tag" ${selectedAddress.defaultAddress ? '' : 'hidden'}>Mặc định</span>
                                     </div>
                                     <p class="address"><c:out value="${selectedAddress.addressLine}"/></p>
-                                    <p id="addressWarning" class="notice danger" role="alert" ${selectedAddressSupported ? 'hidden' : ''}>
-                                        Địa chỉ này nằm ngoài phạm vi giao hàng. Vui lòng chọn hoặc sửa địa chỉ tại Cần Thơ.
-                                    </p>
                                 </div>
                             </c:otherwise>
                         </c:choose>
@@ -71,8 +68,10 @@
                                         </c:if>
                                     </div>
                                     <div>
-                                        <strong><c:out value="${item.productName}"/></strong>
-                                        <small><c:out value="${item.variantLabel}"/></small>
+                                        <strong><c:out value="${item.displayName}"/></strong>
+                                        <c:if test="${not empty item.color}">
+                                            <small class="d-block text-secondary mt-1">Màu sắc: <c:out value="${item.color}"/></small>
+                                        </c:if>
                                         <c:if test="${item.quantity > 1}">
                                             <small>Đơn giá <fmt:formatNumber value="${item.priceAmount}" maxFractionDigits="0"/> ₫</small>
                                         </c:if>
@@ -136,17 +135,6 @@
                             <div class="checkout-row"><span>Tạm tính</span>
                                 <strong><fmt:formatNumber value="${subtotal}" maxFractionDigits="0"/> ₫</strong>
                             </div>
-                            <div class="checkout-row">
-                                <span>Phí vận chuyển
-                                    <button class="info" aria-label="Cách tính phí vận chuyển" data-open="shippingDialog">
-                                        <i class="bi bi-info-circle"></i>
-                                    </button>
-                                </span>
-                                <c:choose>
-                                    <c:when test="${shippingFee == 0}"><strong class="green">Miễn phí</strong></c:when>
-                                    <c:otherwise><strong><fmt:formatNumber value="${shippingFee}" maxFractionDigits="0"/> ₫</strong></c:otherwise>
-                                </c:choose>
-                            </div>
                             <c:if test="${discount gt 0}"><div class="checkout-row"><span>Giảm giá</span>
                                 <strong class="${discount > 0 ? 'green' : ''}">${discount > 0 ? '−' : ''}<fmt:formatNumber value="${discount}" maxFractionDigits="0"/> ₫</strong>
                             </div></c:if>
@@ -161,8 +149,8 @@
                             <input type="hidden" name="checkoutToken" value="${fn:escapeXml(sessionScope.checkoutToken)}">
                             <input type="hidden" name="reviewedCart" value="${fn:escapeXml(reviewedCart)}">
                             <input type="hidden" name="addressId" id="orderAddressId" value="${selectedAddress.addressId}">
-                            <button type="submit" class="primary" id="placeOrderButton" data-enabled="${placeOrderEnabled}"
-                                    ${not placeOrderEnabled or not selectedAddressSupported ? 'disabled' : ''}>
+                            <button type="submit" class="primary" id="placeOrderButton"
+                                    ${not placeOrderEnabled or empty selectedAddress ? 'disabled' : ''}>
                                 <span>Đặt hàng</span><i class="bi bi-arrow-right"></i>
                             </button>
                         </form>
@@ -212,13 +200,6 @@
                     <button class="danger" type="submit" name="action" value="removeVoucher" formnovalidate>Bỏ mã giảm giá</button>
                 </c:if>
             </form>
-        </dialog>
-        <dialog id="shippingDialog" aria-labelledby="shippingTitle">
-            <div class="checkout-row">
-                <h2 id="shippingTitle">Phí vận chuyển</h2>
-                <button aria-label="Đóng" data-close>×</button>
-            </div>
-            <p>Miễn phí giao hàng trong Cần Thơ. Vui lòng ghi rõ Cần Thơ ở cuối địa chỉ nhận hàng.</p>
         </dialog>
 
         <%-- Select Address / Edit Address / Delete Address via checkout.js --%>
@@ -275,16 +256,9 @@
                     <input name="phoneNumber" type="tel" autocomplete="tel" pattern="[0-9]{9,11}"
                            title="Nhập từ 9 đến 11 chữ số" maxlength="11" required>
                 </label>
-                <label>Khu vực giao hàng
-                    <select name="deliveryCity" autocomplete="address-level1" required>
-                        <option value="">Chọn khu vực</option>
-                        <option value="Cần Thơ">Cần Thơ</option>
-                    </select>
-                    <small>Hiện OECS chỉ hỗ trợ giao hàng tại Cần Thơ.</small>
-                </label>
-                <label>Địa chỉ đường, số nhà
+                <label>Địa chỉ chi tiết
                     <textarea name="addressLine" autocomplete="street-address" rows="3" maxlength="400"
-                              placeholder="Ví dụ: 123 Đường 3/2, Ninh Kiều" required></textarea>
+                              placeholder="Số nhà, tên đường, phường/xã, tỉnh/thành phố" required></textarea>
                 </label>
                 <button class="primary" type="submit">Lưu địa chỉ</button>
             </form>

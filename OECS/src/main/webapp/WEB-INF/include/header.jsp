@@ -31,12 +31,12 @@
             <%-- Checkout keeps its own navigation and dialogs while sharing the store header. --%>
             <c:when test="${not empty pageScope.checkoutPage}">
                 <link rel="stylesheet" href="${ctx}/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
-                <link rel="stylesheet" href="${ctx}/assets/css/checkout.css?v=4">
+                <link rel="stylesheet" href="${ctx}/assets/css/checkout.css?v=5">
                 <c:if test="${checkoutPage ne 'checkout'}">
                     <link rel="stylesheet" href="${ctx}/assets/css/${checkoutPage}.css?v=4">
                 </c:if>
                 <script defer src="${ctx}/assets/js/bootstrap.bundle.js"></script>
-                <script type="module" src="${ctx}/assets/js/navigation.js?v=6"></script>
+                <script type="module" src="${ctx}/assets/js/navigation.js?v=7"></script>
             </c:when>
             <c:otherwise>
                 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" data-turbo-track="dynamic">
@@ -54,23 +54,6 @@
         </c:choose>
     </head>
     <body data-turbo="false" data-oecs-context-path="${pageContext.request.contextPath}" data-oecs-store-pilot="${oecsNavigationPilot}">
-
-        <div class="top-subbar d-none d-md-block">
-            <div class="container-fluid px-4 px-lg-5">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div class="d-flex align-items-center gap-3">
-                        <i class="bi bi-hdd-network text-secondary"></i> Server Node: <strong class="text-light">VN-CTO-01</strong>
-                    </div>
-                    <div class="d-flex align-items-center gap-3">
-                        <span class="text-secondary">
-                            <i class="bi bi-geo-alt-fill text-primary me-1"></i>
-                            Khu vực: <strong class="text-light">Cần Thơ HQ</strong>
-                        </span><!--Headquarters => trụ sở chính-->
-
-                    </div>
-                </div>
-            </div>
-        </div>
 
         <header class="app-header">
             <div class="container-fluid px-4 px-lg-5">

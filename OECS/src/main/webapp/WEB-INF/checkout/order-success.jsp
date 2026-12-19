@@ -70,10 +70,12 @@
                                 <dt>Tiền hàng</dt>
                                 <dd><fmt:formatNumber value="${subtotal}" maxFractionDigits="0"/> ₫</dd>
                             </div>
-                            <div>
-                                <dt>Phí vận chuyển</dt>
-                                <dd><c:choose><c:when test="${shipping eq 0}">Miễn phí</c:when><c:otherwise><fmt:formatNumber value="${shipping}" maxFractionDigits="0"/> ₫</c:otherwise></c:choose></dd>
-                            </div>
+                            <c:if test="${shipping gt 0}">
+                                <div>
+                                    <dt>Phí vận chuyển</dt>
+                                    <dd><fmt:formatNumber value="${shipping}" maxFractionDigits="0"/> ₫</dd>
+                                </div>
+                            </c:if>
                             <c:if test="${discount gt 0}"><div>
                                 <dt>Giảm giá</dt>
                                 <dd class="discount"><c:if test="${discount gt 0}">−</c:if><fmt:formatNumber value="${discount}" maxFractionDigits="0"/> ₫</dd>

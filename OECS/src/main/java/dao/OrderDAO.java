@@ -3,6 +3,7 @@ package dao;
 import db.CheckoutConnectionFactory;
 import db.DBContext;
 import model.Order;
+import service.VariantTitleFormatter;
 
 import java.math.BigDecimal;
 import java.sql.*;
@@ -747,6 +748,15 @@ public class OrderDAO {
         return order;
     }
 
+    /**
+     * UC-8.2 and UC-8.3 map an order line for the customer's order history and detail views.
+     * Adds the same title and color used at checkout while retaining the original fields
+     * for the order success page.
+     *
+     * @param rs the current row of the order item query
+     * @return the order line with display fields, price, quantity and SKU information
+     * @throws SQLException if a column cannot be read
+     */
     private Map<String, Object> mapItem(ResultSet rs)
             throws SQLException {
 
@@ -769,11 +779,14 @@ public class OrderDAO {
         item.put("orderProductId", rs.getInt("order_product_id"));
         item.put("skuId", rs.getInt("sku_id"));
         item.put("variantId", rs.getInt("variant_id"));
-        item.put("variantLabel", rs.getString("variant_label"));
+        String productName = rs.getString("product_name");
+        String variantLabel = rs.getString("variant_label");
+        item.put("productName", productName);
+        item.put("variantLabel", variantLabel);
+        item.putAll(VariantTitleFormatter.formatOrderItem(productName, variantLabel));
         item.put("productId", rs.getInt("product_id"));
         item.put("imageUrl", rs.getString("image_url"));
         item.put("skuCode", sku);
-        item.put("productName", rs.getString("product_name"));
         item.put("price", rs.getBigDecimal("price"));
         item.put("quantity", rs.getInt("quantity"));
 

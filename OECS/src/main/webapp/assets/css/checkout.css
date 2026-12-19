@@ -113,7 +113,6 @@ aside { min-width:0 }
 #changeCode { font-weight:500; font-size:.875rem }
 .costs { margin:23px 0; display:grid; gap:16px }
 .costs span { color:var(--muted) }
-.info { min-width:28px; min-height:30px; margin:-4px 0; vertical-align:middle }
 .green { color:var(--green) }
 .total { position:relative; border-top:1.5px dashed #cfd8e6; padding:22px 0; font-weight:600; font-size:1.0625rem; flex-wrap:wrap }
 .total:before,.total:after { content:""; position:absolute; top:-11px; left:-38px; width:20px; height:20px; background:var(--page); border-radius:50%; border:1px solid var(--line) }
@@ -140,7 +139,7 @@ dialog .choice { min-height:66px; overflow-wrap:anywhere }
 .danger { color:#b32630; min-width:44px }
 dialog .link { min-width:44px }
 #editorForm label { display:block; font-size:.9375rem; font-weight:600; margin-top:14px }
-#editorForm input:not([type=hidden]),#editorForm textarea,#editorForm select { display:block; font-size:1rem; font-weight:400; width:100%; border:1px solid #adb9cc; border-radius:8px; padding:11px; margin-top:6px }
+#editorForm input:not([type=hidden]),#editorForm textarea { display:block; font-size:1rem; font-weight:400; width:100%; border:1px solid #adb9cc; border-radius:8px; padding:11px; margin-top:6px }
 @media(max-width:1100px) {
   .layout { grid-template-columns:minmax(0,1fr) 355px; gap:18px }
   .methods .choice { padding:12px; gap:10px }

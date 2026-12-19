@@ -138,14 +138,7 @@
         font-weight: 800;
         color: #142b4a;
         line-height: 1.3;
-    }
-
-    .product-variant-title {
-        display: block;
-        margin-top: 3px;
-        font-size: .78em;
-        font-weight: 600;
-        color: #475569;
+        overflow-wrap: anywhere;
     }
 
     .product-subtitle {
@@ -889,7 +882,7 @@
 
                 <h1 id="productTitle" class="product-title mb-3">
                     <span id="productTitleBase"><c:out value="${product.productName}"/></span>
-                    <span id="productVariantTitle" class="product-variant-title" hidden></span>
+                    <span id="productVariantTitle" hidden></span>
                 </h1>
 
                 <div class="d-flex flex-wrap align-items-center
