@@ -1,6 +1,9 @@
 package model;
 
 import java.math.BigDecimal;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.List;
 
 public class CartProduct {
 
@@ -87,6 +90,62 @@ public class CartProduct {
 
     public void setVariantLabel(String variantLabel) {
         this.variantLabel = variantLabel;
+    }
+
+    /** Product title for compact cart rows: keep RAM/storage in the title. */
+    public String getDisplayProductName() {
+        String name = productName == null ? "" : productName.trim();
+        for (String attribute : getVariantAttributes()) {
+            int separator = attribute.indexOf(':');
+            if (separator < 0 || !isMemoryAttribute(attribute.substring(0, separator))) {
+                continue;
+            }
+
+            String value = attribute.substring(separator + 1).trim();
+            if (!value.isEmpty() && !name.toLowerCase().contains(value.toLowerCase())) {
+                name = name.isEmpty() ? value : name + " " + value;
+            }
+        }
+        return name;
+    }
+
+    /** Variant details shown below the title, excluding RAM/storage attributes. */
+    public String getDisplayVariantLabel() {
+        List<String> details = new ArrayList<>();
+        for (String attribute : getVariantAttributes()) {
+            int separator = attribute.indexOf(':');
+            if (separator >= 0 && isMemoryAttribute(attribute.substring(0, separator))) {
+                continue;
+            }
+            details.add(attribute.trim());
+        }
+        return String.join(" | ", details);
+    }
+
+    private List<String> getVariantAttributes() {
+        List<String> attributes = new ArrayList<>();
+        if (variantLabel == null || variantLabel.trim().isEmpty()) {
+            return attributes;
+        }
+        for (String part : variantLabel.split("\\s*\\|\\s*")) {
+            if (!part.trim().isEmpty()) {
+                attributes.add(part.trim());
+            }
+        }
+        return attributes;
+    }
+
+    private boolean isMemoryAttribute(String attributeName) {
+        String normalized = Normalizer.normalize(attributeName, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .toLowerCase()
+                .trim();
+        return normalized.contains("ram")
+                || normalized.contains("rom")
+                || normalized.contains("bo nho")
+                || normalized.contains("dung luong")
+                || normalized.contains("storage")
+                || normalized.contains("memory");
     }
 
     public double getPrice() {
