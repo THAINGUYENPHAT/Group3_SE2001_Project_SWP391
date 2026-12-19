@@ -41,8 +41,10 @@ public class ReportDAO extends DBContext {
                 + "UNION ALL "
                 + "SELECT CAST(DATEADD(HOUR, 7, f.processed_at) AS DATE), "
                 + "CAST(0 AS DECIMAL(38,2)), SUM(f.refund_amount), CAST(0 AS BIGINT) "
-                + "FROM dbo.REFUND f WHERE f.refund_status = 'SUCCESS' "
-                + "AND DATEADD(HOUR, 7, f.processed_at) >= ? "
+                + "FROM dbo.REFUND f WHERE f.refund_status = 'SUCCESS' AND f.refund_reason = 'RETURN' "
+                + "AND EXISTS (SELECT 1 FROM dbo.[ORDER] o WHERE o.order_id=f.order_id " +
+                "AND o.order_status='COMPLETED' AND o.payment_status='PAID') " +
+                "AND DATEADD(HOUR, 7, f.processed_at) >= ? "
                 + "AND DATEADD(HOUR, 7, f.processed_at) < ? "
                 + "GROUP BY CAST(DATEADD(HOUR, 7, f.processed_at) AS DATE)"
                 + ") events GROUP BY event_date ORDER BY event_date";

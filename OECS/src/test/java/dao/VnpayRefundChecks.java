@@ -63,7 +63,7 @@ public final class VnpayRefundChecks extends RefundDAO {
                 + "CREATE TABLE #RETURN_REQUEST_PRODUCT(request_id int,request_product_id int,sku_id int,quantity int);"
                 + "INSERT #RETURN_REQUEST_PRODUCT VALUES(5,51,101,1),(5,52,102,1);"
                 + "CREATE TABLE #RETURN_REQUEST_HISTORY(history_id int IDENTITY,request_product_id int,status varchar(30),"
-                + "updated_by_employee_id int,note nvarchar(1000),updated_at datetime2 DEFAULT SYSDATETIME());"
+                + "updated_by_employee_id int,note nvarchar(1000),delivery_event varchar(20),updated_at datetime2 DEFAULT SYSDATETIME());"
                 + "INSERT #RETURN_REQUEST_HISTORY(request_product_id,status) VALUES (51,'REFUND_PENDING'),(52,'QC_FAILED');");
         s.execute("SELECT TOP (0) * INTO #REFUND FROM dbo.REFUND;"
                 + "ALTER TABLE #REFUND ADD DEFAULT SYSUTCDATETIME() FOR created_at;"

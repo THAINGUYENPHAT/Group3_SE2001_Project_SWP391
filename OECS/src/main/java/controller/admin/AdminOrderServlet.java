@@ -206,14 +206,14 @@ public class AdminOrderServlet extends HttpServlet {
                     try {
                         if (("receiveFailedDelivery".equals(action) || "receiveCancelled".equals(action)) && !"yes".equals(request.getParameter("skuVerified")))
                             throw new IllegalArgumentException("Vui lòng xác nhận đã nhận đủ và đối chiếu SKU.");
-                        java.util.Map<Integer,Integer> good = new java.util.HashMap<>();
-                        for (String key : request.getParameterMap().keySet()) {
-                            if (key.startsWith("goodQuantity_")) {
-                                good.put(Integer.parseInt(key.substring(13)), Integer.parseInt(request.getParameter(key)));
-                            }
+                        java.util.Set<Integer> defective = new java.util.HashSet<>();
+                        String[] selected = request.getParameterValues("defectiveSkuId");
+                        if (selected != null) for (String value : selected) {
+                            int sku = Integer.parseInt(value);
+                            if (sku <= 0 || !defective.add(sku)) throw new IllegalArgumentException("SKU không hợp lệ hoặc bị trùng.");
                         }
                         new dao.DeliveryDAO().orderAction(staff.getAccountId(), orderId, action,
-                                request.getParameter("reason"), good, request.getParameter("failureCategory"), "yes".equals(request.getParameter("customerResponsible")));
+                                request.getParameter("reason"), defective, request.getParameter("failureCategory"), "yes".equals(request.getParameter("customerResponsible")));
                         session.setAttribute("successMessage", "Đã cập nhật lượt giao hàng.");
                     } catch (IllegalArgumentException ex) {
                         session.setAttribute("errorMessage", ex.getMessage());

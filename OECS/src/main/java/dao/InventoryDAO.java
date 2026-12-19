@@ -10,6 +10,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 public class InventoryDAO extends DBContext {
 
@@ -504,7 +505,8 @@ public class InventoryDAO extends DBContext {
             int actorEmployeeId,
             int actorAccountId,
             String expectedVersion,
-            String ipAddress)
+            String ipAddress,
+            String skuCodes)
             throws SQLException {
 
         // ---------------------------------------------
@@ -640,6 +642,12 @@ public class InventoryDAO extends DBContext {
                         reservedQuantity,
                         oldDefective
                 );
+
+                if (Set.of("MARK_DEFECTIVE", "RESTORE_DEFECTIVE", "SUPPLIER_RETURN").contains(action)) {
+                    SkuConditionDAO.adjust(conn, variantId, action, quantity, skuCodes);
+                    note = note.strip() + " | SKU: " + skuCodes.strip().replaceAll("[\\r\\n]+", ", ");
+                    if (note.length() > 500) throw new IllegalArgumentException("Ghi chú và danh sách SKU vượt 500 ký tự. Chia thành nhiều lần điều chỉnh.");
+                }
 
                 int newStock = newBalance[0];
 

@@ -76,13 +76,15 @@ public class SkuHardDeleteDAO extends DBContext {
                 }
             }
         }
-        String sku = "SELECT sku_code,is_active FROM dbo.PRODUCT_SKU WITH (UPDLOCK,HOLDLOCK) "
+        String sku = "SELECT sku_code,is_active,is_defective FROM dbo.PRODUCT_SKU WITH (UPDLOCK,HOLDLOCK) "
                 + "WHERE variant_id=? AND sku_id=?";
         try (PreparedStatement ps = conn.prepareStatement(sku)) {
             ps.setInt(1, t.variantId);
             ps.setInt(2, t.skuId);
             try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next() || !rs.getString(1).equals(t.code) || rs.getBoolean(2) != t.active) {
+                if (!rs.next()) throw new IllegalArgumentException("SKU không còn tồn tại.");
+                if (rs.getBoolean(3)) throw new IllegalArgumentException("SKU đang là hàng lỗi. Hãy xử lý tại mục tồn kho.");
+                if (!rs.getString(1).equals(t.code) || rs.getBoolean(2) != t.active) {
                     throw new IllegalArgumentException("SKU đã thay đổi hoặc bị xóa. Hãy kiểm tra lại.");
                 }
             }

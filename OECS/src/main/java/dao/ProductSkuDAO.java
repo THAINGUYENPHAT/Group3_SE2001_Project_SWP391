@@ -817,7 +817,7 @@ public class ProductSkuDAO extends DBContext {
                         + "SET sku_code = ?, "
                         + "is_active = ? "
                         + "WHERE sku_id = ? "
-                        + "AND variant_id = ?";
+                        + "AND variant_id = ? AND (is_defective=0 OR ?=1)";
 
                 try (PreparedStatement ps
                         = conn.prepareStatement(updateSkuSql)) {
@@ -826,6 +826,7 @@ public class ProductSkuDAO extends DBContext {
                     ps.setBoolean(2, sku.isActive());
                     ps.setInt(3, sku.getSkuId());
                     ps.setInt(4, variantId);
+                    ps.setBoolean(5, sku.isActive());
 
                     if (ps.executeUpdate() != 1) {
 
@@ -1761,7 +1762,7 @@ public class ProductSkuDAO extends DBContext {
                 + "JOIN dbo.ORDER_PRODUCT op ON op.sku_id=s.sku_id "
                 + "JOIN dbo.[ORDER] o ON o.order_id=op.order_id "
                 + "WHERE (?=0 OR v.product_id=?) AND NOT "
-                + SkuAssignmentDAO.returnedGood("op", "o") + " GROUP BY s.sku_id";
+                + SkuAssignmentDAO.returnedToStock("op", "o") + " GROUP BY s.sku_id";
         Map<Integer, String> states = new LinkedHashMap<>();
         try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, productId);
@@ -1968,7 +1969,7 @@ public class ProductSkuDAO extends DBContext {
         // UQ_PRODUCT_SKU_Code is the final uniqueness check, including concurrent submissions.
         String sql = skuId == null
                 ? "INSERT INTO dbo.PRODUCT_SKU (sku_code,is_active,variant_id) VALUES (?,?,?)"
-                : "UPDATE dbo.PRODUCT_SKU SET sku_code=?,is_active=? WHERE variant_id=? AND sku_id=?";
+                : "UPDATE dbo.PRODUCT_SKU SET sku_code=?,is_active=? WHERE variant_id=? AND sku_id=? AND (is_defective=0 OR ?=1)";
         try (PreparedStatement ps = conn.prepareStatement(sql,
                 skuId == null ? Statement.RETURN_GENERATED_KEYS : Statement.NO_GENERATED_KEYS)) {
             ps.setString(1, code);
@@ -1976,6 +1977,7 @@ public class ProductSkuDAO extends DBContext {
             ps.setInt(3, variantId);
             if (skuId != null) {
                 ps.setInt(4, skuId);
+                ps.setBoolean(5, active);
             }
             if (ps.executeUpdate() != 1) {
                 throw new SQLException("Không thể lưu SKU.");

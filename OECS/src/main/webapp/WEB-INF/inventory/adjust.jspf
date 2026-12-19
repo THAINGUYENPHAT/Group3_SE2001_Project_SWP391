@@ -201,6 +201,13 @@
 
                     </div>
 
+                    <div class="col-12" id="skuConditionField" hidden>
+                        <label class="form-label fw-semibold" for="skuCodes">Mã SKU cần điều chỉnh</label>
+                        <textarea class="form-control" id="skuCodes" name="skuCodes" rows="3"
+                                  placeholder="Mỗi mã một dòng"></textarea>
+                        <div class="form-text">Dùng khi chuyển hàng lỗi, khôi phục hoặc trả nhà cung cấp. Số mã phải bằng số lượng.</div>
+                    </div>
+
                     <div class="col-12">
 
                         <label for="inventoryNote"
@@ -286,3 +293,19 @@
     </c:choose>
 
 </div>
+<script>
+(function () {
+    const action = document.getElementById('inventoryAction');
+    const field = document.getElementById('skuConditionField');
+    const codes = document.getElementById('skuCodes');
+    if (!action || !field || !codes) return;
+    function update() {
+        const needed = ['MARK_DEFECTIVE', 'RESTORE_DEFECTIVE', 'SUPPLIER_RETURN'].includes(action.value);
+        field.hidden = !needed;
+        codes.required = needed;
+        codes.disabled = !needed;
+    }
+    action.addEventListener('change', update);
+    update();
+})();
+</script>
