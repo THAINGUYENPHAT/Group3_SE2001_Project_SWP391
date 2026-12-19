@@ -36,7 +36,7 @@ public final class OrderInventoryDAO {
     }
 
     /**
-     * UC-8.4 (BR-26) restores a recorded stock deduction in the same transaction as the
+     * UC-08.4 (BR-19) restores a recorded stock deduction in the same transaction as the
      * cancellation.
      */
     public void restore(Connection connection, int orderId, int employeeId) throws SQLException {
@@ -47,7 +47,7 @@ public final class OrderInventoryDAO {
     }
 
     /**
-     * BR-41 and BR-43 lock the order and its variants, reject duplicate movements and record each
+     * BR-28 and BR-29 lock the order and its variants, reject duplicate movements and record each
      * balance change in the caller's transaction.
      */
     private void apply(Connection c, int orderId, String type, Integer employeeId) throws SQLException {

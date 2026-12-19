@@ -17,7 +17,7 @@ public final class OrderWorkflowDAO {
     }
 
     /**
-     * BR-03: Check ownership for customer requests.
+     * BR-02: Check ownership for customer requests.
      * Lock the customer before the order, as in checkout and payment.
      */
     public OrderWorkflowState lockOrder(Connection connection, int orderId,
@@ -122,7 +122,7 @@ public final class OrderWorkflowDAO {
     }
 
     /**
-     * BR-24: Record the previous status, new status, actor and reason.
+     * UC-08.3: Record the previous status, new status, actor and reason.
      */
     public void addHistory(Connection connection, OrderWorkflowState order,
             String status, String actorType, int actorId,
@@ -145,7 +145,7 @@ public final class OrderWorkflowDAO {
     }
 
     /**
-     * UC-8.4 (BR-20) saves a pending cancellation request and its reason while preserving
+     * UC-08.4 (FR-04) saves a pending cancellation request and its reason while preserving
      * order status and stock.
      */
     public void requestCancellation(Connection connection,
@@ -179,7 +179,7 @@ public final class OrderWorkflowDAO {
     }
 
     /**
-     * BR-21: Review only the pending cancellation request
+     * UC-16.5: Review only the pending cancellation request
      * that was locked by the service.
      */
     public void reviewCancellation(Connection connection,
@@ -218,8 +218,8 @@ public final class OrderWorkflowDAO {
     }
 
     /**
-     * UC-8.4 (BR-26, BR-20) cancels an eligible order before dispatch and closes pending
-     * payments. The service reverses inventory in the same transaction.
+     * UC-08.4 (BR-16, BR-19): Close pending attempts and record the cancellation.
+     * The service decides whether the goods require inspection before restocking.
      */
     public void cancel(Connection connection, OrderWorkflowState order,
             boolean customerSource, boolean deducted) throws SQLException {
@@ -271,7 +271,7 @@ public final class OrderWorkflowDAO {
     }
 
     /**
-     * BR-24 / BR-23: Apply the transition validated by OrderStatusPolicy.
+     * UC-16.3: Apply the transition validated by OrderStatusPolicy.
      * Record delivery time and mark COD paid when the order is completed.
      */
     public void advance(Connection connection, OrderWorkflowState order,

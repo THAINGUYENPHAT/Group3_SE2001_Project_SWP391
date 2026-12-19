@@ -629,7 +629,7 @@ public class RefundDAO extends DBContext {
     }
 
     /**
-     * BR-32 checks refund allocations against the verified payment or paid COD total before
+     * BR-20 checks refund allocations against the verified payment or paid COD total before
      * settlement.
      */
     private void validateRefundBalance(Connection conn, Refund refund,
@@ -676,8 +676,8 @@ public class RefundDAO extends DBContext {
     }
 
     /**
-     * UC-8.4 (BR-32) opens a refund for each verified VNPay charge on cancellation. A charge
-     * already covered by a full payment exception keeps its own case under BR-19.
+     * UC-08.4 (BR-20) opens a refund for each verified VNPay charge on cancellation. A charge
+     * already covered by a full payment exception keeps its own case under BR-15.
      */
     public static void createOrderCancellationRefunds(Connection conn, int orderId,
             int employeeId) throws SQLException {
@@ -688,7 +688,7 @@ public class RefundDAO extends DBContext {
         String sql = "SELECT transaction_id, amount FROM dbo.PAYMENT_TRANSACTION pt "
                 + "WITH (UPDLOCK, HOLDLOCK) WHERE order_id = ? "
                 + "AND payment_method = 'VNPAY' AND status = 'SUCCESS' AND amount > 0 "
-                // BR-19 and BR-32 keep a separate refund for a late charge.
+                // BR-15 and BR-20 keep a separate refund for a late charge.
                 + "AND NOT EXISTS (SELECT 1 FROM dbo.REFUND f WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE f.transaction_id = pt.transaction_id AND f.order_id = pt.order_id "
                 + "AND f.refund_reason = 'PAYMENT_EXCEPTION' AND f.refund_amount = pt.amount) "
@@ -709,7 +709,7 @@ public class RefundDAO extends DBContext {
     }
 
     /**
-     * UC-8.4 (BR-32) links the cancellation refund to the original payment and the employee
+     * UC-08.4 (BR-20) links the cancellation refund to the original payment and the employee
      * handling the cancellation.
      */
     public static boolean createOrderCancellationRefund(Connection conn, int orderId,
@@ -723,7 +723,7 @@ public class RefundDAO extends DBContext {
     }
 
     /**
-     * UC-10 AF04 (BR-19) records a pending refund for a late VNPay charge without changing the
+     * UC-10 EX-03 (BR-15) records a pending refund for a late VNPay charge without changing the
      * order's status or payment method.
      */
     public static boolean createPaymentExceptionRefund(Connection conn, int orderId,
@@ -733,7 +733,7 @@ public class RefundDAO extends DBContext {
     }
 
     /**
-     * BR-19 and BR-32 lock the payment and existing refunds, reuse a matching obligation and
+     * BR-15 and BR-20 lock the payment and existing refunds, reuse a matching obligation and
      * reject allocations above the captured amount.
      */
     private static boolean createRefund(Connection conn, int orderId, long transactionId,

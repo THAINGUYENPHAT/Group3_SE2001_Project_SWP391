@@ -40,7 +40,7 @@ public class PaymentCallbackServlet extends HttpServlet {
     }
 
     /**
-     * UC-10 (BR-16) separates the browser return from the server IPN that can settle a payment.
+     * UC-10 (FR-05) separates the browser return from the server IPN that can settle a payment.
      */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -71,7 +71,7 @@ public class PaymentCallbackServlet extends HttpServlet {
     }
 
     /**
-     * UC-10 AF03 (BR-16) rejects repeated parameters and verifies the merchant and signature
+     * UC-10 (FR-05) rejects repeated parameters and verifies the merchant and signature
      * before reading the result.
      */
     private Map<String, String> verifiedParams(HttpServletRequest request) {
@@ -92,7 +92,7 @@ public class PaymentCallbackServlet extends HttpServlet {
     }
 
     /**
-     * UC-10 (BR-16) validates the signed reference, amount and result codes. PaymentDAO
+     * UC-10 (FR-05) validates the signed reference, amount and result codes. PaymentDAO
      * checks the saved transaction and handles duplicate notifications.
      */
     private String processIpn(Map<String, String> params) throws SQLException {
@@ -119,11 +119,11 @@ public class PaymentCallbackServlet extends HttpServlet {
         }
 
         return payments.settle("VNPAY", ref, amount, params.get("vnp_TransactionNo"),
-                code, reportedSuccess(params));
+                code, reportedSuccess(params), params.get("vnp_PayDate"));
     }
 
     /**
-     * UC-10 (BR-03, BR-16) shows success only for an owned payment already verified by IPN or
+     * UC-10 (BR-02, FR-05) shows success only for an owned payment already verified by IPN or
      * QueryDR. The browser return cannot turn a pending attempt into success or failure.
      */
     private void showReturnResult(HttpServletRequest request, HttpServletResponse response)

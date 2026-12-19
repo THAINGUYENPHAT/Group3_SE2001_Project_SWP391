@@ -31,6 +31,8 @@ import java.util.logging.Logger;
 public class CheckoutServlet extends HttpServlet {
 
     private static final boolean PLACE_ORDER_ENABLED = true;
+    private static final String ADDRESS_ERROR = "Nhập tên người nhận, số điện thoại 9–11 chữ số "
+            + "và địa chỉ chi tiết kết thúc bằng tỉnh/thành phố tại Việt Nam.";
 
     private static final Logger LOGGER =
             Logger.getLogger(CheckoutServlet.class.getName());
@@ -39,10 +41,9 @@ public class CheckoutServlet extends HttpServlet {
     private final AddressDAO addressDAO = new AddressDAO();
     private final VoucherDAO voucherDAO = new VoucherDAO();
     private final OrderService orderService = new OrderService();
-    private final PaymentDAO payments = new PaymentDAO();
 
     /**
-     * UC-8.1 (BR-03, BR-02) opens checkout for the customer authenticated by the access filter.
+     * UC-08.1 (BR-01, BR-02) opens checkout for the customer authenticated by the access filter.
      */
     @Override
     protected void doGet(HttpServletRequest request,
@@ -58,7 +59,7 @@ public class CheckoutServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.1 routes address, voucher and order actions. Each action checks its own token so a
+     * UC-08.1 routes address, voucher and order actions. Each action checks its own token so a
      * repeated order submission can recover the saved order.
      */
     @Override
@@ -191,7 +192,7 @@ public class CheckoutServlet extends HttpServlet {
 
             BigDecimal discount = BigDecimal.ZERO;
 
-            // BR-13 requires a fresh eligibility check when the cart changes.
+            // BR-11 requires a fresh eligibility check when the cart changes.
             Object voucherValue =
                     session.getAttribute("appliedVoucher");
 
@@ -228,9 +229,9 @@ public class CheckoutServlet extends HttpServlet {
                     session.removeAttribute("appliedVoucher");
                     session.removeAttribute("checkoutMessage");
 
-                    session.setAttribute("checkoutError",
-                            "Voucher đã chọn không còn phù hợp "
-                            + "với đơn hàng này.");
+                    if (session.getAttribute("checkoutError") == null) {
+                        session.setAttribute("checkoutError", "Voucher đã chọn không còn phù hợp với đơn hàng này.");
+                    }
                 }
             }
 
@@ -297,7 +298,7 @@ public class CheckoutServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.1 AF05 consumes the add-address token once and selects the new delivery address for
+     * UC-08.1 consumes the add-address token once and selects the new delivery address for
      * this customer.
      */
     private void addAddress(HttpServletRequest request,
@@ -334,10 +335,9 @@ public class CheckoutServlet extends HttpServlet {
             String phone = request.getParameter("phoneNumber");
             String line = request.getParameter("addressLine");
 
-            if (!validAddressInput(name, phone, line)) {
+            if (!OrderService.validAddressInput(name, phone, line)) {
 
-                session.setAttribute("checkoutError",
-                        "Thông tin địa chỉ không hợp lệ.");
+                session.setAttribute("checkoutError", ADDRESS_ERROR);
 
             } else {
 
@@ -385,7 +385,7 @@ public class CheckoutServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.1 (BR-03) verifies ownership and saves the chosen delivery address as the customer's
+     * UC-08.1 (BR-02) verifies ownership and saves the chosen delivery address as the customer's
      * default before updating the session.
      */
     private void selectAddress(HttpServletRequest request,
@@ -416,6 +416,9 @@ public class CheckoutServlet extends HttpServlet {
                             HttpServletResponse.SC_NOT_FOUND,
                             "Địa chỉ không tồn tại hoặc đã bị xóa.");
 
+                } else if (!OrderService.validAddressInput(address.getRecipientName(),
+                        address.getPhoneNumber(), address.getAddressLine())) {
+                    sendJsonError(response, HttpServletResponse.SC_BAD_REQUEST, ADDRESS_ERROR);
                 } else {
 
                     try {
@@ -454,7 +457,7 @@ public class CheckoutServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.1 AF05 (BR-03) validates the delivery details and updates only an address owned by the
+     * UC-08.1 (BR-02, FR-03) validates the delivery details and updates only an address owned by the
      * signed-in customer.
      */
     private void editAddress(HttpServletRequest request,
@@ -470,12 +473,11 @@ public class CheckoutServlet extends HttpServlet {
         String phone = request.getParameter("phoneNumber");
         String line = request.getParameter("addressLine");
 
-        if (addressId <= 0 || !validAddressInput(name, phone, line)) {
+        if (addressId <= 0 || !OrderService.validAddressInput(name, phone, line)) {
 
             sendJsonError(response,
                     HttpServletResponse.SC_BAD_REQUEST,
-                    "Nhập đủ tên (tối đa 100 ký tự), "
-                    + "số điện thoại 9–11 chữ số và địa chỉ.");
+                    ADDRESS_ERROR);
 
         } else {
 
@@ -523,7 +525,7 @@ public class CheckoutServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.1 (BR-03) prevents removal of the selected delivery address and limits deletion to the
+     * UC-08.1 (BR-02) prevents removal of the selected delivery address and limits deletion to the
      * customer's own addresses.
      */
     private void deleteAddress(HttpServletRequest request,
@@ -582,7 +584,7 @@ public class CheckoutServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.1 and UC-09 (BR-13) preview one eligible voucher for the selected items. Usage
+     * UC-08.1 and UC-09 (BR-11) preview one eligible voucher for the selected items. Usage
      * is recorded only when the order is saved.
      */
     private void applyVoucher(HttpServletRequest request,
@@ -641,7 +643,7 @@ public class CheckoutServlet extends HttpServlet {
     }
 
     /**
-     * UC-09 (BR-13) clears the voucher selection so checkout can recalculate the total without a
+     * UC-09 clears the voucher selection so checkout can recalculate the total without a
      * discount.
      */
     private void removeVoucher(HttpServletRequest request,
@@ -658,7 +660,7 @@ public class CheckoutServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.1 AF03 (BR-03) serializes submissions in the session. A previously used token can only
+     * UC-08.1 (BR-02) serializes submissions in the session. A previously used token can only
      * reopen an order owned by the same customer.
      */
     private void placeOrder(HttpServletRequest request, HttpServletResponse response, Customer user)
@@ -683,11 +685,7 @@ public class CheckoutServlet extends HttpServlet {
                 if (saved == null) {
                     response.sendError(HttpServletResponse.SC_FORBIDDEN, "Vui lòng tải lại trang Checkout.");
                 } else {
-                    String status = saved.getOrderStatus();
-                    String path = "PENDING_PAYMENT".equals(status) ? "/payment"
-                            : "PENDING_CONFIRMATION".equals(status) ? "/order-success" : "/my-orders/detail";
-                    response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-                    response.setHeader("Location", request.getContextPath() + path + "?id=" + saved.getOrderId());
+                    redirectAfterOrder(request, response, saved);
                 }
             } catch (SQLException ex) {
                 LOGGER.log(Level.SEVERE, "Cannot read submitted order", ex);
@@ -697,7 +695,7 @@ public class CheckoutServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.1 (BR-11) checks the delivery address ID, payment option and selected cart lines
+     * UC-08.1 (FR-03) checks the delivery address ID, payment option and selected cart lines
      * before starting the order transaction.
      */
     private void validateAndPlaceOrder(
@@ -754,7 +752,7 @@ public class CheckoutServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.1 passes the reviewed cart to OrderService for comparison with locked database values.
+     * UC-08.1 passes the reviewed cart to OrderService for comparison with locked database values.
      * Clear the checkout selection only after the transaction succeeds.
      */
     private void submitOrder(HttpServletRequest request,
@@ -789,7 +787,7 @@ public class CheckoutServlet extends HttpServlet {
             session.removeAttribute("checkoutError");
             session.removeAttribute("checkoutMessage");
 
-            redirectAfterOrder(request, response, accountId, saved);
+            redirectAfterOrder(request, response, saved);
 
         } catch (IllegalArgumentException | IllegalStateException ex) {
 
@@ -811,45 +809,29 @@ public class CheckoutServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.1 step 8 and AF09 (BR-17) start VNPay only for a pending order with a positive
-     * balance. COD and zero-balance orders go to Order Success.
+     * UC-08.1 AF-01: Open Pay Online for a saved order with a positive VNPay balance.
+     * UC-10 starts the gateway attempt only after the customer clicks Pay with VNPay.
+     * Repeat submissions use the same order and original deadline (BR-14).
      */
-    private void redirectAfterOrder(HttpServletRequest request, HttpServletResponse response,
-            int accountId, Order saved) {
-        int orderId = saved.getOrderId();
-        String destination;
-        if ("PENDING_PAYMENT".equals(saved.getOrderStatus()) && saved.getTotalAmount().signum() > 0) {
-
-            try {
-
-                destination = payments.getOrCreatePaymentUrl(
-                        accountId, orderId, request.getRemoteAddr());
-
-            } catch (SQLException | RuntimeException ex) {
-
-                LOGGER.log(Level.WARNING,
-                        "Không mở được VNPay cho đơn " + orderId, ex);
-
-                request.getSession().setAttribute("paymentError",
-                        "Đơn đã được tạo nhưng chưa mở được VNPay. "
-                        + "Vui lòng thử lại sau 30 giây.");
-
-                destination = request.getContextPath()
-                        + "/payment?id=" + orderId;
-            }
-
-        } else {
-
-            destination = request.getContextPath()
-                    + "/order-success?id=" + orderId;
+    private static void redirectAfterOrder(HttpServletRequest request, HttpServletResponse response,
+            Order saved) {
+        String path;
+        switch (saved.getOrderStatus()) {
+            case "PENDING_PAYMENT":
+                path = "/payment";
+                break;
+            case "PENDING_CONFIRMATION":
+                path = "/order-success";
+                break;
+            default:
+                path = "/my-orders/detail";
         }
-
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", destination);
+        response.setHeader("Location", request.getContextPath() + path + "?id=" + saved.getOrderId());
     }
 
     /**
-     * UC-8.1 AF04 and AF06 (BR-03, BR-08) return the customer to the cart if any selected line is
+     * UC-08.1 EX-02 (BR-02, BR-08) returns the customer to the cart if any selected line is
      * missing or no longer purchasable.
      */
     private List<CartProduct> loadSelectedItems(
@@ -878,16 +860,16 @@ public class CheckoutServlet extends HttpServlet {
             return List.of();
         }
 
+        List<String> unavailable = new ArrayList<>();
         for (CartProduct item : items) {
-
             if (!item.isPurchasable()) {
-
-                rejectSelection(request, response,
-                        "Sản phẩm " + item.getProductName()
-                        + " không còn khả dụng hoặc không đủ tồn kho.");
-
-                return List.of();
+                unavailable.add(item.getDisplayName() + " (biến thể #" + item.getVariantId() + ")");
             }
+        }
+        if (!unavailable.isEmpty()) {
+            rejectSelection(request, response, "Sản phẩm không còn khả dụng hoặc không đủ hàng: "
+                    + String.join(", ", unavailable) + ".");
+            return List.of();
         }
 
         return items;
@@ -934,20 +916,8 @@ public class CheckoutServlet extends HttpServlet {
         return total;
     }
 
-    private boolean validAddressInput(
-            String name, String phone, String line) {
-
-        return name != null
-                && !name.trim().isEmpty()
-                && name.trim().length() <= 100
-                && phone != null
-                && phone.trim().matches("[0-9]{9,11}")
-                && OrderService.supportsAddress(line)
-                && line.trim().length() <= 400;
-    }
-
     /**
-     * UC-8.1 keeps the checkout token across page reloads and uses separate tokens for address
+     * UC-08.1 keeps the checkout token across page reloads and uses separate tokens for address
      * creation and other address changes.
      */
     private void ensureCheckoutTokens(HttpSession session) {
@@ -980,7 +950,7 @@ public class CheckoutServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.1 AF04 clears the stale selection, voucher and checkout token before returning the
+     * UC-08.1 EX-02 clears the stale selection, voucher and checkout token before returning the
      * customer to the cart.
      */
     private void rejectSelection(HttpServletRequest request,

@@ -12,11 +12,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class OrderService {
@@ -24,6 +26,15 @@ public class OrderService {
     private static final boolean ORDER_WRITE_ENABLED = true;
 
     private static final int PAYMENT_TIMEOUT_MINUTES = 10;
+
+    // FR-03: Vietnam's 34 provinces and cities, normalized for unaccented input.
+    private static final List<String> DELIVERY_PROVINCES = List.of(
+            "ha noi", "cao bang", "tuyen quang", "dien bien", "lai chau", "son la", "lao cai",
+            "thai nguyen", "lang son", "quang ninh", "bac ninh", "phu tho", "hai phong",
+            "hung yen", "ninh binh", "thanh hoa", "nghe an", "ha tinh", "quang tri", "hue",
+            "da nang", "quang ngai", "gia lai", "khanh hoa", "dak lak", "lam dong", "dong nai",
+            "ho chi minh", "tay ninh", "dong thap", "vinh long", "an giang", "can tho", "ca mau",
+            "hcm", "tphcm", "hn", "dac lac");
 
     private final OrderPolicyDAO policy = new OrderPolicyDAO();
     private final OrderDAO orderDAO;
@@ -38,13 +49,37 @@ public class OrderService {
         this.orderDAO = new OrderDAO(connections);
     }
 
-    /** Accept a nonblank delivery address without restricting the customer's city. */
+    /**
+     * UC-08.1 (FR-03): Require delivery details followed by a Vietnamese province or city.
+     * Validate both new and saved addresses without rewriting the customer's original text.
+     */
     public static boolean supportsAddress(String address) {
-        return address != null && !address.isBlank();
+        if (address == null || address.isBlank() || address.trim().length() > 400) {
+            return false;
+        }
+        String line = Normalizer.normalize(address, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT).replace('đ', 'd')
+                .replaceAll("[^a-z0-9]+", " ").trim()
+                .replaceFirst(" (viet nam|vietnam|vn)$", "");
+        for (String province : DELIVERY_PROVINCES) {
+            if (line.endsWith(" " + province)) {
+                String detail = line.substring(0, line.length() - province.length()).trim()
+                        .replaceFirst("(^| )(tinh|thanh pho|tp)$", "").trim();
+                return detail.length() >= 3 && detail.matches(".*[a-z].*");
+            }
+        }
+        return false;
+    }
+
+    /** UC-08.1 (FR-03): Validate the same delivery details at entry and again under lock. */
+    public static boolean validAddressInput(String name, String phone, String line) {
+        return name != null && !name.isBlank() && name.trim().length() <= 100
+                && phone != null && phone.trim().matches("[0-9]{9,11}")
+                && supportsAddress(line);
     }
 
     /**
-     * UC-08.1 uses free delivery for every order. Subtract the voucher discount
+     * UC-08.1 (BR-10): Delivery is free nationwide. Subtract the voucher discount
      * and round the nonnegative balance to whole VND for checkout and payment.
      */
     public static BigDecimal calculateTotalAmount(BigDecimal subtotal, BigDecimal discount) {
@@ -52,7 +87,7 @@ public class OrderService {
     }
 
     /**
-     * UC-8.1 AF06 identifies the cart line, variant, quantity and displayed price for comparison
+     * UC-08.1 EX-02 identifies the cart line, variant, quantity and displayed price for comparison
      * with the locked cart.
      */
     public static String checkoutLine(int itemId, int variantId, int quantity, BigDecimal price) {
@@ -60,7 +95,7 @@ public class OrderService {
     }
 
     /**
-     * UC-8.1 AF06 sorts the lines before comparing checkout totals so a change in display order
+     * UC-08.1 EX-02 sorts the lines before comparing checkout totals so a change in display order
      * alone does not trigger a price warning.
      */
     public static String checkoutSummary(List<String> lines, BigDecimal total) {
@@ -69,7 +104,30 @@ public class OrderService {
     }
 
     /**
-     * UC-8.1 AF03 (BR-03) looks up a previous checkout by account and token without creating a
+     * UC-08.1 EX-02: Identify every changed price or quantity before applying the voucher.
+     * Only locked database rows supply product names and prices for the order.
+     */
+    static List<String> validateReviewedItems(List<CartLine> lines, String reviewedCart) {
+        List<String> reviewed = reviewedCart == null ? List.of()
+                : Arrays.asList(reviewedCart.split("/", 2)[0].split(","));
+        List<String> current = new ArrayList<>();
+        List<String> changed = new ArrayList<>();
+        for (CartLine line : lines) {
+            String value = checkoutLine(line.cartItemId, line.variantId, line.quantity, line.price);
+            current.add(value);
+            if (!reviewed.contains(value)) {
+                changed.add(line.productName + " (biến thể #" + line.variantId + ")");
+            }
+        }
+        if (!changed.isEmpty()) {
+            throw new IllegalArgumentException("Giá hoặc số lượng đã thay đổi: "
+                    + String.join(", ", changed) + ". Vui lòng kiểm tra lại trước khi đặt hàng.");
+        }
+        return current;
+    }
+
+    /**
+     * UC-08.1 (BR-02) looks up a previous checkout by account and token without creating a
      * new order.
      */
     public Order findSubmittedOrder(int accountId, String token) throws SQLException {
@@ -123,11 +181,11 @@ public class OrderService {
             }
             conn.setAutoCommit(false);
             try {
-                // BR-22 uses the same customer lock for placement and cancellation.
+                // BR-17 uses the same customer lock for placement and cancellation.
                 policy.lockCustomer(conn, userId);
                 int customerId = orderDAO.requireActiveCustomer(conn, userId);
 
-                // AF03 returns the saved order before checking a new ordering block.
+                // A repeated submission returns the saved order before checking a new ordering block.
                 Order existingOrder = orderDAO.findByToken(conn, userId, checkoutToken);
                 if (existingOrder != null) {
                     conn.commit();
@@ -141,16 +199,16 @@ public class OrderService {
                 order.setAddressId(addressId);
 
                 orderDAO.loadShippingAddress(conn, order);
-                if (!supportsAddress(order.getShippingAddress())) {
-                    throw new IllegalArgumentException("Vui lòng nhập địa chỉ giao hàng.");
+                if (!validAddressInput(order.getRecipientName(), order.getRecipientPhone(), order.getShippingAddress())) {
+                    throw new IllegalArgumentException("Kiểm tra tên, số điện thoại và địa chỉ nhận hàng. "
+                            + "Ghi tỉnh/thành phố ở cuối địa chỉ.");
                 }
 
                 List<CartLine> lines = orderDAO.lockCartItems(conn, customerId, selectedMode ? selectedIds : null);
                 BigDecimal subtotal = BigDecimal.ZERO;
                 long totalQuantity = 0;
-                List<String> current = new ArrayList<>();
+                List<String> current = validateReviewedItems(lines, reviewedCart);
                 for (CartLine line : lines) {
-                    current.add(checkoutLine(line.cartItemId, line.variantId, line.quantity, line.price));
                     subtotal = subtotal.add(line.price.multiply(BigDecimal.valueOf(line.quantity)));
                     totalQuantity += line.quantity;
                 }
@@ -175,17 +233,17 @@ public class OrderService {
                 }
 
                 BigDecimal totalAmount = calculateTotalAmount(subtotal, discount);
-                // AF06 requires a new confirmation if the locked cart differs from the reviewed cart.
+                // Recheck the total as well, including any change in the discount.
                 if (!checkoutSummary(current, totalAmount).equals(reviewedCart)) {
                     throw new IllegalArgumentException(
-                            "Giá hoặc giỏ hàng đã thay đổi. Vui lòng kiểm tra lại và xác nhận đặt hàng.");
+                            "Tổng tiền hoặc giỏ hàng đã thay đổi. Vui lòng kiểm tra lại và xác nhận đặt hàng.");
                 }
                 order.setShippingFee(BigDecimal.ZERO);
                 order.setDiscountAmount(discount);
                 order.setTotalAmount(totalAmount);
                 order.setPaymentMethod(paymentMethod);
 
-                // BR-17 starts the ten-minute deadline only for a positive VNPay balance.
+                // BR-14 starts the ten-minute deadline only for a positive VNPay balance.
                 boolean pendingPayment = !"COD".equals(paymentMethod) && totalAmount.signum() > 0;
                 order.setOrderStatus(pendingPayment ? "PENDING_PAYMENT" : "PENDING_CONFIRMATION");
                 order.setPaymentStatus(totalAmount.signum() == 0 ? "PAID" : "UNPAID");
@@ -231,7 +289,7 @@ public class OrderService {
     }
 
     /**
-     * UC-8.1 and UC-09 (BR-14) apply the configured cap to percentage discounts and limit either
+     * UC-08.1 and UC-09 (BR-12) apply the configured cap to percentage discounts and limit either
      * discount type to the merchandise subtotal.
      */
     public static BigDecimal calculateVoucherDiscount(
@@ -269,7 +327,7 @@ public class OrderService {
     }
 
     /**
-     * UC-8.1 AF02 (BR-22) reads the current ordering block for checkout. Placement checks it
+     * UC-08.1 EX-03 (BR-17) reads the current ordering block for checkout. Placement checks it
      * again under the customer lock.
      */
     public String orderingRestriction(int userId)
@@ -282,7 +340,7 @@ public class OrderService {
     }
 
     /**
-     * UC-8.3 (BR-03) labels status changes, cancellation requests and rejected requests in the
+     * UC-08.3 (BR-02) labels status changes, cancellation requests and rejected requests in the
      * customer's chronological order history.
      */
     public List<Map<String, Object>> findHistory(
@@ -361,7 +419,7 @@ public class OrderService {
     }
 
     /**
-     * UC-8.2 groups stored order statuses under the selected history tab. An empty list leaves
+     * UC-08.2 groups stored order statuses under the selected history tab. An empty list leaves
      * the status filter unrestricted.
      */
     public static List<String> statusesForTab(String tab) {
@@ -398,7 +456,7 @@ public class OrderService {
     }
 
     /**
-     * UC-8.2 counts matching orders across history tabs using the same status groups as the page
+     * UC-08.2 counts matching orders across history tabs using the same status groups as the page
      * query.
      */
     public static Map<String, Long> purchaseTabCounts(
@@ -431,7 +489,7 @@ public class OrderService {
     }
 
     /**
-     * UC-8.3 builds fulfillment milestones from actual status changes. Cancellation requests that
+     * UC-08.3 builds fulfillment milestones from actual status changes. Cancellation requests that
      * leave the status unchanged must not replace a milestone time.
      */
     public static List<Map<String, Object>> trackingSteps(

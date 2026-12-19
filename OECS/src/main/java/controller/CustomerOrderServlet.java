@@ -55,7 +55,7 @@ public class CustomerOrderServlet extends HttpServlet {
             new ReturnExchangeDAO();
 
     /**
-     * UC-8.2 and UC-8.3 (BR-03) use the authenticated account for both the order list and the
+     * UC-08.2 and UC-08.3 (BR-02) use the authenticated account for both the order list and the
      * order detail view.
      */
     @Override
@@ -114,7 +114,7 @@ public class CustomerOrderServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.2 (BR-03) uses the same search criteria for tab counts and the page of ten orders
+     * UC-08.2 (BR-02) uses the same search criteria for tab counts and the page of ten orders
      * owned by this customer.
      */
     private void showOrderList(HttpServletRequest request,
@@ -204,7 +204,7 @@ public class CustomerOrderServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.3 AF02 (BR-03) returns HTTP 400 for an invalid ID and HTTP 404 for both missing and
+     * UC-08.3 EX-01 (BR-02) returns HTTP 400 for an invalid ID and HTTP 404 for both missing and
      * unowned orders.
      */
     private void showOrderDetail(HttpServletRequest request,
@@ -226,7 +226,7 @@ public class CustomerOrderServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.3 builds the tracking timeline from chronological events and displays a separate copy
+     * UC-08.3 builds the tracking timeline from chronological events and displays a separate copy
      * of the history with the newest event first.
      */
     private void renderOrderDetail(HttpServletRequest request, HttpServletResponse response,
@@ -249,7 +249,7 @@ public class CustomerOrderServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.3 (BR-20) applies the cancellation policy used at submission and hides the
+     * UC-08.3 (BR-16) applies the cancellation policy used at submission and hides the
      * action while a request awaits review.
      */
     private void setCancelOptions(
@@ -294,7 +294,7 @@ public class CustomerOrderServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.3 (BR-29) loads return eligibility and matches return records to individual
+     * UC-08.3 loads return eligibility and matches return records to individual
      * order lines so identical variants remain distinguishable.
      */
     private void loadReturnRequests(
@@ -362,7 +362,7 @@ public class CustomerOrderServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.4 validates the cancellation endpoint, session token and order ID before the service
+     * UC-08.4 validates the cancellation endpoint, session token and order ID before the service
      * checks ownership and locks the order.
      */
     @Override
@@ -391,7 +391,7 @@ public class CustomerOrderServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.4 AF06 passes the status shown on the form to the service. Redirect to the latest
+     * UC-08.4 passes the status shown on the form to the service. Redirect to the latest
      * details after a stale request and return HTTP 404 for an unowned order.
      */
     private void cancelOrder(HttpServletRequest request, HttpServletResponse response,

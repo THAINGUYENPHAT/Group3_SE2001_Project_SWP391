@@ -43,7 +43,7 @@ public class OrderPolicyDAO {
     }
 
     /**
-     * BR-22 serializes order placement and cancellation for the same customer before checking or
+     * BR-17 serializes order placement and cancellation for the same customer before checking or
      * changing the ordering restriction.
      */
     public void lockCustomer(
@@ -54,7 +54,7 @@ public class OrderPolicyDAO {
         resolveCustomerId(connection, accountId, true);
     }
 
-    /** UC-8.1 AF02 (BR-22) rejects new orders during an active or permanent ordering block. */
+    /** UC-08.1 EX-03 (BR-17) rejects new orders during an active or permanent ordering block. */
     public void requireAllowed(
             Connection connection,
             int accountId)
@@ -72,7 +72,7 @@ public class OrderPolicyDAO {
     }
 
     /**
-     * BR-22 returns the temporary block end in Vietnam time, a permanent restriction message or
+     * BR-17 returns the temporary block end in Vietnam time, a permanent restriction message or
      * null when ordering is allowed.
      */
     public String restriction(
@@ -133,8 +133,9 @@ public class OrderPolicyDAO {
     }
 
     /**
-     * UC-8.4 (BR-22) counts units cancelled by the customer in the last seven days since the last
-     * block ended. More than five units trigger a three-day, seven-day or permanent block.
+     * UC-08.4 (BR-17): Count completed customer cancellations, approved requests and
+     * verified refusals since the last block ended, within the last seven days.
+     * More than five units trigger a three-day, seven-day or permanent block.
      */
     public void recordCancellation(
             Connection connection,

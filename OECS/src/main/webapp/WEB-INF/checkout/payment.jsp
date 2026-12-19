@@ -19,7 +19,7 @@
             <strong><fmt:formatNumber value="${payableAmount}" maxFractionDigits="0"/> ₫</strong>
         </div>
 
-        <%-- UC-10 / BR-17: Countdown to the original payment deadline. --%>
+        <%-- UC-10 / BR-14: Countdown to the original payment deadline. --%>
         <div class="payment-timer">
             <span id="timer-label"><i class="bi bi-clock" aria-hidden="true"></i> Thời gian còn lại</span>
             <strong id="payment-expiry" role="timer" aria-labelledby="timer-label"
@@ -38,7 +38,7 @@
             <p class="payment-warning" role="status">VNPay tạm thời không khả dụng.</p>
         </c:if>
 
-        <%-- UC-10 (BR-17, BR-18): PaymentServlet.doPost rechecks the deadline for pay and COD. --%>
+        <%-- UC-10 (BR-14): PaymentServlet.doPost rechecks the deadline for pay and COD. --%>
         <form id="payment-form" method="post" action="${ctx}/payment/action">
             <input type="hidden" name="id" value="${order.orderId}">
             <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.paymentCsrf}'/>">

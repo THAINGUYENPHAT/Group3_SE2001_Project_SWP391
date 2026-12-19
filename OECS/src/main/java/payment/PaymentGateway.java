@@ -17,9 +17,13 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -46,7 +50,8 @@ public final class PaymentGateway {
 
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter VN_TIME =
-            DateTimeFormatter.ofPattern("yyyyMMddHHmmss", Locale.ROOT);
+            DateTimeFormatter.ofPattern("uuuuMMddHHmmss", Locale.ROOT)
+                    .withResolverStyle(ResolverStyle.STRICT);
 
     private static final Gson GSON = new Gson();
     private static final HttpClient CLIENT = HttpClient.newBuilder()
@@ -155,8 +160,23 @@ public final class PaymentGateway {
     }
 
     /**
+     * UC-10 (FR-05): Convert the signed VNPay payment time from Vietnam time to UTC.
+     * A missing or invalid timestamp must not be replaced with the callback arrival time.
+     */
+    public static Instant paymentTime(String payDate) {
+        if (payDate == null || !payDate.matches("[0-9]{14}")) {
+            return null;
+        }
+        try {
+            return LocalDateTime.parse(payDate, VN_TIME).atZone(VN_ZONE).toInstant();
+        } catch (DateTimeParseException ex) {
+            return null;
+        }
+    }
+
+    /**
      * Creates a signed VNPay Sandbox payment URL.
-     * BR-17: Use the remaining time from the original order deadline.
+     * BR-14: Use the remaining time from the original order deadline.
      */
     public static String create(String method, String ref, BigDecimal amount,
             long remainingSeconds, String ip) {
@@ -192,7 +212,7 @@ public final class PaymentGateway {
     }
 
     /**
-     * UC-10 (BR-16) verifies the merchant and signature of a payment URL, IPN or browser return.
+     * UC-10 (FR-05) verifies the merchant and signature of a payment URL, IPN or browser return.
      * QueryDR uses a separate checksum format.
      */
     public static boolean verifyVnp(Map<String, String> params) {
@@ -220,12 +240,12 @@ public final class PaymentGateway {
 
     /**
      * Queries one payment attempt without changing the order or inventory.
-     * BR-18: An inconclusive result must block automatic cancellation.
+     * FR-06: An inconclusive result must block automatic cancellation.
      *
      * @param ref transaction_code from PAYMENT_TRANSACTION
      * @param amount expected transaction amount in VND
      * @param payUrl signed pay_url stored for this attempt
-     * @return status PAID, FAILED or UNKNOWN, plus transactionNo when paid
+     * @return status PAID, FAILED or UNKNOWN, plus transactionNo and payDate when paid
      * @throws InterruptedException if the worker is stopped
      */
     public static Map<String, String> queryTransaction(
@@ -335,7 +355,7 @@ public final class PaymentGateway {
     }
 
     /**
-     * UC-10 (BR-16, BR-18) verifies the signed QueryDR response against the stored attempt. A
+     * UC-10 (FR-05, FR-06) verifies the signed QueryDR response against the stored attempt. A
      * successful inquiry alone does not prove payment.
      */
     private static Map<String, String> verifyQueryResponse(
@@ -363,7 +383,8 @@ public final class PaymentGateway {
         String number = data.get("vnp_TransactionNo");
         if ("00".equals(status) && number != null
                 && number.matches("[0-9]{1,15}") && !number.matches("0+")) {
-            return Map.of("status", "PAID", "transactionNo", number);
+            return Map.of("status", "PAID", "transactionNo", number,
+                    "payDate", data.getOrDefault("vnp_PayDate", ""));
         }
         if ("02".equals(status)) {
             return Map.of("status", "FAILED");

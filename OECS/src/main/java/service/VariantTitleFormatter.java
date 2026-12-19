@@ -30,7 +30,7 @@ public final class VariantTitleFormatter {
     }
 
     /**
-     * UC-8.1, UC-8.2 and UC-8.3 share the same product title at checkout and in order history.
+     * UC-08.1, UC-08.2 and UC-08.3 share the same product title at checkout and in order history.
      * Separates color before calling {@link #format} so even a color-only variant
      * shows its color below the product name.
      *
