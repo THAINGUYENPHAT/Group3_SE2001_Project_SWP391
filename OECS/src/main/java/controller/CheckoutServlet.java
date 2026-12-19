@@ -124,8 +124,8 @@ public class CheckoutServlet extends HttpServlet {
     }
 
     /**
-     * UC-8.1 (BR-03, BR-11, BR-12, BR-22) loads the selected cart lines and delivery address,
-     * recalculates the payable amount and displays any ordering restriction.
+     * UC-08.1 loads the customer's items and address, checks ordering restrictions
+     * and previews the same discounted total used when placing the order.
      */
     private void showCheckout(HttpServletRequest request,
             HttpServletResponse response, Customer user)
@@ -187,11 +187,7 @@ public class CheckoutServlet extends HttpServlet {
                 session.removeAttribute("selectedAddressId");
             }
 
-            // BR-12 calculates shipping before any voucher discount.
             BigDecimal subtotal = calculateSubtotal(cartItems);
-
-            BigDecimal shippingFee =
-                    OrderService.calculateShippingFee(subtotal);
 
             BigDecimal discount = BigDecimal.ZERO;
 
@@ -245,15 +241,12 @@ public class CheckoutServlet extends HttpServlet {
             request.setAttribute("cartItems", cartItems);
             request.setAttribute("addresses", addresses);
             request.setAttribute("selectedAddress", selectedAddress);
-            request.setAttribute("selectedAddressSupported", selectedAddress != null
-                    && OrderService.supportsAddress(selectedAddress.getAddressLine()));
             request.setAttribute("availableVouchers", availableVouchers);
             request.setAttribute("appliedVoucher", appliedVoucher);
             request.setAttribute("subtotal", subtotal);
-            request.setAttribute("shippingFee", shippingFee);
             request.setAttribute("discount", discount);
 
-            BigDecimal total = OrderService.calculateTotalAmount(subtotal, shippingFee, discount);
+            BigDecimal total = OrderService.calculateTotalAmount(subtotal, discount);
             request.setAttribute("totalAmount", total);
             List<String> reviewed = new ArrayList<>();
             for (CartProduct item : cartItems) {
@@ -339,11 +332,9 @@ public class CheckoutServlet extends HttpServlet {
 
             String name = request.getParameter("recipientName");
             String phone = request.getParameter("phoneNumber");
-            String line = OrderService.deliveryAddress(request.getParameter("addressLine"), request.getParameter("deliveryCity"));
+            String line = request.getParameter("addressLine");
 
-            if (!OrderService.supportsAddress(line)) {
-                session.setAttribute("checkoutError", "Vui lòng chọn Cần Thơ và nhập địa chỉ đường, số nhà.");
-            } else if (!validAddressInput(name, phone, line)) {
+            if (!validAddressInput(name, phone, line)) {
 
                 session.setAttribute("checkoutError",
                         "Thông tin địa chỉ không hợp lệ.");
@@ -419,11 +410,6 @@ public class CheckoutServlet extends HttpServlet {
                 Address address = addressDAO.getAddressById(
                         addressId, user.getAccountId());
 
-                if (address != null && !OrderService.supportsAddress(address.getAddressLine())) {
-                    sendJsonError(response, HttpServletResponse.SC_BAD_REQUEST,
-                            "OECS chỉ giao tại Cần Thơ. Vui lòng chọn địa chỉ khác.");
-                    return;
-                }
                 if (address == null) {
 
                     sendJsonError(response,
@@ -482,12 +468,9 @@ public class CheckoutServlet extends HttpServlet {
 
         String name = request.getParameter("recipientName");
         String phone = request.getParameter("phoneNumber");
-        String line = OrderService.deliveryAddress(request.getParameter("addressLine"), request.getParameter("deliveryCity"));
+        String line = request.getParameter("addressLine");
 
-        if (!OrderService.supportsAddress(line)) {
-            sendJsonError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Vui lòng chọn Cần Thơ và nhập địa chỉ đường, số nhà.");
-        } else if (addressId <= 0 || !validAddressInput(name, phone, line)) {
+        if (addressId <= 0 || !validAddressInput(name, phone, line)) {
 
             sendJsonError(response,
                     HttpServletResponse.SC_BAD_REQUEST,
@@ -959,8 +942,8 @@ public class CheckoutServlet extends HttpServlet {
                 && name.trim().length() <= 100
                 && phone != null
                 && phone.trim().matches("[0-9]{9,11}")
-                && line != null
-                && !line.trim().isEmpty();
+                && OrderService.supportsAddress(line)
+                && line.trim().length() <= 400;
     }
 
     /**

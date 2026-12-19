@@ -1,6 +1,6 @@
 import { initStoreHeader } from './store-header.js?v=2';
 import { cart, customerDetail, staffOrders, staffDetail, refundDetail } from './order-views.js?v=6';
-import { checkout } from './checkout.js?v=4';
+import { checkout } from './checkout.js?v=5';
 import { home } from './home.js';
 import { payment } from './payment.js?v=2';
 import { orderSuccess } from './order-success.js';

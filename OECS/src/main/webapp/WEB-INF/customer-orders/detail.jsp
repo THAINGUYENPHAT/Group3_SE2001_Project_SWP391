@@ -465,16 +465,10 @@
 
                         <div>
 
-                            <strong>
-
-                                <c:out value="${item.productName}"
-                                       default="Sản phẩm đã đặt"/>
-
-                            </strong>
-
-                            <small class="d-block text-secondary mt-1">
-                                <c:out value="${item.variantLabel}"/>
-                            </small>
+                            <strong><c:out value="${item.displayName}"/></strong>
+                            <c:if test="${not empty item.color}">
+                                <small class="d-block text-secondary mt-1">Màu sắc: <c:out value="${item.color}"/></small>
+                            </c:if>
 
                             <c:if test="${(status eq 'COMPLETED' or status eq 'DELIVERED') and item.quantity eq 1 and not empty item.skuCode and item.skuCode ne 'Chưa gán' and item.skuCode ne 'Không gán'}">
                                 <span class="return-device-code mt-1">Mã định danh: <c:out value="${item.skuCode}"/></span>
@@ -580,19 +574,14 @@
 
                 </div>
 
-                <div class="bar mb-2">
-
-                    <span>Phí vận chuyển</span>
-
-                    <span class="price">
-
-                        <fmt:formatNumber
-                            value="${order.shippingFee}"
-                            pattern="#,##0"/> ₫
-
-                    </span>
-
-                </div>
+                <c:if test="${order.shippingFee gt 0}">
+                    <div class="bar mb-2">
+                        <span>Phí vận chuyển</span>
+                        <span class="price">
+                            <fmt:formatNumber value="${order.shippingFee}" pattern="#,##0"/> ₫
+                        </span>
+                    </div>
+                </c:if>
 
                 <c:if test="${order.discountAmount gt 0}">
 

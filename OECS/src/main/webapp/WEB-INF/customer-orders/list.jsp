@@ -561,18 +561,10 @@
 
                     <div class="text-break">
 
-                        <strong>
-
-                            <c:out value="${item.productName}"
-                                   default="Sản phẩm đã đặt"/>
-
-                        </strong>
-
-                        <small class="d-block text-secondary mt-1">
-
-                            <c:out value="${item.variantLabel}"/>
-
-                        </small>
+                        <strong><c:out value="${item.displayName}"/></strong>
+                        <c:if test="${not empty item.color}">
+                            <small class="d-block text-secondary mt-1">Màu sắc: <c:out value="${item.color}"/></small>
+                        </c:if>
 
                     </div>
 

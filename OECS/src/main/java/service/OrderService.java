@@ -38,40 +38,17 @@ public class OrderService {
         this.orderDAO = new OrderDAO(connections);
     }
 
-    /** Delivery is free within the supported Cần Thơ service area. */
-    public static BigDecimal calculateShippingFee(BigDecimal subtotal) {
-        return BigDecimal.ZERO;
-    }
-
-    /** Build a delivery address from the supported city and the customer's street details. */
-    public static String deliveryAddress(String street, String city) {
-        if (!"Cần Thơ".equals(city) || street == null) return null;
-        String detail = street.trim();
-        if (detail.isEmpty() || detail.length() > 400) return null;
-        return detail + ", Cần Thơ";
-    }
-
-    /** Addresses must end with the province/city, optionally followed by Việt Nam. */
+    /** Accept a nonblank delivery address without restricting the customer's city. */
     public static boolean supportsAddress(String address) {
-        if (address == null) return false;
-        String normalized = java.text.Normalizer.normalize(address, java.text.Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replace('đ','d').toLowerCase(java.util.Locale.ROOT).trim();
-        return normalized.matches("(?s).*(?:^|[,;])\\s*(?:(?:tp\\.?|thanh pho)\\s*)?can tho(?:\\s*[,;]\\s*(?:viet nam|vietnam))?\\s*$");
+        return address != null && !address.isBlank();
     }
 
     /**
-     * UC-8.1 (BR-12) adds shipping, subtracts the voucher discount and rounds the nonnegative
-     * payable amount to whole VND.
+     * UC-08.1 uses free delivery for every order. Subtract the voucher discount
+     * and round the nonnegative balance to whole VND for checkout and payment.
      */
-    public static BigDecimal calculateTotalAmount(
-            BigDecimal subtotal,
-            BigDecimal shippingFee,
-            BigDecimal discount) {
-
-        return PaymentGateway.roundVnd(
-                subtotal.add(shippingFee)
-                        .subtract(discount)
-                        .max(BigDecimal.ZERO));
+    public static BigDecimal calculateTotalAmount(BigDecimal subtotal, BigDecimal discount) {
+        return PaymentGateway.roundVnd(subtotal.subtract(discount).max(BigDecimal.ZERO));
     }
 
     /**
@@ -108,8 +85,8 @@ public class OrderService {
     }
 
     /**
-     * UC-8.1 (BR-11, BR-12, BR-22, BR-25) reuses a submitted order or validates the locked cart and
-     * reserves stock. Order lines, history, voucher usage and cart removal commit together.
+     * UC-08.1 (FR-03, BR-18) reuses a submitted order or validates the locked cart.
+     * Save the order, voucher usage and cart changes together without reserving stock.
      */
     public Order placeOrder(int userId, int addressId, String checkoutToken, String voucherCode,
             List<Integer> selectedCartItemIds, String paymentMethod, String reviewedCart) throws SQLException {
@@ -165,7 +142,7 @@ public class OrderService {
 
                 orderDAO.loadShippingAddress(conn, order);
                 if (!supportsAddress(order.getShippingAddress())) {
-                    throw new IllegalArgumentException("OECS chỉ giao tại Cần Thơ. Vui lòng ghi rõ Cần Thơ ở cuối địa chỉ.");
+                    throw new IllegalArgumentException("Vui lòng nhập địa chỉ giao hàng.");
                 }
 
                 List<CartLine> lines = orderDAO.lockCartItems(conn, customerId, selectedMode ? selectedIds : null);
@@ -185,7 +162,7 @@ public class OrderService {
                     throw new IllegalArgumentException("Giỏ hàng đã thay đổi. "
                             + "Vui lòng chọn lại sản phẩm.");
                 }
-                // BR-11 limits the sum of all quantities, even across different variants.
+                // FR-03 limits the sum of all quantities, even across different variants.
                 if (totalQuantity > 5) {
                     throw new IllegalArgumentException("Mỗi đơn được mua tối đa 5 sản phẩm.");
                 }
@@ -197,14 +174,13 @@ public class OrderService {
                             voucher.discountValue, voucher.maxDiscount);
                 }
 
-                BigDecimal shippingFee = calculateShippingFee(subtotal);
-                BigDecimal totalAmount = calculateTotalAmount(subtotal, shippingFee, discount);
+                BigDecimal totalAmount = calculateTotalAmount(subtotal, discount);
                 // AF06 requires a new confirmation if the locked cart differs from the reviewed cart.
                 if (!checkoutSummary(current, totalAmount).equals(reviewedCart)) {
                     throw new IllegalArgumentException(
                             "Giá hoặc giỏ hàng đã thay đổi. Vui lòng kiểm tra lại và xác nhận đặt hàng.");
                 }
-                order.setShippingFee(shippingFee);
+                order.setShippingFee(BigDecimal.ZERO);
                 order.setDiscountAmount(discount);
                 order.setTotalAmount(totalAmount);
                 order.setPaymentMethod(paymentMethod);

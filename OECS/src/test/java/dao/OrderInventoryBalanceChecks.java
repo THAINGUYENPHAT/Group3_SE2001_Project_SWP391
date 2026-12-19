@@ -1,14 +1,21 @@
 package dao;
 
-/** Run with java -cp target/classes;target/test-classes dao.OrderInventoryBalanceChecks. */
+import java.math.BigDecimal;
+import service.OrderService;
+
+/** Offline checks for checkout totals, delivery addresses and stock balances. */
 public final class OrderInventoryBalanceChecks {
     public static void main(String[] args) {
-        check(service.OrderService.supportsAddress("123 Đường 3/2, Ninh Kiều, Cần Thơ"), "Cần Thơ address");
-        check(service.OrderService.supportsAddress("123 Street, TP. Can Tho, Viet Nam"), "unaccented address");
-        check(!service.OrderService.supportsAddress("123 Street, Hà Nội"), "unsupported city");
-        check(!service.OrderService.supportsAddress("Cần Thơ Street, Hà Nội"), "city must be last");
-        check(!service.OrderService.supportsAddress(null), "missing address");
-        check(service.OrderService.calculateShippingFee(java.math.BigDecimal.ONE).signum() == 0, "free shipping");
+        check(OrderService.supportsAddress("123 Đường 3/2, Ninh Kiều, Cần Thơ"), "local address");
+        check(OrderService.supportsAddress("123 Street, Hà Nội"), "other cities");
+        check(OrderService.supportsAddress("12 Đường Trần Hưng Đạo, Cà Mau"), "free delivery nationwide");
+        check(!OrderService.supportsAddress(null), "missing address");
+        check(!OrderService.supportsAddress("   "), "blank address");
+        check(OrderService.calculateTotalAmount(new BigDecimal("200000"), BigDecimal.ZERO)
+                .compareTo(new BigDecimal("200000")) == 0, "no fee on small orders");
+        check(OrderService.calculateTotalAmount(new BigDecimal("6000000"), new BigDecimal("50000"))
+                .compareTo(new BigDecimal("5950000")) == 0, "discount only");
+        check(OrderService.calculateTotalAmount(BigDecimal.ONE, BigDecimal.TEN).signum() == 0, "zero floor");
         check(OrderInventoryDAO.balance("OUT", 1, 0, 1) == 0, "last unit");
         check(OrderInventoryDAO.balance("IN", 3, 1, 2) == 5, "restore");
         rejects(() -> OrderInventoryDAO.balance("OUT", 1, 0, 2));
