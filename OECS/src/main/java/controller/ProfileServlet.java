@@ -160,6 +160,7 @@ public class ProfileServlet extends HttpServlet {
 
             } else if (user instanceof Employee) {
                 Employee employee = (Employee) user;
+                employee.setAccountId(user.getAccountId());
                 employee.setFullName(fullName);
                 employee.setEmail(email);
                 employee.setPhone(phone);
