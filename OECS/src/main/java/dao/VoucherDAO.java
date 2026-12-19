@@ -297,7 +297,11 @@ public class VoucherDAO extends DBContext {
                 ps.setInt(9, voucher.getPerUserLimit());
             }
 
-            return ps.executeUpdate() > 0;
+            if (ps.executeUpdate() != 1) return false;
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                if (keys.next()) voucher.setVoucherId(keys.getInt(1));
+            }
+            return true;
 
         } catch (SQLException e) {
             e.printStackTrace();

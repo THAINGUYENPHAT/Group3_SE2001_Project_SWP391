@@ -312,7 +312,7 @@ public class VoucherServlet extends HttpServlet {
                             loggedInUser,
                             "CREATE_VOUCHER",
                             "VOUCHER",
-                            null,
+                            (long) voucher.getVoucherId(),
                             "Created voucher: " + voucher.getCode(),
                             request
                     );
@@ -454,7 +454,7 @@ public class VoucherServlet extends HttpServlet {
                                 loggedInUser,
                                 "UPDATE_VOUCHER",
                                 "VOUCHER",
-                                null,
+                                (long) voucherId,
                                 "Updated voucher: " + voucher.getCode(),
                                 request
                         );
@@ -554,7 +554,7 @@ public class VoucherServlet extends HttpServlet {
                             loggedInUser,
                             "DELETE_VOUCHER",
                             "VOUCHER",
-                            null,
+                            (long) voucherId,
                             "Deleted voucher: " + voucher.getCode(),
                             request
                     );

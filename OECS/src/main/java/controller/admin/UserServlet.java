@@ -123,11 +123,16 @@ public class UserServlet extends HttpServlet {
             if (fullName.isEmpty() || fullName.length() > 100
                     || (!phone.isEmpty() && !phone.matches("^0[35789][0-9]{8}$"))) {
                 session.setAttribute("error", "Họ tên hoặc số điện thoại không hợp lệ.");
-            } else if (new AccountDAO().createCourier(fullName, phone.isEmpty() ? null : phone, identity.isEmpty() ? null : identity)) {
-                session.setAttribute("message", "Đã thêm nhân viên giao hàng.");
-                response.sendRedirect(request.getContextPath() + "/user?view=list");
-                return;
             } else {
+                int courierId = new AccountDAO().createCourier(fullName, phone.isEmpty() ? null : phone,
+                        identity.isEmpty() ? null : identity);
+                if (courierId > 0) {
+                    auditLogService.log((Account) session.getAttribute("loggedInUser"), "CREATE_COURIER",
+                            "EMPLOYEE", (long) courierId, "Created courier profile", request);
+                    session.setAttribute("message", "Đã thêm nhân viên giao hàng.");
+                    response.sendRedirect(request.getContextPath() + "/user?view=list");
+                    return;
+                }
                 session.setAttribute("error", "Không thể thêm nhân viên giao hàng.");
             }
             response.sendRedirect(request.getContextPath() + "/user?view=create");
@@ -206,7 +211,7 @@ public class UserServlet extends HttpServlet {
                 Account loggedInUser = (Account) session.getAttribute("loggedInUser");
                 Long createdAccountId = createdUser != null ? (long) createdUser.getAccountId() : null;
 
-                auditLogService.log(loggedInUser, "CREATE_USER", "ACCOUNT", createdAccountId,
+                auditLogService.log(loggedInUser, "CREATE_STAFF", "ACCOUNT", createdAccountId,
                         "Created new employee account: " + username, request);
             } catch (Exception ex) {
                 LOGGER.log(Level.WARNING, "Không thể ghi Audit Log tạo tài khoản", ex);

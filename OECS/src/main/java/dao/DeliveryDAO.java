@@ -118,11 +118,17 @@ public final class DeliveryDAO {
         finish(c, false, id, "DELIVERED", null);
     }
 
-    private static void finish(Connection c, boolean item, int id, String status, String reason) throws SQLException {
+    private static int finish(Connection c, boolean item, int id, String status, String reason) throws SQLException {
         if (!"IN_TRANSIT".equals(current(c, item, id)))
             throw new IllegalArgumentException("Không có lượt giao đang thực hiện.");
         String column = item ? "request_product_id" : "order_id";
-        one(update(c, "UPDATE dbo.DELIVERY_ATTEMPT SET status=?,reason=?,finished_at=SYSDATETIME() WHERE delivery_id=(SELECT TOP (1) delivery_id FROM dbo.DELIVERY_ATTEMPT WHERE " + column + "=? ORDER BY delivery_id DESC) AND status='IN_TRANSIT'", status, reason, id));
+        String sql = "UPDATE dbo.DELIVERY_ATTEMPT SET status=?,reason=?,finished_at=SYSDATETIME() "
+                + "OUTPUT INSERTED.delivery_id WHERE delivery_id=(SELECT TOP (1) delivery_id "
+                + "FROM dbo.DELIVERY_ATTEMPT WHERE " + column + "=? ORDER BY delivery_id DESC) AND status='IN_TRANSIT'";
+        try (PreparedStatement ps = statement(c, sql, status, reason, id); ResultSet rs = ps.executeQuery()) {
+            if (!rs.next()) throw new SQLException("Cannot finish delivery");
+            return rs.getInt(1);
+        }
     }
 
     private static String reason(String value) {
@@ -169,8 +175,10 @@ public final class DeliveryDAO {
                         } else {
                             failureNote = reason(failureNote);
                         }
-                        finish(c, false, id, "FAILED", failureNote);
-                        one(update(c, "UPDATE dbo.DELIVERY_ATTEMPT SET failure_category=? WHERE delivery_id=(SELECT TOP (1) delivery_id FROM dbo.DELIVERY_ATTEMPT WHERE order_id=? ORDER BY delivery_id DESC)", category, id));
+                        int failedId = finish(c, false, id, "FAILED", failureNote);
+                        one(update(c, "UPDATE dbo.DELIVERY_ATTEMPT SET failure_category=? WHERE delivery_id=?", category, failedId));
+                        AuditLogDAO.record(c, account, "DELIVERY_FAILED", "DELIVERY_ATTEMPT", failedId,
+                                "Order #" + id + ": " + category);
                         break;
                     case "retryDelivery":
                         if (!"FAILED".equals(state)) throw new IllegalArgumentException("Chỉ giao lại khi lượt trước thất bại.");
@@ -285,7 +293,11 @@ public final class DeliveryDAO {
                     case "sendBack":
                         if (state != null && !"FAILED".equals(state)) throw new IllegalArgumentException("Hàng đã được gửi lại.");
                         start(c, true, itemId, courier); break;
-                    case "backFailed": finish(c, true, itemId, "FAILED", reason(note)); break;
+                    case "backFailed":
+                        int failedId = finish(c, true, itemId, "FAILED", reason(note));
+                        AuditLogDAO.record(c, account, "DELIVERY_FAILED", "DELIVERY_ATTEMPT", failedId,
+                                "Return shipment failed for request product #" + itemId);
+                        break;
                     case "backDelivered": finish(c, true, itemId, "DELIVERED", null); break;
                     default: throw new IllegalArgumentException("Thao tác không hợp lệ.");
                 }
