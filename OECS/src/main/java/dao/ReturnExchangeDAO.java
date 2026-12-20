@@ -18,6 +18,7 @@ public class ReturnExchangeDAO {
             + "SELECT 1 FROM dbo.RETURN_REQUEST_PRODUCT rp, dbo.RETURN_REQUEST r "
             + "WHERE r.request_id = rp.request_id "
             + "AND r.order_id = op.order_id AND rp.sku_id = op.sku_id "
+            + "AND r.request_status <> 'CANCELLED' "
             + ") ";
 
     private static final String ELIGIBLE_ORDER_CONDITIONS
@@ -562,6 +563,42 @@ public class ReturnExchangeDAO {
         }
     }
 
+    /** Cancel only the customer's own pending request. */
+    public boolean cancelRequest(int requestId, int accountId) throws SQLException {
+        if (requestId <= 0 || accountId <= 0) {
+            throw new IllegalArgumentException("Mã yêu cầu hoặc tài khoản không hợp lệ.");
+        }
+        try (Connection conn = getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                int changed = update(conn,
+                        "UPDATE r SET request_status = 'CANCELLED' "
+                        + "FROM dbo.RETURN_REQUEST r "
+                        + "JOIN dbo.CUSTOMER c ON c.customer_id = r.customer_id "
+                        + "WHERE r.request_id = ? AND c.account_id = ? AND r.request_status = 'PENDING'",
+                        requestId, accountId);
+                if (changed == 0) {
+                    conn.rollback();
+                    return false;
+                }
+                int histories = update(conn,
+                        "INSERT INTO dbo.RETURN_REQUEST_HISTORY "
+                        + "(request_product_id, status, updated_by_employee_id, note) "
+                        + "SELECT request_product_id, 'CANCELLED', NULL, ? "
+                        + "FROM dbo.RETURN_REQUEST_PRODUCT WHERE request_id = ?",
+                        "Khách hàng đã hủy yêu cầu trả hàng.", requestId);
+                if (histories <= 0) {
+                    throw new SQLException("Yêu cầu không có sản phẩm trả hàng.");
+                }
+                conn.commit();
+                return true;
+            } catch (SQLException | RuntimeException ex) {
+                rollback(conn, ex);
+                throw ex;
+            }
+        }
+    }
+
     public List<Map<String, Object>> getAllRequests() throws SQLException {
         List<Map<String, Object>> requests = new ArrayList<>();
 
@@ -614,7 +651,75 @@ public class ReturnExchangeDAO {
             }
         }
 
+        loadRequestProgress(requests);
         return requests;
+    }
+
+    private void loadRequestProgress(List<Map<String, Object>> requests) throws SQLException {
+        Map<Integer, int[]> counts = new HashMap<>();
+        String sql = "SELECT rp.request_id, h.status, d.delivery_event, f.refund_status "
+                + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
+                + "JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id "
+                + "OUTER APPLY (SELECT TOP (1) status FROM dbo.RETURN_REQUEST_HISTORY "
+                + "WHERE request_product_id = rp.request_product_id AND delivery_event IS NULL "
+                + "ORDER BY updated_at DESC, history_id DESC) h "
+                + "OUTER APPLY (SELECT TOP (1) delivery_event FROM dbo.RETURN_REQUEST_HISTORY "
+                + "WHERE request_product_id = rp.request_product_id AND delivery_event IS NOT NULL "
+                + "ORDER BY updated_at DESC, history_id DESC) d "
+                + "OUTER APPLY (SELECT TOP (1) refund_status FROM dbo.REFUND "
+                + "WHERE request_product_id = rp.request_product_id AND order_id = r.order_id "
+                + "AND refund_reason = 'RETURN' ORDER BY refund_id DESC) f "
+                + "WHERE r.request_status = 'APPROVED'";
+
+        if (!requests.isEmpty()) {
+            try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql);
+                    ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    int[] count = counts.computeIfAbsent(rs.getInt("request_id"), id -> new int[3]);
+                    count[0]++;
+                    if ("SUCCESS".equals(rs.getString("refund_status"))
+                            || "REFUND_DONE".equals(rs.getString("status"))) {
+                        count[1]++;
+                    } else if ("QC_FAILED".equals(rs.getString("status"))
+                            && "DELIVERED".equals(rs.getString("delivery_event"))) {
+                        count[2]++;
+                    }
+                }
+            }
+        }
+
+        for (Map<String, Object> request : requests) {
+            int[] count = counts.getOrDefault((Integer) request.get("requestId"), new int[3]);
+            int total = count[0], completed = count[1] + count[2];
+            String status = (String) request.get("requestStatus");
+            String label;
+            switch (status) {
+                case "PENDING": label = "Chờ duyệt"; break;
+                case "CANCELLED": label = "Khách đã hủy"; break;
+                case "REJECTED": label = "Đã từ chối"; break;
+                case "APPROVED":
+                    if (total > 0 && completed == total) {
+                        if (count[1] == total) {
+                            status = "REFUNDED";
+                            label = "Đã hoàn tiền";
+                        } else if (count[2] == total) {
+                            status = "RETURNED";
+                            label = "Đã trả lại khách";
+                        } else {
+                            status = "PARTIAL";
+                            label = "Hoàn tất · Hoàn tiền một phần";
+                        }
+                    } else {
+                        status = "PROCESSING";
+                        label = total > 0 ? "Đang xử lý · " + completed + "/" + total + " hoàn tất"
+                                : "Đang xử lý";
+                    }
+                    break;
+                default: label = "Không xác định";
+            }
+            request.put("progressStatus", status);
+            request.put("progressLabel", label);
+        }
     }
 
     public List<Map<String, Object>> getRequestItems(int requestId) throws SQLException {
@@ -1520,6 +1625,8 @@ public class ReturnExchangeDAO {
             label = "Chờ hoàn tiền";
         } else if (status == null) {
             label = "Đang xác minh";
+        } else if ("CANCELLED".equals(status)) {
+            label = "Đã hủy yêu cầu";
         } else if ("PENDING".equals(status)) {
             label = "Chờ duyệt trả hàng";
         } else if ("APPROVED".equals(status) || "ACCEPTED".equals(status)
@@ -1558,6 +1665,7 @@ public class ReturnExchangeDAO {
         long candidateUnits = 0;
         boolean pricesKnown = true;
         boolean candidatePricesKnown = true;
+        boolean hasRefundRecord = false;
         for (Map<String, Object> item : items) {
             BigDecimal price = (BigDecimal) item.get("purchasePrice");
             int quantity = ((Number) item.get("quantity")).intValue();
@@ -1568,6 +1676,7 @@ public class ReturnExchangeDAO {
             else gross = gross.add(lineGross);
             BigDecimal stored = (BigDecimal) item.get("allocatedRefundAmount");
             if (stored != null) {
+                hasRefundRecord = true;
                 allocated = allocated.add(stored);
                 if ("SUCCESS".equals(item.get("refundStatus"))) paid = paid.add(stored);
             } else if (!"REJECTED".equals(request.get("requestStatus"))
@@ -1578,6 +1687,7 @@ public class ReturnExchangeDAO {
             }
         }
         request.put("purchaseGross", pricesKnown ? gross : null);
+        request.put("hasRefundRecord", hasRefundRecord);
         request.put("allocatedRefundTotal", allocated);
         request.put("paidRefundTotal", paid);
         request.put("unpaidAllocatedTotal", allocated.subtract(paid));

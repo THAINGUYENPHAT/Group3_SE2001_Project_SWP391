@@ -30,6 +30,7 @@ public class ReturnExchangeServlet extends HttpServlet {
     private static final String DETAIL_JSP = "/WEB-INF/customer-orders/return-detail.jsp";
 
     private static final Map<String, String> RETURN_LABELS = Map.ofEntries(
+            Map.entry("CANCELLED", "Đã hủy yêu cầu"),
             Map.entry("PENDING", "Chờ duyệt"),
             Map.entry("APPROVED", "Đã chấp nhận"),
             Map.entry("ACCEPTED", "Đã chấp nhận"),
@@ -59,6 +60,7 @@ public class ReturnExchangeServlet extends HttpServlet {
             if ("refundPreview".equals(view)) {
                 showRefundPreview(request, response, user.getAccountId());
             } else if ("list".equals(view) || "detail".equals(view)) {
+                ensureCsrfToken(request.getSession());
                 showCustomerRequests(request, response, user.getAccountId(), view);
             } else if (view != null && !"create".equals(view)) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -150,12 +152,30 @@ public class ReturnExchangeServlet extends HttpServlet {
         if (user != null) {
             String view = request.getParameter("view");
 
-            if (view != null && !"create".equals(view)) {
+            boolean cancel = "cancel".equals(request.getParameter("action"));
+            if (!cancel && view != null && !"create".equals(view)) {
                 response.setHeader("Allow", "GET, HEAD");
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             } else if (!validCsrfToken(request)) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN,
                         "Phiên làm việc không hợp lệ. Vui lòng tải lại trang.");
+            } else if (cancel) {
+                int requestId = parsePositiveInt(request.getParameter("requestId"));
+                if (requestId <= 0) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                } else {
+                    try {
+                        if (!returnExchangeService.cancelRequest(requestId, user.getAccountId())) {
+                            response.sendError(HttpServletResponse.SC_CONFLICT,
+                                    "Không tìm thấy yêu cầu hoặc yêu cầu không còn chờ duyệt.");
+                        } else {
+                            response.sendRedirect(request.getContextPath()
+                                    + "/return-exchange?view=detail&id=" + requestId + "&cancelled=1");
+                        }
+                    } catch (SQLException ex) {
+                        throw new ServletException("Không thể hủy yêu cầu trả hàng.", ex);
+                    }
+                }
             } else {
                 int orderId = parsePositiveInt(request.getParameter("orderId"));
 

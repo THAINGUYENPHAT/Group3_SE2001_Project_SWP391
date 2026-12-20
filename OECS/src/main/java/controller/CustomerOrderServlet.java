@@ -331,7 +331,7 @@ public class CustomerOrderServlet extends HttpServlet {
                 Map<String, Object> line = (Map<String, Object>) row;
                 Object id = line.get("orderItemId");
                 if (id instanceof Number && ((Number) id).intValue() > 0) {
-                    returnByOrderItemId.put(((Number) id).intValue(), line);
+                    returnByOrderItemId.putIfAbsent(((Number) id).intValue(), line);
                 }
             }
         }

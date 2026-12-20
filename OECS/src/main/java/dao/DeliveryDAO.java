@@ -20,6 +20,12 @@ public final class DeliveryDAO {
     private static void one(int count) throws SQLException {
         if (count != 1) throw new SQLException("Dữ liệu giao hàng đã thay đổi. Vui lòng tải lại.");
     }
+    private static String receiptNote(String value) {
+        String note = value == null ? "" : value.trim();
+        if (note.length() > 400) throw new IllegalArgumentException("Ghi chú nhận hàng tối đa 400 ký tự.");
+        return note.isEmpty() ? "Đã nhận đủ hàng về shop và kiểm tra tình trạng từng SKU." : note;
+    }
+
     private static String reason(String value) {
         if (value == null || value.trim().isEmpty() || value.trim().length() > 500)
             throw new IllegalArgumentException("Vui lòng nhập lý do (tối đa 500 ký tự).");
@@ -75,8 +81,22 @@ public final class DeliveryDAO {
         List<Map<String,Object>> rows = attempts(c, item, id);
         return rows.isEmpty() ? Collections.emptyMap() : rows.get(0);
     }
+    private static Map<String,Object> returnDelivery(Connection c, int id) throws SQLException {
+        List<Map<String,Object>> rows = attempts(c, true, id);
+        if (rows.isEmpty()) return Collections.emptyMap();
+        Map<String,Object> latest = rows.get(0);
+        latest.put("attemptCount", rows.size());
+        // Existing failed attempts also obey the new limit.
+        if ("FAILED".equals(latest.get("status")) && rows.size() >= 3) {
+            latest.put("status", rows.size() >= 4 ? "PICKUP_WAIT" : "CONTACT_WAIT");
+        }
+        return latest;
+    }
+
     public Map<String,Object> latest(boolean item, int id) throws SQLException {
-        try (Connection c = new DBContext().getConnection()) { return current(c, item, id); }
+        try (Connection c = new DBContext().getConnection()) {
+            return item ? returnDelivery(c, id) : current(c, false, id);
+        }
     }
     public List<Map<String,Object>> history(boolean item, int id) throws SQLException {
         try (Connection c = new DBContext().getConnection()) { return attempts(c, item, id); }
@@ -120,7 +140,7 @@ public final class DeliveryDAO {
 
 
     public void orderAction(int account, int id, String action, String note,
-                            Set<Integer> defectiveSkuIds, String category, boolean customerResponsible) throws SQLException {
+                            Set<Integer> defectiveSkuIds, Set<Integer> inspectedSkuIds, String category, boolean customerResponsible) throws SQLException {
         try (Connection c = new DBContext().getConnection()) {
             c.setAutoCommit(false);
             try {
@@ -129,7 +149,7 @@ public final class DeliveryDAO {
                 if ("receiveCancelled".equals(action)) {
                     if (!"CANCELLED".equals(order.getOrderStatus()) || order.isStockRestored() || !ordersInventoryDeducted(c, id))
                         throw new IllegalArgumentException("Đơn không chờ kiểm tra nhập kho.");
-                    restockInspected(c, id, employee, defectiveSkuIds, reason(note));
+                    restockInspected(c, id, employee, defectiveSkuIds, inspectedSkuIds, receiptNote(note));
                     one(update(c, "UPDATE dbo.[ORDER] SET stock_restored_at=SYSUTCDATETIME() WHERE order_id=? AND order_status='CANCELLED' AND stock_restored_at IS NULL", id));
                     c.commit(); return;
                 }
@@ -152,7 +172,7 @@ public final class DeliveryDAO {
                         orderEvent(c, id, account, "IN_TRANSIT", "Giao lại đơn hàng.", null); break;
                     case "receiveFailedDelivery":
                         if (!"FAILED".equals(state)) throw new IllegalArgumentException("Chưa có lượt giao thất bại.");
-                        receiveOrder(c, order, employee, account, defectiveSkuIds, reason(note), customerResponsible); break;
+                        receiveOrder(c, order, employee, account, defectiveSkuIds, inspectedSkuIds, receiptNote(note), customerResponsible); break;
                     default: throw new IllegalArgumentException("Thao tác không hợp lệ.");
                 }
                 if ("failDelivery".equals(action) || "retryDelivery".equals(action)) {
@@ -167,11 +187,11 @@ public final class DeliveryDAO {
         }
     }
     private void receiveOrder(Connection c, OrderWorkflowState order, int employee, int account,
-                              Set<Integer> defectiveSkuIds, String note, boolean customerResponsible) throws SQLException {
+                              Set<Integer> defectiveSkuIds, Set<Integer> inspectedSkuIds, String note, boolean customerResponsible) throws SQLException {
         int id = order.getOrderId();
         if (!ordersInventoryDeducted(c, id)) throw new IllegalArgumentException("Chưa ghi nhận trừ kho.");
         if (note.length() > 400) throw new IllegalArgumentException("Ghi chú nhận hàng tối đa 400 ký tự.");
-        restockInspected(c, id, employee, defectiveSkuIds, note);
+        restockInspected(c, id, employee, defectiveSkuIds, inspectedSkuIds, note);
         if (customerResponsible && !"CUSTOMER_REFUSED".equals(current(c, false, id).get("failureCategory")))
             throw new IllegalArgumentException("Chỉ ghi nhận khách hủy khi đã xác minh khách từ chối nhận.");
         one(update(c, "UPDATE dbo.[ORDER] SET order_status='CANCELLED',cancellation_source=?,cancelled_at=CASE WHEN ?=1 THEN NULL ELSE SYSUTCDATETIME() END,stock_restored_at=SYSUTCDATETIME(),payment_status=CASE WHEN payment_status='PAID' THEN 'PAID' ELSE 'CANCELLED' END WHERE order_id=? AND order_status='SHIPPING' AND stock_restored_at IS NULL",
@@ -186,7 +206,7 @@ public final class DeliveryDAO {
             throw new SQLException("Không tạo được thông báo đơn hàng.");
     }
 
-    private void restockInspected(Connection c, int id, int employee, Set<Integer> bad, String note) throws SQLException {
+    private void restockInspected(Connection c, int id, int employee, Set<Integer> bad, Set<Integer> inspectedSkuIds, String note) throws SQLException {
         if (bad == null || note.length() > 400) throw new IllegalArgumentException("Thông tin kiểm tra không hợp lệ.");
         Map<Integer,Integer> quantities = new TreeMap<>();
         Map<Integer,Integer> good = new HashMap<>();
@@ -204,7 +224,7 @@ public final class DeliveryDAO {
                 if (!bad.contains(sku)) good.merge(variant, qty, Math::addExact);
             }
         }
-        if (quantities.isEmpty() || !seen.containsAll(bad))
+        if (quantities.isEmpty() || !seen.containsAll(bad) || !seen.equals(inspectedSkuIds))
             throw new IllegalArgumentException("SKU kiểm tra không thuộc đơn hàng.");
         for (var entry : inspected.entrySet()) {
             int[] detail = entry.getValue();
@@ -264,21 +284,42 @@ public final class DeliveryDAO {
                     if (!rs.next() || !"QC_FAILED".equals(rs.getString(1)))
                         throw new IllegalArgumentException("Sản phẩm chưa có kết quả QC từ chối.");
                 }
-                Object state = current(c, true, itemId).get("status");
+                Map<String,Object> delivery = returnDelivery(c, itemId);
+                Object state = delivery.get("status");
+                int attempts = ((Number) delivery.getOrDefault("attemptCount", 0)).intValue();
                 switch (action) {
                     case "sendBack":
-                        if (state != null && !"FAILED".equals(state)) throw new IllegalArgumentException("Hàng đã được gửi lại.");
+                        if (state != null && (!"FAILED".equals(state) || attempts >= 3))
+                            throw new IllegalArgumentException("Vui lòng liên hệ khách trước khi xử lý tiếp.");
                         returnEvent(c, itemId, employee, "IN_TRANSIT", "Bắt đầu gửi lại hàng cho khách."); break;
                     case "backFailed":
                         if (!"IN_TRANSIT".equals(state)) throw new IllegalArgumentException("Không có lượt gửi đang thực hiện.");
                         returnEvent(c, itemId, employee, "FAILED", reason(note));
+                        if (attempts >= 3) {
+                            returnEvent(c, itemId, employee, attempts >= 4 ? "PICKUP_WAIT" : "CONTACT_WAIT",
+                                    attempts >= 4 ? "Giao lần cuối thất bại. Chờ khách nhận tại shop."
+                                            : "Đã giao thất bại 3 lần. Chờ liên hệ khách.");
+                        }
                         AuditLogDAO.record(c, account, "DELIVERY_FAILED", "RETURN_REQUEST_PRODUCT", itemId, "Return shipment failed"); break;
                     case "backDelivered":
                         if (!"IN_TRANSIT".equals(state)) throw new IllegalArgumentException("Không có lượt gửi đang thực hiện.");
                         returnEvent(c, itemId, employee, "DELIVERED", "Đã giao lại hàng cho khách."); break;
+                    case "contactFinal":
+                        if (!"CONTACT_WAIT".equals(state) || attempts != 3)
+                            throw new IllegalArgumentException("Không ở trạng thái chờ liên hệ để giao lần cuối.");
+                        returnEvent(c, itemId, employee, "IN_TRANSIT", "Khách đồng ý giao lần cuối. " + reason(note)); break;
+                    case "waitPickup":
+                        if (!"CONTACT_WAIT".equals(state))
+                            throw new IllegalArgumentException("Không ở trạng thái chờ liên hệ.");
+                        returnEvent(c, itemId, employee, "PICKUP_WAIT", reason(note)); break;
+                    case "pickupReceived":
+                        if (!"PICKUP_WAIT".equals(state))
+                            throw new IllegalArgumentException("Hàng chưa ở trạng thái chờ nhận tại shop.");
+                        returnEvent(c, itemId, employee, "DELIVERED", "Khách đã nhận hàng tại shop."); break;
                     default: throw new IllegalArgumentException("Thao tác không hợp lệ.");
                 }
-                String message = "Đơn #" + orderId + ": " + ("backDelivered".equals(action) ? "Đã giao lại sản phẩm."
+                String message = "Đơn #" + orderId + ": " + ("backDelivered".equals(action) || "pickupReceived".equals(action) ? "Đã bàn giao lại sản phẩm."
+                        : "waitPickup".equals(action) || ("backFailed".equals(action) && attempts >= 4) ? "Sản phẩm đang chờ nhận tại cửa hàng."
                         : "backFailed".equals(action) ? "Giao lại chưa thành công, cửa hàng sẽ liên hệ." : "Sản phẩm đang được gửi lại.");
                 one(update(c, "INSERT INTO dbo.NOTIFICATION(customer_id,order_id,title,message) SELECT customer_id,order_id,?,? FROM dbo.[ORDER] WHERE order_id=?",
                         "Cập nhật gửi lại sản phẩm", message, orderId));

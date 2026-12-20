@@ -66,7 +66,7 @@
                 <p class="so-stock-help">Tồn hiện tại của từng biến thể; trừ kho khi xác nhận đơn hàng.</p>
                 <div class="so-totals">
                     <div>Tiền sản phẩm <span><fmt:formatNumber value="${subtotal}"/> ₫</span></div>
-                    <div>Phí giao hàng <span><fmt:formatNumber value="${order.shippingFee}"/> ₫</span></div>
+                    <div>Phí giao hàng <span><c:choose><c:when test="${order.shippingFee eq 0}">Miễn phí</c:when><c:otherwise><fmt:formatNumber value="${order.shippingFee}"/> ₫</c:otherwise></c:choose></span></div>
                     <c:if test="${order.discountAmount gt 0}"><div>Giảm giá <span>−<fmt:formatNumber value="${order.discountAmount}"/> ₫</span></div></c:if>
                     <div>Tổng thanh toán <strong><fmt:formatNumber value="${order.totalAmount}"/> ₫</strong></div>
                 </div>
@@ -84,14 +84,18 @@
             <c:forEach var="line" items="${deliveryLines}">
                 <div class="fw-semibold"><c:out value="${line.name}"/> · Tổng ${line.quantity}</div>
                 <c:forEach var="sku" items="${line.skus}">
-                    <label class="form-check"><input class="form-check-input" type="checkbox" name="defectiveSkuId" value="${sku.id}">
-                        SKU <c:out value="${sku.code}"/> · Hàng lỗi
+                    <label class="form-label d-block mt-2">SKU <c:out value="${sku.code}"/>
+                        <select class="form-select" name="skuCondition" required>
+                            <option value="">Chọn tình trạng</option>
+                            <option value="${sku.id}:GOOD">Hàng tốt · Kho bán</option>
+                            <option value="${sku.id}:BAD">Hàng lỗi · Kho lỗi</option>
+                        </select>
                     </label>
                 </c:forEach>
             </c:forEach>
             <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="skuVerified" value="yes" required> Đã kiểm tra hàng và đối chiếu SKU</label>
-            <label class="form-label">Ghi chú kiểm tra</label>
-            <input class="form-control mb-2" name="reason" maxlength="400" required>
+            <label class="form-label">Ghi chú kiểm tra (không bắt buộc)</label>
+            <input class="form-control mb-2" name="reason" maxlength="400" placeholder="Nhập thêm nếu cần">
             <button class="btn btn-primary" type="submit">Ghi nhận nhập kho</button>
         </form>
     </section>
@@ -131,22 +135,26 @@
                         <input type="hidden" name="csrfToken" value="${sessionScope.staffOrderToken}">
                         <input type="hidden" name="orderId" value="${order.orderId}">
                         <input type="hidden" name="action" value="receiveFailedDelivery">
-                        <p>Chỉ xác nhận sau khi hàng đã về shop. Đánh dấu từng SKU bị lỗi; SKU không đánh dấu sẽ nhập kho bán.</p>
+                        <p>Chỉ xác nhận khi đã nhận đủ hàng về shop. Chọn tình trạng cho từng SKU để nhập đúng kho.</p>
                         <c:forEach var="line" items="${deliveryLines}">
                             <div class="fw-semibold"><c:out value="${line.name}"/> · Tổng ${line.quantity}</div>
                             <c:forEach var="sku" items="${line.skus}">
-                                <label class="form-check"><input class="form-check-input" type="checkbox" name="defectiveSkuId" value="${sku.id}">
-                                    SKU <c:out value="${sku.code}"/> · Hàng lỗi
+                                <label class="form-label d-block mt-2">SKU <c:out value="${sku.code}"/>
+                                    <select class="form-select" name="skuCondition" required>
+                                        <option value="">Chọn tình trạng</option>
+                                        <option value="${sku.id}:GOOD">Hàng tốt · Kho bán</option>
+                                        <option value="${sku.id}:BAD">Hàng lỗi · Kho lỗi</option>
+                                    </select>
                                 </label>
                             </c:forEach>
                         </c:forEach>
                         <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="skuVerified" value="yes" required> Đã nhận đủ hàng và đối chiếu đúng SKU</label>
-                        <label class="form-label">Ghi chú nhận hàng</label>
-                        <input class="form-control mb-2" name="reason" maxlength="400" required>
+                        <label class="form-label">Ghi chú nhận hàng (không bắt buộc)</label>
+                        <input class="form-control mb-2" name="reason" maxlength="400" placeholder="Nhập thêm nếu cần">
                         <c:if test="${delivery.failureCategory eq 'CUSTOMER_REFUSED'}">
                             <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="customerResponsible" value="yes"> Đã xác minh khách chủ động từ chối và chịu trách nhiệm hủy</label>
                         </c:if>
-                        <button class="btn btn-outline-danger" type="submit">Nhận hàng về shop và kết thúc đơn</button>
+                        <button class="btn btn-outline-danger" type="submit">Xác nhận nhận hàng và nhập kho</button>
                     </form>
                 </c:if>
             </c:when>
@@ -197,7 +205,7 @@
                                 <c:forEach var="group" items="${skuGroups}">
                                     <div class="so-skus" role="group" aria-labelledby="sku-group-${group.variantId}" data-order-stock="${group.variantId}|${group.stock}|${group.availableCount}|${group.ready}">
                                         <div class="so-sku-heading"><div><h3 id="sku-group-${group.variantId}"><c:out value="${group.name}"/></h3><span class="so-sku-variant" style="overflow-wrap:anywhere;"><c:out value="${group.variantLabel}"/></span></div><span class="so-sku-needed">Cần ${group.quantity} mã SKU</span></div>
-                                        <p class="so-sku-availability"><span>Tồn kho: <strong>${group.stock}</strong></span><span class="${group.availableCount lt group.quantity ? 'text-danger' : ''}">SKU chưa gán: <strong>${group.availableCount}</strong></span></p>
+                                        <p class="so-sku-availability"><span>Tồn kho: <strong>${group.stock}</strong></span><span class="${group.availableCount lt group.quantity ? 'text-danger' : ''}">SKU còn để chọn: <strong data-available-skus="${group.availableCount}">${group.availableCount}</strong></span></p>
                                         <c:choose>
                                             <c:when test="${group.ready}">
                                                 <div class="so-choices">

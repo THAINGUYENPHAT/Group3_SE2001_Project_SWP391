@@ -324,23 +324,14 @@
                                id="searchRequest"
                                class="form-control"
                                placeholder="Nhập tên khách hàng..."></span></label><label class="management-filter-field"><span>Trạng thái</span><select id="filterStatus" class="form-select">
-
-                        <option value="">
-                            Tất cả
-                        </option>
-
-                        <option value="PENDING">
-                            Chờ xử lý
-                        </option>
-
-                        <option value="APPROVED">
-                            Đã chấp nhận
-                        </option>
-
-                        <option value="REJECTED">
-                            Đã từ chối
-                        </option>
-
+                        <option value="">Tất cả</option>
+                        <option value="PENDING">Chờ duyệt</option>
+                        <option value="PROCESSING">Đang xử lý</option>
+                        <option value="REFUNDED">Đã hoàn tiền</option>
+                        <option value="RETURNED">Đã trả lại khách</option>
+                        <option value="PARTIAL">Hoàn tất · Hoàn tiền một phần</option>
+                        <option value="CANCELLED">Khách đã hủy</option>
+                        <option value="REJECTED">Đã từ chối</option>
                     </select></label><div class="management-filter-actions"><button type="button" class="btn btn-primary management-filter-apply" data-filter-apply><i class="bi bi-funnel" aria-hidden="true"></i>Lọc</button><button type="button" class="btn btn-outline-secondary management-filter-reset" id="resetFilters"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Đặt lại</button></div></div><div class="management-filter-result" id="filterResult" aria-live="polite"></div>
 
 
@@ -388,7 +379,7 @@
                     <c:forEach var="item" items="${requestList}">
 
                         <tr class="request-row"
-                            data-status="${item.requestStatus}">
+                            data-status="${item.progressStatus}">
 
 
                             <td>
@@ -473,57 +464,9 @@
 
 
                             <td>
-
-                                <c:choose>
-
-                                    <c:when test="${item.requestStatus == 'PENDING'}">
-
-                                        <span class="status-badge
-                                                     status-pending">
-
-                                            <i class="bi bi-clock-history"></i>
-
-                                            Chờ xử lý
-
-                                        </span>
-
-                                    </c:when>
-
-                                    <c:when test="${item.requestStatus == 'APPROVED'}">
-
-                                        <span class="status-badge
-                                                     status-approved">
-
-                                            <i class="bi bi-check-circle-fill"></i>
-
-                                            Đã chấp nhận
-
-                                        </span>
-
-                                    </c:when>
-
-                                    <c:when test="${item.requestStatus == 'REJECTED'}">
-
-                                        <span class="status-badge
-                                                     status-rejected">
-
-                                            <i class="bi bi-x-circle-fill"></i>
-
-                                            Đã từ chối
-
-                                        </span>
-
-                                    </c:when>
-
-                                    <c:otherwise>
-
-                                        <span class="badge bg-secondary">
-                                            Không xác định
-                                        </span>
-
-                                    </c:otherwise>
-
-                                </c:choose>
+                                <span class="status-badge ${item.progressStatus eq 'PENDING' or item.progressStatus eq 'PROCESSING' ? 'status-pending' : (item.progressStatus eq 'REFUNDED' or item.progressStatus eq 'RETURNED' or item.progressStatus eq 'PARTIAL' ? 'status-approved' : 'status-rejected')}">
+                                    <c:out value="${item.progressLabel}"/>
+                                </span>
                             </td>
 
 

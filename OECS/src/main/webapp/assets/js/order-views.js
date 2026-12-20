@@ -255,6 +255,13 @@ export function staffDetail() {
                     option.disabled = option.value !== field.value && selected.has(option.value);
                 }
             }
+            for (const group of form.querySelectorAll('.so-skus')) {
+                const count = group.querySelector('[data-available-skus]');
+                if (!count) continue;
+                const chosen = new Set(Array.from(group.querySelectorAll('[name="physicalSku"]'),
+                    field => field.value).filter(Boolean));
+                count.textContent = String(Math.max(0, Number(count.dataset.availableSkus) - chosen.size));
+            }
             const blocked = progress.dataset.blocked === 'true' || !selects.length;
             document.getElementById('orderAdvanceSubmit').disabled = blocked || selected.size !== selects.length;
             progress.textContent = blocked ? 'Chưa đủ điều kiện gán SKU cho đơn này.'

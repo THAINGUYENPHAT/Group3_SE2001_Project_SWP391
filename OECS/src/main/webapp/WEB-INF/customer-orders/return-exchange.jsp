@@ -521,10 +521,10 @@
                         <h5 class="section-title mb-3">Chi tiết hoàn tiền dự kiến</h5>
                         <div class="d-flex justify-content-between gap-2 mb-2"><span>Giá trị sản phẩm trả</span><strong id="selectedReturnValue">0 ₫</strong></div>
                         <div class="d-flex justify-content-between gap-2 mb-2"><span>Giảm giá phân bổ</span><strong id="previewDiscount" class="text-danger">0 ₫</strong></div>
-                        <div class="d-flex justify-content-between gap-2 mb-2"><span>Hoàn phí giao hàng ban đầu</span><strong id="previewShipping">0 ₫</strong></div>
+                        <div class="d-none justify-content-between gap-2 mb-2" id="previewShippingRow"><span>Hoàn phí giao hàng ban đầu</span><strong id="previewShipping">0 ₫</strong></div>
                         <div class="d-flex justify-content-between align-items-center gap-2 border-top pt-3 mt-3"><strong>Tiền hoàn dự kiến</strong><strong id="previewTotal" class="text-primary fs-5">0 ₫</strong></div>
                         <div id="previewStatus" class="small text-muted mt-2">Chọn sản phẩm để tính tiền hoàn.</div>
-                        <div class="small text-muted mt-2">Chỉ hoàn phí giao hàng ban đầu khi toàn bộ đơn được trả trong cùng một yêu cầu và tất cả sản phẩm đủ điều kiện hoàn tiền. Phí gửi hàng trả về được xử lý riêng: cửa hàng chịu nếu lỗi sản phẩm/cửa hàng, khách hàng chịu nếu lỗi thuộc về khách hàng.</div>
+                        <div class="small text-muted mt-2">Số tiền hoàn chính thức được xác định sau khi cửa hàng kiểm tra sản phẩm.</div>
                     </div>
                 </div>
 
@@ -680,6 +680,8 @@
         document.addEventListener("turbo:before-render", () => {
             ++previewSequence;
             previewAbort?.abort();
+            document.getElementById("previewShippingRow").classList.add("d-none");
+            document.getElementById("previewShippingRow").classList.remove("d-flex");
             previewReady = false;
         }, {once: true});
         const money = value => new Intl.NumberFormat("vi-VN", {maximumFractionDigits: 0}).format(value) + " ₫";
@@ -691,6 +693,8 @@
             if (previewAbort)
                 previewAbort.abort();
             previewAbort = null;
+            document.getElementById("previewShippingRow").classList.add("d-none");
+            document.getElementById("previewShippingRow").classList.remove("d-flex");
             previewReady = false;
             previewSubmit.disabled = true;
             for (const id of ["previewDiscount", "previewShipping", "previewTotal"])
@@ -721,6 +725,9 @@
                 setPreviewMoney("selectedReturnValue", data.gross, false);
                 setPreviewMoney("previewDiscount", data.discount, true);
                 setPreviewMoney("previewShipping", data.shipping, false);
+                const shippingRow = document.getElementById("previewShippingRow");
+                shippingRow.classList.toggle("d-none", !(Number(data.shipping) > 0));
+                shippingRow.classList.toggle("d-flex", Number(data.shipping) > 0);
                 setPreviewMoney("previewTotal", data.total, false);
                 previewStatus.textContent = "Áp dụng nếu tất cả sản phẩm đã chọn đạt kiểm tra. Số tiền chính thức được tính lại khi xử lý hoàn tiền.";
                 previewReady = true;
