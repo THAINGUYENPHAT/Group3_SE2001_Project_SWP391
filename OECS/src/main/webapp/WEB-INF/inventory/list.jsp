@@ -967,7 +967,8 @@
                             limit = rows.length;
                         }
 
-                        render();
+                        render(); 
+                        
                     }
                 })();
             </script>
