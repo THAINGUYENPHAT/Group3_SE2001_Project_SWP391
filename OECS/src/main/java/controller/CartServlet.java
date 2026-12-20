@@ -219,7 +219,8 @@ public class CartServlet extends HttpServlet {
                                 : "Không tìm thấy sản phẩm trong giỏ.");
 
             // REMOVE SELECTED ITEMS
-            } else if ("removeSelected".equals(action)) {
+            } else if ("removeSelected".equals(action) || ("select".equals(action)
+                    && "removeSelected".equals(request.getParameter("next")))) {
 
                 boolean success =
                         removeSelectedItems(request, customerId);
@@ -654,8 +655,10 @@ public class CartServlet extends HttpServlet {
     private boolean removeSelectedItems(HttpServletRequest request,
             int customerId) {
 
-        String[] values =
-                request.getParameterValues("removeItems");
+        String[] values = request.getParameterValues("removeItems");
+        if (values == null && "select".equals(request.getParameter("action"))) {
+            values = request.getParameterValues("selectedItems");
+        }
 
         if (values == null || values.length == 0) {
             return false;

@@ -61,7 +61,7 @@ public class ProductReviewDAO {
                 + "AND NOT EXISTS (SELECT 1 "
                 + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
                 + "JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id "
-                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id) "
+                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id AND r.request_status <> 'CANCELLED') "
                 + "THEN CAST(1 AS BIT) "
                 + "ELSE CAST(0 AS BIT) END AS can_edit "
                 + "FROM dbo.PRODUCT_REVIEW pr, dbo.CUSTOMER c, "
@@ -156,7 +156,7 @@ public class ProductReviewDAO {
                 + "AND NOT EXISTS (SELECT 1 "
                 + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
                 + "JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id "
-                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id)";
+                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id AND r.request_status <> 'CANCELLED')";
 
         try (Connection conn = getConnection();
                 PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -631,7 +631,7 @@ public class ProductReviewDAO {
                 + "AND NOT EXISTS (SELECT 1 "
                 + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
                 + "JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id "
-                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id)";
+                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id AND r.request_status <> 'CANCELLED')";
 
         try (Connection conn = getConnection();
                 PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -683,7 +683,7 @@ public class ProductReviewDAO {
                 + "AND NOT EXISTS (SELECT 1 "
                 + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
                 + "JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id "
-                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id)";
+                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id AND r.request_status <> 'CANCELLED')";
 
         String imageSql = "SELECT image_url "
                 + "FROM dbo.REVIEW_IMAGES "
@@ -700,7 +700,7 @@ public class ProductReviewDAO {
                 + "AND NOT EXISTS (SELECT 1 "
                 + "FROM dbo.RETURN_REQUEST_PRODUCT rp "
                 + "JOIN dbo.RETURN_REQUEST r ON r.request_id = rp.request_id "
-                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id)";
+                + "WHERE r.order_id = op.order_id AND rp.sku_id = op.sku_id AND r.request_status <> 'CANCELLED')";
 
         String removeSql = "DELETE FROM dbo.REVIEW_IMAGES "
                 + "WHERE review_id = ? "

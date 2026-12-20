@@ -207,13 +207,21 @@ public class AdminOrderServlet extends HttpServlet {
                         if (("receiveFailedDelivery".equals(action) || "receiveCancelled".equals(action)) && !"yes".equals(request.getParameter("skuVerified")))
                             throw new IllegalArgumentException("Vui lòng xác nhận đã nhận đủ và đối chiếu SKU.");
                         java.util.Set<Integer> defective = new java.util.HashSet<>();
-                        String[] selected = request.getParameterValues("defectiveSkuId");
-                        if (selected != null) for (String value : selected) {
-                            int sku = Integer.parseInt(value);
-                            if (sku <= 0 || !defective.add(sku)) throw new IllegalArgumentException("SKU không hợp lệ hoặc bị trùng.");
+                        java.util.Set<Integer> inspected = new java.util.HashSet<>();
+                        boolean receiving = "receiveFailedDelivery".equals(action) || "receiveCancelled".equals(action);
+                        String[] selected = request.getParameterValues("skuCondition");
+                        if (receiving && (selected == null || selected.length == 0))
+                            throw new IllegalArgumentException("Vui lòng chọn tình trạng từng SKU.");
+                        if (receiving) for (String value : selected) {
+                            String[] parts = value.split(":", -1);
+                            if (parts.length != 2 || !java.util.Set.of("GOOD", "BAD").contains(parts[1]))
+                                throw new IllegalArgumentException("Tình trạng SKU không hợp lệ.");
+                            int sku = Integer.parseInt(parts[0]);
+                            if (sku <= 0 || !inspected.add(sku)) throw new IllegalArgumentException("SKU không hợp lệ hoặc bị trùng.");
+                            if ("BAD".equals(parts[1])) defective.add(sku);
                         }
                         new dao.DeliveryDAO().orderAction(staff.getAccountId(), orderId, action,
-                                request.getParameter("reason"), defective, request.getParameter("failureCategory"), "yes".equals(request.getParameter("customerResponsible")));
+                                request.getParameter("reason"), defective, inspected, request.getParameter("failureCategory"), "yes".equals(request.getParameter("customerResponsible")));
                         session.setAttribute("successMessage", "Đã cập nhật lượt giao hàng.");
                     } catch (IllegalArgumentException ex) {
                         session.setAttribute("errorMessage", ex.getMessage());

@@ -162,7 +162,7 @@ public class StaffReturnExchangeServlet extends HttpServlet {
 
                     if (requestId <= 0) {
                         response.sendRedirect(contextPath + "/staff/return-exchange?error=invalidId");
-                    } else if (java.util.Set.of("sendBack","backFailed","backDelivered").contains(action == null ? "" : action)) {
+                    } else if (java.util.Set.of("sendBack","backFailed","backDelivered","contactFinal","waitPickup","pickupReceived").contains(action == null ? "" : action)) {
                         try {
                             int itemId = Integer.parseInt(request.getParameter("requestProductId"));
                             new dao.DeliveryDAO().returnAction(staff.getAccountId(), requestId, itemId, action,

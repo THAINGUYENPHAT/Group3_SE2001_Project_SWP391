@@ -663,6 +663,7 @@
 
                         </c:when>
 
+                        <c:when test="${selectedRequest.requestStatus eq 'CANCELLED'}"><span class="badge bg-secondary">Khách đã hủy yêu cầu</span></c:when>
                         <c:when test="${selectedRequest.requestStatus eq 'REJECTED'}">
 
                             <span class="status-badge status-rejected">
@@ -1150,6 +1151,7 @@
 
                                                 </c:when>
 
+                                                <c:when test="${item.itemStatus eq 'CANCELLED'}"><span class="badge bg-secondary">Đã hủy</span></c:when>
                                                 <c:when test="${item.itemStatus eq 'REJECTED'}">
 
                                                     <span class="badge bg-danger">
@@ -1329,8 +1331,8 @@
                                                     </div>
                                                     <div class="small d-flex justify-content-between gap-2 mb-1"><span>Giá trị hàng trả</span><span><fmt:formatNumber value="${item.returnGross}" maxFractionDigits="0"/> đ</span></div>
                                                     <div class="small d-flex justify-content-between gap-2 mb-1"><span>Giảm giá phân bổ</span><span><fmt:formatNumber value="${item.allocatedDiscount}" maxFractionDigits="0"/> đ</span></div>
-                                                    <div class="small d-flex justify-content-between gap-2 mb-2"><span>Hoàn phí giao hàng ban đầu</span><span><fmt:formatNumber value="${item.originalShippingRefund}" maxFractionDigits="0"/> đ</span></div>
-                                                    <div class="text-muted small mb-2">Phần phí giao hàng được xác định từ toàn bộ hồ sơ của đơn; tổng tiền hoàn đã lưu là số tiền chính thức.</div>
+                                                    <c:if test="${item.originalShippingRefund gt 0}"><div class="small d-flex justify-content-between gap-2 mb-2"><span>Hoàn phí giao hàng ban đầu</span><span><fmt:formatNumber value="${item.originalShippingRefund}" maxFractionDigits="0"/> đ</span></div>
+                                                    </c:if>
                                                     <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                                                         <span class="text-muted small">Số tiền hoàn</span>
                                                         <strong class="text-success fs-5 text-nowrap">
@@ -1399,7 +1401,9 @@
                         <c:choose>
                             <c:when test="${attempt.status eq 'IN_TRANSIT'}">Đang gửi lại</c:when>
                             <c:when test="${attempt.status eq 'FAILED'}">Giao thất bại</c:when>
-                            <c:when test="${attempt.status eq 'DELIVERED'}">Đã giao lại</c:when>
+                            <c:when test="${attempt.status eq 'CONTACT_WAIT'}">Chờ liên hệ khách</c:when>
+                            <c:when test="${attempt.status eq 'PICKUP_WAIT'}">Chờ nhận tại shop</c:when>
+                            <c:when test="${attempt.status eq 'DELIVERED'}">Khách đã nhận</c:when>
                             <c:otherwise><c:out value="${attempt.status}"/></c:otherwise>
                         </c:choose>
                         <c:if test="${not empty attempt.reason}"> · <c:out value="${attempt.reason}"/></c:if>
@@ -1419,6 +1423,35 @@
                     <input type="hidden" name="requestProductId" value="${item.requestProductId}">
                     <input type="hidden" name="action" value="sendBack">
                     <button class="btn btn-primary" type="submit">Bàn giao cho đơn vị vận chuyển</button>
+                </form>
+            </c:when>
+            <c:when test="${item.delivery.status eq 'CONTACT_WAIT'}">
+                <p class="text-warning">Đã giao lại thất bại 3 lần. Liên hệ khách để thống nhất cách nhận hàng.</p>
+                <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange" class="mb-2">
+                    <input type="hidden" name="csrfToken" value="${sessionScope.returnCsrfToken}">
+                    <input type="hidden" name="id" value="${selectedRequest.requestId}">
+                    <input type="hidden" name="requestProductId" value="${item.requestProductId}">
+                    <input type="hidden" name="action" value="contactFinal">
+                    <input class="form-control mb-2" name="reason" maxlength="500" placeholder="Ghi nhận kết quả liên hệ" required>
+                    <button class="btn btn-outline-primary" type="submit">Khách đồng ý · Giao lần cuối</button>
+                </form>
+                <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange" class="mb-2">
+                    <input type="hidden" name="csrfToken" value="${sessionScope.returnCsrfToken}">
+                    <input type="hidden" name="id" value="${selectedRequest.requestId}">
+                    <input type="hidden" name="requestProductId" value="${item.requestProductId}">
+                    <input type="hidden" name="action" value="waitPickup">
+                    <input class="form-control mb-2" name="reason" maxlength="500" placeholder="Ghi nhận kết quả liên hệ" required>
+                    <button class="btn btn-outline-primary" type="submit">Chuyển chờ nhận tại shop</button>
+                </form>
+            </c:when>
+            <c:when test="${item.delivery.status eq 'PICKUP_WAIT'}">
+                <p class="text-warning">Chờ khách nhận tại shop. Hàng vẫn thuộc khách.</p>
+                <form method="post" action="${pageContext.request.contextPath}/staff/return-exchange" class="mb-2">
+                    <input type="hidden" name="csrfToken" value="${sessionScope.returnCsrfToken}">
+                    <input type="hidden" name="id" value="${selectedRequest.requestId}">
+                    <input type="hidden" name="requestProductId" value="${item.requestProductId}">
+                    <input type="hidden" name="action" value="pickupReceived">
+                    <button class="btn btn-success" type="submit">Xác nhận khách đã nhận tại shop</button>
                 </form>
             </c:when>
             <c:when test="${item.delivery.status eq 'IN_TRANSIT'}">
@@ -1564,17 +1597,19 @@
                                     <div class="small text-muted mb-2">Các sản phẩm chưa được tạo hồ sơ hoàn tiền (giả sử đủ điều kiện QC):</div>
                                     <div class="summary-line"><span>Giá trị hàng còn chờ xác định</span><strong><fmt:formatNumber value="${staffRefundSummary.pendingEstimateGross}" maxFractionDigits="0"/> ₫</strong></div>
                                     <div class="summary-line"><span>Giảm giá phân bổ dự kiến</span><strong>−<fmt:formatNumber value="${staffRefundSummary.pendingEstimateDiscount}" maxFractionDigits="0"/> ₫</strong></div>
-                                    <div class="summary-line"><span>Hoàn phí giao hàng ban đầu dự kiến</span><strong><fmt:formatNumber value="${staffRefundSummary.pendingEstimateShipping}" maxFractionDigits="0"/> ₫</strong></div>
+                                    <c:if test="${staffRefundSummary.pendingEstimateShipping gt 0}"><div class="summary-line"><span>Hoàn phí giao hàng ban đầu dự kiến</span><strong><fmt:formatNumber value="${staffRefundSummary.pendingEstimateShipping}" maxFractionDigits="0"/> ₫</strong></div></c:if>
                                     <div class="summary-line border-top pt-2"><strong>Tổng tiền hoàn dự kiến của yêu cầu</strong><strong class="text-primary fs-5"><fmt:formatNumber value="${staffRefundSummary.estimatedRefundTotal}" maxFractionDigits="0"/> ₫</strong></div>
                                     <p class="small text-muted">Bao gồm khoản đã ghi nhận và phần còn dự kiến; có thể thay đổi theo QC và các yêu cầu trả khác.</p>
                                 </c:when>
                                 <c:otherwise><p class="small text-muted">Chưa xác định được tiền hoàn dự kiến. Vui lòng kiểm tra dữ liệu đơn hàng và các hồ sơ hoàn trước đó.</p></c:otherwise>
                             </c:choose>
                         </c:if>
+                        <c:if test="${staffRefundSummary.hasRefundRecord}">
                         <div class="summary-line"><span>Đã ghi nhận hoàn tiền</span><strong><fmt:formatNumber value="${staffRefundSummary.allocatedRefundTotal}" maxFractionDigits="0"/> ₫</strong></div>
                         <div class="summary-line"><span>Chưa hoàn thành công</span><strong><fmt:formatNumber value="${staffRefundSummary.unpaidAllocatedTotal}" maxFractionDigits="0"/> ₫</strong></div>
                         <div class="summary-line"><span>Đã hoàn thành công</span><strong class="text-success"><fmt:formatNumber value="${staffRefundSummary.paidRefundTotal}" maxFractionDigits="0"/> ₫</strong></div>
-                        <div class="small text-muted border-top pt-2 mt-2">Phí gửi hàng trả về: cửa hàng chịu nếu lỗi thuộc về sản phẩm hoặc cửa hàng; khách hàng chịu nếu lỗi thuộc về khách hàng. Khoản phí này xử lý riêng.</div>
+                        </c:if>
+
                     </div>
                 </c:if>
 
@@ -1724,7 +1759,8 @@
 
                             </c:when>
 
-                            <c:when test="${selectedRequest.requestStatus eq 'REJECTED'}">
+                            <c:when test="${selectedRequest.requestStatus eq 'CANCELLED'}"><span class="badge bg-secondary">Khách đã hủy yêu cầu</span></c:when>
+                        <c:when test="${selectedRequest.requestStatus eq 'REJECTED'}">
 
                                 <div class="alert alert-danger
                                      border-0 rounded-3 mb-3">

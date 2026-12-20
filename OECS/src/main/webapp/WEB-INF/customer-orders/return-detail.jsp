@@ -34,11 +34,22 @@
         </div>
     </div>
     <section class="return-card">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><h2 class="h5 fw-bold mb-0">Thông tin yêu cầu</h2><span class="return-chip ${r.requestStatus eq 'APPROVED' ? 'return-chip-ok' : (r.requestStatus eq 'REJECTED' ? 'return-chip-fail' : 'return-chip-wait')}"><c:choose><c:when test="${r.requestStatus eq 'APPROVED'}">Đã chấp nhận</c:when><c:when test="${r.requestStatus eq 'REJECTED'}">Đã từ chối</c:when><c:when test="${r.requestStatus eq 'PENDING'}">Chờ duyệt</c:when><c:otherwise>Đang xác minh</c:otherwise></c:choose></span></div>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><h2 class="h5 fw-bold mb-0">Thông tin yêu cầu</h2><span class="return-chip ${r.requestStatus eq 'APPROVED' ? 'return-chip-ok' : (r.requestStatus eq 'REJECTED' ? 'return-chip-fail' : 'return-chip-wait')}"><c:choose><c:when test="${r.requestStatus eq 'APPROVED'}">Đã chấp nhận</c:when><c:when test="${r.requestStatus eq 'CANCELLED'}">Đã hủy</c:when><c:when test="${r.requestStatus eq 'REJECTED'}">Đã từ chối</c:when><c:when test="${r.requestStatus eq 'PENDING'}">Chờ duyệt</c:when><c:otherwise>Đang xác minh</c:otherwise></c:choose></span></div>
         <p>Đơn hàng: <a href="<c:out value='${orderUrl}'/>">#${r.orderId}</a></p>
         <div class="return-reason"><strong>Lý do trả hàng:</strong> <c:out value="${r.reason}"/></div>
         <c:if test="${not empty r.reviewedAt}"><div class="small text-muted mt-2">Xử lý lúc: <fmt:formatDate value="${r.reviewedAt}" pattern="dd/MM/yyyy HH:mm"/></div></c:if>
         <c:if test="${not empty r.staffNote}"><div class="return-reason mt-3"><strong>Ghi chú của cửa hàng:</strong> <c:out value="${r.staffNote}"/></div></c:if>
+        <c:if test="${param.cancelled eq '1'}"><div class="alert alert-success mt-3">Đã hủy yêu cầu trả hàng.</div></c:if>
+        <c:if test="${r.requestStatus eq 'PENDING'}">
+            <c:url var="cancelUrl" value="/return-exchange"/>
+            <form method="post" action="<c:out value='${cancelUrl}'/>" class="mt-3"
+                  onsubmit="return OECSDialog.confirmSubmit(event, 'Bạn muốn hủy yêu cầu trả hàng này?', {title: 'Hủy yêu cầu trả hàng', confirmText: 'Hủy yêu cầu'});">
+                <input type="hidden" name="action" value="cancel"/>
+                <input type="hidden" name="requestId" value="<c:out value='${r.requestId}'/>"/>
+                <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.returnCsrfToken}'/>"/>
+                <button type="submit" class="btn btn-outline-danger">Hủy yêu cầu trả hàng</button>
+            </form>
+        </c:if>
         <c:if test="${r.requestStatus eq 'PENDING'}"><p class="small text-muted mt-3 mb-0">Cửa hàng đang xem xét yêu cầu. Vui lòng chờ hướng dẫn gửi trả sản phẩm.</p></c:if>
     </section>
     <section class="return-card">
@@ -60,6 +71,8 @@
         <p class="small mt-2"><c:choose>
             <c:when test="${line.delivery.status eq 'DELIVERED'}">Đã giao lại sản phẩm.</c:when>
             <c:when test="${line.delivery.status eq 'IN_TRANSIT'}">Đang gửi lại sản phẩm.</c:when>
+            <c:when test="${line.delivery.status eq 'CONTACT_WAIT'}">Cửa hàng đang chờ liên hệ để thống nhất cách nhận hàng.</c:when>
+            <c:when test="${line.delivery.status eq 'PICKUP_WAIT'}">Chờ bạn nhận hàng tại cửa hàng.</c:when>
             <c:when test="${line.delivery.status eq 'FAILED'}">Giao lại chưa thành công. Cửa hàng sẽ liên hệ.</c:when>
             <c:otherwise>Chờ cửa hàng gửi lại sản phẩm.</c:otherwise>
         </c:choose></p>
@@ -80,9 +93,11 @@
         <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><strong>Tổng tiền hoàn dự kiến</strong><strong class="return-total"><c:choose><c:when test="${r.estimatedRefundTotal ne null}"><fmt:formatNumber value="${r.estimatedRefundTotal}" pattern="#,##0"/> ₫</c:when><c:otherwise>Đang xác minh</c:otherwise></c:choose></strong></div>
         <div class="small text-muted mb-2">Bao gồm khoản đã ghi nhận (nếu có), sau khi phân bổ giảm giá và phí giao hàng đủ điều kiện hoàn. Số tiền có thể thay đổi theo kết quả kiểm tra và các yêu cầu trả khác.</div>
     </c:if>
+    <c:if test="${r.hasRefundRecord}">
     <div class="d-flex justify-content-between gap-2 mb-2"><span>Đã ghi nhận hoàn, chưa hoàn thành</span><strong><fmt:formatNumber value="${r.unpaidAllocatedTotal}" pattern="#,##0"/> ₫</strong></div>
     <div class="d-flex justify-content-between gap-2"><span>Đã hoàn thành công</span><strong class="text-success"><fmt:formatNumber value="${r.paidRefundTotal}" pattern="#,##0"/> ₫</strong></div>
-    <div class="small text-muted mt-2">Phí gửi hàng trả về được xử lý riêng theo nguyên nhân trả hàng.</div>
+    </c:if>
+
 </div>
     </section>
     <a class="btn btn-outline-secondary" href="<c:out value='${orderUrl}'/>">Xem đơn hàng gốc</a>

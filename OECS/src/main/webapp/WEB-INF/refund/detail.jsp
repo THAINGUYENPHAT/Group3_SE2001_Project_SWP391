@@ -208,10 +208,11 @@
                                 <fmt:formatNumber value="${refundProduct.merchandiseRefund}" pattern="#,##0.##"/> đ
                             </dd>
 
+                            <c:if test="${refundProduct.shippingRefund gt 0}">
                             <dt class="col-sm-6 col-lg-5 col-xl-4 pe-3 fw-normal text-secondary">Phí vận chuyển được hoàn</dt>
                             <dd class="col-sm-6 col-lg-7 col-xl-8 fw-medium mb-3">
                                 <fmt:formatNumber value="${refundProduct.shippingRefund}" pattern="#,##0.##"/> đ
-                            </dd>
+                            </dd></c:if>
                         </c:if>
 
                     </dl>

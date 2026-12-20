@@ -136,7 +136,7 @@
                                 <strong><fmt:formatNumber value="${subtotal}" maxFractionDigits="0"/> ₫</strong>
                             </div>
                             <div class="checkout-row">
-                                <span>Phí giao hàng</span><strong class="green">Miễn phí (0 ₫)</strong>
+                                <span>Phí giao hàng</span><strong class="green">Miễn phí</strong>
                             </div>
                             <c:if test="${discount gt 0}"><div class="checkout-row"><span>Giảm giá</span>
                                 <strong class="${discount > 0 ? 'green' : ''}">${discount > 0 ? '−' : ''}<fmt:formatNumber value="${discount}" maxFractionDigits="0"/> ₫</strong>

@@ -90,7 +90,7 @@
                         </td>
                         <td class="text-end">
                             <strong><fmt:formatNumber value="${order.totalAmount}" maxFractionDigits="0"/> ₫</strong>
-                            <small>Phí giao <fmt:formatNumber value="${order.shippingFee}" maxFractionDigits="0"/> ₫</small>
+                            <small>Phí giao <c:choose><c:when test="${order.shippingFee eq 0}">Miễn phí</c:when><c:otherwise><fmt:formatNumber value="${order.shippingFee}" maxFractionDigits="0"/> ₫</c:otherwise></c:choose></small>
                         </td>
                         <td class="text-end"><a class="so-open management-action" href="${detailUrl}" title="Chi tiết" aria-label="Xem chi tiết đơn #${order.orderId}"><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Chi tiết</span></a></td>
                     </tr>

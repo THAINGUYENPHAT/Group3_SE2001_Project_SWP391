@@ -574,6 +574,7 @@
 
                 </div>
 
+                <c:if test="${order.shippingFee eq 0}"><div class="bar mb-2"><span>Phí vận chuyển</span><span class="price">Miễn phí</span></div></c:if>
                 <c:if test="${order.shippingFee gt 0}">
                     <div class="bar mb-2">
                         <span>Phí vận chuyển</span>
@@ -829,7 +830,7 @@
                         <div class="small text-muted mt-1">Gửi lúc <fmt:formatDate value="${r.createdAt}" pattern="dd/MM/yyyy HH:mm"/></div>
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-3">
-                        <span class="return-chip ${r.requestStatus eq 'APPROVED' ? 'return-chip-ok' : (r.requestStatus eq 'REJECTED' ? 'return-chip-fail' : 'return-chip-wait')}"><c:choose><c:when test="${r.requestStatus eq 'APPROVED'}">Đã chấp nhận</c:when><c:when test="${r.requestStatus eq 'REJECTED'}">Đã từ chối</c:when><c:when test="${r.requestStatus eq 'PENDING'}">Chờ duyệt</c:when><c:otherwise>Đang xác minh</c:otherwise></c:choose></span>
+                        <span class="return-chip ${r.requestStatus eq 'APPROVED' ? 'return-chip-ok' : ((r.requestStatus eq 'REJECTED' or r.requestStatus eq 'CANCELLED') ? 'return-chip-fail' : 'return-chip-wait')}"><c:choose><c:when test="${r.requestStatus eq 'APPROVED'}">Đã chấp nhận</c:when><c:when test="${r.requestStatus eq 'CANCELLED'}">Đã hủy</c:when><c:when test="${r.requestStatus eq 'REJECTED'}">Đã từ chối</c:when><c:when test="${r.requestStatus eq 'PENDING'}">Chờ duyệt</c:when><c:otherwise>Đang xác minh</c:otherwise></c:choose></span>
                         <a class="btn btn-outline-primary" href="<c:out value='${returnDetailUrl}'/>">Chi tiết yêu cầu <i class="bi bi-chevron-right ms-1" aria-hidden="true"></i></a>
                     </div>
                 </article>

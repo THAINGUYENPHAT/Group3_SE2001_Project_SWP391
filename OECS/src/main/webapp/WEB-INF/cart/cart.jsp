@@ -152,33 +152,13 @@
 
                             <!-- FORM LƯU SẢN PHẨM ĐƯỢC CHỌN -->
 
-                            <form id="selectCartForm"
+                            <form id="selectCartForm" onsubmit="if (event.submitter?.value === 'removeSelected') return OECSDialog.confirmSubmit(event, 'Xóa các sản phẩm đang chọn khỏi giỏ hàng?', {title: 'Xóa sản phẩm', confirmText: 'Xóa'});"
                                   method="post"
                                   action="${pageContext.request.contextPath}/cart">
 
                                 <input type="hidden"
                                        name="action"
                                        value="select">
-
-                                <input type="hidden"
-                                       name="csrfToken"
-                                       value="<c:out value='${csrfToken}'/>">
-                            </form>
-
-                            <!-- FORM XÓA NHIỀU SẢN PHẨM -->
-
-                            <form id="removeSelectedForm"
-                                  method="post"
-                                  action="${pageContext.request.contextPath}/cart"
-                                  onsubmit="if (!document.querySelector('input[name=removeItems]:checked')) {
-                                      OECSDialog.alert('Vui lòng chọn ít nhất một sản phẩm để xóa.');
-                                      return false;
-                                  }
-                                  return OECSDialog.confirmSubmit(event, 'Xóa các sản phẩm đã chọn khỏi giỏ hàng?', {title: 'Xóa sản phẩm'});">
-
-                                <input type="hidden"
-                                       name="action"
-                                       value="removeSelected">
 
                                 <input type="hidden"
                                        name="csrfToken"
@@ -201,7 +181,7 @@
                                             <th>Đơn giá</th>
                                             <th>Số lượng</th>
                                             <th>Thành tiền</th>
-                                            <th>Xóa chọn</th>
+                                            <th>Thao tác</th>
                                         </tr>
                                     </thead>
 
@@ -336,12 +316,6 @@
                                                 <!-- XÓA SẢN PHẨM -->
 
                                                 <td>
-                                                    <input type="checkbox"
-                                                           name="removeItems"
-                                                           form="removeSelectedForm"
-                                                           class="form-check-input"
-                                                           value="${item.cartItemId}"
-                                                           aria-label="Chọn xóa sản phẩm">
 
                                                     <form method="post"
                                                           action="${pageContext.request.contextPath}/cart">
@@ -371,35 +345,11 @@
                                     </tbody>
                                 </table>
                             </div>
-
-                            <div class="d-flex justify-content-between
-                                 align-items-center flex-wrap gap-2 p-3 border-top">
-
-                                <form method="post"
-                                      action="${pageContext.request.contextPath}/cart"
-                                      onsubmit="return OECSDialog.confirmSubmit(event, 'Bạn có muốn xóa toàn bộ giỏ hàng?', {title: 'Xóa giỏ hàng'});">
-
-                                    <input type="hidden"
-                                           name="action"
-                                           value="clear">
-
-                                    <input type="hidden"
-                                           name="csrfToken"
-                                           value="<c:out value='${csrfToken}'/>">
-
-                                    <button type="submit"
-                                            class="btn btn-outline-danger">
-                                        Xóa toàn bộ
-                                    </button>
-                                </form>
-
-                                <button type="submit"
-                                        form="removeSelectedForm"
+                            <div class="p-3 border-top">
+                                <button type="submit" form="selectCartForm" name="next" value="removeSelected"
                                         class="btn btn-outline-danger">
-                                    <i class="bi bi-trash me-1"></i>
-                                    Xóa mục đã chọn
+                                    <i class="bi bi-trash me-1"></i> Xóa mục đã chọn
                                 </button>
-
                             </div>
                         </div>
                     </div>

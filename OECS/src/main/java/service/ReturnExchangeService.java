@@ -143,6 +143,13 @@ public class ReturnExchangeService {
         return request;
     }
 
+    public boolean cancelRequest(int requestId, int accountId) throws SQLException {
+        if (requestId <= 0 || accountId <= 0) {
+            throw new IllegalArgumentException("Mã yêu cầu hoặc tài khoản không hợp lệ.");
+        }
+        return returnExchangeDAO.cancelRequest(requestId, accountId);
+    }
+
     public List<Map<String, Object>> getAllRequests() throws SQLException {
         return returnExchangeDAO.getAllRequests();
     }
